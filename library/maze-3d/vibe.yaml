@@ -1,0 +1,16 @@
+# Full reference: AGENTS.md at the repo root.
+title: Lantern Maze
+author: qemqemqem
+description: A lantern-lit walk through endless 3D mazes. Each maze is carved fresh, painted with textures drawn in code, and solved on its own, with crystals hovering at the junctions and a glowing portal at the exit.
+
+ends: timer
+seconds: 45
+
+# Watch-only: no controller, no players.
+
+intro:
+  style: overlay
+  seconds: 8
+  hint: Just watch. It finds its own way out.
+
+tags: [3d, maze, screensaver, three.js]

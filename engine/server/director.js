@@ -75,6 +75,7 @@ export class Director {
     Object.assign(this.cfg, clean);
     if (this.cfg.minSeconds > this.cfg.maxSeconds) this.cfg.maxSeconds = this.cfg.minSeconds;
     if (Object.keys(clean).length) {
+      if (['playVibes', 'playToys', 'playGames'].some(k => k in clean)) this.planned = null;
       this.emit({ type: 'settings' });
       this.changed();
     }
@@ -116,11 +117,17 @@ export class Director {
     this.changed();
   }
 
-  eligible() {
+  kindOn(kind) {
+    return { vibe: this.cfg.playVibes, toy: this.cfg.playToys, game: this.cfg.playGames }[kind] !== false;
+  }
+
+  // anyKind: explicit "play next" requests ignore the Vibes/Toys/Games filter
+  eligible({ anyKind = false } = {}) {
     const phones = this.connectedPhones();
     const out = [];
     for (const p of this.pieces.values()) {
       if (!p.manifest || this.hidden.has(p.slug) || p.broken >= 2) continue;
+      if (!anyKind && !this.kindOn(p.manifest.kind) && !this.cfg.only) continue;
       if (this.cfg.only && p.slug !== this.cfg.only) continue;
       const min = p.manifest.players?.min ?? 0;
       if (min > phones && !this.cfg.only) continue;
@@ -293,14 +300,13 @@ export class Director {
 
   // ---- choosing the next piece ---------------------------------------------
   chooseNext() {
-    const pool = this.eligible();
-    if (pool.length === 0) return null;
-    const ok = new Set(pool.map(p => p.slug));
-
+    const ok = new Set(this.eligible({ anyKind: true }).map(p => p.slug));
     while (this.queue.length) {
       const q = this.queue.shift();
       if (ok.has(q.slug)) return { slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName };
     }
+    const pool = this.eligible();
+    if (pool.length === 0) return null;
     const fresh = this.cfg.freshFirst ? pool.filter(p => this.fresh.has(p.slug)) : [];
     if (fresh.length) return { slug: fresh[0].slug, why: 'fresh' };
 
@@ -341,13 +347,13 @@ export class Director {
   // What's coming up, in the order chooseNext will take it: requests, fresh
   // pieces, then the (pre-rolled) shuffle pick.
   upcoming(n = 4) {
-    const pool = this.eligible();
-    if (!pool.length) return [];
-    const ok = new Set(pool.map(p => p.slug));
+    const any = new Set(this.eligible({ anyKind: true }).map(p => p.slug));
     const out = [];
     for (const q of this.queue) {
-      if (ok.has(q.slug)) out.push({ slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName });
+      if (any.has(q.slug)) out.push({ slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName });
     }
+    const pool = this.eligible();
+    if (!pool.length) return out.slice(0, n).map(o => this.describeUp(o));
     if (this.cfg.freshFirst) {
       for (const p of pool) if (this.fresh.has(p.slug) && !out.some(o => o.slug === p.slug)) out.push({ slug: p.slug, why: 'fresh' });
     }
@@ -355,10 +361,12 @@ export class Director {
       if (!this.validPlan(pool)) this.planned = this.shufflePick(pool, new Set(out.map(o => o.slug)));
       if (this.planned) out.push({ slug: this.planned, why: 'shuffle' });
     }
-    return out.slice(0, n).map(o => {
-      const p = this.pieces.get(o.slug);
-      return { ...o, title: p.manifest.title, author: p.manifest.author, thumb: p.thumb ?? null, version: p.version };
-    });
+    return out.slice(0, n).map(o => this.describeUp(o));
+  }
+
+  describeUp(o) {
+    const p = this.pieces.get(o.slug);
+    return { ...o, title: p.manifest.title, author: p.manifest.author, kind: p.manifest.kind, thumb: p.thumb ?? null, version: p.version };
   }
 
   // Recently built pieces come up more often: up to (1 + recencyBoost)x, fading over recencyMinutes.
@@ -612,6 +620,16 @@ export class Director {
     }
   }
 
+  // Why nothing is playing: 'empty' (no pieces), 'filtered' (the kinds filter
+  // leaves nothing), or 'players' (only games that need more phones).
+  idleReason() {
+    const valid = [...this.pieces.values()].filter(p => p.manifest && !this.hidden.has(p.slug) && p.broken < 2);
+    if (!valid.length) return 'empty';
+    const kinds = valid.filter(p => this.kindOn(p.manifest.kind));
+    if (!kinds.length) return 'filtered';
+    return 'players';
+  }
+
   // ---- what clients see ---------------------------------------------------
   publicState() {
     const p = this.play;
@@ -629,6 +647,7 @@ export class Director {
         controller: p.manifest.controller,
         intro: p.manifest.intro,
         reactions: p.manifest.reactions,
+        kind: p.manifest.kind,
         buttons: p.manifest.buttons,
         ends: p.manifest.ends,
         seconds: this.effectiveSeconds(p.manifest),
@@ -650,6 +669,9 @@ export class Director {
         reason: p.reason,
       },
       upNext: this.upcoming(),
+      idleReason: this.phase === 'idle' ? this.idleReason() : null,
+      kinds: { vibe: this.kindOn('vibe'), toy: this.kindOn('toy'), game: this.kindOn('game') },
+      showQr: !!this.cfg.showQr,
     };
   }
 
@@ -675,6 +697,7 @@ export class Director {
       author: p.manifest?.author ?? '',
       description: p.manifest?.description ?? '',
       controller: p.manifest?.controller ?? 'none',
+      kind: p.manifest?.kind ?? null,
       players: p.manifest?.players ?? null,
       ends: p.manifest?.ends ?? 'timer',
       seconds: p.manifest?.seconds ?? 0,

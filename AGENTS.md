@@ -80,6 +80,11 @@ Limits: 10 MB per file, 30 MB per piece, 500 files, no symlinks or submodules.
 title: Neon Snake                  # required, ≤ 60 chars, shown on screen
 author: your-github-login          # required; must be the PR author for a new piece
 description: Snakes eat light.     # required, ≤ 280 chars
+kind: game         # vibe | toy | game, for the projector's Vibes / Toys / Games filter:
+                   #   vibe = just watch (no phone controls; emoji reactions are fine)
+                   #   toy  = interactive, drop in and play, no winning
+                   #   game = players, usually a winner
+                   # Leave it out and it's inferred (no controller → vibe; a lobby or ends: self → game; else toy).
 
 # How long it stays on screen
 ends: timer        # timer: the engine moves on after `seconds` (default)
@@ -109,7 +114,7 @@ intro:
 # (shorthand: `intro: card` sets only the style)
 
 # Optional
-editors: [a-friend]    # others who may edit this folder; ["*"] lets anyone
+editors: anyone        # free for anyone to edit; or a list of GitHub logins: [a-friend, another]
 tags: [particles]
 entry: index.html      # the page to load (default index.html)
 notes: anything        # free text for humans; ignored by the engine

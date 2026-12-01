@@ -69,6 +69,7 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .tag { font-size: 0.75em; font-weight: 700; padding: 0.2em 0.6em; border-radius: 999px; background: #262638; color: var(--dim); }
 .tag.on { background: rgba(77, 216, 255, 0.15); color: var(--accent2); }
 .tag.new { background: rgba(255, 224, 77, 0.15); color: #ffe04d; }
+.tag.game { background: rgba(255, 79, 216, 0.15); color: var(--accent); }
 .tag.bad { background: rgba(255, 93, 93, 0.15); color: #ff8a8a; }
 .card .stats { margin-left: auto; font-size: 0.75em; color: var(--dim); }
 .card .d { color: var(--dim); font-size: 0.88em; padding: 0.45em 0.8em 0; line-height: 1.35;
@@ -101,7 +102,8 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .set output { float: right; font-weight: 800; color: var(--accent2); }
 .set small { display: block; color: var(--dim); font-size: 0.8em; margin-top: 0.2em; }
 .set input[type=range] { width: 100%; margin-top: 0.4em; padding: 0; accent-color: var(--accent); }
-.set input[type=checkbox] { width: auto; transform: scale(1.4); margin: 0.5em 0.2em; accent-color: var(--accent); }
+.set.bool { display: flex; gap: 0.8em; align-items: flex-start; }
+.set input[type=checkbox] { width: auto; transform: scale(1.4); margin: 0.35em 0.2em; accent-color: var(--accent); flex: none; }
 #settings-reset { width: 100%; margin: 0.4em 0 2em; }
 
 #react-hint { font-size: 0.85em; color: var(--accent2); font-weight: 700; margin: -0.2em 0 0.4em; text-align: center; }

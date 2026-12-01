@@ -92,3 +92,19 @@ test('reactions block: hint and floats', () => {
   assert.deepEqual(parseManifest(base).manifest.reactions, { hint: '', floats: true });
   assert.ok(parseManifest(base + 'reactions: yes\n').errors.length);
 });
+
+test('kind: declared or inferred, and the convention is enforced', () => {
+  assert.equal(parseManifest(base).manifest.kind, 'vibe');
+  assert.equal(parseManifest(base + 'controller: touchpad\n').manifest.kind, 'toy');
+  assert.equal(parseManifest(base + 'ends: self\ncontroller: joystick\nplayers:\n  min: 1\n').manifest.kind, 'game');
+  assert.equal(parseManifest(base + 'kind: toy\n').manifest.kind, 'toy', 'a watch-only toy is allowed (e.g. reaction-driven)');
+  assert.ok(parseManifest(base + 'kind: vibe\ncontroller: dpad\n').errors.some(e => e.includes('no phone controls')));
+  assert.ok(parseManifest(base + 'kind: game\n').errors.some(e => e.includes('needs players')));
+  assert.ok(parseManifest(base + 'kind: party\n').errors.length);
+});
+
+test('editors: anyone opens a piece to everyone', () => {
+  const m = parseManifest(base + 'editors: anyone\n').manifest;
+  assert.deepEqual(m.editors, ['*']);
+  assert.ok(canEdit(m, 'whoever'));
+});

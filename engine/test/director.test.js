@@ -415,3 +415,28 @@ test('vn.busy() holds off the idle end', () => {
   step(15); d.pieceBusy(d.play.playId); step(15);
   assert.equal(d.phase, 'playing');
 });
+
+test('Vibes / Toys / Games filter: only checked kinds play, but requests still do', () => {
+  const { d, step } = setup([piece('show'), piece('paint', { controller: 'touchpad' }), piece('race', { ends: 'self', players: { min: 1, max: 4 }, controller: 'joystick' })]);
+  d.phoneConnected('p1', { name: 'Ada' });
+  d.updateSettings({ playVibes: false, playToys: false });
+  assert.deepEqual(d.eligible().map(p => p.slug), ['race']);
+  assert.deepEqual(d.publicState().kinds, { vibe: false, toy: false, game: true });
+  d.enqueue('p1', 'show');
+  d.tick();
+  assert.equal(d.play.slug, 'show', 'an explicit request plays even when its kind is off');
+  d.admin('next'); step(4);
+  assert.equal(d.play.slug, 'race');
+});
+
+test('idle reason says why nothing plays', () => {
+  const d = new Director({ config: {} });
+  d.setHostsReady(1);
+  d.tick();
+  assert.equal(d.publicState().idleReason, 'empty');
+  d.setPieces([{ slug: 'race', version: 'v', errors: [], manifest: validateManifest({ title: 'r', author: 'a', description: 'd', ends: 'self', controller: 'joystick', players: { min: 1, max: 4 } }).manifest }]);
+  d.tick();
+  assert.equal(d.publicState().idleReason, 'players');
+  d.updateSettings({ playGames: false });
+  assert.equal(d.publicState().idleReason, 'filtered');
+});

@@ -6,11 +6,14 @@
 // intro.seconds, then shrinks to a small tag. intro.style: card shows a
 // full-screen title card instead; intro.style: none shows only the tag.
 import { connect, esc } from './net.js';
+import { settingsFormHtml, bindSettingsForm, defaultsPatch } from './settings-ui.js';
 
 const params = new URLSearchParams(location.search);
 const key = params.get('key') ?? '';
 const autostart = params.has('autostart');
-let showQr = params.has('qr');
+const qrParam = params.has('qr');   // ?qr=1 forces the QR code on for this screen
+let settings = null;
+let settingsSchema = null;
 
 const $ = sel => document.querySelector(sel);
 const stage = $('#stage');
@@ -42,7 +45,12 @@ function onMessage(m) {
       $('#qr img').src = `/qr.svg?u=${encodeURIComponent(joinUrl)}`;
       $('#qr .url').textContent = joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
       if (started) net.send({ t: 'hostReady' });
+      if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       setState(m.state);
+      break;
+    case 'settings':
+      settings = m.settings;
+      if (!$('#master').classList.contains('hidden')) renderMaster();
       break;
     case 'denied':
       document.body.innerHTML = `<div style="padding:4vw;font-size:2vw">${esc(m.text)}</div>`;
@@ -64,6 +72,7 @@ function onMessage(m) {
 function setState(s) {
   state = s;
   serverOffset = s.serverNow - Date.now();
+  syncControls();
   $('#paused').classList.toggle('hidden', !s.paused);
   const p = s.play;
 
@@ -285,7 +294,7 @@ function render() {
   if (v.linger) parts.push(p.ends === 'self' ? `🔁 again ${v.linger}/${v.need}` : `⏳ +${v.linger}`);
   $('#votes').textContent = s.phase === 'outro' ? '' : parts.join('   ');
   $('.timebar').classList.toggle('off', s.phase !== 'playing');
-  $('#qr').classList.toggle('hidden', !showQr);
+  $('#qr').classList.toggle('hidden', !qrShown());
 }
 
 function setCard(cardKey, html) {
@@ -303,9 +312,14 @@ function renderIdle() {
   $('#result').classList.add('hidden');
   $('#votes').textContent = '';
   $('.timebar').classList.add('off');
-  $('#qr').classList.toggle('hidden', !showQr);
-  setCard('idle', `<div><div class="logo">vibe<span>night</span></div>
-    <div class="desc">${state?.phase === 'idle' ? 'Nothing to play yet: merge a piece into <b>library/</b> and it shows up here.' : 'Starting…'}</div></div>`);
+  $('#qr').classList.toggle('hidden', !qrShown());
+  const why = {
+    empty: 'Nothing to play yet: merge a piece into <b>library/</b> and it shows up here.',
+    filtered: 'Nothing matches the current settings. Turn on more of Vibes / Toys / Games in ⚙️ Settings.',
+    players: 'Waiting for players: scan the QR code and join on your phone.',
+  }[state?.idleReason] ?? 'Starting…';
+  setCard(`idle-${state?.idleReason}`, `<div><div class="logo">vibe<span>night</span></div><div class="desc">${why}</div></div>`);
+  $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
 }
 
 // Tell the piece where our overlays sit (vn.overlays), when that changes.
@@ -379,6 +393,33 @@ function floatReaction(e, name) {
   setTimeout(() => el.remove(), 3300);
 }
 
+// ---- QR code and the settings panel --------------------------------------------
+function qrShown() { return qrParam || !!state?.showQr; }
+function toggleQr() { net.send({ t: 'settings', patch: { showQr: !state?.showQr } }); }
+function syncControls() {
+  $('#toggle-qr').classList.toggle('on', qrShown());
+  $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
+}
+function renderMaster() {
+  if (settings) $('#master-form').innerHTML = settingsFormHtml(settingsSchema, settings);
+}
+function toggleMaster() {
+  if ($('#master').classList.contains('hidden')) {
+    renderMaster();
+    $('#master').classList.remove('hidden');
+    document.body.classList.add('master');
+  } else closeMaster();
+}
+function closeMaster() {
+  $('#master').classList.add('hidden');
+  document.body.classList.remove('master');
+}
+$('#open-master').addEventListener('click', toggleMaster);
+$('#master-close').addEventListener('click', closeMaster);
+$('#toggle-qr').addEventListener('click', toggleQr);
+$('#master-reset').addEventListener('click', () => net.send({ t: 'settings', patch: defaultsPatch(settingsSchema) }));
+bindSettingsForm($('#master-form'), patch => net.send({ t: 'settings', patch }));
+
 // ---- start gate & keys ------------------------------------------------------
 function start() {
   if (started) return;
@@ -391,11 +432,13 @@ $('#go').addEventListener('click', start);
 if (autostart) start();
 
 window.addEventListener('keydown', e => {
-  if (!started) return;
+  if (!started || e.target.closest?.('#master input')) return;
   if (e.key === 'ArrowRight' || e.key === 'n') net.send({ t: 'admin', a: 'next' });
   else if (e.key === 'p') net.send({ t: 'admin', a: 'pause' });
   else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });
-  else if (e.key === 'q') { showQr = !showQr; $('#qr').classList.toggle('hidden', !showQr); }
+  else if (e.key === 'q') toggleQr();
+  else if (e.key === 's') toggleMaster();
+  else if (e.key === 'Escape') closeMaster();
   else if (e.key === 'r' && frame) {
     const src = frame.el.src;
     frame.el.src = 'about:blank';

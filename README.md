@@ -81,8 +81,11 @@ reason; fix it and push again.
 
 - **Stay in your folder.** Only touch `library/<your-thing>/`. Everything else is the engine.
 - **Your piece is yours.** Only you can change it, unless you list friends under
-  `editors:` in its `vibe.yaml` (or `["*"]` for anyone). Want to riff on someone
-  else's piece? Copy it into a new folder: remixing is encouraged.
+  `editors:` in its `vibe.yaml`, or write `editors: anyone` to make it free for
+  anyone to edit. Want to riff on someone else's piece? Copy it into a new
+  folder: remixing is encouraged.
+- **Say what it is.** `kind: vibe` (just watch), `toy` (drop in and play) or
+  `game` (players and a winner). The host can choose which kinds play.
 - **It has to run.** CI loads your piece in a headless projector with fake
   players. It must start, not crash, not freeze, and not be a black screen.
 - **Be original, and keep it fun for the room.** Make your own games; don't copy existing ones.

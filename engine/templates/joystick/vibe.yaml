@@ -19,5 +19,5 @@ players:
   join: anytime    # anytime = drop in/out whenever · lobby = join during a countdown before it starts
 
 # Optional
-# editors: [a-friend]   # others who may edit this folder; ["*"] = anyone
+# editors: anyone      # free for anyone to edit (or a list of GitHub logins: [a-friend])
 # tags: [particles]

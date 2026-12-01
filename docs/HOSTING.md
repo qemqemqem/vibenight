@@ -26,7 +26,7 @@ The server prints its URLs:
 
 The key lives in `.data/admin-key` (or set `ADMIN_KEY`).
 
-**Projector keys:** `→` next · `P` pause · `H` hide the current piece · `R` reload it · `Q` toggle a QR code.
+**Projector keys:** `→` next · `P` pause · `H` hide the current piece · `R` reload it · `Q` QR code · `S` settings. Moving the mouse shows ⚙️ and **QR** buttons in the top-left.
 
 **Admin phone:**
 - Next now, Pause, and Hide this.
@@ -35,8 +35,9 @@ The key lives in `.data/admin-key` (or set `ADMIN_KEY`).
 
 ## Live settings
 
-Open ⚙️ Settings on the admin phone. Every change applies immediately and is
-saved to `.data/settings.json`, so it survives restarts. You can also edit that
+Open ⚙️ Settings on the admin phone, or on the projector itself: move the
+mouse and a ⚙️ button appears in the top-left, or press `S`. Every change
+applies immediately and is saved to `.data/settings.json`, so it survives restarts. You can also edit that
 file before starting. Run lengths apply from the next piece; everything else
 applies at once.
 
@@ -55,6 +56,10 @@ applies at once.
 | Skip votes needed | 0.5 | Share of connected phones that must vote skip. |
 | Linger adds | 15 s | Time each linger vote adds to a timer piece. |
 | Linger cap | 1× | How much lingering can stretch a run (1 = up to double). |
+| **What plays** | | |
+| 👀 Vibes · 🧸 Toys · 🎮 Games | all on | Which kinds rotate. Games only gives a WarioWare-style run of party games; Vibes only gives background mode. "Play next" requests play whatever their kind. |
+| **Projector** | | |
+| Show the join QR code | off | A QR code for the phone page in the bottom-right. Also the **QR** button and the `Q` key on the projector. |
 | **Rotation** | | |
 | New pieces play next | on | A piece that was just merged or updated jumps the queue. |
 | Recent-piece boost | 3× | Extra shuffle weight for recently built pieces; 0 = off. |

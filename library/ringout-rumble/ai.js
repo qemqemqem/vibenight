@@ -95,6 +95,13 @@ export function cpuInput(f, G, rand) {
       if (near && startup && rand() < 0.6) { press('shd', 10 + Math.round(rand() * 14)); ai.x = 0; return finish(); }
     }
   }
+  // shield an incoming shot to bounce it back
+  if (f.ground && actionable && rand() < 0.4 * f.skill) {
+    for (const s of G.shots) {
+      if (s.owner === f || Math.sign(f.x - s.x) !== Math.sign(s.vx)) continue;
+      if (Math.abs(f.x - s.x) < 170 && Math.abs(f.y - BODY_H / 2 - s.y) < 60) { press('shd', 8); ai.x = 0; return finish(); }
+    }
+  }
   if (!actionable) { ai.x = f.ground ? 0 : face * 0.5; return finish(); }
 
   // items: throw a held bomb at whoever is in range; walk over to goodies nobody is guarding

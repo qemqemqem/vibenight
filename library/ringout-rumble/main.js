@@ -245,6 +245,18 @@ function handleEvents() {
         if (e.v.playerId) vn.vibrate(e.v.playerId, 90);
         if (e.a.playerId) vn.vibrate(e.a.playerId, 30);
         break;
+      case 'shieldUp': fx.ring(e.f.x, e.f.y - 40, 50, 'rgba(255,255,255,0.8)', 90, 0.12, 4); break;
+      case 'reflect':
+        fx.ring(e.x, e.y, e.pellet ? 10 : 18, e.perfect ? '#ffffff' : e.v.color, e.perfect ? 260 : 140, 0.2, e.perfect ? 6 : 3);
+        if (e.perfect) { fx.word(e.v.x, e.v.y - 140, 'REFLECT!', '#bfe9ff', 36); fx.sparkle(e.x, e.y, '#ffffff', 5); }
+        sfx.reflect(e.perfect);
+        break;
+      case 'parry':
+        fx.hit(e.x, e.y, 6, '#ffffff', true);
+        fx.word(e.v.x, e.v.y - 140, 'PERFECT!', '#ffffff', 40);
+        sfx.reflect(true);
+        if (e.v.playerId) vn.vibrate(e.v.playerId, 50);
+        break;
       case 'powerEnd': fx.puff(e.f.x, e.f.y - 40, 'rgba(255,230,120,0.8)'); break;
     }
   }

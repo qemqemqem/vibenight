@@ -766,9 +766,10 @@ export function drawFighter(ctx, f, t, opts = {}) {
   // shield bubble
   if (f.state === 'shield') {
     const r = 30 + 34 * clamp(f.shield / 100, 0, 1);
-    ctx.fillStyle = rgba(f.color, 0.28);
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(0, -40, r, 0, TAU); ctx.fill(); ctx.stroke();
+    const perfect = f.st <= 10;   // the perfect-shield window glows white
+    ctx.fillStyle = rgba(perfect ? '#ffffff' : f.color, perfect ? 0.38 : 0.28);
+    ctx.strokeStyle = perfect ? '#ffffff' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = perfect ? 7 : 4;
+    ctx.beginPath(); ctx.arc(0, -40, r * (perfect && f.st < 3 ? 1.12 : 1), 0, TAU); ctx.fill(); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.beginPath(); ctx.ellipse(-r * 0.35, -40 - r * 0.45, r * 0.25, r * 0.12, -0.6, 0, TAU); ctx.fill();
   }

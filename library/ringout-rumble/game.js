@@ -160,6 +160,31 @@ function shoot(f, inp, G) {
   startMove(f, 'shot', G);
 }
 
+// Shield: up on the very next frame from standing, running or landing. Its first
+// PERFECT_SHIELD frames are a perfect shield: a melee hit then costs no shield and staggers
+// the attacker, and a reflected projectile comes back faster and harder.
+const SHIELD_MIN = 8, PERFECT_SHIELD = 10;
+function raiseShield(f, G) {
+  f.buf.shd = 0;
+  f.state = 'shield'; f.st = 0; f.vx *= 0.3;
+  G.events.push({ type: 'shieldUp', f });
+}
+const perfectShield = v => v.state === 'shield' && v.st <= PERFECT_SHIELD;
+
+// A shield bounces projectiles back at whoever fired them; the reflector owns the shot now.
+function reflectShot(G, s, v) {
+  const perfect = perfectShield(v);
+  s.owner = v;
+  s.vx = -s.vx * (perfect ? 1.3 : 1);
+  s.x = v.x + Math.sign(s.vx) * (HURT_R + s.r + 4);
+  s.life = Math.max(s.life, 50);
+  if (perfect && !s.pellet) s.hit = { ...s.hit, dmg: Math.round(s.hit.dmg * 1.5), bkb: s.hit.bkb * 1.2 };
+  if (perfect && s.pellet) s.hit = { ...s.hit, dmg: s.hit.dmg + 1 };
+  v.shield -= perfect ? 0 : s.pellet ? 1 : 4;
+  if (v.shield <= 0) shieldBreak(v, G);
+  G.events.push({ type: 'reflect', v, x: s.x, y: s.y, perfect, pellet: !!s.pellet });
+}
+
 function jump(f, G) {
   f.ground = null;
   f.vy = -JUMP_V;
@@ -253,6 +278,8 @@ function stepFighter(f, inp, G) {
       if (f.st >= 140) { f.state = 'normal'; f.st = 0; f.shield = 45; }
       break;
     case 'land':
+      // Shield cancels landing lag, so a press right after touching down still blocks at once
+      if (f.ground && f.buf.shd > 0) { raiseShield(f, G); break; }
       if (f.st >= f.land) { f.state = 'normal'; f.st = 0; }
       break;
     case 'helpless':
@@ -264,7 +291,8 @@ function stepFighter(f, inp, G) {
       if (f.st >= SQUAT) jump(f, G);
       break;
     case 'shield':
-      if (!inp.shd) { f.state = 'land'; f.land = 5; f.st = 0; break; }
+      // a quick tap still holds the shield for its perfect window
+      if (!inp.shd && f.st > SHIELD_MIN) { f.state = 'land'; f.land = 2; f.st = 0; break; }
       f.shield -= 0.28;
       if (f.shield <= 0) { shieldBreak(f, G); break; }
       if (wantsJump(f, inp) && f.buf.jmp > 0) { f.buf.jmp = 0; f.state = 'squat'; f.st = 0; break; }
@@ -342,11 +370,7 @@ function groundActions(f, inp, G) {
       return;
     }
   }
-  if (f.buf.shd > 0 || (inp.shd && f.buf.atk === 0 && f.buf.spc === 0)) {
-    f.buf.shd = 0;
-    f.state = 'shield'; f.st = 0; f.vx *= 0.3;
-    return;
-  }
+  if (f.buf.shd > 0 || (inp.shd && f.buf.atk === 0 && f.buf.spc === 0)) { raiseShield(f, G); return; }
   if (wantsJump(f, inp)) { f.buf.jmp = 0; f.state = 'squat'; f.st = 0; return; }
   if (f.buf.atk > 0) { groundAttack(f, inp, G); return; }
   if (f.buf.spc > 0) { special(f, inp, G); return; }
@@ -624,6 +648,12 @@ function checkHits(G) {
 function applyHit(G, a, v, b, dir, mult, cx, cy, fromShot = false) {
   const dmg = Math.max(1, Math.round(b.dmg * mult * (a.powerT > 0 ? POWER_DMG : 1)));
   if (v.state === 'shield') {
+    if (perfectShield(v)) {   // a perfect shield: no shield lost, no pushback, the attacker staggers
+      v.hitlag = 3;
+      if (!fromShot) a.hitlag = 14;
+      G.events.push({ type: 'parry', a, v, x: cx, y: cy });
+      return;
+    }
     v.shield -= dmg * 1.7 + 4;
     v.vx = dir * (200 + dmg * 18);
     v.hitlag = 3;
@@ -666,6 +696,7 @@ function stepShots(G) {
       if (v === s.owner || !canBeHit(v)) continue;
       const dx = s.x - v.x, dy = s.y - hurtY(v), rr = s.r + HURT_R;
       if (dx * dx + dy * dy > rr * rr) continue;
+      if (v.state === 'shield') { reflectShot(G, s, v); continue; }
       if (s.pellet) pelletHit(G, s, v);
       else applyHit(G, s.owner, v, s.hit, sign(s.vx), 1, s.x, s.y, true);
       s.life = 0;

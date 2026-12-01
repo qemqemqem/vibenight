@@ -150,6 +150,12 @@ export const sfx = {
     osc({ f0: 80, f1: 30, dur: 0.6, gain: 0.45 });
     burst({ dur: 0.6, freq: 900, q: 0.5, gain: 0.3, type: 'lowpass', sweep: 100 });
   },
+  // a projectile bounced off a shield; perfect = a bright two-note ting
+  reflect(perfect) {
+    if (!ok()) return;
+    osc({ type: 'triangle', f0: perfect ? 1760 : 1200, f1: perfect ? 2400 : 1500, dur: perfect ? 0.16 : 0.06, gain: perfect ? 0.07 : 0.03 });
+    if (perfect) osc({ type: 'triangle', f0: 2637, dur: 0.2, gain: 0.05, when: 0.06 });
+  },
   // head stomp: a squishy thump and a springy boing
   stomp() {
     if (!ok()) return;

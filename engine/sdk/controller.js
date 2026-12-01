@@ -5,7 +5,7 @@
 //   import vnc from '/sdk/controller.js';
 //   vnc.send({ dir: 'left' });             // → piece: onInput(p, { type: 'custom', data })
 //   vnc.pad({ x, y, a, b, buttons });      // → piece: onInput(p, { type: 'pad', ... }) and vn.pad(id)
-//   vnc.touch('move', x, y);               // → piece: onInput(p, { type: 'touch', phase, x, y })  (x, y in 0..1)
+//   vnc.touch('move', x, y, aspect);       // → piece: onInput(p, { type: 'touch', phase, x, y, aspect })  (x, y in 0..1)
 //   vnc.onMessage(d => ...);               // ← piece called vn.toPhone(p.id, d)
 //   vnc.onReady(({ player, piece }) => …)  // player = { id, name, color, index }; piece = { title, buttons, slug }
 //   vnc.vibrate(30);
@@ -75,9 +75,12 @@ const vnc = {
     else padTimer ??= setTimeout(flush, 33 - since);
   },
 
-  /** Send a touch event; x and y are 0..1 across your touch area. */
-  touch(phase, x, y) {
-    post({ t: 'input', d: { type: 'touch', phase, x: +(+x).toFixed(4), y: +(+y).toFixed(4) } });
+  /**
+   * Send a touch event; x and y are 0..1 across your touch area.
+   * aspect = area width / height, so the piece can undo the stretch (a portrait pad is about 0.5).
+   */
+  touch(phase, x, y, aspect = null) {
+    post({ t: 'input', d: { type: 'touch', phase, x: +(+x).toFixed(4), y: +(+y).toFixed(4), aspect: aspect && +(+aspect).toFixed(3) } });
   },
 
   onReady(fn) { handlers.ready.push(fn); if (isReady) fn({ player, piece }); },

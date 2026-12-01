@@ -119,7 +119,11 @@ export function dpad(parent) {
   return g;
 }
 
-/** A surface that sends touch start / move / end with x, y in 0..1. */
+/**
+ * A surface that sends touch start / move / end with x, y in 0..1 and the surface's
+ * aspect (width / height). Moves are sent at most ~30 times a second, and nothing is
+ * sent while the finger is held still. A cancelled touch sends 'end'.
+ */
 export function touchSurface(parent, { hint = 'Touch & drag here' } = {}) {
   const zone = el('div', 'pk-touch');
   zone.append(el('div', 'pk-touch-hint', hint));
@@ -127,7 +131,7 @@ export function touchSurface(parent, { hint = 'Touch & drag here' } = {}) {
   let last = 0;
   const send = (phase, e) => {
     const r = zone.getBoundingClientRect();
-    vnc.touch(phase, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    vnc.touch(phase, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r.width / r.height);
     const dot = el('div', 'pk-dot');
     dot.style.left = `${e.clientX - r.left}px`; dot.style.top = `${e.clientY - r.top}px`;
     zone.append(dot);
@@ -142,6 +146,7 @@ export function touchSurface(parent, { hint = 'Touch & drag here' } = {}) {
     send('move', e);
   });
   zone.addEventListener('pointerup', e => send('end', e));
+  zone.addEventListener('pointercancel', e => send('end', e));
   return zone;
 }
 

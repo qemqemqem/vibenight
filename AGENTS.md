@@ -23,14 +23,24 @@ git push -u origin my-piece && gh pr create --fill
 The dev view shows the projector with virtual phones beside it. Click a phone,
 then use arrows/WASD and Z/X. You can also open the piece directly at
 `http://localhost:7071/library/my-piece/`. Standalone, the SDK fakes a host:
-the keyboard is player 1 and the mouse acts as a touchpad.
+the keyboard is player 1 and the mouse acts as a touchpad. Sound starts after
+your first click there, because of the browser's autoplay rule.
+
+Standalone mode is simpler than the real thing: no lobby (`onStart` fires
+straight away), `vn.end()` only logs, and `vn.timeLeft()` is `Infinity`. Use the
+dev view to try the lobby and endings.
+
+Several people on one machine? Give each dev server its own ports:
+`PORT=7270 PIECES_PORT=7271 npm run dev -- my-piece` (the standalone URL then uses 7271).
+
+`npm run check` saves its screenshot to `.data/shots/<slug>.png`.
 
 ## What a piece is
 
 A folder `library/<slug>/` (slug: lowercase letters, digits, dashes) with:
 
 - `vibe.yaml`: metadata (below). Required.
-- `index.html`: the page shown full-screen on the projector. It must import the SDK and call `vn.ready()`.
+- `index.html`: the page shown full-screen on the projector. It must load the SDK (directly or from one of your own modules) and call `vn.ready()`.
 - Anything else you need: JS, images, sounds, models. No build step: the files are served as they are.
 - Optional: your own phone controller page (see Phone controllers).
 
@@ -80,6 +90,14 @@ Unknown keys are errors, so typos surface.
 overlay sits in the lower-left over your running piece, and its time counts
 against `seconds`. Afterwards it shrinks to a faint title tag.
 
+**The lobby** (`join: lobby`): people can join from the moment your piece
+appears (intro) until the countdown ends. The countdown ends early when `max`
+players have joined, or when a joined player taps "Start now" on their phone.
+Then `vn.onStart` fires. If fewer than `min` joined, the engine moves on. During
+the lobby the engine's info box stays full-size in the lower-left, showing the
+countdown and who's joined, so keep that corner free. Render the lobby as an
+attract mode: cars on the grid, a demo running.
+
 **Picking `ends`:** use `timer` for visuals and toys. Use `self` for games with a
 natural end, and call `vn.end({ winner })` when it comes; `seconds` is only the
 fallback. Phones can vote to skip anything, or vote "linger" (timer pieces get
@@ -91,32 +109,40 @@ more time) or "again" (self-ending pieces replay).
 import vn from '/sdk/vibenight.js';
 
 const c = vn.canvas();              // full-window 2D canvas: c.ctx, c.width, c.height (CSS px, tracks resizes)
-// vn.canvas({ context: 'webgl2' }) for a GL canvas (you handle the DPR scale then)
+// vn.canvas({ context: 'webgl2', background: '#000' }) for a raw GL canvas (you handle the DPR scale then)
 
-vn.onJoin(p => { /* p = { id, name, color, index } */ });
+vn.onJoin(p => { /* p = { id, name, color, index } */ });   // also called for players already in
 vn.onLeave(p => { });
 vn.onInput((p, input) => {
   // input.type === 'pad'    → { x, y, a, b, buttons }   x/y in -1..1, y positive = down
-  // input.type === 'touch'  → { phase: 'start'|'move'|'end', x, y }   x/y in 0..1
+  // input.type === 'touch'  → { phase: 'start'|'move'|'end', x, y, aspect }   x/y in 0..1 of the phone's pad
+  //                            aspect = pad width / height (≈0.5 on a portrait phone): multiply x by aspect
+  //                            to draw shapes unstretched. Moves come ≤30/s and stop while the finger is still.
   // input.type === 'custom' → { data }   from your own controller page
 });
 vn.pad(p.id);                       // latest pad state, for polling in your loop
 vn.players;                         // players right now
 vn.onStart(({ players }) => { });   // play begins (after any lobby); late registration still fires
-vn.onEnd(() => { });                // about 1 s before you're removed: fade out, stop sounds
+vn.onEnd(() => { });                // the engine is moving on (time up, skipped, or just after vn.end()):
+                                    // fade out, stop sounds. You stay visible ~1 s more (~6 s under the result box)
 vn.onReact((emoji, name) => { });   // audience reactions: one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀
                                     // (the engine already floats each one, with the sender's name, over your piece)
 
 vn.loop((dt, t) => { });            // rAF loop; dt in seconds (capped at 0.1)
 vn.timeLeft();                      // seconds until the engine moves on
-vn.toPhone(p.id, { text: 'Lap 2/3' });   // built-in controllers show `text`; your own get any data ('*' = all players)
+vn.toPhone(p.id, { text: 'Lap 2/3' });   // built-in controllers show `text` (≤ 80 chars); your own get any data ('*' = all players)
 vn.vibrate(p.id, 40);
-vn.end({ winner: 'Ada', message: 'Photo finish!', scores: [{ name: 'Ada', score: 3, color: '#f55' }] });
+vn.end({ winner: 'Ada', message: 'Photo finish!', scores: [{ name: 'Ada', score: '0:41.3', color: '#f55' }] });
+// The engine shows this in a result box in the centre for ~6 s, so don't draw your own winner banner.
+// winner ≤ 40 chars, message ≤ 120, up to 16 scores shown in the order given; score is a number or text ≤ 20.
 
 vn.audio();                         // shared AudioContext, already resumed
 vn.tone(440, 0.1, { type: 'square', gain: 0.15, slide: 880 });   // quick synth blip
 vn.rng(42);                         // seeded random → () => [0, 1); vn.rng() seeds from the clock
-vn.palette;                         // the player colours
+vn.palette;                         // the 12 player colours (they repeat after 12 players)
+vn.phase;                           // 'loading' | 'intro' | 'lobby' | 'playing' | 'outro'
+vn.inEngine;                        // false when opened standalone
+// vn.canvas() also returns c.canvas (the element) and c.dpr (its pixel ratio)
 vn.ready();                         // REQUIRED, once you're loaded
 ```
 
@@ -136,14 +162,33 @@ Rules of thumb:
 - **Sound is on.** Keep it reasonable, and stop it in `vn.onEnd`.
 - **No players is normal.** Look good with zero players (attract mode), and
   cope with players joining and leaving at any time.
-- **Draw your own scores and names**: the engine's overlays stay out of the
-  way, apart from a small title tag in the lower-left and an info box when you start.
+- **Draw your own scores and names**, and keep them clear of the engine's
+  overlays: the info box, then a faint title tag, in the **lower-left**; toasts
+  **top-right**; a vote count **bottom-centre**; a thin time bar along the
+  **bottom edge**; an optional QR code **bottom-right**; and a result box in the
+  **centre** after `vn.end()`. The top-left and top-centre are yours.
 
 ## Libraries
 
 Vendored, so no internet is needed: `import * as THREE from '/vendor/three.module.min.js';`
 CDN imports (esm.sh, unpkg, jsdelivr) work when the venue has internet, but
 vendoring a copy into your folder is safer.
+
+three.js: let three make its own canvas rather than using `vn.canvas()`:
+
+```js
+import * as THREE from '/vendor/three.module.min.js';
+import vn from '/sdk/vibenight.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+document.body.style.margin = '0';
+document.body.appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 100);
+const fit = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+fit(); addEventListener('resize', fit);
+// … build the scene, render once, then:
+vn.ready();
+```
 
 ## Phone controllers
 
@@ -189,8 +234,14 @@ Open `http://localhost:7071/library/<slug>/controller.html` directly to build it
 
 `vibenight/smoke` (engine/ci/smoke.js): loads the piece in a headless projector
 page with fake phones mashing buttons (and sending the odd reaction) for about
-10 s. It fails on: never calling `vn.ready()`, uncaught errors, freezing, or a
-blank screen (with the engine's overlays hidden).
+10 s. It fails on: not calling `vn.ready()` within 20 s, uncaught errors,
+freezing (no SDK heartbeat for 8 s), or a blank screen (screenshot about 6 s in,
+with the engine's overlays hidden).
+
+CI's Chromium has no GPU. WebGL, canvas filters and big blurs run in software,
+often at a few frames a second. That's fine as long as you don't block the main
+thread for seconds at a time or do heavy setup before `vn.ready()`. Drop costly
+effects if the frame rate is low.
 
 If both pass, the PR merges itself, usually about 5 minutes after you push. A
 bot comment on the PR explains any failure.

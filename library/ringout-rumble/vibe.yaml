@@ -19,10 +19,10 @@ players:
 
 intro:
   style: overlay
-  hint: Stick moves (up jumps, down drops) · stick + Attack aims hits · hold to charge · Special up = recovery
+  hint: Stick moves (up jumps, down drops) · stick + Attack aims hits · mash Shoot to fire · Special up = recovery
 
 tags: [fighting, brawler, platformer, game, party]
 notes: >
   Original platform fighter. Solo players get two CPU rivals; in the lobby, CPUs spar as an
   attract mode and joined players can warm up. Phone controller: joystick + Jump, Attack,
-  Special, Shield.
+  Special, Shield, Shoot.

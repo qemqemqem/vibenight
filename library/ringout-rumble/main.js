@@ -111,7 +111,8 @@ function startMatch() {
 }
 
 // ---- input --------------------------------------------------------------------------------
-const EDGE = { a: 'pAtk', 0: 'pAtk', b: 'pSpc', 1: 'pSpc', 2: 'pJmp', 3: 'pShd', up: 'pUp', down: 'pDown' };
+// pad buttons: 0 Attack · 1 Special · 2 Jump · 3 Shield · 4 Shoot
+const EDGE = { a: 'pAtk', 0: 'pAtk', b: 'pSpc', 1: 'pSpc', 2: 'pJmp', 3: 'pShd', 4: 'pSht', up: 'pUp', down: 'pDown' };
 
 function gatherEdges() {
   for (const f of G.fighters) {
@@ -124,6 +125,21 @@ function gatherEdges() {
   }
 }
 
+// Standalone (the SDK's fake host): key 5 is Shoot like on the phone page; C also shoots
+// for the keyboard player, the first human fighter.
+let cDown = false, cPress = false;
+if (!vn.inEngine) {
+  addEventListener('keydown', e => { if (e.code === 'KeyC' && !cDown) { cDown = true; cPress = true; } });
+  addEventListener('keyup', e => { if (e.code === 'KeyC') cDown = false; });
+}
+const keyPlayer = f => !vn.inEngine && f === humans()[0];
+const keyShoot = f => keyPlayer(f) && cDown;
+function keyShootPress(f) {
+  if (!keyPlayer(f) || !cPress) return false;
+  cPress = false;
+  return true;
+}
+
 function inputFor(f) {
   if (mode === 'finale') return NO_INPUT;
   if (f.cpu || autopilot) return cpuInput(f, G, rand);
@@ -132,8 +148,8 @@ function inputFor(f) {
   const b = pad.buttons ?? [];
   return {
     x: pad.x, y: pad.y,
-    atk: !!(b[0] || pad.a), spc: !!(b[1] || pad.b), jmp: !!b[2], shd: !!b[3],
-    pAtk: !!e.pAtk, pSpc: !!e.pSpc, pJmp: !!e.pJmp, pShd: !!e.pShd,
+    atk: !!(b[0] || pad.a), spc: !!(b[1] || pad.b), jmp: !!b[2], shd: !!b[3], sht: !!b[4] || keyShoot(f),
+    pAtk: !!e.pAtk, pSpc: !!e.pSpc, pJmp: !!e.pJmp, pShd: !!e.pShd, pSht: !!e.pSht || keyShootPress(f),
     pUp: !!e.pUp, pDown: !!e.pDown,
   };
 }

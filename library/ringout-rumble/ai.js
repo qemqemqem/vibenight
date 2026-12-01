@@ -2,16 +2,16 @@
 // phone sends. Reaction time and aggression scale with f.skill (0..1).
 import { MAIN, inPlay, BODY_H } from './game.js';
 
-const KEYS = ['atk', 'spc', 'jmp', 'shd'];
-const P = { atk: 'pAtk', spc: 'pSpc', jmp: 'pJmp', shd: 'pShd' };
+const KEYS = ['atk', 'spc', 'jmp', 'shd', 'sht'];
+const P = { atk: 'pAtk', spc: 'pSpc', jmp: 'pJmp', shd: 'pShd', sht: 'pSht' };
 
 const offstage = f => f.x < MAIN.x0 - 4 || f.x > MAIN.x1 + 4 || f.y > MAIN.y0 + 30;
 
 export function cpuInput(f, G, rand) {
-  const ai = f.ai ??= { cd: 0, hold: { atk: 0, spc: 0, jmp: 0, shd: 0 }, x: 0, y: 0, yHold: 0, jumpCd: 0, recCd: 0 };
+  const ai = f.ai ??= { cd: 0, hold: { atk: 0, spc: 0, jmp: 0, shd: 0, sht: 0 }, x: 0, y: 0, yHold: 0, jumpCd: 0, recCd: 0 };
   // noTap: CPUs jump with the button, so aiming up never burns their double jump
-  const inp = { x: 0, y: 0, atk: false, spc: false, jmp: false, shd: false, noTap: true, forceDown: true,
-    pAtk: false, pSpc: false, pJmp: false, pShd: false, pUp: false, pDown: false };
+  const inp = { x: 0, y: 0, atk: false, spc: false, jmp: false, shd: false, sht: false, noTap: true, forceDown: true,
+    pAtk: false, pSpc: false, pJmp: false, pShd: false, pSht: false, pUp: false, pDown: false };
   const press = (k, frames) => {
     if (ai.hold[k] <= 0) inp[P[k]] = true;
     ai.hold[k] = Math.max(ai.hold[k], frames);
@@ -127,7 +127,7 @@ export function cpuInput(f, G, rand) {
     if (Math.abs(edge - f.x) > 40) ai.x = Math.sign(edge - f.x);
     else {
       ai.x = 0;
-      if (rand() < 0.35) { aim(face * 0.33, 0, 4); press('spc', 3 + Math.round(rand() * 20)); }
+      if (rand() < 0.35) { aim(face * 0.33, 0, 4); press('sht', 3 + Math.round(rand() * 20)); }
     }
     guardEdges();
     return finish();
@@ -152,7 +152,7 @@ export function cpuInput(f, G, rand) {
     ai.x = face * (adx > 220 ? 1 : 0.75);
     if (dy < -110 && adx < 340 && ai.jumpCd <= 0) { press('jmp', 3); ai.jumpCd = 30; }
     else if (dy > 110 && f.ground.plat && rand() < 0.7) { aim(0, 1, 6); inp.pDown = true; }
-    else if (adx > 420 && Math.abs(dy) < 90 && rand() < 0.22 * f.skill) { aim(face * 0.33, 0, 4); press('spc', 3 + Math.round(rand() * 30)); }
+    else if (adx > 420 && Math.abs(dy) < 90 && rand() < 0.22 * f.skill) { aim(face * 0.33, 0, 4); press('sht', 3 + Math.round(rand() * 30)); }
     else if (rand() < 0.04) { press('jmp', 3); ai.jumpCd = 30; }
   } else {
     // in the air

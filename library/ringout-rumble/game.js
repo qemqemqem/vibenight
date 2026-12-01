@@ -65,7 +65,7 @@ export function makeFighter({ id, name, color, cpu = false, playerId = null, loo
     rollDir: 0, dodgeVx: 0, dodgeVy: 0, upHeld: false, downHeld: false, sideHeld: false, tapUp: false, tapDown: false, tapSide: 0,
     damage: 0, stocks, kos: 0, falls: 0, dealt: 0, place: 0,
     lastHitBy: null, lastHitF: -9999,
-    buf: { atk: 0, spc: 0, jmp: 0, shd: 0 },
+    buf: { atk: 0, spc: 0, jmp: 0, shd: 0, sht: 0 },
     // looks (drawn by draw.js)
     squash: 0, flash: 0, hurtT: 0, spin: 0, trail: [], eye: 0, ai: null,
     // items: a bomb held overhead, and frames left on a power-up
@@ -100,8 +100,9 @@ export const inPlay = f => f.state !== 'out' && f.state !== 'ko';
 export const actionable = f => f.state === 'normal';
 
 // ---- input ------------------------------------------------------------------------------
-// inp: { x, y, atk, spc, jmp, shd, pAtk, pSpc, pJmp, pShd, pUp, pDown } (+ noTap/forceDown from CPUs)
-export const NO_INPUT = Object.freeze({ x: 0, y: 0, atk: false, spc: false, jmp: false, shd: false });
+// inp: { x, y, atk, spc, jmp, shd, sht, pAtk, pSpc, pJmp, pShd, pSht, pUp, pDown } (+ noTap/forceDown from CPUs)
+// sht/pSht: the Shoot button, which always fires the projectile whatever the stick says
+export const NO_INPUT = Object.freeze({ x: 0, y: 0, atk: false, spc: false, jmp: false, shd: false, sht: false });
 
 export function dirOf(inp) {
   const ax = Math.abs(inp.x), ay = Math.abs(inp.y);
@@ -113,7 +114,7 @@ export function dirOf(inp) {
 function startMove(f, name, G) {
   f.state = 'attack'; f.st = 0;
   f.move = MOVES[name]; f.mf = 0; f.charge = 0; f.hitIds.clear();
-  f.buf.atk = f.buf.spc = 0;
+  f.buf.atk = f.buf.spc = f.buf.sht = 0;
   G.events.push({ type: 'swing', f, move: name });
 }
 
@@ -153,6 +154,12 @@ function special(f, inp, G) {
   return true;
 }
 
+// The Shoot button: a neutral special in the stick's direction, never a dash or recovery.
+function shoot(f, inp, G) {
+  if (Math.abs(inp.x) > 0.3) f.facing = sign(inp.x);
+  startMove(f, 'shot', G);
+}
+
 function jump(f, G) {
   f.ground = null;
   f.vy = -JUMP_V;
@@ -177,7 +184,8 @@ function airJump(f, inp, G) {
 // ---- stepping ---------------------------------------------------------------------------
 function noteInput(f, inp) {
   const b = f.buf;
-  for (const k of ['atk', 'spc', 'jmp', 'shd']) if (b[k] > 0) b[k]--;
+  for (const k of ['atk', 'spc', 'jmp', 'shd', 'sht']) if (b[k] > 0) b[k]--;
+  if (inp.pSht) b.sht = BUF;
   if (inp.pAtk) b.atk = BUF;
   if (inp.pSpc) b.spc = BUF;
   if (inp.pJmp) b.jmp = BUF;
@@ -228,7 +236,7 @@ function stepFighter(f, inp, G) {
   switch (f.state) {
     case 'respawn': {
       f.vx = f.vy = f.lvx = f.lvy = 0;
-      const moved = Math.abs(inp.x) > 0.4 || Math.abs(inp.y) > 0.4 || inp.pAtk || inp.pSpc || inp.pJmp || inp.pShd;
+      const moved = Math.abs(inp.x) > 0.4 || Math.abs(inp.y) > 0.4 || inp.pAtk || inp.pSpc || inp.pJmp || inp.pShd || inp.pSht;
       if (moved || f.st > 170) {
         f.state = 'normal'; f.st = 0;
         f.invuln = Math.max(f.invuln, 70);
@@ -342,6 +350,7 @@ function groundActions(f, inp, G) {
   if (wantsJump(f, inp)) { f.buf.jmp = 0; f.state = 'squat'; f.st = 0; return; }
   if (f.buf.atk > 0) { groundAttack(f, inp, G); return; }
   if (f.buf.spc > 0) { special(f, inp, G); return; }
+  if (f.buf.sht > 0) { shoot(f, inp, G); return; }
   if (f.tapDown && f.ground?.plat) f.dropWait = 4;
 }
 
@@ -349,6 +358,7 @@ function airActions(f, inp, G) {
   if (wantsJump(f, inp) && f.jumps > 0) { airJump(f, inp, G); return; }
   if (f.buf.atk > 0) { airAttack(f, inp, G); return; }
   if (f.buf.spc > 0) { if (special(f, inp, G)) return; f.buf.spc = 0; }
+  if (f.buf.sht > 0) { shoot(f, inp, G); return; }
   if (f.buf.shd > 0 && f.dodgeOk) {
     f.buf.shd = 0; f.dodgeOk = false;
     const m = Math.hypot(inp.x, inp.y);
@@ -370,7 +380,7 @@ function runMove(f, inp, G) {
   let grav = 1;
   // charging: hold the button to stay on chargeAt
   if (m.chargeAt !== undefined && f.mf === m.chargeAt) {
-    const held = m === MOVES.shot ? inp.spc : inp.atk;
+    const held = m === MOVES.shot ? inp.spc || inp.sht : inp.atk;
     if (held && f.charge < CHARGE_MAX) {
       f.charge++;
       if (f.charge === 1) G.events.push({ type: 'charge', f });

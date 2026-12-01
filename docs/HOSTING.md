@@ -65,6 +65,9 @@ The definitions live in `engine/server/settings.js`; adding a knob there adds it
 
 ### How the rotation picks
 
+Phones show the real lineup under **Up next**: the shuffle pick is rolled ahead
+of time, so what they see is what plays.
+
 1. Someone's **Play next** request, in order, one slot per phone.
 2. **Fresh** pieces: merged or updated since they last played.
 3. A weighted **shuffle** that avoids the last three pieces. The weight goes up

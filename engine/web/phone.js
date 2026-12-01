@@ -130,10 +130,19 @@ function setState(s) {
   $('#linger').classList.toggle('on', mine.linger);
   for (const b of document.querySelectorAll('[data-rate]')) b.classList.toggle('on', b.dataset.rate === mine.rate);
 
-  // queue
-  $('#queue').innerHTML = s.queue.length
-    ? s.queue.map(q => `<li><b>${esc(q.title)}</b> · ${esc(q.byName)}</li>`).join('')
-    : '<li>Shuffle — pick something!</li>';
+  // up next: requests, fresh pieces, then the shuffle pick
+  const why = u => ({
+    requested: `🙋 ${esc(u.byName)} asked for it`,
+    fresh: '🆕 just merged',
+    again: '🔁 one more time',
+    shuffle: '🎲 shuffle',
+  }[u.why] ?? '');
+  $('#queue').innerHTML = (s.upNext ?? []).map(u => `<li>
+      ${u.thumb
+        ? `<img src="${esc(piecesOrigin)}/library/${esc(u.slug)}/${esc(u.thumb)}?v=${esc(u.version)}" alt="">`
+        : `<div class="ph" style="background:${gradientFor(u.slug)}">${esc(initials(u.title))}</div>`}
+      <div><b>${esc(u.title)}</b><small>${why(u)}</small></div></li>`).join('')
+    || '<li class="none">Nothing lined up yet</li>';
 
   // controller
   if (padOpen && (!p || p.playId !== padFor || !joined || s.phase === 'outro')) closePad();

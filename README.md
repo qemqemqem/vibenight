@@ -15,7 +15,7 @@ Scan the QR code at the party and you get:
 
 - 🔥 👍 👎 to rate whatever's on screen, plus ⏭ **Skip** and ⏳ **Linger**.
 - Emoji reactions that float up the big screen (some pieces react to them).
-- **Pick something to play next** from the library.
+- **Up next**: what's coming, with thumbnails. **Pick something to play next** from the library.
 - A **controller** when a game wants players: a joystick, buttons, a touchpad,
   or whatever the piece's author dreamed up.
 

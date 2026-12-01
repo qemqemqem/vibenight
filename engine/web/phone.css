@@ -43,9 +43,13 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .rate button { font-size: 1.8em; padding: 0.4em; }
 .react button { font-size: 1.4em; padding: 0.35em 0; }
 .count { color: var(--dim); font-size: 0.85em; }
-#queue { margin: 0.5em 0 0.8em; padding-left: 1.4em; color: var(--dim); }
-#queue li { margin: 0.2em 0; }
-#queue b { color: var(--fg); }
+#queue { list-style: none; margin: 0.6em 0 0.8em; padding: 0; display: grid; gap: 0.5em; }
+#queue li { display: flex; align-items: center; gap: 0.7em; }
+#queue img, #queue .ph { width: 72px; height: 40px; border-radius: 8px; object-fit: cover; flex: none; background: #000; }
+#queue .ph { display: flex; align-items: center; justify-content: center; font-weight: 900; color: rgba(255, 255, 255, 0.85); }
+#queue b { display: block; font-size: 0.98em; }
+#queue small { color: var(--dim); font-size: 0.8em; }
+#queue .none { color: var(--dim); }
 #pick { width: 100%; }
 .conn { position: fixed; bottom: 1em; left: 50%; transform: translateX(-50%); background: #3a1d1d; padding: 0.4em 1em; border-radius: 999px; }
 

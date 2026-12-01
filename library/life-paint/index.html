@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Life Paint</title>
+</head>
+<body>
+<script type="module">
+  // Life Paint: multi-colour Game of Life (B3/S23 on a torus).
+  // Every live cell has an owner colour; a birth takes the majority colour of
+  // its three parents. Phones (touchpad) paint blobs of their player's colour.
+  // With nobody playing, muted "wild" colours keep the board alive, and any
+  // area that dies out or freezes gets re-seeded.
+  import vn from '/sdk/vibenight.js';
+
+  const BG = '#05060c';
+  const c = vn.canvas({ background: BG });
+  const ctx = c.ctx;
+
+  // ---- tuning ---------------------------------------------------------------
+  const GENS_PER_SEC = 14;
+  const TRAIL = 9;              // generations a dead cell keeps glowing
+  const BRUSH = 3;              // brush radius, in cells
+  const REGION = 20;            // re-seed bookkeeping works on REGION×REGION cell blocks
+  const WILD = ['#4b5785', '#3b6f72', '#6a5682'];   // dusty and dim, so player colours pop
+  const FIRST_PLAYER_OWNER = WILD.length + 1;       // owner 0 = dead, 1..3 = wild
+
+  // ---- colour tables (packed RGBA for a Uint32 view of ImageData) --------------
+  const ownerHex = new Array(256).fill('#ffffff');
+  const ownerSrc = new Array(256).fill(null);         // the CSS colour each owner was set from
+  const liveCol = new Uint32Array(256 * 3);           // young → mature
+  const trailCol = new Uint32Array(256 * (TRAIL + 1));
+  const pack = (r, g, b, a = 255) => ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
+  let colorBoost = 1;                                 // raised when the bloom is dropped
+
+  function toRgb(color) {
+    // Let the canvas normalise any CSS colour to #rrggbb.
+    ctx.fillStyle = '#000';
+    ctx.fillStyle = color;
+    const h = ctx.fillStyle;
+    if (!/^#[0-9a-f]{6}$/i.test(h)) throw new Error(`life-paint: cannot parse colour ${color}`);
+    return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  }
+
+  function setOwnerColor(o, color) {
+    ownerSrc[o] = color;
+    const rgb = toRgb(color);
+    ownerHex[o] = `rgb(${rgb})`;
+    const [r, g, b] = rgb.map(v => Math.min(255, v * colorBoost));
+    const mix = (k) => pack(r + (255 - r) * k | 0, g + (255 - g) * k | 0, b + (255 - b) * k | 0);
+    const flash = o < FIRST_PLAYER_OWNER ? 0.18 : 0.6;   // newborn player cells flash near-white
+    liveCol[o * 3] = mix(flash);
+    liveCol[o * 3 + 1] = mix(flash / 2);
+    liveCol[o * 3 + 2] = mix(0);
+    for (let f = 1; f <= TRAIL; f++) {
+      const k = Math.pow(f / TRAIL, 1.6) * 0.5;
+      trailCol[o * (TRAIL + 1) + f] = pack(r * k | 0, g * k | 0, b * k | 0);
+    }
+  }
+  WILD.forEach((hex, i) => setOwnerColor(i + 1, hex));
+
+  // ---- players ---------------------------------------------------------------
+  const people = new Map();      // id → { name, color, owner, x, y, down, lastTouch, lastStamp }
+  const ownerOf = new Map();     // player id → owner slot (kept after leaving, so cells keep colour)
+  let nextOwner = FIRST_PLAYER_OWNER;
+
+  function ownerFor(p) {
+    let o = ownerOf.get(p.id);
+    if (o === undefined) {
+      o = nextOwner;
+      nextOwner = nextOwner >= 255 ? FIRST_PLAYER_OWNER : nextOwner + 1;
+      ownerOf.set(p.id, o);
+    }
+    setOwnerColor(o, p.color);
+    return o;
+  }
+
+  vn.onJoin(p => {
+    people.set(p.id, { name: p.name, color: p.color, owner: ownerFor(p), x: 0.5, y: 0.5, down: false, lastTouch: -99, lastStamp: 0 });
+    vn.toPhone(p.id, { text: 'Drag on the pad to paint life in your colour!' });
+  });
+  vn.onLeave(p => people.delete(p.id));
+
+  // ---- the grid ------------------------------------------------------------------
+  let W = 0, H = 0, cell = 8, C = 0, R = 0, N = 0;
+  let g, nx, age, fade, fadeOwner;
+  let sim, simCtx, img, px;
+  let glowA, glowACtx, glowB, glowBCtx;
+  let gridPattern;
+  let RC, RR, colReg, rowReg, regArea, regLive, regBirths, regIdle, regPaint;
+  const counts = new Uint32Array(256);
+  let rs = (Math.random() * 2 ** 31) | 1;     // xorshift state for tie-breaks
+  let clock = 0;                              // seconds since start
+
+  function canvas(w, h) {
+    const el = document.createElement('canvas');
+    el.width = Math.max(1, w); el.height = Math.max(1, h);
+    return el;
+  }
+
+  function setup() {
+    W = c.width; H = c.height;
+    cell = Math.max(5, Math.round(Math.sqrt(W * H / 26000)));
+    C = Math.ceil(W / cell); R = Math.ceil(H / cell); N = C * R;
+    g = new Uint8Array(N); nx = new Uint8Array(N); age = new Uint8Array(N);
+    fade = new Uint8Array(N); fadeOwner = new Uint8Array(N);
+
+    sim = canvas(C, R);
+    simCtx = sim.getContext('2d');
+    img = simCtx.createImageData(C, R);
+    px = new Uint32Array(img.data.buffer);
+    glowA = canvas(C >> 1, R >> 1); glowACtx = glowA.getContext('2d');
+    glowB = canvas(C >> 2, R >> 2); glowBCtx = glowB.getContext('2d');
+
+    const tile = canvas(cell, cell);
+    const t = tile.getContext('2d');
+    t.fillStyle = 'rgba(0,0,0,0.5)';
+    t.fillRect(cell - 1, 0, 1, cell);
+    t.fillRect(0, cell - 1, cell, 1);
+    gridPattern = ctx.createPattern(tile, 'repeat');
+
+    RC = Math.ceil(C / REGION); RR = Math.ceil(R / REGION);
+    colReg = new Uint16Array(C); rowReg = new Uint16Array(R);
+    for (let x = 0; x < C; x++) colReg[x] = (x / REGION) | 0;
+    for (let y = 0; y < R; y++) rowReg[y] = ((y / REGION) | 0) * RC;
+    regArea = new Uint32Array(RC * RR);
+    for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) regArea[rowReg[y] + colReg[x]]++;
+    regLive = new Uint32Array(RC * RR); regBirths = new Uint32Array(RC * RR);
+    regIdle = new Uint8Array(RC * RR); regPaint = new Float32Array(RC * RR).fill(-99);
+
+    seedAll();
+  }
+
+  // Random soup in a few big wild-colour territories.
+  function seedAll() {
+    const centers = Array.from({ length: 6 }, (_, i) => ({ x: Math.random() * C, y: Math.random() * R, o: 1 + (i % WILD.length) }));
+    for (let y = 0; y < R; y++) {
+      for (let x = 0; x < C; x++) {
+        if (Math.random() > 0.3) continue;
+        let best = 0, bd = Infinity;
+        for (const k of centers) {
+          const d = (k.x - x) ** 2 + (k.y - y) ** 2;
+          if (d < bd) { bd = d; best = k.o; }
+        }
+        const i = y * C + x;
+        g[i] = best; age[i] = 2;
+      }
+    }
+  }
+
+  function step() {
+    counts.fill(0);
+    regLive.fill(0);
+    for (let y = 0; y < R; y++) {
+      const up = ((y + R - 1) % R) * C, mid = y * C, dn = ((y + 1) % R) * C;
+      const rrow = rowReg[y];
+      for (let x = 0; x < C; x++) {
+        const l = x ? x - 1 : C - 1, r = x < C - 1 ? x + 1 : 0;
+        let n = 0, a = 0, b = 0, d = 0, o;
+        // Count live neighbours and remember the first three owners.
+        o = g[up + l];  if (o) { if (n === 0) a = o; else if (n === 1) b = o; else if (n === 2) d = o; n++; }
+        o = g[up + x];  if (o) { if (n === 0) a = o; else if (n === 1) b = o; else if (n === 2) d = o; n++; }
+        o = g[up + r];  if (o) { if (n === 0) a = o; else if (n === 1) b = o; else if (n === 2) d = o; n++; }
+        o = g[mid + l]; if (o) { if (n === 0) a = o; else if (n === 1) b = o; else if (n === 2) d = o; n++; }
+        o = g[mid + r]; if (o) { if (n === 0) a = o; else if (n === 1) b = o; else if (n === 2) d = o; n++; }
+        o = g[dn + l];  if (o) { if (n === 0) a = o; else if (n === 1) b = o; else if (n === 2) d = o; n++; }
+        o = g[dn + x];  if (o) { if (n === 0) a = o; else if (n === 1) b = o; else if (n === 2) d = o; n++; }
+        o = g[dn + r];  if (o) { if (n === 0) a = o; else if (n === 1) b = o; else if (n === 2) d = o; n++; }
+
+        const i = mid + x, cur = g[i];
+        let next = 0;
+        if (cur) {
+          if (n === 2 || n === 3) next = cur;
+        } else if (n === 3) {
+          if (a === b || a === d) next = a;
+          else if (b === d) next = b;
+          else { rs ^= rs << 13; rs ^= rs >>> 17; rs ^= rs << 5; const k = (rs >>> 0) % 3; next = k === 0 ? a : k === 1 ? b : d; }
+        }
+        nx[i] = next;
+        if (next) {
+          const reg = rrow + colReg[x];
+          regLive[reg]++;
+          counts[next]++;
+          if (cur) { if (age[i] < 255) age[i]++; }
+          else { age[i] = 0; regBirths[reg]++; }
+          fade[i] = 0;
+        } else if (cur) {
+          fade[i] = TRAIL; fadeOwner[i] = cur;
+        } else if (fade[i]) {
+          fade[i]--;
+        }
+      }
+    }
+    const t = g; g = nx; nx = t;
+  }
+
+  // ---- re-seeding areas that die out or freeze ---------------------------------
+  function checkRegions() {
+    const idle = [];
+    for (let r = 0; r < regArea.length; r++) {
+      const area = regArea[r];
+      const births = regBirths[r];   // births over the last second
+      regBirths[r] = 0;
+      if (clock - regPaint[r] < 4) { regIdle[r] = 0; continue; }
+      if (regLive[r] < area * 0.03 || births < area * 0.05) regIdle[r]++;
+      else regIdle[r] = 0;
+      if (regIdle[r] >= 3) idle.push(r);
+    }
+    // A couple per second, so it reads as life creeping back, not flicker.
+    for (let k = 0; k < 2 && idle.length; k++) {
+      const r = idle.splice((Math.random() * idle.length) | 0, 1)[0];
+      reseed(r);
+      regIdle[r] = 0;
+    }
+  }
+
+  function reseed(r) {
+    const rx = (r % RC) * REGION, ry = ((r / RC) | 0) * REGION;
+    const cx = rx + Math.random() * REGION, cy = ry + Math.random() * REGION;
+    const rad = REGION * 0.6, o = 1 + ((Math.random() * WILD.length) | 0);
+    for (let dy = -rad; dy <= rad; dy++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        if (dx * dx + dy * dy > rad * rad || Math.random() > 0.36) continue;
+        const x = ((Math.round(cx + dx) % C) + C) % C, y = ((Math.round(cy + dy) % R) + R) % R;
+        const i = y * C + x;
+        if (!g[i]) { g[i] = o; age[i] = 1; fade[i] = 0; }
+      }
+    }
+  }
+
+  // ---- painting from phones ----------------------------------------------------
+  function stamp(owner, cx, cy, density) {
+    const rad2 = BRUSH * BRUSH + 1;
+    for (let dy = -BRUSH; dy <= BRUSH; dy++) {
+      for (let dx = -BRUSH; dx <= BRUSH; dx++) {
+        if (dx * dx + dy * dy > rad2 || Math.random() > density) continue;
+        const x = ((Math.round(cx) + dx) % C + C) % C, y = ((Math.round(cy) + dy) % R + R) % R;
+        const i = y * C + x;
+        g[i] = owner; age[i] = 0; fade[i] = 0;
+      }
+    }
+    const rx = Math.min(C - 1, Math.max(0, Math.round(cx))), ry = Math.min(R - 1, Math.max(0, Math.round(cy)));
+    regPaint[rowReg[ry] + colReg[rx]] = clock;
+  }
+
+  let lastBlip = 0;
+  vn.onInput((p, input) => {
+    if (input.type !== 'touch' || !C) return;
+    const me = people.get(p.id);
+    if (!me) return;
+    const cx = input.x * W / cell, cy = input.y * H / cell;
+    if (input.phase === 'end') { me.down = false; me.lastTouch = clock; return; }
+    const px0 = me.x * W / cell, py0 = me.y * H / cell;
+    const jump = Math.hypot(input.x - me.x, input.y - me.y);
+    if (input.phase === 'move' && me.down && jump < 0.2) {
+      // Fill the gap since the last sample so fast strokes stay continuous.
+      const dist = Math.hypot(cx - px0, cy - py0);
+      const steps = Math.max(1, Math.ceil(dist / 1.5));
+      for (let s = 1; s <= steps; s++) stamp(me.owner, px0 + (cx - px0) * s / steps, py0 + (cy - py0) * s / steps, 0.3);
+    } else {
+      stamp(me.owner, cx, cy, 0.5);
+      if (clock - lastBlip > 0.12 && !ending) {
+        lastBlip = clock;
+        vn.tone(330 + (1 - input.y) * 660, 0.09, { type: 'sine', gain: 0.05 });
+      }
+    }
+    me.x = input.x; me.y = input.y;
+    me.down = true; me.lastTouch = clock; me.lastStamp = clock;
+  });
+
+  // ---- tally + phone updates -------------------------------------------------------
+  let tally = [];
+  function updateTally() {
+    const groups = new Map();   // colour → { color, names, n }
+    for (const me of people.values()) {
+      let gr = groups.get(me.color);
+      if (!gr) groups.set(me.color, gr = { color: me.color, names: [], n: 0, owners: new Set() });
+      gr.names.push(me.name);
+      gr.owners.add(me.owner);
+    }
+    for (const gr of groups.values()) for (const o of gr.owners) gr.n += counts[o];
+    let wild = 0;
+    for (let o = 1; o < FIRST_PLAYER_OWNER; o++) wild += counts[o];
+    tally = [...groups.values()].sort((a, b) => b.n - a.n);
+    tally.total = Math.max(1, tally.reduce((s, gr) => s + gr.n, wild));
+    tally.wild = wild;
+  }
+
+  function updatePhones() {
+    const ranked = [...people.entries()].map(([id, me]) => ({ id, n: counts[me.owner] })).sort((a, b) => b.n - a.n);
+    ranked.forEach((r, k) => {
+      vn.toPhone(r.id, { text: `${r.n} live cells · #${k + 1} of ${ranked.length}` });
+    });
+  }
+
+  // ---- drawing ---------------------------------------------------------------------------
+  function render() {
+    for (let i = 0; i < N; i++) {
+      const o = g[i];
+      if (o) { const a = age[i]; px[i] = liveCol[o * 3 + (a < 2 ? a : 2)]; }
+      else if (fade[i]) px[i] = trailCol[fadeOwner[i] * (TRAIL + 1) + fade[i]];
+      else px[i] = 0;
+    }
+    simCtx.putImageData(img, 0, 0);
+
+    const gw = C * cell, gh = R * cell;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = fadeOut;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sim, 0, 0, gw, gh);
+    ctx.fillStyle = gridPattern;
+    ctx.fillRect(0, 0, W, H);
+
+    // Bloom: downsample twice, then add the blurry copies back on top.
+    if (bloom) {
+      glowACtx.imageSmoothingEnabled = true; glowACtx.imageSmoothingQuality = 'high';
+      glowBCtx.imageSmoothingEnabled = true; glowBCtx.imageSmoothingQuality = 'high';
+      glowACtx.clearRect(0, 0, glowA.width, glowA.height);
+      glowACtx.drawImage(sim, 0, 0, glowA.width, glowA.height);
+      glowBCtx.clearRect(0, 0, glowB.width, glowB.height);
+      glowBCtx.drawImage(glowA, 0, 0, glowB.width, glowB.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.55 * fadeOut;
+      ctx.drawImage(glowB, 0, 0, gw, gh);
+      ctx.globalAlpha = 0.3 * fadeOut;
+      ctx.drawImage(glowA, 0, 0, gw, gh);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = fadeOut;
+    }
+
+    drawCursors();
+    drawTally();
+    if (people.size === 0) drawAttract();
+    ctx.globalAlpha = 1;
+  }
+
+  const fontPx = () => Math.max(14, Math.round(H * 0.024));
+
+  function drawCursors() {
+    const fs = fontPx();
+    ctx.font = `800 ${fs}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineJoin = 'round';
+    for (const me of people.values()) {
+      const since = clock - me.lastTouch;
+      if (since > 2.2) continue;
+      const a = since < 1.2 ? 1 : 1 - (since - 1.2) / 1.0;
+      const x = me.x * W, y = me.y * H, rad = (BRUSH + 1.5) * cell;
+      ctx.globalAlpha = a * fadeOut;
+      ctx.strokeStyle = me.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      const ly = Math.max(fs + 4, y - rad - 6);
+      const lx = Math.min(W - 60, Math.max(60, x));
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.strokeText(me.name, lx, ly);
+      ctx.fillStyle = me.color;
+      ctx.fillText(me.name, lx, ly);
+    }
+    ctx.globalAlpha = fadeOut;
+  }
+
+  function drawTally() {
+    if (!tally.length) return;
+    const fs = Math.max(13, Math.round(H * 0.02));
+    const rows = tally.slice(0, 6);
+    const pad = fs * 0.7, rowH = fs * 1.9, w = Math.max(220, W * 0.17);
+    const h = pad * 2 + rowH * (rows.length + 1);
+    const x0 = Math.max(16, W * 0.015), y0 = Math.max(16, H * 0.025);
+    ctx.fillStyle = 'rgba(6,6,14,0.78)';
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, w, h, fs * 0.6);
+    ctx.fill();
+    ctx.textBaseline = 'alphabetic';
+    const line = (y, color, label, n) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x0 + pad + fs * 0.35, y - fs * 0.35, fs * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = `700 ${fs}px system-ui, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#f2f2f8';
+      ctx.fillText(label, x0 + pad + fs * 1.1, y, w - pad * 2 - fs * 4.5);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#c8c8d8';
+      ctx.fillText(String(n), x0 + w - pad, y);
+      // share bar
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.8 * fadeOut;
+      ctx.fillRect(x0 + pad, y + fs * 0.3, (w - pad * 2) * (n / tally.total), Math.max(2, fs * 0.18));
+      ctx.globalAlpha = fadeOut;
+    };
+    rows.forEach((gr, k) => {
+      const label = gr.names.length > 1 ? `${gr.names[0]} +${gr.names.length - 1}` : gr.names[0];
+      line(y0 + pad + rowH * (k + 0.6), gr.color, label, gr.n);
+    });
+    line(y0 + pad + rowH * (rows.length + 0.6), ownerHex[1], 'wild', tally.wild);
+  }
+
+  function drawAttract() {
+    const fs = Math.max(18, Math.round(H * 0.032));
+    ctx.font = `800 ${fs}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.globalAlpha = (0.55 + 0.35 * Math.sin(clock * 2)) * fadeOut;
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+    const msg = 'Join on your phone and draw some life';
+    ctx.strokeText(msg, W / 2, H * 0.04);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(msg, W / 2, H * 0.04);
+    ctx.globalAlpha = fadeOut;
+  }
+
+  // ---- main loop -----------------------------------------------------------------------
+  let ending = false, fadeOut = 1;
+  vn.onEnd(() => { ending = true; });
+
+  // The bloom's full-screen smooth upscales are the one costly thing on a
+  // machine without GPU canvas (they are ~free with one). If the frame rate
+  // stays low, drop the bloom for the rest of the play and keep the crisp cells.
+  let bloom = true, winStart = performance.now(), winFrames = 0, slowWins = 0;
+  function watchFrameRate() {
+    winFrames++;
+    const now = performance.now();
+    if (now - winStart < 1500) return;
+    const fps = winFrames * 1000 / (now - winStart);
+    slowWins = fps < 28 && clock > 3 ? slowWins + 1 : 0;
+    if (slowWins >= 2) dropBloom();
+    winStart = now; winFrames = 0;
+  }
+  function dropBloom() {
+    bloom = false;
+    colorBoost = 1.35;     // brighter cells make up for the missing glow
+    ownerSrc.forEach((color, o) => { if (color) setOwnerColor(o, color); });
+  }
+
+  let acc = 0, secTimer = 0, phoneTimer = 0;
+  setup();
+  updateTally();
+
+  vn.loop(dt => {
+    if (c.width !== W || c.height !== H) setup();
+    clock += dt;
+    if (ending) fadeOut = Math.max(0, fadeOut - dt);
+    if (bloom) watchFrameRate();
+
+    // Holding a finger still keeps spraying cells.
+    for (const me of people.values()) {
+      if (!me.down) continue;
+      if (clock - me.lastTouch > 1.5) { me.down = false; continue; }
+      if (clock - me.lastStamp > 0.1) {
+        stamp(me.owner, me.x * W / cell, me.y * H / cell, 0.2);
+        me.lastStamp = clock;
+      }
+    }
+
+    acc += dt;
+    let gens = 0;
+    while (acc >= 1 / GENS_PER_SEC && gens < 3) { step(); acc -= 1 / GENS_PER_SEC; gens++; }
+    if (gens === 3) acc = 0;
+
+    secTimer += dt;
+    if (secTimer >= 1) { secTimer = 0; checkRegions(); }
+    if (gens) updateTally();
+    phoneTimer += dt;
+    if (phoneTimer >= 2) { phoneTimer = 0; updatePhones(); }
+
+    render();
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

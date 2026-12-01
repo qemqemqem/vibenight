@@ -1,0 +1,19 @@
+title: Life Paint
+author: qemqemqem
+description: Conway's Game of Life in colour. Paint living cells from your phone; each newborn cell takes the colour of most of its parents, so your colour spreads, clashes and dies.
+
+ends: timer
+seconds: 90
+
+controller: touchpad
+players:
+  min: 0
+  max: 32
+  join: anytime
+
+intro:
+  style: overlay
+  seconds: 12
+  hint: Join on your phone, then drag your finger to paint living cells in your colour
+
+tags: [game-of-life, cellular-automaton, drawing]

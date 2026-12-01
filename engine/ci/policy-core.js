@@ -12,9 +12,9 @@
 import { parseManifest, canEdit, SLUG_RE } from '../server/manifest.js';
 
 export const LIMITS = {
-  fileBytes: 10 * 1024 * 1024,
-  pieceBytes: 30 * 1024 * 1024,
-  pieceFiles: 500,
+  fileBytes: 25 * 1024 * 1024,     // a wasm build or game-engine export fits
+  pieceBytes: 60 * 1024 * 1024,
+  pieceFiles: 2000,
 };
 
 export function slugOf(path) {

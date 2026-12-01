@@ -41,7 +41,7 @@ async function smokeOne(browser, slug, { libraryDir, seconds, shots, log }) {
   const h = await startHarness({
     slug, libraryDir, browser,
     // long outros so the result of this play is still there when we read it
-    director: { readyTimeoutSeconds: 25, resultSeconds: 600, noticeSeconds: 600, transitionSeconds: 600 },
+    director: { readyTimeoutSeconds: 50, resultSeconds: 600, noticeSeconds: 600, transitionSeconds: 600 },
   });
   const consoleErrors = [];
   h.host.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text().slice(0, 300)); });

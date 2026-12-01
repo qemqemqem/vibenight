@@ -63,6 +63,15 @@ session with phones and bots and saves screenshots.
 metadata, the SDK, phone controllers and the rules. You don't need to read it,
 but your agent does.
 
+Use whatever you like:
+- plain JS, or TypeScript/JSX with no build step;
+- React, p5, Phaser, PixiJS, three.js or Tone, imported by name;
+- Python via Pyodide;
+- Rust or C compiled to WebAssembly;
+- a Godot or Unity web export.
+
+If it runs in a browser, it can go on the big screen.
+
 **5. Check it and ship it.**
 
 ```bash

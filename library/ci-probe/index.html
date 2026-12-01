@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>My Piece</title>
+</head>
+<body>
+<script type="module">
+  // Starter piece: every player is a glowing dot steered with their phone.
+  // Open it on its own (http://localhost:7071/library/<slug>/) to try it with the keyboard.
+  import vn from '/sdk/vibenight.js';
+
+  const c = vn.canvas();
+  const ctx = c.ctx;
+  const dots = new Map();
+
+  vn.onJoin(p => {
+    dots.set(p.id, { x: c.width / 2, y: c.height / 2, color: p.color, name: p.name, r: 24 });
+    vn.toPhone(p.id, { text: 'Steer with the stick, hold the first button to puff up' });
+  });
+  vn.onLeave(p => dots.delete(p.id));
+  vn.onInput((p, input) => {
+    if (input.type === 'pad' && input.a) vn.tone(300 + Math.random() * 400, 0.08);
+  });
+
+  vn.loop((dt, t) => {
+    // background
+    ctx.fillStyle = `hsl(${(t * 20) % 360} 50% 8% / 0.25)`;
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    for (const [id, d] of dots) {
+      const pad = vn.pad(id);
+      d.x = (d.x + pad.x * 400 * dt + c.width) % c.width;
+      d.y = (d.y + pad.y * 400 * dt + c.height) % c.height;
+      d.r += ((pad.a ? 60 : 24) - d.r) * 0.2;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fillStyle = d.color;
+      ctx.shadowColor = d.color;
+      ctx.shadowBlur = 30;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 18px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(d.name, d.x, d.y - d.r - 10);
+    }
+
+    if (dots.size === 0) {
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 48px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('Grab your phone and join!', c.width / 2, c.height / 2);
+    }
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

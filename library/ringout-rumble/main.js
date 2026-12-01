@@ -3,11 +3,11 @@
 import vn from '/sdk/vibenight.js';
 import {
   WORLD_W, WORLD_H, DT, STOCKS, MAIN, NO_INPUT, BODY_H,
-  makeGame, makeFighter, placeFighter, stepGame, dropComet,
+  makeGame, makeFighter, placeFighter, stepGame, dropComet, dropItem, ITEM_KINDS, PLATS,
 } from './game.js';
 import { cpuInput, lookTarget } from './ai.js';
 import {
-  drawBackground, drawStage, drawFighter, drawShots, drawComets, drawParts, drawBeams, drawHud,
+  drawBackground, drawStage, drawFighter, drawShots, drawComets, drawItems, drawParts, drawBeams, drawHud,
   drawOffscreen, bigText, fx, stepParts, parts, beams, ordinal, roundRect, rgba,
 } from './draw.js';
 import { sfx, setSound, fadeOut, frame as soundFrame } from './sound.js';
@@ -25,7 +25,7 @@ const ctx = c.ctx;
 
 let G = makeGame({ infinite: true });
 let mode = 'lobby';          // lobby · countdown · fight · suddenIntro · sudden · finale · podium · done
-let modeT = 0, matchT = 0, suddenT = 0, cometT = 0, busyT = 0;
+let modeT = 0, matchT = 0, suddenT = 0, cometT = 0, busyT = 0, itemT = 4;
 let humansAtStart = 0;
 let decided = null;          // { order, how }
 let banner = null;           // { text, t, dur, grad }
@@ -104,6 +104,7 @@ function startMatch() {
   const n = G.fighters.length;
   G.fighters.forEach((f, i) => { f.look = i % 6; placeFighter(f, 520 + (i + 0.5) * (880 / n)); });
   humansAtStart = ps.length;
+  itemT = 5;
   mode = 'countdown'; modeT = 0; matchT = 0;
   decided = null; ended = false; lift = 0; banner = null; slow = 0;
   vn.busy();
@@ -138,7 +139,19 @@ function inputFor(f) {
 }
 
 // ---- simulation ------------------------------------------------------------------------------
+// Items fall every 6–10 s onto a random island or platform (screen-synced random).
+function maybeDropItem() {
+  if (!['lobby', 'fight', 'sudden'].includes(mode)) return;
+  itemT -= DT;
+  if (itemT > 0) return;
+  itemT = 6 + rand() * 4;
+  const surf = [MAIN, ...PLATS][Math.floor(rand() * (1 + PLATS.length))];
+  const x = surf.x0 + 40 + rand() * (surf.x1 - surf.x0 - 80);
+  dropItem(G, ITEM_KINDS[Math.floor(rand() * ITEM_KINDS.length)], x);
+}
+
 function step() {
+  maybeDropItem();
   stepGame(G, inputFor);
   pending.clear();
   handleEvents();
@@ -195,6 +208,18 @@ function handleEvents() {
       case 'comet': fx.comet(e.x, e.y); sfx.comet(); shake(14); break;
       case 'bounce': fx.dust(e.f.x, e.f.y, 8, 1); shake(8); break;
       case 'wallhit': fx.dust(e.f.x, e.f.y - 40, 6, 1); break;
+      case 'itemLand': fx.dust(e.it.x, e.it.y, 4, 0.6); sfx.land(); break;
+      case 'itemGone': fx.puff(e.it.x, e.it.y - 20, 'rgba(255,255,255,0.8)'); break;
+      case 'pickup':
+        fx.sparkle(e.x, e.y - 24, e.kind === 'heal' ? '#7dffa8' : e.kind === 'power' ? '#ffd23f' : '#ffb0a0', e.kind === 'bomb' ? 5 : 12);
+        if (e.kind === 'heal') fx.word(e.f.x, e.f.y - 130, 'HEAL!', '#7dffa8');
+        if (e.kind === 'power') fx.word(e.f.x, e.f.y - 130, 'POWER!', '#ffd23f');
+        sfx.pickup(e.kind);
+        if (e.f.playerId) vn.vibrate(e.f.playerId, 30);
+        break;
+      case 'throw': sfx.swing(true); break;
+      case 'boom': fx.comet(e.x, e.y); sfx.boom(); shake(10); break;
+      case 'powerEnd': fx.puff(e.f.x, e.f.y - 40, 'rgba(255,230,120,0.8)'); break;
     }
   }
   G.events.length = 0;
@@ -235,7 +260,8 @@ function toSuddenDeath() {
   if (contenders.length === 1) return decide(contenders[0], 'time');
   const rest = st.filter(f => !contenders.includes(f)).sort(byStanding);
   rest.forEach((f, i) => { f.place = contenders.length + 1 + i; f.state = 'out'; f.stocks = 0; });
-  G.shots.length = 0; G.comets.length = 0;
+  G.shots.length = 0; G.comets.length = 0; G.items.length = 0;
+  for (const f of G.fighters) { f.held = null; f.powerT = 0; }
   contenders.forEach((f, i) => {
     placeFighter(f, 620 + (i + 0.5) * (680 / contenders.length));
     f.stocks = 1; f.damage = 150; f.invuln = 0; f.shield = 100;
@@ -534,6 +560,7 @@ function render(dt, t) {
   ctx.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (cam.ox + sx), dpr * (cam.oy + sy));
   drawStage(ctx, cam, dpr, fightScale, t);
   drawComets(ctx, G, t);
+  drawItems(ctx, G, t);
   const frame = G.frame;
   for (const f of G.fighters) drawTrail(f);
   const order = [...G.fighters].sort((a, b) => (a.state === 'attack') - (b.state === 'attack'));

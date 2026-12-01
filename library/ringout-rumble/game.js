@@ -66,6 +66,8 @@ export function makeFighter({ id, name, color, cpu = false, playerId = null, loo
     buf: { atk: 0, spc: 0, jmp: 0, shd: 0 },
     // looks (drawn by draw.js)
     squash: 0, flash: 0, hurtT: 0, spin: 0, trail: [], eye: 0, ai: null,
+    // items: a bomb held overhead, and frames left on a power-up
+    held: null, powerT: 0,
   };
 }
 
@@ -77,7 +79,7 @@ const SURF = surfaces();
 const MAIN_SURF = SURF[0];
 
 export function makeGame({ infinite = false } = {}) {
-  return { fighters: [], shots: [], comets: [], events: [], frame: 0, infinite, outCount: 0, comet: 0 };
+  return { fighters: [], shots: [], comets: [], items: [], events: [], frame: 0, infinite, outCount: 0, comet: 0 };
 }
 
 export function placeFighter(f, x, y = MAIN.y0) {
@@ -112,12 +114,14 @@ function startMove(f, name, G) {
 }
 
 function groundAttack(f, inp, G) {
+  if (f.held) { throwItem(f, inp, G); return; }
   const d = dirOf(inp);
   if (d === 's') f.facing = sign(inp.x);
   startMove(f, d === 'n' ? 'jab' : d === 's' ? 'side' : d === 'u' ? 'up' : 'down', G);
 }
 
 function airAttack(f, inp, G) {
+  if (f.held) { throwItem(f, inp, G); return; }
   const d = dirOf(inp);
   if (d === 's') f.facing = sign(inp.x);
   startMove(f, d === 'n' ? 'nair' : d === 's' ? 'fair' : d === 'u' ? 'uair' : 'dair', G);
@@ -210,6 +214,7 @@ function stepFighter(f, inp, G) {
   if (f.dropT > 0) f.dropT--;
   if (f.state !== 'shield') f.shield = Math.min(100, f.shield + 0.14);
   if (f.spin > 0) f.spin = Math.max(0, f.spin - 0.06);
+  if (f.powerT > 0 && --f.powerT === 0) G.events.push({ type: 'powerEnd', f });
 
   let grav = 1;
   let control = 0;   // 0 none · 1 full · fraction for drift
@@ -571,7 +576,7 @@ function checkHits(G) {
 }
 
 function applyHit(G, a, v, b, dir, mult, cx, cy, fromShot = false) {
-  const dmg = Math.max(1, Math.round(b.dmg * mult));
+  const dmg = Math.max(1, Math.round(b.dmg * mult * (a.powerT > 0 ? POWER_DMG : 1)));
   if (v.state === 'shield') {
     v.shield -= dmg * 1.7 + 4;
     v.vx = dir * (200 + dmg * 18);
@@ -584,6 +589,7 @@ function applyHit(G, a, v, b, dir, mult, cx, cy, fromShot = false) {
   v.damage = Math.min(999, v.damage + dmg);
   let ang = b.ang;
   let L = b.bkb + b.kbg * v.damage * (0.45 + dmg / 18);
+  if (a.powerT > 0) L *= POWER_KB;
   if (v.ground && ang < 0) { ang = 62; L *= 0.75; }
   if (v.ground && ang >= 0 && ang < 18 && L > 700) ang = 18;
   const rad = (ang * Math.PI) / 180;
@@ -653,6 +659,105 @@ function stepComets(G) {
   G.comets = G.comets.filter(c => !c.dead);
 }
 
+// ---- items -----------------------------------------------------------------------------
+// Crates of goodies fall from the sky now and then (main.js decides when and where, with the
+// screen-synced random). Touch one to grab it:
+//   heal  — a heart: takes 40% off your damage
+//   power — a star: 8 s of +25% damage and +35% knockback (you glow)
+//   bomb  — held overhead; Attack throws it (aim with the stick), it bursts on whatever it hits
+export const ITEM_KINDS = ['heal', 'power', 'bomb'];
+export const ITEM_R = 24;
+const ITEM_LIFE = 60 * 14, MAX_ITEMS = 3;
+const HEAL = 40, POWER_T = 60 * 8, POWER_DMG = 1.25, POWER_KB = 1.35;
+const BOMB_HIT = box(0, 0, 0, 0, 0, 14, 58, 460, 12, { radial: true });
+const BOMB_R = 130;
+
+export function dropItem(G, kind, x) {
+  if (G.items.filter(it => !it.thrown).length >= MAX_ITEMS) return null;
+  const it = { kind, x, y: -40, vx: 0, vy: 0, ground: null, life: ITEM_LIFE, t: 0, thrown: false, owner: null };
+  G.items.push(it);
+  G.events.push({ type: 'itemDrop', it });
+  return it;
+}
+
+function throwItem(f, inp, G) {
+  const it = f.held;
+  f.held = null;
+  const d = dirOf(inp);
+  if (d === 's') f.facing = sign(inp.x) || f.facing;
+  // stick up lobs it high, down drops it at your feet, otherwise a forward throw
+  const vx = d === 'u' ? f.facing * 220 : d === 'd' ? f.facing * 60 : f.facing * 980;
+  const vy = d === 'u' ? -1250 : d === 'd' ? 900 : -330;
+  Object.assign(it, { x: f.x + f.facing * 30, y: f.y - BODY_H - 10, vx, vy, thrown: true, owner: f, ground: null, t: 0, dead: false });
+  G.items.push(it);
+  f.buf.atk = 0;
+  f.state = 'land'; f.land = 10; f.st = 0;
+  G.events.push({ type: 'throw', f });
+}
+
+function itemSurface(it, py) {
+  if (it.vy < 0) return null;
+  for (const s of SURF) if (py <= s.y + 1 && it.y >= s.y && it.x >= s.x0 && it.x <= s.x1) return s;
+  return null;
+}
+
+function explode(G, it) {
+  it.dead = true;
+  for (const v of G.fighters) {
+    if (!canBeHit(v) || v === it.owner) continue;   // your own bomb never hurts you
+    const dx = v.x - it.x, dy = hurtY(v) - it.y;
+    if (dx * dx + dy * dy > BOMB_R * BOMB_R) continue;
+    applyHit(G, it.owner ?? { id: 'bomb', dealt: 0, hitlag: 0 }, v, BOMB_HIT, sign(dx) || 1, 1, v.x, hurtY(v), true);
+  }
+  G.events.push({ type: 'boom', x: it.x, y: it.y });
+}
+
+function pickUp(f, it, G) {
+  it.dead = true;
+  if (it.kind === 'heal') f.damage = Math.max(0, f.damage - HEAL);
+  else if (it.kind === 'power') f.powerT = POWER_T;
+  else f.held = it;
+  G.events.push({ type: 'pickup', f, kind: it.kind, x: it.x, y: it.y });
+}
+
+function stepItems(G) {
+  for (const it of G.items) {
+    it.t++;
+    if (it.thrown) {
+      const py = it.y;
+      it.vy = Math.min(MAX_FALL, it.vy + GRAV * 0.8 * DT);
+      it.x += it.vx * DT; it.y += it.vy * DT;
+      let boom = it.t > 150 || it.y > WORLD_H + 100;
+      if (itemSurface(it, py)) boom = true;
+      if (SOLIDS.some(b => it.x > b.x0 && it.x < b.x1 && it.y > b.y0 && it.y < b.y1)) boom = true;
+      for (const v of G.fighters) {
+        if (boom) break;
+        if ((v === it.owner && it.t < 20) || !canBeHit(v)) continue;
+        const dx = it.x - v.x, dy = it.y - hurtY(v);
+        if (dx * dx + dy * dy < (ITEM_R + HURT_R) ** 2) boom = true;
+      }
+      if (boom) explode(G, it);
+      continue;
+    }
+    if (!it.ground) {
+      const py = it.y;
+      it.vy = Math.min(560, it.vy + GRAV * 0.35 * DT);   // a gentle, readable fall
+      it.y += it.vy * DT;
+      const s = itemSurface(it, py);
+      if (s) { it.ground = s; it.y = s.y; it.vy = 0; G.events.push({ type: 'itemLand', it }); }
+      if (it.y > WORLD_H + 100) it.dead = true;
+    } else if (--it.life <= 0) { it.dead = true; G.events.push({ type: 'itemGone', it }); continue; }
+    if (it.y < 0) continue;
+    for (const f of G.fighters) {
+      if (!inPlay(f) || f.state === 'respawn') continue;
+      if (it.kind === 'bomb' && f.held) continue;
+      const dx = it.x - f.x, dy = (it.y - ITEM_R) - hurtY(f);
+      if (dx * dx + dy * dy < (ITEM_R + HURT_R + 6) ** 2) { pickUp(f, it, G); break; }
+    }
+  }
+  G.items = G.items.filter(it => !it.dead);
+}
+
 // ---- KOs --------------------------------------------------------------------------------
 function checkBlast(G) {
   if (G.over) return;   // the match is decided: nobody loses a life in the slow-mo
@@ -673,6 +778,7 @@ function ko(f, G) {
   f.vx = f.vy = f.lvx = f.lvy = 0;
   f.move = null; f.charge = 0; f.trail.length = 0;
   f.ground = null;
+  f.held = null; f.powerT = 0;
   G.events.push({ type: 'ko', f, x: ex, y: ey, by: credit, last: !G.infinite && f.stocks <= 0 });
   if (!G.infinite && f.stocks <= 0) {
     f.place = G.fighters.filter(o => o.stocks > 0 && o.state !== 'out').length + 1;
@@ -723,6 +829,7 @@ export function stepGame(G, inputFor) {
   checkHits(G);
   stepShots(G);
   stepComets(G);
+  stepItems(G);
   checkBlast(G);
 }
 

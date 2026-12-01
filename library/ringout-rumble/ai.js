@@ -97,6 +97,30 @@ export function cpuInput(f, G, rand) {
   }
   if (!actionable) { ai.x = f.ground ? 0 : face * 0.5; return finish(); }
 
+  // items: throw a held bomb at whoever is in range; walk over to goodies nobody is guarding
+  if (f.held) {
+    if (adx < 650 && Math.abs(dy) < 170 && rand() < 0.5 + 0.4 * f.skill) {
+      aim(face, 0, 4); press('atk', 3);
+      return finish();
+    }
+  } else if (f.ground && adx > 140) {
+    let goal = null, gd = 520;
+    for (const it of G.items) {
+      if (it.thrown || !it.ground || (it.kind === 'bomb' && f.held)) continue;
+      if (it.kind === 'heal' && f.damage < 25) continue;
+      const d = Math.abs(it.x - f.x) + Math.abs(it.y - f.y) * 1.5;
+      if (d < gd) { gd = d; goal = it; }
+    }
+    if (goal) {
+      const gx = goal.x - f.x, gy = goal.y - f.y;
+      ai.x = Math.sign(gx) * (Math.abs(gx) > 60 ? 1 : 0.5);
+      if (gy < -100 && Math.abs(gx) < 300 && ai.jumpCd <= 0) { press('jmp', 3); ai.jumpCd = 30; }
+      else if (gy > 100 && f.ground.plat && Math.abs(gx) < 200) { aim(0, 1, 6); inp.pDown = true; }
+      guardEdges();
+      return finish();
+    }
+  }
+
   // the target is off the island: guard the edge with shots
   if (offstage(t) && f.ground && !f.ground.plat) {
     const edge = t.x < 960 ? MAIN.x0 + 90 : MAIN.x1 - 90;

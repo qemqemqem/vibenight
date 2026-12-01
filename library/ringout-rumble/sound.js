@@ -141,6 +141,16 @@ export const sfx = {
     osc({ f0: 80, f1: 30, dur: 0.6, gain: 0.45 });
     burst({ dur: 0.6, freq: 900, q: 0.5, gain: 0.3, type: 'lowpass', sweep: 100 });
   },
+  pickup(kind) {
+    if (!ok()) return;
+    const notes = kind === 'heal' ? [660, 880, 1175] : kind === 'power' ? [523, 784, 1047, 1568] : [440, 660];
+    notes.forEach((f, i) => osc({ type: 'triangle', f0: f, dur: 0.14, gain: 0.06, when: i * 0.06 }));
+  },
+  boom() {
+    if (!ok()) return;
+    osc({ f0: 110, f1: 35, dur: 0.5, gain: 0.45 });
+    burst({ dur: 0.45, freq: 1400, q: 0.5, gain: 0.3, type: 'lowpass', sweep: 120 });
+  },
   fanfare() {
     if (!enabled || !init()) return;
     const notes = [523, 659, 784, 1047, 784, 1047];

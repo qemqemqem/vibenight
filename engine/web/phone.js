@@ -165,20 +165,53 @@ for (const b of document.querySelectorAll('[data-admin]')) {
 $('#pick').addEventListener('click', () => { renderLibrary(); $('#library').classList.remove('hidden'); });
 $('#lib-close').addEventListener('click', () => $('#library').classList.add('hidden'));
 
+// Image-forward cards: thumbnail (or a generated gradient), title over it, small tags.
 function renderLibrary() {
-  $('#lib-list').innerHTML = pieces.map(p => {
-    const who = p.players ? (p.players.join === 'anytime' ? 'drop-in' : `${Math.max(1, p.players.min)}–${p.players.max} players`) : 'watch';
-    const st = p.stats ? ` · 🔥${p.stats.fire} 👍${p.stats.up} · ${p.stats.plays} plays` : '';
+  const list = [...pieces].sort((a, b) => (b.valid - a.valid) || (b.fresh - a.fresh) || a.title.localeCompare(b.title));
+  $('#lib-count').textContent = `${list.filter(p => p.valid && !p.hidden).length} pieces`;
+  $('#lib-list').innerHTML = list.map(p => {
+    const interactive = p.controller !== 'none' || !!p.players;
+    const tags = [interactive ? '<span class="tag on">📱 Interactive</span>' : '<span class="tag">👀 Watch</span>'];
+    if (p.players) {
+      tags.push(p.players.join === 'anytime'
+        ? '<span class="tag">drop-in</span>'
+        : `<span class="tag">🎮 ${Math.max(1, p.players.min)}–${p.players.max} players</span>`);
+    }
+    tags.push(p.ends === 'self' ? '<span class="tag">🏁 to the finish</span>' : `<span class="tag">⏱ ${p.seconds}s</span>`);
+    if (p.fresh) tags.push('<span class="tag new">🆕 new</span>');
+    if (p.hidden) tags.push('<span class="tag bad">hidden</span>');
+    if (p.broken) tags.push('<span class="tag bad">crashing</span>');
+    if (!p.valid) tags.push('<span class="tag bad">⚠️ invalid</span>');
+    const st = p.stats?.plays ? `<span class="stats">🔥${p.stats.fire} 👍${p.stats.up} · ${p.stats.plays}×</span>` : '';
+    const art = p.thumb
+      ? `<img src="${esc(piecesOrigin)}/library/${esc(p.slug)}/${esc(p.thumb)}?v=${esc(p.version)}" alt="" loading="lazy">`
+      : `<div class="ph" style="background:${gradientFor(p.slug)}">${esc(initials(p.title))}</div>`;
     const acts = [];
-    if (p.valid && !p.hidden) acts.push(`<button data-q="${esc(p.slug)}">▶ Play next</button>`);
-    if (admin && p.valid) acts.push(`<button data-play="${esc(p.slug)}">⚡ Play now</button>`);
+    if (p.valid && !p.hidden) acts.push(`<button class="primary" data-q="${esc(p.slug)}">▶ Play next</button>`);
+    if (admin && p.valid) acts.push(`<button data-play="${esc(p.slug)}">⚡ Now</button>`);
     if (admin) acts.push(p.hidden ? `<button data-unhide="${esc(p.slug)}">Unhide</button>` : `<button data-hide="${esc(p.slug)}">Hide</button>`);
-    const flags = (p.fresh ? ' 🆕' : '') + (p.hidden ? ' (hidden)' : '') + (p.broken ? ' (crashing)' : '');
     const desc = p.valid ? esc(p.description) : `⚠️ ${esc(p.errors.join('; '))}`;
-    return `<li class="${p.valid ? '' : 'bad'}"><div class="t">${esc(p.title)}${flags}</div>
-      <div class="d">@${esc(p.author)} · ${who}${st}<br>${desc}</div><div class="acts">${acts.join('')}</div></li>`;
-  }).join('') || '<li>The library is empty.</li>';
+    return `<li class="card ${p.valid ? '' : 'bad'}">
+      <div class="art">${art}<div class="art-title"><b>${esc(p.title)}</b><span>@${esc(p.author)}</span></div></div>
+      <div class="tags">${tags.join('')}${st}</div>
+      <div class="d">${desc}</div>
+      <div class="acts">${acts.join('')}</div></li>`;
+  }).join('') || '<li class="empty">The library is empty — be the first to add something!</li>';
 }
+
+function hashOf(s) {
+  let h = 2166136261;
+  for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+function gradientFor(slug) {
+  const h = hashOf(slug), a = h % 360, b = (a + 60 + (h >> 9) % 120) % 360;
+  return `linear-gradient(135deg, hsl(${a} 80% 45%), hsl(${b} 85% 30%))`;
+}
+function initials(title) {
+  return title.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+}
+
 $('#lib-list').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;

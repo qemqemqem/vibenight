@@ -42,6 +42,9 @@ A folder `library/<slug>/` (slug: lowercase letters, digits, dashes) with:
 - `vibe.yaml`: metadata (below). Required.
 - `index.html`: the page shown full-screen on the projector. It must load the SDK (directly or from one of your own modules) and call `vn.ready()`.
 - Anything else you need: JS, images, sounds, models. No build step: the files are served as they are.
+- Optional: `thumbnail.jpg` (or .png / .webp), 16:9, about 640×360, shown on the
+  phone's library cards. `npm run check` writes one from its screenshot if you
+  have none; swap in a better frame if you like, and commit it.
 - Optional: your own phone controller page (see Phone controllers).
 
 Limits: 10 MB per file, 30 MB per piece, 500 files, no symlinks or submodules.

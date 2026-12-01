@@ -578,6 +578,8 @@ export class Director {
       players: p.manifest?.players ?? null,
       ends: p.manifest?.ends ?? 'timer',
       seconds: p.manifest?.seconds ?? 0,
+      thumb: p.thumb ?? null,
+      version: p.version,
       valid: !!p.manifest,
       errors: p.errors ?? [],
       hidden: this.hidden.has(p.slug),

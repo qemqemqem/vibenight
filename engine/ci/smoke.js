@@ -109,6 +109,7 @@ async function smokeOne(browser, slug, { libraryDir, seconds, shots, log }) {
         result.screenshot = path.join(shots, `${slug}.png`);
         fs.writeFileSync(result.screenshot, shot.png);
       }
+      result.thumb = shot.thumb;
       if (shot.stddev < 2) problems.push(`the screen looks blank (pixel spread ${shot.stddev.toFixed(2)})`);
     } else {
       warnings.push('ended before a screenshot could be taken');
@@ -130,7 +131,7 @@ async function screenshot(page) {
   await page.addStyleTag({ content: '#info,#votes,.timebar,#pace,#result,#card,#qr,#toasts,#reactions,#paused{display:none!important}' });
   await sleep(100);
   const png = await page.screenshot();
-  const stddev = await page.evaluate(async b64 => {
+  const { stddev, jpeg } = await page.evaluate(async b64 => {
     const img = new Image();
     img.src = `data:image/png;base64,${b64}`;
     await img.decode();
@@ -145,9 +146,12 @@ async function screenshot(page) {
       const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
       sum += l; sum2 += l * l;
     }
-    return Math.sqrt(Math.max(0, sum2 / n - (sum / n) ** 2));
+    const t = document.createElement('canvas');
+    t.width = 640; t.height = 360;
+    t.getContext('2d').drawImage(img, 0, 0, 640, 360);
+    return { stddev: Math.sqrt(Math.max(0, sum2 / n - (sum / n) ** 2)), jpeg: t.toDataURL('image/jpeg', 0.82).split(',')[1] };
   }, png.toString('base64'));
-  return { png, stddev };
+  return { png, stddev, thumb: Buffer.from(jpeg, 'base64') };
 }
 
 const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];

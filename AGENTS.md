@@ -26,7 +26,8 @@ then use arrows/WASD and Z/X.
 ## Testing your piece
 
 - **Standalone:** open `http://localhost:7071/library/my-piece/`. The SDK fakes a host:
-  - the keyboard is player 1 (arrows/WASD, Z/X, 1–6 for buttons);
+  - the keyboard is player 1: arrows/WASD; 1–6 = buttons 0–5, with Z/Space also
+    button 0 and X/Shift also button 1 (the same in padkit's `keyboard()`);
   - the mouse acts as a touchpad;
   - Alt+1…8 sends the eight reactions;
   - `?lobby=1` holds in the lobby until Enter;
@@ -43,11 +44,16 @@ then use arrows/WASD and Z/X.
   for the current play's phase, players, errors and pace.
 - **Fake players:** `npm run dev -- my-piece --bots 6` adds bot phones with
   mixed behaviours (smooth sticks, button mashers, a holder, an idler). They
-  play the built-in controllers the way people do, and react now and then.
+  play the built-in controllers the way people do, and react now and then. For
+  your own controller page they send joystick-style pad input, which suits
+  padkit-based controllers.
 - **A real session in one command:**
   ```
   npm run try -- my-piece --phones 2 --bots 4 --seconds 20 --shots 5,10,20 [--size 1920x1080] [--thumbnail]
+                         [--lobby 20] [--no-idle-end] [--gpu]
   ```
+  The harness's lobby is 3 s; use `--lobby` to give more phones time to join.
+  `--no-idle-end` stops a scripted match from being ended for "no input".
   This runs a headless projector plus phone pages that join and fuzz your
   controller (custom ones too). Clean screenshots, with the engine overlays
   hidden, go to `.data/shots/`; `--thumbnail` saves the last one as your thumbnail.
@@ -193,7 +199,8 @@ vn.onInput((p, input) => {
 });
 vn.pad(p.id);                       // latest pad state, for polling in your loop
 vn.presses(p.id);                   // Set of newly pressed 'up' 'down' 'left' 'right' 'a' 'b' '0'…'5' since
-                                    // you last asked (reading clears it): grid games, menus
+                                    // you last asked (reading clears it): grid games, menus, jumps. Directions
+                                    // come from the stick's dominant axis, so running diagonally isn't 'up'
 vn.players;                         // players right now
 vn.onStart(({ players }) => { });   // play begins (after any lobby); late registration still fires
 vn.onEnd(() => { });                // the engine is moving on (time up, skipped, or just after vn.end()):

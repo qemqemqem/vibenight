@@ -109,6 +109,8 @@ dance battle judged by reactions…
 | **Sketch Swarm**: draw a creature, watch it swim | **Crowd Rally**: the whole room on two paddles | **Neon Trails**: light-trail arena, last rider wins | **Reaction Fireworks**: every emoji launches a firework |
 | [![Flock](library/flock/thumbnail.jpg)](library/flock) | [![Sound Garden](library/sound-garden/thumbnail.jpg)](library/sound-garden) | [![Doodle Duel](library/doodle-duel/thumbnail.jpg)](library/doodle-duel) | [![Trivia Sprint](library/trivia-sprint/thumbnail.jpg)](library/trivia-sprint) |
 | **Flock**: herd thousands of birds with your finger | **Sound Garden**: pick an instrument; the room makes music | **Doodle Duel**: draw the prompt, the room votes | **Trivia Sprint**: fast quiz with kudos and streaks |
+| [![Ringout Rumble](library/ringout-rumble/thumbnail.jpg)](library/ringout-rumble) | | | |
+| **Ringout Rumble**: platform brawler, knock them off the island | | | |
 
 Browse every piece in [`library/`](library).
 

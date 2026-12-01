@@ -85,8 +85,8 @@ console.log(`
 for (const p of pieces.filter(p => !p.valid)) console.log(`  ⚠ ${p.slug}: ${p.errors.join('; ')}`);
 if (args.bots) {
   const d = server.director;
-  for (let i = 0; i < args.bots; i++) bot(urls.port, i, { getManifest: () => d.play?.manifest ?? null });
-  console.log(`  🤖 ${args.bots} bot phones joined (mixed: wiggle, mash, hold, idle); they react now and then too`);
+  for (let i = 0; i < args.bots; i++) bot(urls.port, i, { getManifest: () => d.play?.manifest ?? null, padForCustom: true });
+  console.log(`  🤖 ${args.bots} bot phones joined (mixed: wiggle, mash, hold, idle; pad-style input even for custom controllers)`);
 }
 console.log(`  pid ${process.pid}`);
 if (args.only && !pieces.some(p => p.slug === args.only && p.valid)) {

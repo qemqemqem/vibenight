@@ -155,7 +155,7 @@ export function touchSurface(parent, { hint = 'Touch & drag here' } = {}) {
   return zone;
 }
 
-/** Desktop testing: arrows/WASD move, Z/Space = button 0, X/Shift = button 1, 3–6 = buttons 2–5. */
+/** Desktop testing: arrows/WASD move; 1–6 = buttons 0–5; Z/Space also button 0, X/Shift also button 1. */
 export function keyboard() {
   const keys = new Set();
   const sync = () => {
@@ -163,7 +163,12 @@ export function keyboard() {
     padState.y = (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0);
     padState.a = keys.has('KeyZ') || keys.has('Space') || keys.has('KeyJ');
     padState.b = keys.has('KeyX') || keys.has('ShiftLeft') || keys.has('KeyK');
-    padState.buttons = [padState.a, padState.b, ...['Digit3', 'Digit4', 'Digit5', 'Digit6'].map(k => keys.has(k))];
+    // same mapping as a standalone piece: 1–6 = buttons 0–5 (Z/Space also 0, X/Shift also 1)
+    padState.buttons = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].map(k => keys.has(k));
+    if (padState.a) padState.buttons[0] = true;
+    if (padState.b) padState.buttons[1] = true;
+    padState.a = padState.buttons[0];
+    padState.b = padState.buttons[1];
     sendPad();
   };
   window.addEventListener('keydown', e => { if (!keys.has(e.code)) { keys.add(e.code); sync(); } });

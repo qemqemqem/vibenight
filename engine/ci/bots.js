@@ -14,7 +14,7 @@ const NAMES = ['Ada', 'Bo', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal', 'Ivy', 'Jo'
  * @param {number} i         bot index (name, colour of behaviour)
  * @param {object} opts      { behaviour, name, getManifest: () => manifest|null }
  */
-export function bot(port, i, { behaviour = BEHAVIOURS[i % BEHAVIOURS.length], name, getManifest = () => null } = {}) {
+export function bot(port, i, { behaviour = BEHAVIOURS[i % BEHAVIOURS.length], name, getManifest = () => null, padForCustom = false } = {}) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
   const id = `bot-${i}-${Math.random().toString(36).slice(2, 8)}`;
   let joinedPlay = 0;
@@ -38,8 +38,10 @@ export function bot(port, i, { behaviour = BEHAVIOURS[i % BEHAVIOURS.length], na
     if ((t + i * 7) % reactEvery === 0) send({ t: 'react', e: REACTIONS[(t + i) % REACTIONS.length] });
     if (behaviour === 'idle' || behaviour === 'react') return;
     const m = getManifest();
-    if (!m || m.controller === 'none' || m.controller.endsWith('.html')) return;
-    const d = input(m.controller, behaviour, t, i);
+    if (!m || m.controller === 'none') return;
+    if (m.controller.endsWith('.html') && !padForCustom) return;
+    // custom controllers: most are built from padkit, so pad-style input is a fair guess
+    const d = input(m.controller.endsWith('.html') ? 'joystick' : m.controller, behaviour, t, i);
     if (d) send({ t: 'in', d });
   }, 66);
   return {

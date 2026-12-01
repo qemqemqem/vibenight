@@ -54,7 +54,7 @@ function onMessage(m) {
       if (frame && frame.playId === m.playId) postToPiece({ t: 'in', p: m.p, d: m.d });
       break;
     case 'react':
-      floatReaction(m.e, m.name);
+      if (state?.play?.reactions?.floats !== false) floatReaction(m.e, m.name);
       postToPiece({ t: 'react', e: m.e, name: m.name });
       break;
   }
@@ -103,6 +103,7 @@ function mount(p) {
   el.sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
   el.src = `${piecesOrigin}/library/${p.slug}/${p.entry}?play=${p.playId}&v=${p.version}`;
   stage.appendChild(el);
+  lastRects = '';
   frame = {
     el, playId: p.playId, slug: p.slug, players: new Set(), hello: false, ready: false,
     lastHb: 0, mountedAt: Date.now(), revealedAt: 0, phaseSent: null, reported: false,
@@ -299,6 +300,22 @@ function renderIdle() {
   setCard('idle', `<div><div class="logo">vibe<span>night</span></div>
     <div class="desc">${state?.phase === 'idle' ? 'Nothing to play yet: merge a piece into <b>library/</b> and it shows up here.' : 'Starting…'}</div></div>`);
 }
+
+// Tell the piece where our overlays sit (vn.overlays), when that changes.
+let lastRects = '';
+setInterval(() => {
+  if (!frame?.hello) return;
+  const rect = sel => {
+    const el = document.querySelector(sel);
+    if (!el || el.classList.contains('hidden') || getComputedStyle(el).display === 'none') return null;
+    const r = el.getBoundingClientRect();
+    return r.width && r.height ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : null;
+  };
+  const toasts = document.querySelector('#toasts').children.length ? rect('#toasts') : null;
+  const rects = { info: rect('#info'), votes: $('#votes').textContent ? rect('#votes') : null, pace: rect('#pace'), result: rect('#result'), toasts };
+  const key = JSON.stringify(rects);
+  if (key !== lastRects) { lastRects = key; postToPiece({ t: 'overlays', rects }); }
+}, 500);
 
 // Per-frame: lobby countdown, time bar, collapsing the info panel.
 function animate() {

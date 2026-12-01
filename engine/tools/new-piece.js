@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// npm run new -- <slug>     create library/<slug>/ from the starter template
+// npm run new -- <slug> [--watch | --custom]
+//   (default)  a drop-in game on the built-in joystick
+//   --watch    a watch-only visual that reacts to emoji
+//   --custom   a piece with its own phone page (controller.html)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -7,9 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { SLUG_RE } from '../server/manifest.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const slug = process.argv[2];
+const flags = process.argv.slice(2).filter(a => a.startsWith('--'));
+const slug = process.argv.slice(2).find(a => !a.startsWith('--'));
+const kind = flags.includes('--watch') ? 'watch' : flags.includes('--custom') ? 'custom' : 'joystick';
 if (!slug || !SLUG_RE.test(slug)) {
-  console.error('usage: npm run new -- <slug>   (lowercase letters, digits, dashes; e.g. "neon-snake")');
+  console.error('usage: npm run new -- <slug> [--watch | --custom]   (slug: lowercase letters, digits, dashes; e.g. "neon-snake")');
   process.exit(2);
 }
 const dest = path.join(ROOT, 'library', slug);
@@ -34,8 +39,9 @@ function githubLogin() {
 
 const login = githubLogin();
 fs.mkdirSync(dest, { recursive: true });
-for (const f of fs.readdirSync(path.join(ROOT, 'engine', 'template'))) {
-  let text = fs.readFileSync(path.join(ROOT, 'engine', 'template', f), 'utf8');
+const tdir = path.join(ROOT, 'engine', 'templates', kind);
+for (const f of fs.readdirSync(tdir)) {
+  let text = fs.readFileSync(path.join(tdir, f), 'utf8');
   if (f === 'vibe.yaml') {
     const title = slug.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
     text = text.replace('title: My Piece', `title: ${title}`);
@@ -44,7 +50,7 @@ for (const f of fs.readdirSync(path.join(ROOT, 'engine', 'template'))) {
   fs.writeFileSync(path.join(dest, f), text);
 }
 
-console.log(`Created library/${slug}/`);
+console.log(`Created library/${slug}/ (${kind} starter)`);
 if (!login) console.log('  ⚠ Set `author:` in vibe.yaml to your GitHub login (could not detect it).');
 console.log(`
 Next:

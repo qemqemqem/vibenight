@@ -1,26 +1,25 @@
 #!/usr/bin/env node
 // Smoke test: load each piece in a real (headless) projector page with fake
-// phones mashing buttons, and fail on load failures, uncaught errors, crashes,
-// or a blank screen.
+// phones, and fail on load failures, uncaught errors, crashes, freezes or a
+// blank screen.
 //
 //   node engine/ci/smoke.js <slug> [<slug>…] [--library DIR] [--seconds N] [--shots DIR] [--report FILE] [--headed]
 //
+// Players: WebSocket bots for built-in controllers (up to 10 for big games);
+// pieces with their own controller page get two real phone pages that join and
+// fuzz the controller (random taps, drags, button presses).
 // The piece's code runs only inside Chromium; Node never imports it.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import WebSocket from 'ws';
-import { createVibeServer } from '../server/server.js';
+import { startHarness, CHROMIUM_ARGS } from '../tools/harness.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export async function smoke(slugs, { libraryDir = path.join(ROOT, 'library'), seconds = 10, shots = null, headed = false, log = console.log } = {}) {
-  const browser = await chromium.launch({
-    headless: !headed,
-    args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader'],
-  });
+  const browser = await chromium.launch({ headless: !headed, args: CHROMIUM_ARGS });
   const results = [];
   try {
     for (const slug of slugs) {
@@ -38,70 +37,60 @@ export async function smoke(slugs, { libraryDir = path.join(ROOT, 'library'), se
 async function smokeOne(browser, slug, { libraryDir, seconds, shots, log }) {
   const problems = [];
   const warnings = [];
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vibenight-smoke-'));
-  const server = createVibeServer({
-    port: 0, piecesPort: 0, bind: '127.0.0.1',
-    libraryDir, dataDir, adminKey: 'smoke', statsFile: null, scanMs: 600_000,
-    publicUrl: 'http://127.0.0.1/',
+  const result = { slug, ok: false, problems, warnings, screenshot: null, thumb: null };
+  const h = await startHarness({
+    slug, libraryDir, browser,
     // long outros so the result of this play is still there when we read it
-    director: { only: slug, idleRate: 1, lobbySeconds: 3, readyTimeoutSeconds: 25, resultSeconds: 600, noticeSeconds: 600, transitionSeconds: 600 },
-    log: () => {},
+    director: { readyTimeoutSeconds: 25, resultSeconds: 600, noticeSeconds: 600, transitionSeconds: 600 },
   });
-  const urls = await server.start();
-  const piece = server.director.pieces.get(slug);
-  const bots = [];
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  const page = await context.newPage();
-  const result = { slug, ok: false, problems, warnings, screenshot: null };
-
+  const consoleErrors = [];
+  h.host.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text().slice(0, 300)); });
   try {
+    const piece = h.director.pieces.get(slug);
     if (!piece) { problems.push(`no folder library/${slug}`); return result; }
     if (!piece.manifest) { problems.push(...piece.errors.map(e => `vibe.yaml: ${e}`)); return result; }
     const m = piece.manifest;
+    const custom = m.controller.endsWith('.html');
 
-    page.on('console', msg => {
-      if (msg.type() === 'error') warnings.push(`console.error: ${msg.text().slice(0, 300)}`);
-    });
-    page.on('pageerror', e => problems.push(`projector page error: ${e.message}`));
-
-    await page.goto(`${urls.host}&autostart=1`);
-
-    // Fake phones
     if (m.players) {
-      const n = Math.min(m.players.max, Math.max(m.players.min, 2));
-      for (let i = 0; i < n; i++) bots.push(bot(urls.port, i, m));
+      if (custom) for (let i = 0; i < Math.min(2, m.players.max); i++) await h.addPhone();
+      else h.addBots(Math.min(m.players.max, m.players.max >= 8 ? 10 : Math.max(m.players.min, 2)));
+    }
+    h.addBots(1, 'react'); // an audience member who only sends reactions
+    if (custom) {
+      await h.waitPhase(['intro', 'lobby', 'playing'], 15_000);
+      for (const p of h.phones) await p.join();
     }
 
-    const play = async () => (await fetch(`http://127.0.0.1:${urls.port}/api/play`)).json();
-    const deadline = Date.now() + 40_000;
-    let p = await play();
-    while (Date.now() < deadline && !(p && (p.phase === 'playing' || p.phase === 'outro'))) {
-      await sleep(250);
-      p = await play();
-    }
-    if (!p || (p.phase !== 'playing' && p.phase !== 'outro')) {
-      problems.push(`never started playing (phase: ${p?.phase ?? 'none'})`);
+    const phase = await h.waitPhase(['playing', 'outro']);
+    let p = h.play();
+    if (phase !== 'playing' && phase !== 'outro') {
+      problems.push(`never started playing (phase: ${phase})`);
       return result;
     }
-    log(`  playing with ${p.players} fake player(s); watching for ${seconds}s`);
+    log(`  playing with ${p.players} player(s)${custom ? ' (real phones fuzzing the controller)' : ''}; watching for ${seconds}s`);
 
+    const fuzzing = custom ? Promise.all(h.phones.map(ph => ph.fuzz(seconds).catch(e => warnings.push(`fuzz: ${e.message}`)))) : null;
     let shot = null;
     const watchUntil = Date.now() + seconds * 1000;
     const shotAt = Date.now() + Math.min(seconds * 1000 * 0.6, 6000);
     while (Date.now() < watchUntil) {
       await sleep(250);
-      p = await play();
-      if (!shot && Date.now() >= shotAt && p.phase === 'playing') shot = await screenshot(page);
+      p = h.play();
+      if (!shot && Date.now() >= shotAt && p.phase === 'playing') shot = await screenshot(h);
       if (p.phase !== 'playing') break;
     }
-    if (!shot && p.phase === 'playing') shot = await screenshot(page);
+    await fuzzing;
+    if (!shot && h.play().phase === 'playing') shot = await screenshot(h);
     await sleep(1500);   // let any last report (e.g. a heartbeat timeout) land
-    p = await play();
+    p = h.play();
 
     if (!p.ready) problems.push('never called vn.ready()');
     if (p.reason === 'Crashed') problems.push('crashed (see errors below)');
     for (const e of p.errors) problems.push(`uncaught error: ${e}`);
+    for (const e of h.errors.filter(e => !e.startsWith('piece:'))) problems.push(e);
     if (p.phase === 'outro' && p.reason && p.reason !== 'Crashed') warnings.push(`ended early: ${p.reason}`);
+    for (const e of consoleErrors) warnings.push(`console.error: ${e}`);
 
     if (shot) {
       if (shots) {
@@ -117,21 +106,16 @@ async function smokeOne(browser, slug, { libraryDir, seconds, shots, log }) {
   } catch (e) {
     problems.push(`smoke test error: ${e.message}`);
   } finally {
-    for (const b of bots) b.stop();
-    await context.close();
-    await server.stop();
-    fs.rmSync(dataDir, { recursive: true, force: true });
+    await h.close();
   }
   result.ok = problems.length === 0;
   return result;
 }
 
-async function screenshot(page) {
-  // hide every engine overlay so only the piece itself counts
-  await page.addStyleTag({ content: '#info,#votes,.timebar,#pace,#result,#card,#qr,#toasts,#reactions,#paused{display:none!important}' });
-  await sleep(100);
-  const png = await page.screenshot();
-  const { stddev, jpeg } = await page.evaluate(async b64 => {
+// Clean projector screenshot, its pixel spread (blank check) and a 640x360 JPEG thumbnail.
+export async function screenshot(h) {
+  const png = await h.shot();
+  const { stddev, jpeg } = await h.host.evaluate(async b64 => {
     const img = new Image();
     img.src = `data:image/png;base64,${b64}`;
     await img.decode();
@@ -153,45 +137,6 @@ async function screenshot(page) {
   }, png.toString('base64'));
   return { png, stddev, thumb: Buffer.from(jpeg, 'base64') };
 }
-
-const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];
-
-// A fake phone: joins, sends random input and the occasional reaction.
-function bot(port, i, m) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
-  const id = `smokebot-${i}-${Math.random().toString(36).slice(2, 8)}`;
-  let timer = null;
-  let joinedPlay = 0;
-  ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', role: 'phone', id, name: `Bot ${i + 1}` })));
-  ws.on('message', raw => {
-    const msg = JSON.parse(raw);
-    const s = msg.state;
-    if (!s?.play) return;
-    if (joinedPlay !== s.play.playId && ['intro', 'lobby', 'playing'].includes(s.phase)) {
-      joinedPlay = s.play.playId;
-      ws.send(JSON.stringify({ t: 'join' }));
-    }
-  });
-  let t = 0;
-  timer = setInterval(() => {
-    // (pad/touch input every tick; an emoji reaction every few seconds to exercise vn.onReact)
-    if (ws.readyState !== 1) return;
-    t++;
-    let d;
-    if (m.controller === 'touchpad') {
-      d = { type: 'touch', phase: t % 10 === 0 ? 'start' : 'move', x: Math.random(), y: Math.random() };
-    } else if (m.controller.endsWith('.html')) {
-      d = null; // custom controllers send piece-specific data; bots don't fake it
-    } else {
-      d = { type: 'pad', x: Math.sin(t / 7 + i), y: Math.cos(t / 11 + i), a: t % 4 < 3, b: t % 13 === 0, buttons: [t % 4 < 3, t % 13 === 0, t % 5 === 0] };
-    }
-    if (d) ws.send(JSON.stringify({ t: 'in', d }));
-    if (t % 45 === i * 7) ws.send(JSON.stringify({ t: 'react', e: REACTIONS[t % REACTIONS.length] }));
-  }, 66);
-  return { stop: () => { clearInterval(timer); ws.close(); } };
-}
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export function report(results) {
   const lines = [];

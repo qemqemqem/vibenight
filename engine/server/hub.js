@@ -8,14 +8,15 @@
 import { WebSocketServer } from 'ws';
 import { SETTINGS } from './settings.js';
 
-const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];
+export const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];
+const REACTS_PER_SECOND = 4;
 
 export class Hub {
   constructor({ director, config, publicInfo }) {
     this.director = director;
     this.config = config;
     this.publicInfo = publicInfo;   // () => { joinUrl, piecesOrigin, piecesPort }
-    this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
     this.clients = new Set();
     this.statePending = false;
 
@@ -105,6 +106,10 @@ export class Hub {
         break;
       case 'react':
         if (REACTIONS.includes(m.e)) {
+          const now = Date.now();
+          c.reacts = (c.reacts ?? []).filter(t => now - t < 1000);
+          if (c.reacts.length >= REACTS_PER_SECOND) break;
+          c.reacts.push(now);
           d.noteActivity(id);
           const ph = d.phones.get(id);
           this.toHosts({ t: 'react', e: m.e, name: ph?.name ?? '' });

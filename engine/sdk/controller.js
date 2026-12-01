@@ -45,6 +45,19 @@ function post(msg) {
   if (inPhone) window.parent.postMessage({ vnc: 1, ...msg }, '*');
 }
 
+// Touching or typing on the controller counts as playing, even if the page only
+// sends on "submit" (drawing, typing): it keeps the pace honest and the game alive.
+let lastAlive = 0;
+const touched = () => {
+  const t = performance.now();
+  if (t - lastAlive < 1000) return;
+  lastAlive = t;
+  post({ t: 'alive' });
+};
+for (const ev of ['pointerdown', 'pointermove', 'keydown']) window.addEventListener(ev, touched, { passive: true, capture: true });
+
+export const MAX_SEND_BYTES = 200 * 1024;
+
 let lastPadSend = 0;
 let padTimer = null;
 let pendingPad = null;
@@ -56,8 +69,15 @@ const vnc = {
   get piece() { return piece; },
   get phase() { return phase; },
 
-  /** Send anything (JSON-able) to the piece. */
+  /** Send anything JSON-able (up to 200 KB) to the piece. */
   send(data) {
+    const size = JSON.stringify(data ?? null).length;
+    if (size > MAX_SEND_BYTES) {
+      const msg = `vnc.send: ${Math.round(size / 1024)} KB is over the ${MAX_SEND_BYTES / 1024} KB limit; send less (e.g. simplified points, not a dataURL)`;
+      console.error(msg);
+      post({ t: 'toast', text: '⚠️ Too big to send to the screen' });
+      throw new Error(msg);
+    }
     post({ t: 'input', d: { type: 'custom', data } });
     if (!inPhone) console.log('[controller] send', data);
   },

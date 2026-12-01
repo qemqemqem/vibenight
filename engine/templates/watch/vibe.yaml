@@ -1,0 +1,17 @@
+# vibe.yaml: tells the engine what your piece is and how to cycle it.
+# Full reference: AGENTS.md at the repo root.
+
+title: My Piece
+author: your-github-login
+description: One line about what it is.
+
+ends: timer
+seconds: 45        # the room's settings clamp this (30–60 s by default)
+
+# Watch-only: no controller. The audience can still send emoji reactions.
+reactions:
+  hint: Send an emoji to make a splash   # shown above the phone's reaction buttons
+
+# intro:
+#   style: overlay   # overlay | card | none
+#   hint: What to watch for

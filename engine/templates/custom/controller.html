@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>controller</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    #area { flex: 1; margin: 0.6em; border-radius: 16px; border: 2px dashed var(--me); touch-action: none; }
+    #boom { margin: 0 0.6em 0.8em; padding: 1em; border-radius: 16px; border: 0; background: var(--me); color: #000; font-weight: 900; font-size: 1.3em; }
+  </style>
+</head>
+<body>
+  <div id="top"></div>
+  <div id="area"></div>
+  <button id="boom">BOOM</button>
+  <script type="module">
+    // Your phone page. Everything below the engine's top bar is yours.
+    // Open http://localhost:7071/library/<slug>/controller.html directly to build it.
+    import vnc from '/sdk/controller.js';
+    import { statusLine, playerColor } from '/sdk/padkit.js';
+
+    playerColor();                                  // CSS var --me = this player's colour
+    statusLine(document.getElementById('top'));     // shows { text } from vn.toPhone
+
+    const area = document.getElementById('area');
+    const send = e => {
+      const r = area.getBoundingClientRect();
+      vnc.send({ kind: 'blob', x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+    };
+    let last = 0;
+    area.addEventListener('pointerdown', e => { area.setPointerCapture(e.pointerId); send(e); });
+    area.addEventListener('pointermove', e => {
+      if (!area.hasPointerCapture(e.pointerId) || performance.now() - last < 50) return;
+      last = performance.now();
+      send(e);
+    });
+    document.getElementById('boom').addEventListener('click', () => { vnc.send({ kind: 'boom' }); vnc.vibrate(40); });
+  </script>
+</body>
+</html>

@@ -10,7 +10,8 @@
     "party": "node engine/server/index.js --sync 15",
     "new": "node engine/tools/new-piece.js",
     "check": "node engine/tools/check.js",
-    "test": "node --test \"engine/test/*.test.js\""
+    "test": "node --test \"engine/test/*.test.js\"",
+    "try": "node engine/tools/try.js"
   },
   "engines": {
     "node": ">=20"

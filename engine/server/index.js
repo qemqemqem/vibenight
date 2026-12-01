@@ -15,14 +15,16 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createVibeServer } from './server.js';
+import { bot } from '../ci/bots.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function parseArgs(argv) {
-  const a = { only: null, sync: 0, dev: false };
+  const a = { only: null, sync: 0, dev: false, bots: 0 };
   for (let i = 0; i < argv.length; i++) {
     const x = argv[i];
     if (x === '--dev') a.dev = true;
+    else if (x === '--bots') a.bots = Number(argv[++i] ?? 4) || 4;
     else if (x === '--sync') a.sync = Number(argv[++i] ?? 15) || 15;
     else if (!x.startsWith('-')) a.only = x;
     else throw new Error(`unknown option ${x}`);
@@ -78,6 +80,12 @@ console.log(`
   Pieces:     ${urls.pieces}                  (open a piece standalone)
 `);
 for (const p of pieces.filter(p => !p.valid)) console.log(`  ⚠ ${p.slug}: ${p.errors.join('; ')}`);
+if (args.bots) {
+  const d = server.director;
+  for (let i = 0; i < args.bots; i++) bot(urls.port, i, { getManifest: () => d.play?.manifest ?? null });
+  console.log(`  🤖 ${args.bots} bot phones joined (mixed: wiggle, mash, hold, idle); they react now and then too`);
+}
+console.log(`  pid ${process.pid}`);
 if (args.only && !pieces.some(p => p.slug === args.only && p.valid)) {
   console.log(`  ⚠ no valid piece named "${args.only}" in ${libraryDir}`);
 }

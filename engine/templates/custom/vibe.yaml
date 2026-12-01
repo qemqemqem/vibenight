@@ -1,0 +1,19 @@
+# vibe.yaml: tells the engine what your piece is and how to cycle it.
+# Full reference: AGENTS.md at the repo root.
+
+title: My Piece
+author: your-github-login
+description: One line about what it is.
+
+ends: timer
+seconds: 60
+
+# Your own phone page (controller.html) instead of a built-in pad.
+controller: controller.html
+players:
+  min: 0
+  max: 16
+  join: anytime
+
+intro:
+  hint: Tap and drag on your phone

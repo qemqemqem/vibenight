@@ -361,3 +361,34 @@ test('up next lists requests, then fresh pieces, then the shuffle pick, and play
     assert.equal(d.play.slug, want);
   }
 });
+
+test('a player whose phone is gone for 20 s leaves; a quick reconnect keeps them', () => {
+  const { d, step } = setup([piece('life', { controller: 'touchpad', seconds: 120 })], { only: 'life' });
+  d.phoneConnected('p1', { name: 'Ada' });
+  d.phoneConnected('p2', { name: 'Bo' });
+  d.tick(); step(0.1);
+  d.join('p1'); d.join('p2');
+  d.phoneDisconnected('p1');
+  d.phoneDisconnected('p2');
+  step(10);
+  d.phoneConnected('p2');            // Bo's phone comes back
+  step(10.1);
+  assert.ok(!d.isPlayer('p1'), 'Ada dropped');
+  assert.ok(d.isPlayer('p2'), 'Bo kept');
+});
+
+test('steady input keeps the clients\' idle countdown fresh (no false warning)', () => {
+  const g = { ends: 'self', players: { min: 1, max: 4 }, controller: 'joystick' };
+  const { d, step } = setup([piece('race', g)], { only: 'race', idleEndSeconds: 20, lobbySeconds: 5 });
+  d.phoneConnected('p1');
+  d.tick(); step(0.1); d.join('p1'); step(5);
+  assert.equal(d.phase, 'playing');
+  let seen = d.publicState().play.idleEndsAt;
+  d.on(ev => { if (ev.type === 'state') seen = d.publicState().play.idleEndsAt; });
+  for (let i = 0; i < 300; i++) {          // 30 s of input every 100 ms
+    d.noteActivity('p1', { input: true });
+    step(0.1);
+    const left = (seen - d.now()) / 1000;
+    assert.ok(left > 8, `clients would show the warning with ${left.toFixed(1)} s left at ${i / 10} s`);
+  }
+});

@@ -169,6 +169,16 @@ function raiseShield(f, G) {
   f.state = 'shield'; f.st = 0; f.vx *= 0.3;
   G.events.push({ type: 'shieldUp', f });
 }
+// Roll: press Shield while holding the stick left or right (or flick it sideways while
+// shielding). A quick invulnerable dash of about 180 px; you end it facing back the way you came.
+function shieldOrRoll(f, inp, G) {
+  if (f.buf.shd > 0 && Math.abs(inp.x) > 0.6 && Math.abs(inp.x) > Math.abs(inp.y)) { f.buf.shd = 0; startRoll(f, sign(inp.x), G); return; }
+  raiseShield(f, G);
+}
+function startRoll(f, dir, G) {
+  f.state = 'roll'; f.st = 0; f.rollDir = dir; f.facing = dir;
+  G.events.push({ type: 'dodge', f, roll: true });
+}
 const perfectShield = v => v.state === 'shield' && v.st <= PERFECT_SHIELD;
 
 // A shield bounces projectiles back at whoever fired them; the reflector owns the shot now.
@@ -279,7 +289,7 @@ function stepFighter(f, inp, G) {
       break;
     case 'land':
       // Shield cancels landing lag, so a press right after touching down still blocks at once
-      if (f.ground && f.buf.shd > 0) { raiseShield(f, G); break; }
+      if (f.ground && f.buf.shd > 0) { shieldOrRoll(f, inp, G); break; }
       if (f.st >= f.land) { f.state = 'normal'; f.st = 0; }
       break;
     case 'helpless':
@@ -297,8 +307,7 @@ function stepFighter(f, inp, G) {
       if (f.shield <= 0) { shieldBreak(f, G); break; }
       if (wantsJump(f, inp) && f.buf.jmp > 0) { f.buf.jmp = 0; f.state = 'squat'; f.st = 0; break; }
       if (f.tapSide) {
-        f.state = 'roll'; f.st = 0; f.rollDir = f.tapSide;
-        G.events.push({ type: 'dodge', f });
+        startRoll(f, f.tapSide, G);
       } else if (f.tapDown) {
         f.state = 'spot'; f.st = 0;
         G.events.push({ type: 'dodge', f });
@@ -370,7 +379,7 @@ function groundActions(f, inp, G) {
       return;
     }
   }
-  if (f.buf.shd > 0 || (inp.shd && f.buf.atk === 0 && f.buf.spc === 0)) { raiseShield(f, G); return; }
+  if (f.buf.shd > 0 || (inp.shd && f.buf.atk === 0 && f.buf.spc === 0)) { shieldOrRoll(f, inp, G); return; }
   if (wantsJump(f, inp)) { f.buf.jmp = 0; f.state = 'squat'; f.st = 0; return; }
   if (f.buf.atk > 0) { groundAttack(f, inp, G); return; }
   if (f.buf.spc > 0) { special(f, inp, G); return; }

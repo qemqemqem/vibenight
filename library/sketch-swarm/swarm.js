@@ -1,7 +1,7 @@
 // Sketch Swarm: doodles drawn on phones come alive and swim around the big screen.
 //
-// The controller (controller.html) sends { type: 'creature', strokes: [[x, y, x, y, …], …] }
-// with points in 0..1. Each drawing becomes a creature with one of four personalities.
+// The controller (controller.html) sends { type: 'creature', strokes: [[x, y, x, y, …], …], colors }
+// with points in 0..1 and colors[i] = stroke i's ink ('#rrggbb', or null for the player's colour). Each drawing becomes a creature with one of four personalities.
 // After releasing, the phone switches to steering: pad input (stick, buttons = the creature's actions)
 // moves the player's chosen creature, { type: 'pick', id } chooses which one. The pond's
 // creatures go to phones as vn.phoneState('*', { pond }) so they can pick from thumbnails;
@@ -93,12 +93,16 @@ function pickKind(aspect) {
   return ['swimmer', 'darter', 'drifter', 'hopper'][Math.floor(r * 4)];
 }
 
-function makeCreature({ strokes, color, name, kind = null, owner = null, x, y }) {
+// per-stroke ink: '#rrggbb' or null (= the creature's colour)
+const HEX = /^#[0-9a-f]{6}$/i;
+const cleanColors = (raw, n) => Array.from({ length: n }, (_, i) => (Array.isArray(raw) && typeof raw[i] === 'string' && HEX.test(raw[i])) ? raw[i].toLowerCase() : null);
+
+function makeCreature({ strokes, colors = null, color, name, kind = null, owner = null, x, y }) {
   const n = normalise(strokes);
   return {
     id: nextId++, owner, color, kind: kind ?? pickKind(n.w / Math.max(0.05, n.h)),
     name: String(name ?? '').slice(0, 18),
-    strokes: n.strokes, w: n.w, h: n.h,
+    strokes: n.strokes, w: n.w, h: n.h, colors: cleanColors(colors, n.strokes.length),
     x, y, vx: (rand() - 0.5) * 80, vy: 0,
     sizeMul: 0.85 + rand() * 0.3, speedMul: 0.75 + rand() * 0.5,
     heading: rand() * TAU, dir: rand() < 0.5 ? -1 : 1, face: rand() < 0.5 ? -1 : 1,
@@ -147,8 +151,8 @@ function spawnPoint() {
   return { x: W * clamp(cx + (rand() - 0.5) * 0.15, 0.1, 0.9), y: top + (bot - top) * (cy + (rand() - 0.5) * 0.25) };
 }
 
-function release(p, strokes) {
-  const k = makeCreature({ strokes, color: p.color, name: p.name, owner: p.id, ...spawnPoint() });
+function release(p, { strokes, colors }) {
+  const k = makeCreature({ strokes, colors, color: p.color, name: p.name, owner: p.id, ...spawnPoint() });
   creatures.push(k);
   pondDirty = true;
   fx.push({ type: 'ring', x: k.x, y: k.y, r: 10, life: 1, color: k.color });
@@ -169,12 +173,12 @@ function release(p, strokes) {
 }
 
 // Phones are untrusted: keep only finite numbers, clamp, and cap the size.
-function cleanStrokes(raw) {
+function cleanStrokes(raw, rawColors) {
   if (!Array.isArray(raw)) return null;
-  const out = [];
+  const out = [], colors = [];
   let total = 0;
-  for (const s of raw.slice(0, MAX_STROKES)) {
-    if (!Array.isArray(s)) continue;
+  raw.slice(0, MAX_STROKES).forEach((s, si) => {
+    if (!Array.isArray(s)) return;
     const pts = [];
     for (let i = 0; i + 1 < s.length && total < MAX_POINTS; i += 2) {
       const x = Number(s[i]), y = Number(s[i + 1]);
@@ -182,9 +186,9 @@ function cleanStrokes(raw) {
       pts.push(clamp(x, 0, 1), clamp(y, 0, 1));
       total++;
     }
-    if (pts.length >= 2) out.push(pts);
-  }
-  return total >= 2 ? out : null;
+    if (pts.length >= 2) { out.push(pts); colors.push(Array.isArray(rawColors) ? rawColors[si] : null); }
+  });
+  return total >= 2 ? { strokes: out, colors } : null;
 }
 
 // ---- motion -----------------------------------------------------------------
@@ -487,7 +491,8 @@ function pondList() {
     const by = heldBy(k.id);
     return { id: k.id, name: k.name, color: k.color, kind: KINDS[k.kind].label, owner: k.owner,
       actions: actionsOf(k).map(({ id, label, icon }) => ({ id, label, icon })),
-      by, byName: by ? pilots.get(by)?.name ?? '' : '', t: k.thumb ??= thumbOf(k) };
+      by, byName: by ? pilots.get(by)?.name ?? '' : '', t: k.thumb ??= thumbOf(k),
+      ...(k.colors.some(Boolean) ? { tc: k.colors } : {}) };
   });
 }
 
@@ -626,8 +631,11 @@ function creaturePath(k, size) {
   const speed = Math.hypot(k.vx, k.vy);
   const amp = (P.amp + (k.giggle > 0 ? 0.06 : 0)) * size * (0.5 + Math.min(1, speed / (140 * S)));
   const face = k.face, drift = k.kind === 'drifter';
-  const path = new Path2D();
-  for (const s of k.strokes) {
+  const paths = new Map();   // ink colour → Path2D
+  k.strokes.forEach((s, si) => {
+    const ink = k.colors[si] ?? k.color;
+    let path = paths.get(ink);
+    if (!path) paths.set(ink, path = new Path2D());
     const n = s.length / 2;
     let px = 0, py = 0;
     for (let i = 0; i < n; i++) {
@@ -644,8 +652,8 @@ function creaturePath(k, size) {
       px = x; py = y;
     }
     path.lineTo(n === 1 ? px + 0.5 : px, py);
-  }
-  return path;
+  });
+  return paths;
 }
 
 // A soft halo and a slowly turning dashed ring in the steering player's colour.
@@ -703,27 +711,29 @@ function drawCreature(k) {
   ctx.translate(k.x + shake, k.y + bob);
   ctx.rotate(k.tilt + spin);
   ctx.scale(sx * scale, sy * scale * k.flip);
-  const path = creaturePath(k, size);
+  const paths = creaturePath(k, size);
   const lw = Math.max(2, size * 0.022);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   if (k.flash > 0 || k.fire > 0) {
     ctx.globalAlpha = alpha * Math.min(0.35, Math.max(k.flash, k.fire) * 0.18);
-    ctx.strokeStyle = k.fire > 0 ? '#ffb347' : k.color;
     ctx.lineWidth = lw * 7;
+    for (const [ink, path] of paths) { ctx.strokeStyle = k.fire > 0 ? '#ffb347' : ink; ctx.stroke(path); }
+  }
+  // neon: a wide faint halo, the ink itself, then a thin white-hot core, per colour
+  for (const [ink, path] of paths) {
+    ctx.strokeStyle = ink;
+    ctx.globalAlpha = alpha * 0.25;
+    ctx.lineWidth = lw * 3.4;
+    ctx.stroke(path);
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = lw;
     ctx.stroke(path);
   }
-  ctx.strokeStyle = k.color;
-  ctx.globalAlpha = alpha * 0.25;
-  ctx.lineWidth = lw * 3.4;
-  ctx.stroke(path);
-  ctx.globalAlpha = alpha;
-  ctx.lineWidth = lw;
-  ctx.stroke(path);
   ctx.globalAlpha = alpha * 0.5;
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = lw * 0.35;
-  ctx.stroke(path);
+  for (const path of paths.values()) ctx.stroke(path);
   ctx.restore();
 }
 
@@ -838,7 +848,7 @@ layout();
 {
   const doodles = makeDoodles(rand);
   doodles.forEach((d, i) => {
-    const k = makeCreature({ strokes: d.strokes, color: vn.palette[(i * 5 + 1) % vn.palette.length], name: d.name, kind: d.kind,
+    const k = makeCreature({ strokes: d.strokes, colors: d.colors, color: vn.palette[(i * 5 + 1) % vn.palette.length], name: d.name, kind: d.kind,
       x: W * (0.1 + (i + 0.5) / doodles.length * 0.8), y: H * (0.25 + rand() * 0.45) });
     k.grow = 1;
     k.sizeMul *= 0.85;   // a touch smaller than the drawings people send
@@ -866,7 +876,7 @@ vn.onInput((p, input) => {
     return;
   }
   if (input.data.type !== 'creature') return;
-  const strokes = cleanStrokes(input.data.strokes);
+  const strokes = cleanStrokes(input.data.strokes, input.data.colors);
   if (!strokes) { vn.toPhone(p.id, { text: 'Draw a little more, then Release!' }); return; }
   if (time - (lastRelease.get(p.id) ?? -99) < COOLDOWN) { vn.toPhone(p.id, { text: 'One at a time! Try again in a second.' }); return; }
   lastRelease.set(p.id, time);

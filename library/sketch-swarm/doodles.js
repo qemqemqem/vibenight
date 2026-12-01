@@ -1,6 +1,6 @@
 // Built-in doodle creatures, drawn in code, so the pond is alive with nobody playing.
-// Each doodle is { name, kind, strokes }, with strokes as flat [x, y, x, y, …] arrays
-// in a 0..1 box: the same shape a phone sends.
+// Each doodle is { name, kind, strokes, colors? }, with strokes as flat [x, y, x, y, …] arrays
+// in a 0..1 box: the same shape a phone sends. colors[i] inks stroke i (null = the doodle's colour).
 
 const TAU = Math.PI * 2;
 
@@ -62,7 +62,7 @@ export function makeDoodles(rand) {
   };
 
   return [
-    { name: 'Bloop', kind: 'swimmer', strokes: [
+    { name: 'Bloop', kind: 'swimmer', colors: [null, '#ffb347', '#ffffff', null, '#ffb347', null], strokes: [
       ellipse(0.42, 0.5, 0.3, 0.18),
       line(0.71, 0.5, 0.93, 0.33, 0.87, 0.5, 0.93, 0.67, 0.71, 0.5),
       dot(0.25, 0.45),
@@ -70,7 +70,7 @@ export function makeDoodles(rand) {
       line(0.38, 0.33, 0.47, 0.2, 0.56, 0.34),
       ellipse(0.34, 0.5, 0.04, 0.1, -0.4 * Math.PI, 0.4 * Math.PI, 10),
     ] },
-    { name: 'Jellybean', kind: 'drifter', strokes: [
+    { name: 'Jellybean', kind: 'drifter', colors: [null, '#ffffff', null, '#d77dff', null, '#d77dff', '#ffffff', '#ffffff'], strokes: [
       ellipse(0.5, 0.42, 0.3, 0.25, Math.PI, TAU),
       wavy(0.2, 0.42, 0.8, 0.42, 0.02, 4),
       wavy(0.29, 0.45, 0.27, 0.9, 0.03, 2),
@@ -79,13 +79,13 @@ export function makeDoodles(rand) {
       wavy(0.71, 0.45, 0.74, 0.88, 0.03, 2.5),
       dot(0.42, 0.32), dot(0.58, 0.32),
     ] },
-    { name: 'Noodle', kind: 'swimmer', strokes: [
+    { name: 'Noodle', kind: 'swimmer', colors: [null, null, '#ffffff', '#ffe14d'], strokes: [
       wavy(0.06, 0.55, 0.78, 0.52, 0.09, 1.5, 40),
       ellipse(0.85, 0.5, 0.075, 0.075, 0, TAU, 16),
       dot(0.87, 0.47, 0.015),
       line(0.86, 0.43, 0.9, 0.33, 0.95, 0.31),
     ] },
-    { name: 'Twinkle', kind: 'darter', strokes: [
+    { name: 'Twinkle', kind: 'darter', colors: [null, '#ffffff', '#ffffff', '#ff4d6d'], strokes: [
       star(0.5, 0.52, 0.44, 0.19),
       dot(0.44, 0.48, 0.018), dot(0.56, 0.48, 0.018),
       ellipse(0.5, 0.56, 0.05, 0.035, 0.1 * Math.PI, 0.9 * Math.PI, 8),

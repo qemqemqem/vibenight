@@ -19,6 +19,13 @@
   @keyframes fly { to { transform: translateY(-115%) scale(0.45) rotate(-10deg); opacity: 0; } }
   #paper.nope { animation: nope 0.35s; }
   @keyframes nope { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  #inks { display: flex; gap: 6px; justify-content: space-between; padding: 0 2px; }
+  #inks button { flex: 1; max-width: 44px; aspect-ratio: 1; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.15);
+    background: var(--c); box-shadow: 0 0 8px var(--c); padding: 0; }
+  #inks button.on { border-color: #fff; transform: scale(1.12); box-shadow: 0 0 14px var(--c), 0 0 0 2px #05060a inset; }
+  #inks button.me { position: relative; }
+  #inks button.me::after { content: '★'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #05060a; font-size: 0.9em; font-weight: 900; }
   #row { display: flex; gap: 8px; }
   #row button { border-radius: 16px; border: 2px solid rgba(255, 255, 255, 0.2); background: #1a1d2e; font-weight: 800;
     padding: 0.8em 0.9em; font-size: 1em; }
@@ -80,7 +87,8 @@
   <canvas id="ink"></canvas>
   <div id="hint"><b>✏️</b>Draw a creature here<small>a fish, a bug, a blob with eyes…</small></div>
 </div>
-<div class="keys" id="drawKeys" hidden>keys: <kbd>Enter</kbd> release · <kbd>Tab</kbd> steer · <kbd>⌫</kbd> undo</div>
+<div id="inks"></div>
+<div class="keys" id="drawKeys" hidden>keys: <kbd>Enter</kbd> release · <kbd>Tab</kbd> steer · <kbd>⌫</kbd> undo · <kbd>1–9</kbd> colour</div>
 <div id="row">
   <button id="undo">Undo</button>
   <button id="clear">Clear</button>
@@ -104,7 +112,8 @@
 </div>
 <script type="module">
   // Draw on the canvas; Release! sends the drawing to the big screen as
-  // { type: 'creature', strokes: [[x, y, x, y, …], …] }, points in 0..1, at most MAX_POINTS of them.
+  // { type: 'creature', strokes: [[x, y, x, y, …], …], colors: ['#rrggbb' | null, …] }, points in 0..1,
+  // at most MAX_POINTS of them; colors[i] is stroke i's ink (null = the player's own colour).
   import vnc from '/sdk/controller.js';
   import { statusLine, playerColor, joystick, hold, padState } from '/sdk/padkit.js';
 
@@ -119,7 +128,11 @@
 
   const paper = $('#paper'), canvas = $('#ink'), hint = $('#hint'), releaseBtn = $('#release');
   const ctx = canvas.getContext('2d');
-  let strokes = [];          // arrays of [x, y] in CSS px
+  let strokes = [];          // arrays of [x, y] in CSS px, each with .ink ('#rrggbb' or null = my colour)
+  // the ink palette: my own colour (★) first, then neons
+  const INKS = [null, '#ff4d6d', '#ffb347', '#ffe14d', '#5dff8a', '#3de0ff', '#7a8bff', '#d77dff', '#ffffff'];
+  let ink = null;
+  try { const v = sessionStorage.getItem('swarm-ink'); if (v === '' || INKS.includes(v)) ink = v || null; } catch {}
   let current = null;        // { id, pts } while a finger is down
   let rawCount = 0;
   let color = '#4dabff';
@@ -152,6 +165,8 @@
   }
 
   function drawStroke(s) {
+    const c = s.ink ?? color;
+    ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = c;
     ctx.beginPath();
     if (s.length === 1) { ctx.arc(s[0][0], s[0][1], 3.5, 0, Math.PI * 2); ctx.fill(); return; }
     ctx.moveTo(s[0][0], s[0][1]);
@@ -185,6 +200,7 @@
     if (strokes.length >= 120 || rawCount >= MAX_RAW) { status.textContent = "That's plenty of ink! Release it."; return; }
     canvas.setPointerCapture(e.pointerId);
     current = { id: e.pointerId, pts: [at(e)] };
+    current.pts.ink = ink;
     strokes.push(current.pts);
     rawCount++;
     redraw();
@@ -197,6 +213,7 @@
       if (rawCount >= MAX_RAW || Math.hypot(p[0] - last[0], p[1] - last[1]) < 2.5) continue;
       current.pts.push(p);
       rawCount++;
+      ctx.strokeStyle = ctx.shadowColor = current.pts.ink ?? color;
       ctx.beginPath();
       ctx.moveTo(last[0], last[1]);
       ctx.lineTo(p[0], p[1]);
@@ -230,7 +247,7 @@
       status.textContent = 'Draw a little more first!';
       return;
     }
-    vnc.send({ type: 'creature', strokes: data });
+    vnc.send({ type: 'creature', ...data });
     vnc.vibrate(40);
     status.textContent = 'Off it goes…';
     coolUntil = performance.now() + 1500;
@@ -266,12 +283,14 @@
   function renderAll() { if (mode === 'pick') renderList(); renderWho(); }
 
   // a thumbnail: flat [x, y, …] strokes in 0..1, drawn in the creature's colour
-  function thumb(cv, t, col) {
+  function thumb(cv, t, col, tc = null) {
     const g = cv.getContext('2d'), w = cv.width, h = cv.height, pad = w * 0.12, sc = w - pad * 2;
     g.clearRect(0, 0, w, h);
     g.lineCap = g.lineJoin = 'round';
     g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = w * 0.05; g.lineWidth = Math.max(1.5, w * 0.025);
-    for (const s of t ?? []) {
+    (t ?? []).forEach((s, si) => {
+      const c = tc?.[si] ?? col;
+      g.strokeStyle = g.shadowColor = c;
       g.beginPath();
       for (let i = 0; i + 1 < s.length; i += 2) {
         const x = pad + s[i] * sc, y = pad + s[i + 1] * sc;
@@ -279,7 +298,7 @@
       }
       if (s.length === 2) g.lineTo(pad + s[0] * sc + 0.5, pad + s[1] * sc);
       g.stroke();
-    }
+    });
   }
 
   function renderWho() {
@@ -290,7 +309,7 @@
     btn.style.borderColor = k ? k.color : '';
     renderActions(k?.actions);
     const cv = btn.querySelector('canvas');
-    if (k) thumb(cv, k.t, k.color); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+    if (k) thumb(cv, k.t, k.color, k.tc); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
   }
 
   function card(k) {
@@ -298,7 +317,7 @@
     b.className = 'card' + (k.id === steering ? ' mine-steer' : '');
     const cv = document.createElement('canvas');
     cv.width = cv.height = 160;
-    thumb(cv, k.t, k.color);
+    thumb(cv, k.t, k.color, k.tc);
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = k.name || '???'; nm.style.color = k.color;
     const kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = k.kind;
     b.append(cv, nm, kd);
@@ -344,6 +363,28 @@
 
   joystick($('#pond'), { radius: 80 });
 
+  // ---- ink swatches ------------------------------------------------------------
+  function renderInks() {
+    const box = $('#inks');
+    box.replaceChildren();
+    INKS.forEach((c, i) => {
+      const b = document.createElement('button');
+      b.style.setProperty('--c', c ?? color);
+      b.className = (c === null ? 'me' : '') + (c === ink ? ' on' : '');
+      b.title = c === null ? 'my colour' : c;
+      b.addEventListener('click', () => setInk(c));
+      box.append(b);
+    });
+  }
+  function setInk(c) {
+    ink = c;
+    try { sessionStorage.setItem('swarm-ink', c ?? ''); } catch {}
+    vnc.vibrate(8);
+    renderInks();
+  }
+  renderInks();
+  vnc.onPlayer(() => renderInks());   // my colour arrives late
+
   // ---- keyboard (a laptop with the controller open) ------------------------
   const held = new Set();
   let usedKeys = false;
@@ -371,6 +412,7 @@
       if (c === 'Tab') { e.preventDefault(); keysUsed(); show('steer'); }
       else if (c === 'Enter') { e.preventDefault(); keysUsed(); releaseBtn.click(); }
       else if (c === 'Backspace') { e.preventDefault(); keysUsed(); $('#undo').click(); }
+      else if (/^Digit[1-9]$/.test(c)) { keysUsed(); setInk(INKS[Number(c.slice(5)) - 1] ?? null); }
       return;
     }
     const digit = /^(Digit|Numpad)([1-9])$/.exec(c);
@@ -442,8 +484,9 @@
     const ext = Math.max(maxX - minX, maxY - minY);
     if (ext < 12) return null;   // a speck, not a creature
     const ox = minX - (ext - (maxX - minX)) / 2, oy = minY - (ext - (maxY - minY)) / 2;
-    let list = all.map(s => s.map(([x, y]) => [(x - ox) / ext, (y - oy) / ext]));
+    let list = all.map(s => Object.assign(s.map(([x, y]) => [(x - ox) / ext, (y - oy) / ext]), { ink: s.ink ?? null }));
     if (list.length > MAX_STROKES) list = [...list].sort((a, b) => b.length - a.length).slice(0, MAX_STROKES);
+    const colors = list.map(s => s.ink);
     let eps = 0.003, out = list;
     for (let i = 0; i < 25; i++) {
       out = list.map(s => rdp(s, eps));
@@ -451,7 +494,7 @@
       eps *= 1.4;
     }
     const r3 = v => Math.round(v * 1000) / 1000;
-    return out.map(s => s.flatMap(([x, y]) => [r3(x), r3(y)]));
+    return { strokes: out.map(s => s.flatMap(([x, y]) => [r3(x), r3(y)])), colors };
   }
 
   function rdp(pts, eps) {

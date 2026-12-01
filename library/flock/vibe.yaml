@@ -1,6 +1,6 @@
 title: Flock
 author: qemqemqem
-description: A murmuration of thousands of glowing birds. Touch your phone to call birds to your cursor and dye them your colour; your birds follow you. Double-tap or flick to scatter them like a hawk. Who can herd the most?
+description: A murmuration of thousands of glowing birds. Touch your phone to call birds and dye them your colour; your birds follow you. Flick to scatter them like a hawk. An AI Rival roams the sky stealing herds; chase it off or crowd it to win them back.
 kind: toy
 editors: anyone   # starter content: anyone may riff on it
 
@@ -16,6 +16,6 @@ players:
 intro:
   style: overlay
   seconds: 12
-  hint: Touch & drag to call birds and dye them your colour · double-tap or flick to scatter
+  hint: Touch & drag to call birds · double-tap or flick to scatter · crowd or flick at the Rival to free its birds
 
-tags: [boids, flocking, murmuration, webgl, particles]
+tags: [boids, flocking, murmuration, webgl, particles, ai-rival]

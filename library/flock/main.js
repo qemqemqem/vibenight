@@ -6,15 +6,20 @@
 // predator burst that scatters birds and knocks other players' colour off them.
 // Reactions send up a plume of new birds from the bottom. With nobody playing,
 // the flock murmurates round a wandering roost while an invisible hawk dives
-// through it. The bird count adapts to the frame rate.
+// through it, eddies spin knots out of it and it now and then splits in two.
+// A visible AI rival (herder.js) roams to the densest knot of coloured birds and
+// steals them; flick near it or crowd it to win them back. The bird count adapts
+// to the frame rate.
 import vn from '/sdk/vibenight.js';
-import { Flock, CAP, SLOTS } from './sim.js';
+import { Flock, CAP, RIVAL } from './sim.js';
 import { Renderer, FLOATS } from './render.js';
+import { Herder, RIVAL_NAME, RIVAL_A, RIVAL_B } from './herder.js';
 
-const START = 1400;          // birds to aim for at first; grows while frames stay fast
-const TARGET_MAX = 3200;
-const MIN_BIRDS = 350;
+const START = 2100;          // birds to aim for at first; grows while frames stay fast
+const TARGET_MAX = 4800;
+const MIN_BIRDS = 500;
 const HELP = 'Touch & drag to call the birds · double-tap or flick to scatter';
+const WARN = 'The Rival is stealing your birds! Flick at it, or crowd it with friends';
 
 // ---- canvases: WebGL for the birds, 2D on top for cursors and text ---------
 const BG = '#03040a';
@@ -31,6 +36,7 @@ const ctx = uiCanvas.getContext('2d');
 const renderer = new Renderer(glCanvas, CAP);
 const rand = vn.rng();
 const flock = new Flock(rand);
+const herder = new Herder(flock, () => vn.random());
 const data = new Float32Array(CAP * FLOATS);
 
 let W = 0, H = 0, S = 1, uiScale = 1;
@@ -61,8 +67,8 @@ const clamp01 = v => Math.min(1, Math.max(0, v));
 
 // ---- players -----------------------------------------------------------------
 const players = new Map();             // id → cursor + herding state
-const slotUsed = new Uint8Array(SLOTS);
-const slotRGB = new Float32Array(SLOTS * 3);
+const slotUsed = new Uint8Array(RIVAL + 1);
+const slotRGB = new Float32Array((RIVAL + 1) * 3);
 const rings = [];                      // expanding rings: joins and bursts
 let ending = false;
 
@@ -77,8 +83,8 @@ const css = (rgb, a) => `rgba(${rgb[0] * 255 | 0},${rgb[1] * 255 | 0},${rgb[2] *
 
 function takeSlot() {
   // prefer a slot whose old colour has fully washed out of the flock
-  for (let s = 0; s < SLOTS; s++) if (!slotUsed[s] && flock.held[s] === 0) return s;
-  for (let s = 0; s < SLOTS; s++) if (!slotUsed[s]) return s;
+  for (let s = 0; s < RIVAL; s++) if (!slotUsed[s] && flock.held[s] === 0) return s;
+  for (let s = 0; s < RIVAL; s++) if (!slotUsed[s]) return s;
   throw new Error('flock: out of colour slots');
 }
 
@@ -95,7 +101,7 @@ vn.onJoin(p => {
     id: p.id, fullName: p.name, name: p.name.length > 14 ? `${p.name.slice(0, 13)}…` : p.name,
     rgb, slot, x, y, tx: x, ty: y, glow: 0,
     down: false, lastSeen: -99, lastTouch: -99, lastStart: -99, sx: 0, sy: 0, hist: [],
-    lastBurst: -99, count: 0, rank: 0, phoneText: HELP, phoneAt: t, milestone: 0, joinedAt: t,
+    lastBurst: -99, count: 0, rank: 0, phoneText: HELP, phoneAt: t, milestone: 0, joinedAt: t, warnedAt: -99,
   });
   rings.push({ x, y, rgb, t0: t, dur: 1.0, r0: 8 * S, r1: 80 * S, w: 2 });
   vn.toPhone(p.id, { text: HELP });
@@ -162,6 +168,24 @@ function burst(pl, t) {
   rings.push({ x: pl.tx, y: pl.ty, rgb: pl.rgb, t0: t, dur: 0.8, r0: 20 * S, r1: 300 * S, w: 3 });
   whoosh();
   vn.vibrate(pl.id, 35);
+  const was = herder.mode;
+  herder.scare(pl.tx, pl.ty);
+  if (was !== 'stunned' && herder.mode === 'stunned') rivalRouted(t, pl);
+}
+
+// The rival was scared off (by a burst) or flustered (by crowding): it drops its birds.
+function rivalRouted(t, pl) {
+  rings.push({ x: herder.x, y: herder.y, rgb: RIVAL_A, t0: t, dur: 1.1, r0: 30 * S, r1: 260 * S, w: 4 });
+  if (!ending) {
+    vn.tone(330, 0.3, { type: 'triangle', gain: 0.05, slide: 165 });
+    vn.tone(247, 0.35, { type: 'sine', gain: 0.04, when: 0.08, slide: 123 });
+  }
+  const who = pl ? [pl] : [...players.values()].filter(q => q.down && Math.hypot(q.x - herder.x, q.y - herder.y) < 260 * S);
+  for (const q of who) {
+    q.phoneText = 'You chased off the Rival! Grab the birds it dropped';
+    q.phoneAt = t;
+    vn.toPhone(q.id, { text: q.phoneText });
+  }
 }
 
 const plumes = [];   // reaction plumes still trickling out: { x, slot, left, rate }
@@ -268,7 +292,15 @@ function fill(t) {
     let r = ar + (br - ar) * s, g = ag + (bg - ag) * s, b = ab + (bb - ab) * s;
     let k = 0.55;
     const o = owner[i];
-    if (o >= 0) {
+    if (o === RIVAL) {
+      // the rival's birds shimmer from amber toward magenta, each on its own beat
+      const m = tint[i], w = 0.35 + 0.35 * Math.sin(t * 2.2 + seed[i] * 12.6);
+      const cr = RIVAL_A[0] + (RIVAL_B[0] - RIVAL_A[0]) * w;
+      const cg = RIVAL_A[1] + (RIVAL_B[1] - RIVAL_A[1]) * w;
+      const cb = RIVAL_A[2] + (RIVAL_B[2] - RIVAL_A[2]) * w;
+      r += (cr - r) * m; g += (cg - g) * m; b += (cb - b) * m;
+      k += 0.5 * m;
+    } else if (o >= 0) {
       const m = tint[i], c = o * 3;
       r += (slotRGB[c] - r) * m; g += (slotRGB[c + 1] - g) * m; b += (slotRGB[c + 2] - b) * m;
       k += 0.5 * m;
@@ -293,6 +325,12 @@ function tally(t) {
     if (m > pl.milestone && !ending) vn.tone(520 + 35 * Math.min(m, 20), 0.14, { type: 'triangle', gain: 0.045 });
     pl.milestone = m;
     if (t - pl.phoneAt < 2) continue;
+    if (herder.victim === pl.slot && herder.mode === 'hunt' && t - pl.warnedAt > 12 &&
+        Math.hypot(herder.x - herder.tx, herder.y - herder.ty) < 200 * S) {
+      pl.warnedAt = t; pl.phoneAt = t; pl.phoneText = WARN;
+      vn.toPhone(pl.id, { text: WARN });
+      continue;
+    }
     const text = pl.count
       ? `You're herding ${pl.count} birds${ranked.length > 1 ? ` · #${pl.rank} of ${ranked.length}` : ''}`
       : HELP;
@@ -316,6 +354,8 @@ function drawUI(t, dt) {
     ctx.lineWidth = r.w * S * (1 - p * 0.6) + 0.5;
     ctx.stroke();
   }
+
+  drawRival(t);
 
   const fs = Math.max(12, 16 * S);
   const RA = 230 * S;
@@ -364,6 +404,11 @@ function drawUI(t, dt) {
 
   // tally, top-left
   const rows = ranked.filter(pl => pl.count > 0).slice(0, 8);
+  if (herder.count > 0 && players.size > 0) {
+    const rv = { name: RIVAL_NAME, count: herder.count, rgb: rivalRGB(t, 0) };
+    const at = rows.findIndex(r => r.count < rv.count);
+    rows.splice(at < 0 ? rows.length : at, 0, rv);
+  }
   const x0 = Math.max(18, 30 * S), y0 = Math.max(16, 26 * S);
   ctx.textBaseline = 'middle';
   if (rows.length) {
@@ -394,12 +439,84 @@ function drawUI(t, dt) {
     ctx.font = `500 ${fs * 0.9}px system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(214,224,255,0.4)';
-    ctx.fillText('Join on your phone to herd the flock', x0, y0 + fs * 0.35);
+    ctx.fillText('Join on your phone to herd the flock, before the Rival takes it', x0, y0 + fs * 0.35);
   }
 }
 
+function rivalRGB(t, ph) {
+  const w = 0.5 + 0.5 * Math.sin(t * 2.2 + ph);
+  return RIVAL_A.map((a, i) => a + (RIVAL_B[i] - a) * w);
+}
+
+// The rival: a shepherd's star with a dark heart, its reach, a pressure arc while
+// players crowd it, and its name and haul.
+function drawRival(t) {
+  const { x, y, mode, pressure, count } = herder;
+  const stunned = mode === 'stunned';
+  const sinceStun = herder.t - herder.stunAt;
+  const rgb = rivalRGB(t, 0), rgb2 = rivalRGB(t, Math.PI);
+  const fs = Math.max(12, 16 * S);
+  const gr = 70 * S;
+  const grad = ctx.createRadialGradient(x, y, 0, x, y, gr);
+  grad.addColorStop(0, css(rgb, stunned ? 0.12 : 0.3));
+  grad.addColorStop(1, css(rgb, 0));
+  ctx.fillStyle = grad;
+  ctx.fillRect(x - gr, y - gr, gr * 2, gr * 2);
+  if (!stunned) {                                  // its reach
+    ctx.setLineDash([2 * S, 9 * S]);
+    ctx.lineDashOffset = t * 30 * S;
+    ctx.beginPath();
+    ctx.arc(x, y, 230 * S * 0.9, 0, Math.PI * 2);
+    ctx.strokeStyle = css(rgb2, 0.2);
+    ctx.lineWidth = 1.5 * S;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (pressure > 0.02 && !stunned) {               // crowd it until this closes
+    ctx.beginPath();
+    ctx.arc(x, y, 34 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, pressure));
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 3.5 * S;
+    ctx.stroke();
+  }
+  // the star: four points, slowly turning (spinning wildly when routed)
+  const spin = stunned ? t * 9 : t * 0.8;
+  const wob = stunned ? 0.75 + 0.15 * Math.sin(sinceStun * 30) : 1;
+  const R1 = 22 * S * wob, R2 = 8 * S * wob;
+  ctx.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const a = spin + (k * Math.PI) / 4, r = k & 1 ? R2 : R1;
+    const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+    if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(8,6,18,0.85)';
+  ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3 * S;
+  ctx.strokeStyle = css(rgb, stunned ? 0.5 : 1);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, 3.2 * S, 0, Math.PI * 2);
+  ctx.fillStyle = css(rgb2, 1);
+  ctx.fill();
+  // label
+  const label = stunned ? `${RIVAL_NAME} (routed!)` : count > 0 ? `${RIVAL_NAME} · ${count}` : RIVAL_NAME;
+  ctx.font = `800 ${fs}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  const half = ctx.measureText(label).width / 2 + 6;
+  const lx = Math.min(W - half, Math.max(half, x));
+  const ly = y - 32 * S < fs + 4 ? y + 34 * S + fs : y - 32 * S;
+  ctx.lineWidth = 4 * S;
+  ctx.strokeStyle = 'rgba(2,3,10,0.75)';
+  ctx.strokeText(label, lx, ly);
+  ctx.fillStyle = css(rgb, 0.95);
+  ctx.fillText(label, lx, ly);
+}
+
 // ---- main loop -----------------------------------------------------------------
-flock.seedRing(1000);
+flock.seedRing(1500);
 for (let i = 0; i < 30; i++) flock.step(1 / 60);    // let the ring loosen into a flock
 
 vn.loop((dt, t) => {
@@ -423,6 +540,9 @@ vn.loop((dt, t) => {
     if (pm.left <= 0 || flock.n >= CAP) plumes.splice(i, 1);
   }
   balance();
+  const wasMode = herder.mode;
+  herder.update(dt, [...players.values()]);
+  if (wasMode !== 'stunned' && herder.mode === 'stunned') rivalRouted(tt, null);   // crowded out
   flock.step(dt, { roost: active ? 0.45 : 1, calm: active > 0 });
   tally(tt);
   fill(t);
@@ -443,5 +563,5 @@ vn.loop((dt, t) => {
   perf.cpu += (performance.now() - frameStart - perf.cpu) * 0.1;
 });
 
-window.flockDebug = { perf, flock, players };   // for poking at it from devtools
+window.flockDebug = { perf, flock, players, herder };   // for poking at it from devtools
 vn.ready();

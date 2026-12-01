@@ -46,12 +46,13 @@ npx playwright install chromium     # for the checks
 **3. Start a piece.**
 
 ```bash
-npm run new -- my-thing             # creates library/my-thing/ from a starter
-npm run dev -- my-thing             # open the "Dev view" URL it prints
+npm run new -- my-thing             # a joystick game starter (or --watch for a visual, --custom for your own phone page)
+npm run dev -- my-thing --bots 4    # open the "Dev view" URL it prints; bots play along
 ```
 
 The dev view shows the projector with fake phones next to it. Click a phone,
-then use the arrow keys and Z/X.
+then use the arrow keys and Z/X. `npm run try -- my-thing` runs a quick
+session with phones and bots and saves screenshots.
 
 **4. Vibe.** Tell your agent something like:
 
@@ -98,7 +99,11 @@ dance battle judged by reactions…
 | | | | |
 |---|---|---|---|
 | [![Langton's Ants](library/langtons-ant/thumbnail.jpg)](library/langtons-ant) | [![Lantern Maze](library/maze-3d/thumbnail.jpg)](library/maze-3d) | [![Life Paint](library/life-paint/thumbnail.jpg)](library/life-paint) | [![Loop Racers](library/loop-racers/thumbnail.jpg)](library/loop-racers) |
-| **Langton's Ants**: turmites build highways. Send emoji to add ants. | **Lantern Maze**: an endless walk through 3D mazes. | **Life Paint**: Game of Life you paint from your phone. | **Loop Racers**: up to 8 players race 3 laps. |
+| **Langton's Ants**: turmites build highways; emoji add ants | **Lantern Maze**: an endless walk through 3D mazes | **Life Paint**: Game of Life you paint from your phone | **Loop Racers**: up to 8 players race 3 laps |
+| [![Sketch Swarm](library/sketch-swarm/thumbnail.jpg)](library/sketch-swarm) | [![Crowd Rally](library/crowd-rally/thumbnail.jpg)](library/crowd-rally) | [![Neon Trails](library/neon-trails/thumbnail.jpg)](library/neon-trails) | [![Reaction Fireworks](library/reaction-fireworks/thumbnail.jpg)](library/reaction-fireworks) |
+| **Sketch Swarm**: draw a creature, watch it swim | **Crowd Rally**: the whole room on two paddles | **Neon Trails**: light-trail arena, last rider wins | **Reaction Fireworks**: every emoji launches a firework |
+| [![Flock](library/flock/thumbnail.jpg)](library/flock) | [![Sound Garden](library/sound-garden/thumbnail.jpg)](library/sound-garden) | [![Doodle Duel](library/doodle-duel/thumbnail.jpg)](library/doodle-duel) | |
+| **Flock**: herd thousands of birds with your finger | **Sound Garden**: pick an instrument; the room makes music | **Doodle Duel**: draw the prompt, the room votes | |
 
 Browse every piece in [`library/`](library).
 

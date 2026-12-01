@@ -36,6 +36,7 @@ export async function startHarness({
   viewport = { width: 1280, height: 720 },
   director = {},
   browser: sharedBrowser = null,
+  gpu = false,
 } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vibenight-harness-'));
   const server = createVibeServer({
@@ -50,7 +51,8 @@ export async function startHarness({
   const errors = [];
   d.on(ev => { if (ev.type === 'pieceError') errors.push(`piece: ${ev.message}`); });
 
-  const browser = sharedBrowser ?? await chromium.launch({ headless: !headed, args: CHROMIUM_ARGS });
+  const gpuArgs = ['--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl-egl'];
+  const browser = sharedBrowser ?? await chromium.launch({ headless: !headed, args: gpu ? [...CHROMIUM_ARGS, ...gpuArgs] : CHROMIUM_ARGS });
   const hostCtx = await browser.newContext({ viewport });
   const host = await hostCtx.newPage();
   host.on('pageerror', e => errors.push(`projector: ${e.message}`));

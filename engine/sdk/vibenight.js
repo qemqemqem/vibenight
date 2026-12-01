@@ -98,10 +98,10 @@ window.addEventListener('message', ev => {
     case 'in': {
       const p = players.get(m.p);
       if (!p) return;
-      handleInput(p, m.d);
+      handleInput(p, m.d, m.at);
       break;
     }
-    case 'react': fire('react', m.e, m.name); break;
+    case 'react': fire('react', m.e, m.name, players.get(m.p) ?? null); break;
   }
 });
 
@@ -127,7 +127,7 @@ function removePlayer(id) {
   fire('leave', p);
 }
 
-function handleInput(p, d) {
+function handleInput(p, d, at = Date.now() + info.serverOffset) {
   if (!d || typeof d !== 'object') return;
   let input;
   if (d.type === 'pad') {
@@ -141,14 +141,23 @@ function handleInput(p, d) {
     pads.set(p.id, input);
   } else if (d.type === 'touch') {
     const aspect = +d.aspect > 0 ? clamp(+d.aspect, 0.1, 10) : null;
-    input = { type: 'touch', phase: d.phase, x: clamp(+d.x || 0, 0, 1), y: clamp(+d.y || 0, 0, 1), aspect };
+    const rawX = clamp(+d.x || 0, -2, 3), rawY = clamp(+d.y || 0, -2, 3);
+    input = { type: 'touch', phase: d.phase, x: clamp(rawX, 0, 1), y: clamp(rawY, 0, 1), rawX, rawY, aspect, t: +d.t || Date.now() };
   } else {
     input = { type: 'custom', data: d.data };
   }
+  input.at = at;   // when the server received it (server clock; same clock as info.at)
   fire('input', p, input);
 }
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+const MAX_BYTES = 200 * 1024;
+function checkSize(d, what) {
+  const n = JSON.stringify(d ?? null).length;
+  if (n > MAX_BYTES) throw new Error(`${what}: ${Math.round(n / 1024)} KB is over the ${MAX_BYTES / 1024} KB limit`);
+  return d;
+}
 
 // ---- standalone mode: fake a host -----------------------------------------
 if (!inEngine) {
@@ -180,7 +189,9 @@ if (!inEngine) {
   window.addEventListener('pointerdown', wake, true);
   window.addEventListener('keydown', wake, true);
   queueMicrotask(() => {
-    addPlayer(me);
+    const n = params.has('players') ? Number(params.get('players')) : 1;   // ?players=0 previews the empty room
+    if (n >= 1) addPlayer(me);
+    for (let i = 1; i < n; i++) addPlayer({ id: `fake-${i}`, name: `Player ${i + 1}`, color: vn.palette[i % 12], colorName: `p${i + 1}`, index: i });
     // ?lobby=1: stay in the lobby (attract mode) until Enter, like the engine's join countdown
     if (params.has('lobby')) { phase = 'lobby'; console.log('[vibenight] lobby: press Enter to start'); }
     else begin();
@@ -194,10 +205,29 @@ setInterval(() => post({ t: 'hb' }), 1000);
 
 // ---- audio ----------------------------------------------------------------
 let audioCtx = null;
+let fps = 60;
+let audioOut = null;
 function audio() {
   audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === 'suspended') audioCtx.resume();
   return audioCtx;
+}
+// Master bus: master gain → limiter → speakers. Connect your sounds to vn.audioOut
+// instead of ctx.destination so a room full of players can't blow the speakers.
+function masterBus() {
+  if (audioOut) return audioOut;
+  const ac = audio();
+  const limiter = ac.createDynamicsCompressor();
+  limiter.threshold.value = -3;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.15;
+  limiter.connect(ac.destination);
+  audioOut = ac.createGain();
+  audioOut.gain.value = 0.9;
+  audioOut.connect(limiter);
+  return audioOut;
 }
 
 // Standalone: show what the engine's result box would, with a restart hint.
@@ -286,12 +316,18 @@ const vn = {
   onInput(fn) { handlers.input.push(fn); },
   /** Called ~1 s before the piece is removed. Fade out, stop sounds. */
   onEnd(fn) { handlers.end.push(fn); },
-  /** Emoji reactions from the audience: fn(emoji, name). */
+  /** Emoji reactions from the audience: fn(emoji, name, player) — player is null unless the sender has joined. */
   onReact(fn) { handlers.react.push(fn); },
 
-  /** Send data to a player's phone ('*' = every player). Standard controllers show d.text. */
-  toPhone(playerId, d) { post({ t: 'toPhone', p: playerId, d }); },
-  /** Buzz a player's phone (Android). */
+  /** Send a one-off message to a player's phone ('*' = every joined player). Built-in pads show d.text. Max 200 KB. */
+  toPhone(playerId, d) { post({ t: 'toPhone', p: playerId, d: checkSize(d, 'vn.toPhone') }); },
+  /**
+   * Set what a player's controller should show now ('*' = everyone's shared state).
+   * Latest wins; the server keeps it and hands it to the controller whenever it
+   * (re)loads, so a reloaded phone is never stale. Read it with vnc.onState. Max 200 KB.
+   */
+  phoneState(playerId, state) { post({ t: 'phoneState', p: playerId, d: checkSize(state, 'vn.phoneState') }); },
+  /** Buzz a player's phone (Android); '*' = every player. */
   vibrate(playerId, ms = 50) { post({ t: 'vibrate', p: playerId, ms }); },
 
   /**
@@ -299,17 +335,17 @@ const vn = {
    * Draw in CSS pixels: use c.width / c.height (getters) for the size.
    * Pass { context: 'webgl2' } (or 'webgl') for a GL canvas; then you handle the scale.
    */
-  canvas({ context = '2d', background = '#000' } = {}) {
+  canvas({ context = '2d', background = '#000', attrs = undefined, scale = 1 } = {}) {
     const el = document.createElement('canvas');
     Object.assign(el.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'block', background });
     document.documentElement.style.background = background;
     document.body.style.margin = '0';
     document.body.style.overflow = 'hidden';
     document.body.appendChild(el);
-    const ctx = el.getContext(context);
+    const ctx = el.getContext(context, attrs);
     const out = { canvas: el, ctx, width: 0, height: 0, dpr: 1 };
     const fit = () => {
-      out.dpr = Math.min(2, window.devicePixelRatio || 1);
+      out.dpr = Math.min(2, window.devicePixelRatio || 1) * scale;   // scale < 1 renders at lower resolution
       out.width = innerWidth;
       out.height = innerHeight;
       el.width = Math.round(innerWidth * out.dpr);
@@ -328,9 +364,11 @@ const vn = {
     let stopped = false;
     const step = now => {
       if (stopped) return;
-      const dt = Math.min(0.1, (now - last) / 1000);
+      const raw = (now - last) / 1000;
+      const dt = Math.min(0.1, raw);
       last = now;
       total += dt;
+      if (raw > 0) fps += (1 / raw - fps) * 0.05;
       try { fn(dt, total); } catch (e) { reportError(e, true); stopped = true; return; }
       requestAnimationFrame(step);
     };
@@ -338,8 +376,13 @@ const vn = {
     return () => { stopped = true; };
   },
 
+  /** Smoothed frames per second of vn.loop: drop effects or resolution when it's low (CI has no GPU). */
+  get fps() { return fps; },
+
   /** Shared AudioContext (already resumed). */
   audio,
+  /** The master bus (gain → limiter → speakers): connect your sounds here, not to ctx.destination. */
+  get audioOut() { return masterBus(); },
 
   /** Play a quick synth blip: vn.tone(440, 0.1, { type: 'square', gain: 0.2, slide: 880 }). */
   tone(freq = 440, seconds = 0.12, { type = 'square', gain = 0.15, slide = null, when = 0 } = {}) {
@@ -352,7 +395,7 @@ const vn = {
     if (slide) osc.frequency.exponentialRampToValueAtTime(slide, t + seconds);
     g.gain.setValueAtTime(gain, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-    osc.connect(g).connect(ac.destination);
+    osc.connect(g).connect(masterBus());
     osc.start(t);
     osc.stop(t + seconds + 0.02);
   },

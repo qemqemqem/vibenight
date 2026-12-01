@@ -26,6 +26,7 @@ function randomId() {
 
 let state = null;
 let pieces = [];
+const phoneStates = {};      // { me: {playId, d}, all: {playId, d} } from vn.phoneState
 let settings = null;        // admin only
 let settingsSchema = null;
 let serverOffset = 0;
@@ -44,6 +45,7 @@ const net = connect({
 function onMessage(m) {
   switch (m.t) {
     case 'welcome':
+      for (const [scope, v] of Object.entries(m.phoneStates ?? {})) phoneStates[scope] = v;
       admin = m.admin;
       piecesOrigin = m.piecesOrigin || `${location.protocol}//${location.hostname}:${m.piecesPort}`;
       pieces = m.pieces;
@@ -56,6 +58,7 @@ function onMessage(m) {
     case 'toast': toast(m.text); break;
     case 'joinError': toast(m.text); break;
     case 'msg': fromPiece(m.d); break;
+    case 'pstate': phoneStates[m.scope] = { playId: m.playId, d: m.d }; toPad({ t: 'state', d: m.d }); break;
     case 'settings': settings = m.settings; if (!$('#settings').classList.contains('hidden')) renderSettings(); break;
     case 'vibrate': navigator.vibrate?.(m.ms); break;
   }
@@ -117,10 +120,10 @@ function setState(s) {
     (p.joinMode === 'anytime' || s.phase === 'intro' || s.phase === 'lobby');
   const joined = !!myPlayer();
   const join = $('#join');
-  join.classList.toggle('hidden', !canJoin);
-  if (canJoin) {
-    join.textContent = joined ? '🎮 Open controller' : (p.joinMode === 'anytime' ? '🎮 Play along' : `🎮 Join (${p.players.length}/${p.maxPlayers})`);
-  }
+  const backToGame = joined && s.phase !== 'outro' && p.controller !== 'none';
+  join.classList.toggle('hidden', !canJoin && !backToGame);
+  if (backToGame) join.textContent = '🎮 Back to the game';
+  else if (canJoin) join.textContent = p.joinMode === 'anytime' ? '🎮 Play along' : `🎮 Join (${p.players.length}/${p.maxPlayers})`;
 
   // reactions: a piece can say what they do
   const hint = p?.reactions?.hint ?? '';
@@ -151,6 +154,7 @@ function setState(s) {
     || '<li class="none">Nothing lined up yet</li>';
 
   // controller
+  dropStalePad();
   if (padOpen && (!p || p.playId !== padFor || !joined || s.phase === 'outro')) closePad();
   else if (padOpen) renderPadPhase();
   else if (joined && p.playId !== padFor && s.phase !== 'outro' && p.controller !== 'none') openPad();
@@ -173,6 +177,10 @@ $('#join').addEventListener('click', () => {
   if (!myPlayer()) net.send({ t: 'join' });
   if (state.play.controller !== 'none') openPad();
 });
+// a new play replaces a kept controller page
+function dropStalePad() {
+  if (padFrame && !padOpen && padFramePlay !== state?.play?.playId) closePad();
+}
 for (const b of document.querySelectorAll('[data-admin]')) {
   b.addEventListener('click', () => {
     const a = b.dataset.admin;
@@ -315,6 +323,9 @@ function controllerUrl(p) {
     : `${piecesOrigin}/sdk/pads/${p.controller}.html?play=${p.playId}`;
 }
 
+// The controller page lives for the whole play: "← Remote" only hides it, so its
+// state survives a trip back to the remote.
+let padFramePlay = 0;
 function openPad() {
   const p = state.play;
   if (!p || p.controller === 'none') return;
@@ -322,22 +333,29 @@ function openPad() {
   padFor = p.playId;
   $('#pad-title').textContent = p.title;
   $('#pad').classList.remove('hidden');
-  const f = document.createElement('iframe');
-  f.allow = 'autoplay; accelerometer; gyroscope; vibrate';
-  f.sandbox = 'allow-scripts allow-same-origin';
-  f.src = controllerUrl(p);
-  $('#pad-body').replaceChildren(f);
-  padFrame = f;
+  if (!padFrame || padFramePlay !== p.playId) {
+    const f = document.createElement('iframe');
+    f.allow = 'autoplay; accelerometer; gyroscope; vibrate';
+    f.sandbox = 'allow-scripts allow-same-origin';
+    f.src = controllerUrl(p);
+    $('#pad-body').replaceChildren(f);
+    padFrame = f;
+    padFramePlay = p.playId;
+    padPlayerSent = '';
+  }
   renderPadPhase();
 }
 
-function closePad() {
+function closePad({ keep = false } = {}) {
   padOpen = false;
   $('#pad').classList.add('hidden');
-  $('#pad-body').replaceChildren();
-  padFrame = null;
+  if (!keep) {
+    $('#pad-body').replaceChildren();
+    padFrame = null;
+    padFramePlay = 0;
+  }
 }
-$('#pad-back').addEventListener('click', () => { closePad(); padFor = state?.play?.playId ?? 0; });
+$('#pad-back').addEventListener('click', () => { closePad({ keep: true }); padFor = state?.play?.playId ?? 0; });
 
 let padPhaseSent = null;
 function renderPadPhase() {
@@ -363,9 +381,15 @@ function renderPadPhase() {
   if (padFrame && padPhaseSent !== `${p.playId}:${state.phase}`) {
     padPhaseSent = `${p.playId}:${state.phase}`;
     toPad({ t: 'phase', phase: state.phase });
-    if (pl) toPad({ t: 'player', player: pl });
+  }
+  // the controller may have opened before the join was confirmed: send the player when it arrives
+  const plKey = pl ? `${p.playId}:${pl.id}:${pl.color}:${pl.name}` : '';
+  if (padFrame && plKey && plKey !== padPlayerSent) {
+    padPlayerSent = plKey;
+    toPad({ t: 'player', player: pl });
   }
 }
+let padPlayerSent = '';
 
 function toPad(msg) {
   padFrame?.contentWindow?.postMessage({ vnc: 1, ...msg }, piecesOrigin);
@@ -388,12 +412,17 @@ window.addEventListener('message', ev => {
   if (!m || m.vnc !== 1) return;
   const p = state?.play;
   if (m.t === 'hello' && p) {
-    toPad({ t: 'init', player: myPlayer(), phase: state.phase, piece: { slug: p.slug, title: p.title, buttons: p.buttons } });
+    const pl = myPlayer();
+    toPad({ t: 'init', player: pl, phase: state.phase, piece: { slug: p.slug, title: p.title, buttons: p.buttons } });
+    // anything sent before the page was listening was lost: the player goes again when it's known
+    padPlayerSent = pl ? `${p.playId}:${pl.id}:${pl.color}:${pl.name}` : '';
     if (padLog.playId === p.playId) for (const d of padLog.msgs) toPad({ t: 'msg', d });
+    // phone state: shared first, then this player's (latest wins)
+    for (const k of ['all', 'me']) if (phoneStates[k]?.playId === p.playId) toPad({ t: 'state', d: phoneStates[k].d });
   } else if (m.t === 'input' && m.d && ['pad', 'touch', 'custom'].includes(m.d.type)) {
     net.send({ t: 'in', d: m.d });
   } else if (m.t === 'alive') {
-    net.send({ t: 'alive' });
+    net.send({ t: 'alive', touch: !!m.touch });
   } else if (m.t === 'toast' && typeof m.text === 'string') {
     toast(m.text.slice(0, 80));
   } else if (m.t === 'vibrate') {

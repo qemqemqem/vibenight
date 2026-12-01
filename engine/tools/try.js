@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // npm run try -- <slug> [--phones 2] [--bots 4] [--seconds 20] [--shots 5,10,15] [--size 1920x1080]
-//                       [--thumbnail] [--script my-test.mjs] [--headed]
+//                       [--thumbnail] [--script my-test.mjs] [--headed] [--gpu]
+// --gpu renders with this machine's GPU (when headless Chromium can get it), for realistic thumbnails.
 //
 // A quick real session: projector, phone pages that join and fuzz the
 // controller, bots, and clean screenshots (engine overlays hidden) saved to
@@ -27,6 +28,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--thumbnail') o.thumbnail = true;
   else if (a === '--script') o.script = path.resolve(args[++i]);
   else if (a === '--headed') o.headed = true;
+  else if (a === '--gpu') o.gpu = true;
   else o.slug = a;
 }
 if (!o.slug) {
@@ -35,7 +37,7 @@ if (!o.slug) {
 }
 const [w, hgt] = o.size.split('x').map(Number);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const h = await startHarness({ slug: o.slug, phones: 0, bots: o.bots, headed: o.headed, viewport: { width: w, height: hgt } });
+const h = await startHarness({ slug: o.slug, phones: 0, bots: o.bots, headed: o.headed, gpu: o.gpu, viewport: { width: w, height: hgt } });
 const m = h.manifest();
 if (!m) { console.error(`library/${o.slug}: ${h.director.pieces.get(o.slug)?.errors.join('; ') ?? 'not found'}`); await h.close(); process.exit(1); }
 const phones = m.players ? Math.min(o.phones, m.players.max) : 0;

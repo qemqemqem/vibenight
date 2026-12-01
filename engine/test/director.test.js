@@ -392,3 +392,10 @@ test('steady input keeps the clients\' idle countdown fresh (no false warning)',
     assert.ok(left > 8, `clients would show the warning with ${left.toFixed(1)} s left at ${i / 10} s`);
   }
 });
+
+test('dev hold: the clock never runs out', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 })], { only: 'a', hold: true });
+  d.tick(); step(0.1);
+  for (let i = 0; i < 100; i++) step(10);
+  assert.equal(d.phase, 'playing');
+});

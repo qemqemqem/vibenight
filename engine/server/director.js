@@ -32,6 +32,7 @@ const DEFAULTS = {
   activitySeconds: 8,       // how far back interaction counts for the pace
   dropAfterSeconds: 20,     // a player whose phone is gone this long leaves the game
   only: null,               // pin rotation to one slug (dev, smoke)
+  hold: false,              // dev: don't run the clock (the piece plays until it ends itself or you skip)
   recentWindow: 3,          // don't repeat any of the last N pieces in the shuffle
 };
 
@@ -240,10 +241,10 @@ export class Director {
   // ---- pacing -------------------------------------------------------------
   // Any phone engagement counts towards the pace: controller input, reactions,
   // ratings, linger votes, joins. Skip votes don't.
-  noteActivity(phoneId, { input = false } = {}) {
+  noteActivity(phoneId, { input = false, pace = true } = {}) {
     const t = this.now();
     const ph = this.phones.get(phoneId);
-    if (ph) {
+    if (ph && pace) {
       ph.recent ??= [];
       ph.recent.push(t);
       if (ph.recent.length > 4) ph.recent.shift();
@@ -278,6 +279,7 @@ export class Director {
   advanceClock(t) {
     const p = this.play;
     if (this.paused) return;
+    if (this.cfg.hold) { p.lastTick = t; return; }   // dev: the piece never times out
     p.progress += ((t - p.lastTick) / 1000) * p.rate;
     p.lastTick = t;
   }

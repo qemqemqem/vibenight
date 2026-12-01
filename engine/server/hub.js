@@ -16,7 +16,7 @@ export class Hub {
     this.director = director;
     this.config = config;
     this.publicInfo = publicInfo;   // () => { joinUrl, piecesOrigin, piecesPort }
-    this.wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
     this.clients = new Set();
     this.statePending = false;
 
@@ -92,16 +92,17 @@ export class Hub {
       case 'join': {
         const err = d.join(id);
         if (err) this.send(c, { t: 'joinError', text: err });
-        else d.noteActivity(id);
+        else { d.noteActivity(id); this.pushPhoneStates(id); }
         break;
       }
       case 'leave': d.leave(id); break;
-      case 'alive': d.noteActivity(id, { input: true }); break;
+      // touches on a controller count for the pace; explicit vnc.alive() pings only keep a game from idling out
+      case 'alive': d.noteActivity(id, { input: true, pace: m.touch !== false }); break;
       case 'start': d.startNow(id); break;
       case 'in':
         if (d.isPlayer(id) || (d.play && d.play.manifest.players?.join === 'anytime' && d.phase === 'playing' && !d.join(id))) {
           d.noteActivity(id, { input: true });
-          this.toHosts({ t: 'in', playId: d.play.playId, p: id, d: m.d });
+          this.toHosts({ t: 'in', playId: d.play.playId, p: id, d: m.d, at: Date.now() });
         }
         break;
       case 'react':
@@ -112,7 +113,7 @@ export class Hub {
           c.reacts.push(now);
           d.noteActivity(id);
           const ph = d.phones.get(id);
-          this.toHosts({ t: 'react', e: m.e, name: ph?.name ?? '' });
+          this.toHosts({ t: 'react', e: m.e, name: ph?.name ?? '', p: d.isPlayer(id) ? id : null });
         }
         break;
       case 'admin':
@@ -154,6 +155,7 @@ export class Hub {
       state: this.director.publicState(),
       pieces: this.director.librarySummary(),
       ...(c.admin ? { settings: this.director.settings(), settingsSchema: SETTINGS } : {}),
+      ...(c.role === 'phone' ? { phoneStates: this.phoneStatesFor(c.phoneId) } : {}),
     });
     if (c.role === 'host') this.updateHosts();
   }
@@ -170,10 +172,40 @@ export class Hub {
         if (d.isPlayer(m.p)) this.sendPhone(m.p, { t: 'msg', d: m.d });
         else if (m.p === '*') for (const pl of d.play.players.keys()) this.sendPhone(pl, { t: 'msg', d: m.d });
         break;
-      case 'vibrate':
-        if (d.isPlayer(m.p)) this.sendPhone(m.p, { t: 'vibrate', ms: Math.min(1000, Number(m.ms) || 50) });
+      case 'vibrate': {
+        const ms = Math.min(1000, Number(m.ms) || 50);
+        if (m.p === '*') for (const pl of d.play.players.keys()) this.sendPhone(pl, { t: 'vibrate', ms });
+        else if (d.isPlayer(m.p)) this.sendPhone(m.p, { t: 'vibrate', ms });
         break;
+      }
+      case 'phoneState': {
+        const ps = (d.play.phoneStates ??= { all: undefined, by: new Map() });
+        if (m.p === '*') {
+          ps.all = m.d;
+          for (const pl of d.play.players.keys()) this.sendPhone(pl, { t: 'pstate', scope: 'all', playId, d: m.d });
+        } else if (d.isPlayer(m.p)) {
+          ps.by.set(m.p, m.d);
+          this.sendPhone(m.p, { t: 'pstate', scope: 'me', playId, d: m.d });
+        }
+        break;
+      }
     }
+  }
+
+  pushPhoneStates(phoneId) {
+    const p = this.director.play;
+    for (const [scope, v] of Object.entries(this.phoneStatesFor(phoneId))) this.sendPhone(phoneId, { t: 'pstate', scope, playId: p.playId, d: v.d });
+  }
+
+  // A reconnecting phone gets the current play's phone state straight away.
+  phoneStatesFor(phoneId) {
+    const p = this.director.play;
+    const ps = p?.phoneStates;
+    if (!ps || !p.players.has(phoneId)) return {};
+    const out = {};
+    if (ps.all !== undefined) out.all = { playId: p.playId, d: ps.all };
+    if (ps.by.has(phoneId)) out.me = { playId: p.playId, d: ps.by.get(phoneId) };
+    return out;
   }
 
   primaryHost() {

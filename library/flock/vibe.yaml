@@ -1,6 +1,7 @@
 title: Flock
 author: qemqemqem
 description: A murmuration of thousands of glowing birds. Touch your phone to call birds to your cursor and dye them your colour; your birds follow you. Double-tap or flick to scatter them like a hawk. Who can herd the most?
+kind: toy
 
 ends: timer
 seconds: 60

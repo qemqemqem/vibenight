@@ -1,6 +1,7 @@
 title: Life Paint
 author: qemqemqem
 description: Conway's Game of Life in colour. Paint living cells from your phone; each newborn cell takes the colour of most of its parents, so your colour spreads, clashes and dies.
+kind: toy
 
 ends: timer
 seconds: 90

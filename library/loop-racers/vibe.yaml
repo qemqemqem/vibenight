@@ -1,6 +1,7 @@
 title: Loop Racers
 author: qemqemqem
 description: Top-down arcade racing for up to 8. Three laps of a twisty loop; hit every checkpoint, keep it on the tarmac, first across the line wins.
+kind: game
 
 ends: self
 seconds: 240

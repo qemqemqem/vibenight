@@ -1,6 +1,7 @@
 title: Doodle Duel
 author: qemqemqem
 description: Everyone gets a secret prompt and 45 seconds to draw it on their phone. Then the doodles face off two at a time on the big screen and the room votes for the funnier one. Most votes after three rounds wins.
+kind: game
 
 ends: self
 seconds: 300

@@ -17,9 +17,11 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const easeOutBack = x => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;
 const easeInOut = x => x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
 
-const MAX_CREATURES = 40;    // the oldest retires when a new one arrives
-const MAX_PER_PLAYER = 5;    // the same per player, so one phone can't flood the pond
-const SEEDS_GIVE_WAY = 8;    // once this many player creatures swim, built-in doodles start leaving
+const MAX_CREATURES = 20;    // pond cap: past this the oldest player creature swims off
+const MAX_PER_PLAYER = 4;    // the same per player, so one phone can't flood the pond
+// Each release sends one built-in doodle swimming off-screen, until none are left.
+// New creatures appear in the emptiest of REGIONS (columns × rows of the pond).
+const REGIONS = [3, 2];
 const MAX_POINTS = 600;      // the controller sends ≤ 300; anything past this is dropped
 const MAX_STROKES = 60;
 const COOLDOWN = 1.2;        // seconds between releases from one player
@@ -56,7 +58,7 @@ function layout() {
   W = c.width; H = c.height;
   S = Math.max(0.35, Math.min(W / 1920, H / 1080));
   floorY = H - 70 * S - 8;
-  const alive = creatures.reduce((n, k) => n + (k.leaving ? 0 : 1), 0);
+  const alive = creatures.reduce((n, k) => n + (here(k) ? 1 : 0), 0);
   crowd = alive <= 10 ? 1 : Math.max(0.62, 1 - (alive - 10) * 0.013);
 }
 
@@ -108,6 +110,9 @@ function makeCreature({ strokes, color, name, kind = null, owner = null, x, y })
   };
 }
 
+// Still in the pond: not fading out, not swimming away.
+const here = k => !k.leaving && !k.exit;
+
 const sizeOf = k => 165 * S * k.sizeMul * crowd;
 
 function retire(k) {
@@ -121,22 +126,40 @@ function retire(k) {
   }
 }
 
+// A starter doodle making room: it swims off the nearest side of the screen.
+function swimAway(k) {
+  if (!here(k)) return;
+  k.exit = k.x < W / 2 ? -1 : 1;
+  k.dead = 0;
+  pondDirty = true;
+}
+
+// The centre of the least crowded region, jittered.
+function spawnPoint() {
+  const [cols, rows] = REGIONS, top = H * 0.18, bot = floorY - H * 0.12;
+  const count = new Array(cols * rows).fill(0);
+  const cell = (x, y) => clamp(Math.floor(x / W * cols), 0, cols - 1) + cols * clamp(Math.floor((y - top) / (bot - top) * rows), 0, rows - 1);
+  for (const k of creatures) if (here(k)) count[cell(k.x, k.y)]++;
+  const least = Math.min(...count);
+  const options = count.map((n, i) => n === least ? i : -1).filter(i => i >= 0);
+  const i = options[Math.floor(rand() * options.length)];
+  const cx = (i % cols + 0.5) / cols, cy = (Math.floor(i / cols) + 0.5) / rows;
+  return { x: W * clamp(cx + (rand() - 0.5) * 0.15, 0.1, 0.9), y: top + (bot - top) * (cy + (rand() - 0.5) * 0.25) };
+}
+
 function release(p, strokes) {
-  const k = makeCreature({ strokes, color: p.color, name: p.name, owner: p.id,
-    x: W * (0.22 + rand() * 0.56), y: H * (0.3 + rand() * 0.32) });
+  const k = makeCreature({ strokes, color: p.color, name: p.name, owner: p.id, ...spawnPoint() });
   creatures.push(k);
   pondDirty = true;
   fx.push({ type: 'ring', x: k.x, y: k.y, r: 10, life: 1, color: k.color });
   fx.push({ type: 'ring', x: k.x, y: k.y, r: 0, life: 1.3, color: '#ffffff' });
 
-  const alive = creatures.filter(o => !o.leaving);
-  const mine = alive.filter(o => o.owner === p.id);
+  const mine = creatures.filter(o => here(o) && o.owner === p.id);
   if (mine.length > MAX_PER_PLAYER) retire(mine[0]);
-  const fromPlayers = alive.filter(o => o.owner).length;
-  const seed = alive.find(o => !o.owner && !o.leaving);
-  if (seed && fromPlayers > SEEDS_GIVE_WAY) retire(seed);
-  const still = creatures.filter(o => !o.leaving);
-  if (still.length > MAX_CREATURES) retire(still[0]);
+  const seed = creatures.find(o => here(o) && !o.owner && !heldBy(o.id)) ?? creatures.find(o => here(o) && !o.owner);
+  if (seed) swimAway(seed);
+  const still = creatures.filter(here);
+  if (still.length > MAX_CREATURES) retire(still.find(o => o.owner && o !== k) ?? still[0]);
 
   notes.push({ text: `${k.name || 'Someone'} released a ${KINDS[k.kind].label}`, color: k.color, life: 4 });
   if (notes.length > 3) notes.shift();
@@ -184,6 +207,18 @@ function update(k, dt) {
   k.flip += ((k.dead > 0 ? -1 : 1) - k.flip) * Math.min(1, dt * 6);
 
   const pl = k.pilot ? pilots.get(k.pilot) : null;
+  if (k.exit) {
+    // swimming off-screen for good: head for the side, ignore the walls
+    k.vx += (k.exit * 320 * sp - k.vx) * Math.min(1, 1.5 * dt);
+    k.vy += (-25 * sp - k.vy) * Math.min(1, 1.5 * dt);
+    k.x += k.vx * dt; k.y += k.vy * dt;
+    if (k.x < -halfW - 40 || k.x > W + halfW + 40) k.leaving = 1;
+    k.face += (k.exit - k.face) * Math.min(1, dt * 3);
+    k.tilt += (0 - k.tilt) * Math.min(1, dt * 4);
+    k.phase += dt * KINDS[k.kind].freq * TAU * 1.3;
+    k.grow = Math.min(1, k.grow + dt / 0.7);
+    return;
+  }
   if (pl && k.dead <= 0) {
     steer(k, dt, pl, sp);
   } else if (k.dead > 0) {
@@ -360,7 +395,7 @@ const ACTIONS = {
 };
 const actionsOf = k => KINDS[k.kind].actions;
 
-const live = id => creatures.find(k => k.id === id && !k.leaving);
+const live = id => creatures.find(k => k.id === id && here(k));
 const heldBy = id => { for (const [pid, pl] of pilots) if (pl.target === id) return pid; return null; };
 
 function pilotFor(p) {
@@ -390,7 +425,7 @@ function assign(pid, id) {
 
 // The player's newest creature nobody else is holding (or null).
 function fallback(pid, not = null) {
-  const mine = creatures.filter(k => k.owner === pid && !k.leaving && k.id !== not && !heldBy(k.id));
+  const mine = creatures.filter(k => k.owner === pid && here(k) && k.id !== not && !heldBy(k.id));
   return mine.length ? mine[mine.length - 1].id : null;
 }
 
@@ -399,7 +434,7 @@ function fallback(pid, not = null) {
 function adopt(pid) {
   const own = fallback(pid);
   if (own) return own;
-  const free = creatures.find(k => !k.owner && !k.leaving && !heldBy(k.id));
+  const free = creatures.find(k => !k.owner && here(k) && !heldBy(k.id));
   return free ? free.id : null;
 }
 
@@ -448,7 +483,7 @@ function updatePilots() {
 
 // A light copy of each creature for the phones' pick view: newest first, thinned strokes.
 function pondList() {
-  return creatures.filter(k => !k.leaving).reverse().map(k => {
+  return creatures.filter(here).reverse().map(k => {
     const by = heldBy(k.id);
     return { id: k.id, name: k.name, color: k.color, kind: KINDS[k.kind].label, owner: k.owner,
       actions: actionsOf(k).map(({ id, label, icon }) => ({ id, label, icon })),
@@ -775,7 +810,7 @@ function drawHud(dt) {
   ctx.fillText('Draw a creature on your phone, Release it, then steer it!', 28 * S, 24 * S);
   ctx.font = `600 ${Math.round(f * 0.7)}px system-ui, sans-serif`;
   ctx.fillStyle = 'rgba(180, 205, 235, 0.7)';
-  const n = creatures.filter(k => !k.leaving).length;
+  const n = creatures.filter(here).length;
   const steering = creatures.filter(k => k.pilot).length;
   ctx.fillText(`${n} creatures in the pond${players ? ` · ${players} artist${players === 1 ? '' : 's'}` : ''}${steering ? ` · ${steering} steered` : ''}`, 28 * S, 24 * S + f * 1.3);
 

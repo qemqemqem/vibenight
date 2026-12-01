@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Neon Trails controller</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    /* Neon Trails pad: a slide-able d-pad plus big ↺ / ↻ turn buttons, and the keyboard as a backup. */
+    body { background: radial-gradient(ellipse at 50% 40%, #0d0d1c 0%, #050508 70%); }
+    #main { flex: 1; display: grid; gap: 3vmin; padding: 2vmin 4vmin 4vmin; min-height: 0;
+      grid-template: "pad pad" 1fr "ccw cw" minmax(90px, 24vh) / 1fr 1fr; }
+    @media (min-aspect-ratio: 5/4) {
+      #main { grid-template: "ccw pad cw" 1fr / 1fr minmax(0, 1.4fr) 1fr; }
+    }
+
+    #dpad { grid-area: pad; position: relative; place-self: center; aspect-ratio: 1; touch-action: none;
+      width: min(100%, 62vh); max-height: 100%; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 6px; }
+    @media (min-aspect-ratio: 5/4) { #dpad { width: min(100%, 78vh); } }
+    #dpad .arrow { display: flex; align-items: center; justify-content: center; border-radius: 16px;
+      background: #15152a; border: 3px solid color-mix(in srgb, var(--me) 55%, transparent);
+      font-size: clamp(1.4em, 7vmin, 3em); color: var(--me); pointer-events: none; transition: background 60ms; }
+    #dpad .hub { border-radius: 50%; margin: 18%; background: radial-gradient(circle, var(--me) 0%, transparent 70%); opacity: 0.35; pointer-events: none; }
+    #dpad .arrow.on { background: var(--me); color: #000; box-shadow: 0 0 24px var(--me); }
+    [data-d="up"] { grid-area: 1 / 2; } [data-d="left"] { grid-area: 2 / 1; }
+    [data-d="right"] { grid-area: 2 / 3; } [data-d="down"] { grid-area: 3 / 2; } .hub { grid-area: 2 / 2; }
+
+    .turn { border: 3px solid var(--me); border-radius: 22px; background: #15152a; font-weight: 900;
+      font-size: clamp(1.1em, 5vmin, 1.8em); display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 0.15em; min-height: 0; }
+    .turn .glyph { font-size: 1.9em; line-height: 1; color: var(--me); }
+    .turn.down, .turn.key { background: var(--me); color: #000; box-shadow: 0 0 24px var(--me); }
+    .turn.down .glyph, .turn.key .glyph { color: #000; }
+    #ccw { grid-area: ccw; } #cw { grid-area: cw; }
+    @media (min-aspect-ratio: 5/4) { .turn { align-self: center; height: min(100%, 46vh); } }
+
+    kbd { display: inline-block; min-width: 1.6em; padding: 0 0.3em; border-radius: 5px; border: 1px solid #55557a;
+      border-bottom-width: 2px; background: #1c1c30; font: 700 0.85em/1.5 ui-monospace, monospace; text-align: center; }
+    .turn kbd { font-size: 0.5em; opacity: 0.85; color: inherit; }
+    .turn .keys { display: none; gap: 0.3em; }
+    body.kb .turn .keys { display: flex; }
+
+    #hint { display: none; text-align: center; font-size: 0.85em; color: #a8a8c8; padding: 0.2em 0.5em 0.4em; }
+    body.kb #hint { display: block; }
+    #hint .blurred { display: none; color: var(--me); font-weight: 800; animation: pulse 1.2s ease-in-out infinite alternate; }
+    body.kb.blurred #hint .blurred { display: inline; }
+    body.kb.blurred #hint .focused { display: none; }
+    @keyframes pulse { from { opacity: 0.55; } to { opacity: 1; } }
+  </style>
+</head>
+<body>
+  <div id="top"></div>
+  <div id="hint">
+    <span class="focused"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> / <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> steer ·
+      <kbd>Q</kbd> ↺ · <kbd>E</kbd> ↻</span>
+    <span class="blurred">⌨ Click here to steer with the keyboard</span>
+  </div>
+  <div id="main">
+    <div id="dpad" aria-label="Direction pad">
+      <div class="arrow" data-d="up">▲</div>
+      <div class="arrow" data-d="left">◀</div>
+      <div class="hub"></div>
+      <div class="arrow" data-d="right">▶</div>
+      <div class="arrow" data-d="down">▼</div>
+    </div>
+    <button id="ccw" class="turn"><span class="glyph">↺</span><span class="label">Turn</span>
+      <span class="keys"><kbd>Q</kbd><kbd>Z</kbd></span></button>
+    <button id="cw" class="turn"><span class="glyph">↻</span><span class="label">Turn</span>
+      <span class="keys"><kbd>E</kbd><kbd>X</kbd></span></button>
+  </div>
+  <script type="module">
+    // trails.js reads pad x/y (> 0.5 = a d-pad direction, absolute: ▲ means "go up") and
+    // a / b (rising edge = turn ↺ / ↻ relative to where you're heading). This page sends
+    // exactly that, from touch or from the keyboard, so the game needs no changes.
+    import vnc from '/sdk/controller.js';
+    import { padState, hold, statusLine, playerColor } from '/sdk/padkit.js';
+
+    playerColor();
+    statusLine(document.getElementById('top'));
+
+    const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+    const arrows = Object.fromEntries([...document.querySelectorAll('#dpad .arrow')].map(a => [a.dataset.d, a]));
+    const src = { touchDir: null, keyDir: null, touchA: false, touchB: false, keyA: false, keyB: false };
+
+    // Combine touch and keys into padkit's shared padState (hold() sends it; keys send it below).
+    function sync() {
+      const d = src.touchDir ?? src.keyDir;
+      [padState.x, padState.y] = d ? DIRS[d] : [0, 0];
+      padState.a = src.touchA || src.keyA;
+      padState.b = src.touchB || src.keyB;
+      padState.buttons = [padState.a, padState.b];
+      for (const [k, el] of Object.entries(arrows)) el.classList.toggle('on', k === d);
+      document.getElementById('ccw').classList.toggle('key', src.keyA);
+      document.getElementById('cw').classList.toggle('key', src.keyB);
+    }
+    const send = () => { sync(); vnc.pad(padState); };
+
+    // ---- d-pad: touch and slide; the direction is wherever your finger is from the centre ----
+    const dpad = document.getElementById('dpad');
+    let finger = null;
+    function dirAt(e) {
+      const r = dpad.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      if (Math.hypot(dx, dy) < r.width * 0.1) return src.touchDir;      // dead zone: keep what you had
+      return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    }
+    function setTouchDir(d) {
+      if (d === src.touchDir) return;
+      src.touchDir = d;
+      if (d) vnc.vibrate(10);
+      send();
+    }
+    dpad.addEventListener('pointerdown', e => {
+      if (finger !== null) return;
+      e.preventDefault();
+      finger = e.pointerId;
+      dpad.setPointerCapture(finger);
+      setTouchDir(dirAt(e));
+    });
+    dpad.addEventListener('pointermove', e => { if (e.pointerId === finger) setTouchDir(dirAt(e)); });
+    const lift = e => { if (e.pointerId !== finger) return; finger = null; setTouchDir(null); };
+    dpad.addEventListener('pointerup', lift);
+    dpad.addEventListener('pointercancel', lift);
+    dpad.addEventListener('contextmenu', e => e.preventDefault());
+
+    // ---- turn buttons ----
+    vnc.onReady(({ piece }) => {
+      const [ccw, cw] = piece?.buttons ?? [];
+      // labels from vibe.yaml, minus the glyph we already draw
+      const clean = s => typeof s === 'string' ? s.replace(/[↺↻]/g, '').trim() : '';
+      if (clean(ccw)) document.querySelector('#ccw .label').textContent = clean(ccw);
+      if (clean(cw)) document.querySelector('#cw .label').textContent = clean(cw);
+    });
+    hold(document.getElementById('ccw'), v => { src.touchA = v; sync(); });
+    hold(document.getElementById('cw'), v => { src.touchB = v; sync(); });
+
+    // ---- keyboard backup ----
+    // Arrows / WASD steer like the d-pad (absolute); Q/Z turn ↺ and E/X turn ↻ (relative).
+    const KEY_DIR = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+      ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+    const KEY_CCW = new Set(['KeyQ', 'KeyZ']), KEY_CW = new Set(['KeyE', 'KeyX']);
+    const dirKeys = [];            // held direction keys, newest last: the newest one wins
+    const turnKeys = new Set();
+
+    function keyboardSeen() { document.body.classList.add('kb'); }
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) keyboardSeen();
+
+    function updateKeys() {
+      const last = dirKeys[dirKeys.length - 1];
+      src.keyDir = last ? KEY_DIR[last] : null;
+      src.keyA = [...turnKeys].some(k => KEY_CCW.has(k));
+      src.keyB = [...turnKeys].some(k => KEY_CW.has(k));
+      send();
+    }
+    window.addEventListener('keydown', e => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const known = KEY_DIR[e.code] || KEY_CCW.has(e.code) || KEY_CW.has(e.code);
+      if (!known) return;
+      e.preventDefault();
+      keyboardSeen();
+      if (e.repeat) return;
+      if (KEY_DIR[e.code]) { if (!dirKeys.includes(e.code)) dirKeys.push(e.code); }
+      else turnKeys.add(e.code);
+      updateKeys();
+    });
+    window.addEventListener('keyup', e => {
+      const i = dirKeys.indexOf(e.code);
+      if (i >= 0) dirKeys.splice(i, 1);
+      if (i < 0 && !turnKeys.delete(e.code)) return;
+      updateKeys();
+    });
+
+    // The page sits in an iframe on the phone page, so keys only reach it once it has focus:
+    // (a click or tap anywhere on it gives it focus): say so, and let go of everything if focus leaves (no stuck keys).
+    const showFocus = () => document.body.classList.toggle('blurred', !document.hasFocus());
+    window.addEventListener('focus', showFocus);
+    window.addEventListener('blur', () => {
+      showFocus();
+      if (dirKeys.length || turnKeys.size) { dirKeys.length = 0; turnKeys.clear(); updateKeys(); }
+    });
+    showFocus();
+  </script>
+</body>
+</html>

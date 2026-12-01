@@ -3,6 +3,7 @@ title: Reaction Fireworks
 author: qemqemqem
 description: A fireworks show over a city harbour, launched by the audience. Every emoji reaction from a phone sends up its own firework, with the sender's name on the burst. A quiet room gets a gentle show; a busy one sets off the finale.
 kind: toy
+editors: anyone   # starter content: anyone may riff on it
 
 ends: timer
 seconds: 60

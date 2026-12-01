@@ -3,6 +3,7 @@ title: Lantern Maze
 author: qemqemqem
 description: A lantern-lit walk through endless 3D mazes. Each maze is carved fresh, painted with textures drawn in code, and solved on its own, with crystals hovering at the junctions and a glowing portal at the exit.
 kind: vibe
+editors: anyone   # starter content: anyone may riff on it
 
 ends: timer
 seconds: 45

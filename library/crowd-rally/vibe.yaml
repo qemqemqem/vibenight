@@ -2,6 +2,7 @@ title: Crowd Rally
 author: qemqemqem
 description: The whole room splits into two teams, and each team's paddle goes where the average of its sticks says. Pull together, keep the balls in play, outscore the other side. More players bring more balls.
 kind: game
+editors: anyone   # starter content: anyone may riff on it
 
 ends: timer
 seconds: 120

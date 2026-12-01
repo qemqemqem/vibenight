@@ -11,6 +11,7 @@ import {
   drawOffscreen, bigText, fx, stepParts, parts, beams, ordinal, roundRect, rgba,
 } from './draw.js';
 import { sfx, setSound, fadeOut, frame as soundFrame } from './sound.js';
+import { music } from './music.js';
 
 // Shared, screen-synced randomness for anything that changes the game.
 const rand = () => (vn.random ? vn.random() : Math.random());
@@ -580,6 +581,7 @@ vn.loop((dt, t) => {
   soundFrame();
   gatherEdges();
   updateMode(dt);
+  music(mode, clockNow().t, ph);
   const simulate = ['lobby', 'fight', 'sudden', 'finale'].includes(mode);
   if (simulate) {
     let scale = speed;

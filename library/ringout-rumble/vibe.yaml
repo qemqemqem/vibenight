@@ -1,0 +1,28 @@
+# vibe.yaml: tells the engine what your piece is and how to cycle it.
+# Full reference: AGENTS.md at the repo root.
+
+title: Ringout Rumble
+author: qemqemqem
+description: A party platform brawler for up to 6. Blobby fighters slug it out on floating islands over the void. Every hit raises your damage, and the higher it climbs, the further you fly. Get knocked off the screen and you lose a life. Three lives each; last blob standing wins.
+kind: game
+editors: anyone
+
+ends: self
+seconds: 180
+
+controller: controller.html
+players:
+  min: 1
+  max: 6
+  join: lobby
+  lobby_seconds: 20
+
+intro:
+  style: overlay
+  hint: Stick moves (up jumps, down drops) · stick + Attack aims hits · hold to charge · Special up = recovery
+
+tags: [fighting, brawler, platformer, game, party]
+notes: >
+  Original platform fighter. Solo players get two CPU rivals; in the lobby, CPUs spar as an
+  attract mode and joined players can warm up. Phone controller: joystick + Jump, Attack,
+  Special, Shield.

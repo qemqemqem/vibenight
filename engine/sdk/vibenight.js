@@ -13,7 +13,8 @@
 // Input from standard controllers (vibe.yaml `controller:`):
 //   joystick / dpad / buttons → { type: 'pad', x, y, a, b, buttons: [bools] }
 //                                 x, y in -1..1 (y is down-positive, like the screen)
-//   touchpad                  → { type: 'touch', phase: 'start'|'move'|'end', x, y }  (0..1)
+//   touchpad                  → { type: 'touch', phase: 'start'|'move'|'end', x, y, aspect }  (x, y in 0..1;
+//                                 aspect = pad width / height, about 0.5 on a portrait phone)
 //   custom                    → { type: 'custom', data }   (whatever your controller.html sends)
 //
 // Opened directly in a browser (not inside the engine) the SDK fakes a host:
@@ -117,7 +118,8 @@ function handleInput(p, d) {
     };
     pads.set(p.id, input);
   } else if (d.type === 'touch') {
-    input = { type: 'touch', phase: d.phase, x: clamp(+d.x || 0, 0, 1), y: clamp(+d.y || 0, 0, 1) };
+    const aspect = +d.aspect > 0 ? clamp(+d.aspect, 0.1, 10) : null;
+    input = { type: 'touch', phase: d.phase, x: clamp(+d.x || 0, 0, 1), y: clamp(+d.y || 0, 0, 1), aspect };
   } else {
     input = { type: 'custom', data: d.data };
   }
@@ -143,7 +145,7 @@ if (!inEngine) {
   window.addEventListener('keydown', e => { if (!keys.has(e.code)) { keys.add(e.code); sync(); } });
   window.addEventListener('keyup', e => { keys.delete(e.code); sync(); });
   let down = false;
-  const touch = (phase, e) => handleInput(me, { type: 'touch', phase, x: e.clientX / innerWidth, y: e.clientY / innerHeight });
+  const touch = (phase, e) => handleInput(me, { type: 'touch', phase, x: e.clientX / innerWidth, y: e.clientY / innerHeight, aspect: innerWidth / innerHeight });
   window.addEventListener('pointerdown', e => { down = true; touch('start', e); });
   window.addEventListener('pointermove', e => { if (down) touch('move', e); });
   window.addEventListener('pointerup', e => { down = false; touch('end', e); });

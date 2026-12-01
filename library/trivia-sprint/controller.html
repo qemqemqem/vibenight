@@ -63,12 +63,13 @@
   const mineEl = document.getElementById('mine');
 
   playerColor();
+  // The screen renders only from the big screen's latest phoneState for this player (re-delivered on every reload).
+  // Vibrations for lock-in and results come from the piece itself (vn.vibrate), so nothing here fires twice on a reload.
   let S = { s: 'lobby' };     // latest snapshot from the big screen
-  let picked = null;           // { qi, c }: our own tap, shown before the screen confirms it
+  let picked = null;           // { qi, c, at }: our own tap, shown until the screen confirms it, while the question is open
   let deadline = 0;            // local clock time the answer window closes
   let engaged = false;         // answered recently, so keep the engine's idle timer happy between questions
   let rendered = '';
-  let bootAt = performance.now();
 
   const h = (tag, cls = '', text = '') => {
     const e = document.createElement(tag);
@@ -78,38 +79,42 @@
   };
   const fmt = n => Math.round(n || 0).toLocaleString('en-US');
   const ord = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
-  const buzz = ms => { if (performance.now() - bootAt > 800) vnc.vibrate(ms); };   // not for replayed messages
 
-  vnc.onReady(() => vnc.send({ t: 'hello' }));
-  vnc.onMessage(d => {
+  vnc.onReady(() => vnc.send({ t: 'hello' }));   // asks for a fresh state: the stored one's answer clock is stale
+  vnc.onState(d => {
     if (!d || typeof d.s !== 'string') return;
-    const prev = S;
     S = d;
-    if (S.s === 'question') {
-      deadline = performance.now() + (S.ends ?? 0);
-      if (S.mine == null && !(picked && picked.qi === S.qi)) engaged = false;   // a new question: answer it to stay "in"
-    }
+    if (S.s === 'question') deadline = performance.now() + (S.ends ?? 0);
+    // Derived from the state, not from what this page saw before, so a reload keeps it right.
     if (S.s === 'ready') engaged = true;
-    if (S.s === 'podium' || S.s === 'lobby') engaged = false;
-    if (S.s === 'reveal' && prev.s !== 'reveal' && S.res) buzz(S.res.ok ? 60 : 160);
+    else if (S.s === 'question' || S.s === 'judging' || S.s === 'reveal') engaged = myChoice() != null;
+    else if (S.s === 'podium' || S.s === 'lobby') engaged = false;
     render();
   });
 
   // Between questions nobody touches anything, so tell the engine we're still here.
   setInterval(() => { if (engaged) vnc.alive(); }, 3000);
 
+  // A tap sent while the connection blipped is lost: send it again until the screen confirms it (repeats are ignored there).
+  setInterval(() => {
+    if (S.s !== 'question' || S.mine != null || picked?.qi !== S.qi || performance.now() - picked.at < 1500) return;
+    picked.at = performance.now();
+    vnc.send({ t: 'pick', q: picked.qi, c: picked.c });
+  }, 500);
+
   function choose(i) {
-    if (S.s !== 'question' || S.mine != null || (picked && picked.qi === S.qi)) return;
-    picked = { qi: S.qi, c: i };
+    if (S.s !== 'question' || myChoice() != null) return;
+    picked = { qi: S.qi, c: i, at: performance.now() };
     engaged = true;
     vnc.send({ t: 'pick', q: S.qi, c: i });
-    buzz(30);
+    vnc.vibrate(30);
     render(true);
   }
 
+  // Our answer: the screen's word once it has one; our own unconfirmed tap only while the question is still open.
   function myChoice() {
     if (S.mine != null) return S.mine;
-    return picked && picked.qi === S.qi ? picked.c : null;
+    return S.s === 'question' && picked?.qi === S.qi ? picked.c : null;
   }
 
   function header() {
@@ -123,7 +128,7 @@
   function render(force = false) {
     header();
     // While the answer buttons are up, only a new question redraws them (lock-in updates just move the timer).
-    const key = S.s === 'question' && myChoice() == null ? `opts:${S.qi}` : JSON.stringify([S, myChoice()]);
+    const key = S.s === 'question' && myChoice() == null ? JSON.stringify(['opts', S.qi, S.text, S.answers]) : JSON.stringify([S, myChoice()]);
     if (!force && key === rendered) return;
     rendered = key;
     view.replaceChildren();
@@ -239,7 +244,6 @@
 
   // Opened directly in a browser: show a sample question so the page can be styled.
   if (!vnc.inPhone) {
-    bootAt = -1e9;
     S = { s: 'question', qi: 3, n: 9, final: false, cat: { name: 'Animals', emoji: '🐾', color: '#ffd23f' },
       text: 'How many hearts does an octopus have?', answers: ['2', '3', '8', '1'], ends: 12000, win: 12000, locked: [{ n: 'Ada', c: '#ff5d5d' }], total: 3, score: 1650, rank: 2, of: 3 };
     deadline = performance.now() + 12000;

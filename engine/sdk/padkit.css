@@ -36,3 +36,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: none; }
 .pk-dot { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--me);
   pointer-events: none; animation: pk-fade 0.7s forwards; }
 @keyframes pk-fade { to { opacity: 0; transform: scale(2); } }
+
+/* 3–4 buttons beside a stick or d-pad: a 2×2 cluster of smaller buttons */
+.pk-many .pk-buttons { display: grid; grid-template-columns: repeat(2, auto); align-content: center; justify-content: center; gap: 3vh 3vw; }
+.pk-many .pk-btn { width: min(20vw, 19vh); height: min(20vw, 19vh); font-size: 1em; }
+.pk-many .pk-buttons .pk-btn-1 { transform: none; }

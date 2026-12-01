@@ -68,6 +68,7 @@ export const MAX_SEND_BYTES = 200 * 1024;
 let lastPadSend = 0;
 let padTimer = null;
 let pendingPad = null;
+let lastPadSent = null;
 let keepalive = null;   // resends held input every second, so the engine knows you're still playing
 
 const vnc = {
@@ -95,6 +96,7 @@ const vnc = {
     const flush = () => {
       padTimer = null;
       lastPadSend = performance.now();
+      lastPadSent = pendingPad;
       post({ t: 'input', d: pendingPad });
       if (!inPhone) console.log('[controller] pad', pendingPad);
       const held = pendingPad.x || pendingPad.y || pendingPad.a || pendingPad.b || pendingPad.buttons.some(Boolean);
@@ -102,7 +104,9 @@ const vnc = {
       keepalive = held ? setInterval(() => post({ t: 'input', d: pendingPad }), 1000) : null;
     };
     const since = performance.now() - lastPadSend;
-    if (since > 33) flush();
+    const btns = p => `${p.a}${p.b}${p.buttons.join()}`;
+    const buttonChanged = !lastPadSent || btns(pendingPad) !== btns(lastPadSent);
+    if (buttonChanged || since > 33) { clearTimeout(padTimer); flush(); }
     else padTimer ??= setTimeout(flush, 33 - since);
   },
 

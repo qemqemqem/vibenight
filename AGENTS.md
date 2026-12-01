@@ -441,7 +441,9 @@ often at a few frames a second. That's fine as long as you don't block the main
 thread for seconds at a time or do heavy setup before `vn.ready()`. Drop costly
 effects if the frame rate is low.
 
-If both pass, the PR merges itself, usually 2–5 minutes after you push. A
+If both pass, the PR merges itself, usually 2–5 minutes after you push.
+Draft PRs merge too once they pass. If the piece isn't ready, push the branch
+without opening a PR, or merge it with `enabled: false`. A
 bot comment on the PR explains any failure. To watch it, use `gh run watch` (or
 `gh pr view <n> --json state,statusCheckRollup`); `gh pr checks --watch` right
 after opening can exit before the run registers. If both checks pass but the

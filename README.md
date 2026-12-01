@@ -84,7 +84,8 @@ gh pr create --fill
 
 Within about five minutes the PR merges itself. New pieces jump the queue, so
 yours plays next. If a check fails, the bot comments on your PR with the
-reason; fix it and push again.
+reason; fix it and push again. Draft PRs merge too once they pass. If it isn't
+ready yet, push the branch without opening a PR, or set `enabled: false`.
 
 ### The rules
 

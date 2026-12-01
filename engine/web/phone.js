@@ -1,5 +1,6 @@
 // Phone page: the remote (rate / skip / linger / queue / react) and the controller.
 import { connect, esc } from './net.js';
+import { settingsFormHtml, bindSettingsForm, defaultsPatch } from './settings-ui.js';
 
 const $ = sel => document.querySelector(sel);
 const params = new URLSearchParams(location.search);
@@ -191,39 +192,12 @@ for (const b of document.querySelectorAll('[data-admin]')) {
 // ---- live settings (admin) ------------------------------------------------------
 $('#open-settings').addEventListener('click', () => { renderSettings(); $('#settings').classList.remove('hidden'); });
 $('#settings-close').addEventListener('click', () => $('#settings').classList.add('hidden'));
-$('#settings-reset').addEventListener('click', () => {
-  const patch = Object.fromEntries(Object.entries(settingsSchema).map(([k, s]) => [k, s.default]));
-  net.send({ t: 'settings', patch });
-});
+$('#settings-reset').addEventListener('click', () => net.send({ t: 'settings', patch: defaultsPatch(settingsSchema) }));
 
 function renderSettings() {
-  if (!settings) return;
-  const groups = {};
-  for (const [k, s] of Object.entries(settingsSchema)) (groups[s.group] ??= []).push([k, s]);
-  $('#settings-form').innerHTML = Object.entries(groups).map(([g, items]) => `
-    <div class="panel"><div class="label">${esc(g)}</div>
-      ${items.map(([k, s]) => s.type === 'bool'
-        ? `<label class="set"><span><b>${esc(s.label)}</b><small>${esc(s.help)}</small></span>
-             <input type="checkbox" data-set="${k}" ${settings[k] ? 'checked' : ''}></label>`
-        : `<label class="set"><span><b>${esc(s.label)}</b> <output>${settings[k]}</output><small>${esc(s.help)}${settings[k] !== s.default ? ` (default ${s.default})` : ''}</small></span>
-             <input type="range" data-set="${k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${settings[k]}"></label>`).join('')}
-    </div>`).join('');
+  if (settings) $('#settings-form').innerHTML = settingsFormHtml(settingsSchema, settings);
 }
-let settingsTimer = null;
-let pendingSettings = {};
-$('#settings-form').addEventListener('input', e => {
-  const k = e.target.dataset.set;
-  if (!k) return;
-  const v = e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value);
-  const out = e.target.closest('label').querySelector('output');
-  if (out) out.textContent = v;
-  pendingSettings[k] = v;
-  clearTimeout(settingsTimer);
-  settingsTimer = setTimeout(() => {
-    net.send({ t: 'settings', patch: pendingSettings });
-    pendingSettings = {};
-  }, 250);
-});
+bindSettingsForm($('#settings-form'), patch => net.send({ t: 'settings', patch }));
 
 // ---- library sheet -----------------------------------------------------------
 $('#pick').addEventListener('click', () => { renderLibrary(); $('#library').classList.remove('hidden'); });
@@ -231,11 +205,14 @@ $('#lib-close').addEventListener('click', () => $('#library').classList.add('hid
 
 // Image-forward cards: thumbnail (or a generated gradient), title over it, small tags.
 function renderLibrary() {
-  const list = [...pieces].sort((a, b) => (b.valid - a.valid) || (b.fresh - a.fresh) || a.title.localeCompare(b.title));
+  // newest first: by when each piece was last built
+  const list = [...pieces].sort((a, b) => (b.valid - a.valid) || ((b.updatedAt ?? 0) - (a.updatedAt ?? 0)) || a.title.localeCompare(b.title));
+  const kindsOn = state?.kinds ?? { vibe: true, toy: true, game: true };
   $('#lib-count').textContent = `${list.filter(p => p.valid && !p.hidden).length} pieces`;
   $('#lib-list').innerHTML = list.map(p => {
-    const interactive = p.controller !== 'none' || !!p.players;
-    const tags = [interactive ? '<span class="tag on">📱 Interactive</span>' : '<span class="tag">👀 Watch</span>'];
+    const kindTag = { vibe: '<span class="tag">👀 Vibe</span>', toy: '<span class="tag on">🧸 Toy</span>', game: '<span class="tag game">🎮 Game</span>' }[p.kind] ?? '';
+    const tags = [kindTag];
+    if (p.kind && kindsOn[p.kind] === false) tags.push('<span class="tag bad">off right now</span>');
     if (p.players) {
       tags.push(p.players.join === 'anytime'
         ? '<span class="tag">drop-in</span>'
@@ -243,6 +220,7 @@ function renderLibrary() {
     }
     tags.push(p.ends === 'self' ? '<span class="tag">🏁 to the finish</span>' : `<span class="tag">⏱ ${p.seconds}s</span>`);
     if (p.fresh) tags.push('<span class="tag new">🆕 new</span>');
+    if (p.updatedAt) tags.push(`<span class="tag">${esc(ago(p.updatedAt))}</span>`);
     if (p.hidden) tags.push('<span class="tag bad">hidden</span>');
     if (p.broken) tags.push('<span class="tag bad">crashing</span>');
     if (!p.valid) tags.push('<span class="tag bad">⚠️ invalid</span>');
@@ -261,6 +239,14 @@ function renderLibrary() {
       <div class="d">${desc}</div>
       <div class="acts">${acts.join('')}</div></li>`;
   }).join('') || '<li class="empty">The library is empty — be the first to add something!</li>';
+}
+
+function ago(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
 }
 
 function hashOf(s) {

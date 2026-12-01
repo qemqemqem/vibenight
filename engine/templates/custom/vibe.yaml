@@ -17,3 +17,5 @@ players:
 
 intro:
   hint: Tap and drag on your phone
+
+# editors: anyone      # free for anyone to edit (or a list of GitHub logins: [a-friend])

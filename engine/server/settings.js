@@ -18,6 +18,12 @@ export const SETTINGS = {
   lingerStepSeconds: { default: 15, min: 0, max: 120, step: 5, group: 'Votes', label: 'Linger adds (s per vote)', help: 'Each linger vote adds this much to a timer piece.' },
   lingerMax: { default: 1, min: 0, max: 4, step: 0.25, group: 'Votes', label: 'Linger cap (× run length)', help: '1 = lingering can at most double a run.' },
 
+  playVibes: { default: true, type: 'bool', group: 'What plays', label: '👀 Vibes', help: 'Just watch: visuals with no phone controls. Vibes only = background mode.' },
+  playToys: { default: true, type: 'bool', group: 'What plays', label: '🧸 Toys', help: 'Drop-in, no winning: paint, herd, make music.' },
+  playGames: { default: true, type: 'bool', group: 'What plays', label: '🎮 Games', help: 'Players and a winner. Games only = rapid-fire party games.' },
+
+  showQr: { default: false, type: 'bool', group: 'Projector', label: 'Show the join QR code', help: 'A QR code for the phone page in the bottom-right corner.' },
+
   freshFirst: { default: true, type: 'bool', group: 'Rotation', label: 'New pieces play next', help: 'A piece that was just merged or updated jumps the queue.' },
   recencyBoost: { default: 3, min: 0, max: 10, step: 0.5, group: 'Rotation', label: 'Recent-piece boost (×)', help: 'Extra shuffle weight for recently built pieces (0 = off).' },
   recencyMinutes: { default: 30, min: 1, max: 240, step: 1, group: 'Rotation', label: 'Counts as recent for (min)', help: 'The boost fades over about this long.' },

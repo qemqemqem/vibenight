@@ -6,12 +6,17 @@ import YAML from 'yaml';
 // name its own page: `controller: controller.html`.
 export const CONTROLLERS = ['none', 'joystick', 'dpad', 'touchpad', 'buttons'];
 export const INTRO_STYLES = ['overlay', 'card', 'none'];
+// What a piece is, for the projector's Vibes / Toys / Games filter.
+//   vibe: no interactivity, just watch (emoji reactions are fine)
+//   toy:  interactive, drop in and play, no winning
+//   game: needs players, usually ends with a winner
+export const KINDS = ['vibe', 'toy', 'game'];
 const HTML_PATH_RE = /^[A-Za-z0-9_\-./]+\.html$/;
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,40}$/;
 export const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 const KEYS = [
-  'title', 'author', 'description',
+  'title', 'author', 'description', 'kind',
   'ends', 'seconds',
   'players', 'controller', 'buttons', 'intro', 'reactions',
   'editors', 'entry', 'tags', 'notes',
@@ -110,9 +115,11 @@ export function validateManifest(raw) {
   }
 
   m.editors = [];
-  if (raw.editors !== undefined) {
+  if (raw.editors === 'anyone' || raw.editors === '*') {
+    m.editors = ['*'];   // free for anyone to edit
+  } else if (raw.editors !== undefined) {
     if (!Array.isArray(raw.editors) || raw.editors.some(e => e !== '*' && !(typeof e === 'string' && LOGIN_RE.test(e)))) {
-      errors.push('editors must be a list of GitHub logins, or ["*"] to let anyone edit');
+      errors.push('editors must be a list of GitHub logins, or "anyone" to let anyone edit');
     } else {
       m.editors = raw.editors;
     }
@@ -134,6 +141,16 @@ export function validateManifest(raw) {
   }
   if (raw.notes !== undefined && typeof raw.notes !== 'string') errors.push('notes must be a string');
   m.notes = typeof raw.notes === 'string' ? raw.notes : '';
+
+  // kind: declared, or inferred from how the piece plays
+  if (raw.kind !== undefined && !KINDS.includes(raw.kind)) {
+    errors.push(`kind must be one of ${KINDS.join(', ')} (vibe = just watch, toy = drop-in play, game = players, a winner)`);
+  }
+  const inferred = m.controller === 'none' && !m.players ? 'vibe'
+    : (m.ends === 'self' || m.players?.join === 'lobby') ? 'game' : 'toy';
+  m.kind = KINDS.includes(raw.kind) ? raw.kind : inferred;
+  if (m.kind === 'vibe' && (m.controller !== 'none' || m.players)) errors.push('kind "vibe" means no phone controls: remove controller/players, or call it a toy');
+  if (m.kind === 'game' && !m.players) errors.push('kind "game" needs players (a players block or a controller)');
 
   return { manifest: errors.length ? null : m, errors };
 }

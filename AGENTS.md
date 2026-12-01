@@ -50,10 +50,12 @@ then use arrows/WASD and Z/X.
 - **A real session in one command:**
   ```
   npm run try -- my-piece --phones 2 --bots 4 --seconds 20 --shots 5,10,20 [--size 1920x1080] [--thumbnail]
-                         [--lobby 20] [--no-idle-end] [--gpu]
+                         [--lobby 20] [--no-idle-end] [--seed 42] [--gpu]
   ```
   The harness's lobby is 3 s; use `--lobby` to give more phones time to join.
-  `--no-idle-end` stops a scripted match from being ended for "no input".
+  `--no-idle-end` stops a scripted match from being ended for "no input";
+  `--seed` fixes the play's random seed, so `vn.random()` makes the same choices every run.
+  In a script, `startHarness({ director: { seed: 42, lobbySeconds: 20 } })` does the same.
   This runs a headless projector plus phone pages that join and fuzz your
   controller (custom ones too). Clean screenshots, with the engine overlays
   hidden, go to `.data/shots/`; `--thumbnail` saves the last one as your thumbnail.
@@ -104,7 +106,8 @@ seconds: 30        # timer: 10–300 (default 30) · self: 20–600 (default 300
 # Phones. Leave both keys out for a watch-only piece.
 controller: joystick   # none | joystick | dpad | touchpad | buttons | my-controller.html
 buttons: [Jump, Fire]  # labels for the joystick/dpad A/B buttons, or the list for `buttons`
-                       # `buttons: none` hides A/B so the d-pad or stick fills the phone
+                       # `buttons: none` hides A/B so the d-pad or stick fills the phone.
+                       # Built-in joystick/dpad pads show up to 4 buttons; the buttons pad shows all 6.
 players:               # optional; with a controller and no players block: drop-in, up to 32
   min: 1               # needs at least this many to start (0 = fine with nobody)
   max: 8
@@ -269,8 +272,10 @@ Rules of thumb:
   cope with players joining and leaving at any time.
 - **Draw your own scores and names**, and keep them clear of the engine's
   overlays:
-  - the info box, then a faint title tag, in the **lower-left**: up to 38vw wide,
-    and taller during a lobby;
+  - the info box, then a faint title tag, in the **lower-left**: up to 38vw wide.
+    Its height grows with your description and hint (a 3-line description in a
+    lobby is about 45% of the screen), so keep descriptions short or check
+    `vn.overlays.info`;
   - toasts at the **top right**;
   - a vote count at the **bottom centre**;
   - a thin time bar along the **bottom edge**, with a small pace label at its right end;

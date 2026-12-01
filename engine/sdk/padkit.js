@@ -194,8 +194,11 @@ export function mountPad(kind) {
   vnc.onReady(({ piece }) => {
     const labels = piece?.buttons ?? ['A', 'B'];       // [] = buttons: none in vibe.yaml
     if (!labels.length) body.classList.add('pk-solo');
-    if (kind === 'joystick') { joystick(body); if (labels.length) buttons(body, labels.slice(0, 2)); }
-    else if (kind === 'dpad') { dpad(body); if (labels.length) buttons(body, labels.slice(0, 2)); }
+    // up to 4 buttons beside a stick or d-pad (all 6 on the buttons pad)
+    const side = labels.slice(0, 4);
+    if (side.length > 2) body.classList.add('pk-many');
+    if (kind === 'joystick') { joystick(body); if (side.length) buttons(body, side); }
+    else if (kind === 'dpad') { dpad(body); if (side.length) buttons(body, side); }
     else if (kind === 'buttons') buttons(body, labels, { layout: 'grid' });
     else if (kind === 'touchpad') touchSurface(body);
     if (kind !== 'touchpad') keyboard();

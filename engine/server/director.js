@@ -404,7 +404,7 @@ export class Director {
       version: piece.version,
       why: pick.why,
       byName: pick.byName ?? null,
-      seed: Math.floor(Math.random() * 2 ** 31),   // shared by every screen's copy of the piece
+      seed: this.cfg.seed ?? Math.floor(Math.random() * 2 ** 31),   // shared by every screen's copy (tests can fix it)
       // a title card holds the intro for its seconds; otherwise only vn.ready() gates it
       phaseEndsAt: t + (piece.manifest.intro.style === 'card' ? piece.manifest.intro.seconds * 1000 : 0),
       readyDeadline: t + this.cfg.readyTimeoutSeconds * 1000,

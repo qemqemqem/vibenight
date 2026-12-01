@@ -55,7 +55,7 @@ function onMessage(m) {
       break;
     case 'react':
       if (state?.play?.reactions?.floats !== false) floatReaction(m.e, m.name);
-      postToPiece({ t: 'react', e: m.e, name: m.name });
+      postToPiece({ t: 'react', e: m.e, name: m.name, p: m.p });
       break;
   }
 }
@@ -170,6 +170,12 @@ window.addEventListener('message', ev => {
     case 'vibrate':
       net.send({ t: 'piece', ev: 'vibrate', playId: frame.playId, p: m.p, ms: m.ms });
       break;
+    case 'busy':
+      net.send({ t: 'piece', ev: 'busy', playId: frame.playId });
+      break;
+    case 'phoneState':
+      net.send({ t: 'piece', ev: 'phoneState', playId: frame.playId, p: m.p, d: m.d });
+      break;
   }
 });
 
@@ -263,7 +269,8 @@ function render() {
     if (r?.scores) body += `<div class="scores">${r.scores.map(x => `<span style="color:${esc(x.color ?? '#fff')}">${esc(x.name)}</span><b>${esc(x.score)}</b>`).join('')}</div>`;
     if (!body) body = `<div class="big">${esc(p.reason)}</div>`;
     const t = p.ratings;
-    const html = `<div class="kicker">${esc(p.title)}</div>${body}<div class="tally">🔥 ${t.fire} · 👍 ${t.up} · 👎 ${t.down}</div>`;
+    const tally = t.fire + t.up + t.down ? `<div class="tally">😍 ${t.fire} · 👍 ${t.up} · 👎 ${t.down}</div>` : '';
+    const html = `<div class="kicker">${esc(p.title)}</div>${body}${tally}`;
     if (res.dataset.key !== `${p.playId}`) { res.dataset.key = `${p.playId}`; res.innerHTML = html; }
     res.classList.remove('hidden');
   } else {

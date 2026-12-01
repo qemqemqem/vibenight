@@ -30,9 +30,17 @@ then use arrows/WASD and Z/X.
   - the mouse acts as a touchpad;
   - Alt+1…8 sends the eight reactions;
   - `?lobby=1` holds in the lobby until Enter;
-  - `vn.end()` shows a result box (R restarts).
+  - `vn.end()` shows a result box (R restarts);
+  - `?players=0` previews the empty room (attract mode); `?players=3` adds idle
+    extra players, so games that need 2+ players run.
 
   Sound wakes on your first click or key.
+- **The dev server** (`npm run dev -- my-piece`) loops your piece and holds its
+  clock, so it plays until it ends itself. Press → on the projector (or Next on
+  an admin phone) to restart it; `--no-hold` gives the real timing. Useful URLs:
+  the projector `…/host?key=…&autostart=1` (no click needed), a phone
+  `…/?id=test-1&name=Ada` (a fixed identity, not saved), and `GET /api/play`
+  for the current play's phase, players, errors and pace.
 - **Fake players:** `npm run dev -- my-piece --bots 6` adds bot phones with
   mixed behaviours (smooth sticks, button mashers, a holder, an idler). They
   play the built-in controllers the way people do, and react now and then.
@@ -96,7 +104,8 @@ intro:
   style: overlay       # overlay: an info box over your running piece (default)
                        # card: a full-screen title card first · none: just a small title tag
   seconds: 15          # overlay 3–30 (default 15) · card 2–10 (default 5)
-  hint: Tilt to steer  # one line on how to play, ≤ 120 chars
+  hint: Tilt to steer  # one line on how to play, ≤ 120 chars. For games the engine puts the join line in
+                       # front ("🎮 Join on your phone · up to 8 players — Tilt to steer"), so don't repeat it
 # (shorthand: `intro: card` sets only the style)
 
 # Optional
@@ -132,13 +141,17 @@ attract mode: cars on the grid, a demo running.
 
 **Pacing:** the engine's clock follows the room. It runs at 1.75× when no phone
 is doing anything (no input, reactions or ratings), 1× with one engaged phone,
-and slows to 0.5× with three or more. So `seconds` is the length at 1×, and a
-30 s visual nobody touches is gone in about 17 s. A small indicator by the time
+and slows to 0.5× when the room is busy (three or more engaged phones, more in
+a big room). So `seconds` is the length at 1×: a 30 s visual nobody touches is
+gone in about 17 s, and a 60 s piece in a busy room can run about 2 minutes. A small indicator by the time
 bar shows the pace. `vn.timeLeft()` follows the current pace, and `vn.pace` is
 the speed itself.
 
+**Self-ending games aren't paced:** their `seconds` cap runs in real time.
+
 **Idle end:** a self-ending game with players (`ends: self` plus a `players`
-block) ends after **20 s with no controller input from any player**. A warning
+block) ends after **20 s with no controller input from any player**. Call
+`vn.busy()` during reveals or scoreboards when nobody is expected to press anything. A warning
 shows for the last 8 s. Built-in controllers repeat held input every second, so
 holding Gas counts. A custom controller that can sit idle that long should call
 `vnc.alive()`.
@@ -154,16 +167,22 @@ more time) or "again" (self-ending pieces replay).
 import vn from '/sdk/vibenight.js';
 
 const c = vn.canvas();              // full-window 2D canvas: c.ctx, c.width, c.height (CSS px, tracks resizes)
-// vn.canvas({ context: 'webgl2', background: '#000' }) for a raw GL canvas (you handle the DPR scale then)
+// vn.canvas({ context: 'webgl2', attrs: { antialias: false }, scale: 0.5 }): a GL canvas with context
+// attributes; scale < 1 renders at lower resolution (with GL you handle the DPR scale yourself)
+vn.fps;                             // smoothed frame rate of vn.loop: shed effects or resolution when it's low
 
-vn.onJoin(p => { /* p = { id, name, color, index } */ });   // also called for players already in
+vn.onJoin(p => { /* p = { id, name, color, colorName, index } */ });   // also called at once for players already
+                                    // in, so define what the handler uses before registering it
 vn.onLeave(p => { });
 vn.onInput((p, input) => {
   // input.type === 'pad'    → { x, y, a, b, buttons }   x/y in -1..1, y positive = down
-  // input.type === 'touch'  → { phase: 'start'|'move'|'end', x, y, aspect }   x/y in 0..1 of the phone's pad
+  // input.type === 'touch'  → { phase: 'start'|'move'|'end', x, y, rawX, rawY, aspect, t }
+  //                            x/y in 0..1 of the phone's pad; rawX/rawY unclamped (a flick runs off the edge);
+  //                            t = the phone's own timestamp in ms (measure speed with it, not arrival time)
   //                            aspect = pad width / height (≈0.5 on a portrait phone): multiply x by aspect
   //                            to draw shapes unstretched. Moves come ≤30/s; a still finger repeats its 'move' each second.
   // input.type === 'custom' → { data }   from your own controller page
+  // every input also has input.at: when the server received it (server clock), for fair timing
 });
 vn.pad(p.id);                       // latest pad state, for polling in your loop
 vn.presses(p.id);                   // Set of newly pressed 'up' 'down' 'left' 'right' 'a' 'b' '0'…'5' since
@@ -174,19 +193,27 @@ vn.onEnd(() => { });                // the engine is moving on (time up, skipped
                                     // stop or fade your sounds, but KEEP DRAWING. Don't fade to black: you stay
                                     // on screen until the next piece is ready and the engine crossfades
                                     // (~6 s under the result box if you sent a result)
-vn.onReact((emoji, name) => { });   // audience reactions: one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀
+vn.onReact((emoji, name, player) => { });   // audience reactions: one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀
+                                    // player is the sender if they've joined, else null
                                     // (the engine already floats each one, with the sender's name, over your piece)
 
 vn.loop((dt, t) => { });            // rAF loop; dt in seconds (capped at 0.1)
 vn.timeLeft();                      // real seconds until the engine moves on, at the current pace
 vn.pace;                            // clock speed: 1.75 quiet room … 1 … 0.5 busy room
-vn.toPhone(p.id, { text: 'Lap 2/3' });   // built-in controllers show `text` (≤ 80 chars); your own get any data ('*' = all players)
-vn.vibrate(p.id, 40);
+vn.toPhone(p.id, { text: 'Lap 2/3' });   // a one-off message: built-in pads show `text` (≤ 80 chars); your own page gets
+                                    // any data ('*' = every joined player). Max 200 KB.
+vn.phoneState(p.id, { screen: 'vote', choices: [a, b] });   // what this player's controller should show NOW:
+                                    // latest wins, the server keeps it and re-delivers it whenever the controller
+                                    // (re)loads ('*' = shared state for everyone). Read with vnc.onState. Max 200 KB.
+vn.vibrate(p.id, 40);               // '*' buzzes every player
+vn.busy();                          // a self-ending game mid-reveal/cutscene: "not idle", holds off the idle end
 vn.end({ winner: 'Ada', message: 'Photo finish!', scores: [{ name: 'Ada', score: '0:41.3', color: '#f55' }] });
 // The engine shows this in a result box in the centre for ~6 s, so don't draw your own winner banner.
 // winner ≤ 40 chars, message ≤ 120, up to 16 scores shown in the order given; score is a number or text ≤ 20.
 
 vn.audio();                         // shared AudioContext, already resumed
+vn.audioOut;                        // master bus (gain → limiter → speakers): connect your sounds HERE, not to
+                                    // ctx.destination, so a room full of players can't blow the speakers
 vn.tone(440, 0.1, { type: 'square', gain: 0.15, slide: 880 });   // quick synth blip
 vn.rng(42);                         // seeded random → () => [0, 1); vn.rng() seeds from the clock
 vn.palette;                         // the 12 player colours (they repeat after 12 players);
@@ -215,7 +242,12 @@ Rules of thumb:
   (16:9), but don't assume it. `vn.canvas()` handles this for you. Resizing a
   canvas resets its context state (transform, `imageSmoothingEnabled`, fonts),
   so set that state each frame rather than once.
-- **Sound is on.** Keep it reasonable, and stop it in `vn.onEnd`.
+- **Sound is on.** Route it through `vn.audioOut`, keep it reasonable, and start
+  it in `vn.onStart`. You load hidden while the previous piece is still on
+  screen, so sound at load overlaps it. After `vn.onEnd` you stay alive until
+  the next piece is ready plus about a second: fade or stop your sound there.
+- **Look good at 6 seconds.** CI's screenshot, which becomes your default
+  thumbnail, is taken about 6 s in. Slow-growing pieces should start with something on screen.
 - **No players is normal.** Look good with zero players (attract mode), and
   cope with players joining and leaving at any time.
 - **Draw your own scores and names**, and keep them clear of the engine's
@@ -277,17 +309,32 @@ title, their name and colour), belongs entirely to your piece.
   document.body.append(row);
   joystick(row);                       // sends pad x/y
   buttons(row, ['Boost']);             // sends pad a / buttons[0]
-  vnc.onReady(({ player, piece }) => { /* player.name, player.color */ });
+  vnc.onReady(({ piece }) => { /* piece.title, piece.buttons */ });
+  vnc.onPlayer(player => { /* player.name, player.color, player.colorName; may arrive after onReady */ });
   vnc.onMessage(d => { /* data from vn.toPhone(p.id, d) */ });
   // vnc.send(anyData) → onInput(p, { type: 'custom', data })
   // vnc.pad({ x, y, a, b, buttons }) · vnc.touch(phase, x, y, aspect) · vnc.vibrate(ms)
-  // vnc.alive() → counts as playing, sends the piece nothing (touches and keys on your page count automatically)
+  // vnc.onState(s => …) → the latest vn.phoneState for this player (and '*'), on load and on every change
+  // vnc.alive() → keeps a self-ending game from idling out while players wait; doesn't affect the pace
+  //   (touches and keys on your page count as playing automatically, and do count for the pace)
   // vnc.send is limited to 200 KB per message: send simplified points, not canvas.toDataURL()
 </script>
 ```
 
 Open `http://localhost:7071/library/<slug>/controller.html` directly to build it;
 `vnc` logs what it would send.
+
+Your controller page lives for the whole play: "← Remote" only hides it, and
+"🎮 Back to the game" brings it back. But a phone can still reload at any time
+(a lock screen, a refresh), so:
+- put what the controller should show in `vn.phoneState`, which is always re-delivered;
+- the controller stays open through the outro, so a final `phoneState`
+  can show "You won!" while the result box is up;
+- use `vn.toPhone` for one-off events. The phone replays the last 30 of these on
+  a reload, so make them safe to receive twice;
+- keep in-progress work, like a half-finished drawing, in `sessionStorage`.
+
+`vn.toPhone('*', d)` reaches every *joined* player.
 
 ## How CI decides
 
@@ -308,8 +355,11 @@ often at a few frames a second. That's fine as long as you don't block the main
 thread for seconds at a time or do heavy setup before `vn.ready()`. Drop costly
 effects if the frame rate is low.
 
-If both pass, the PR merges itself, usually about 5 minutes after you push. A
-bot comment on the PR explains any failure.
+If both pass, the PR merges itself, usually 2–5 minutes after you push. A
+bot comment on the PR explains any failure. To watch it, use `gh run watch` (or
+`gh pr view <n> --json state,statusCheckRollup`); `gh pr checks --watch` right
+after opening can exit before the run registers. If both checks pass but the
+merge itself fails, the bot says so: push an empty commit to retry.
 
 ## Engine layout (for maintainers)
 

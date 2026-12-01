@@ -25,7 +25,7 @@ const el = (tag, cls = '', text = '') => {
 
 /** Set --me to the player's colour once known. */
 export function playerColor() {
-  vnc.onReady(({ player }) => document.documentElement.style.setProperty('--me', player?.color ?? '#4dabff'));
+  vnc.onPlayer(player => document.documentElement.style.setProperty('--me', player.color));
 }
 
 /** A line of text the piece can update with vn.toPhone(id, { text }). */

@@ -25,6 +25,7 @@ function parseArgs(argv) {
     const x = argv[i];
     if (x === '--dev') a.dev = true;
     else if (x === '--bots') a.bots = Number(argv[++i] ?? 4) || 4;
+    else if (x === '--no-hold') a.noHold = true;
     else if (x === '--sync') a.sync = Number(argv[++i] ?? 15) || 15;
     else if (!x.startsWith('-')) a.only = x;
     else throw new Error(`unknown option ${x}`);
@@ -65,14 +66,15 @@ const server = createVibeServer({
   piecesOrigin: env.PIECES_ORIGIN ?? null,
   libraryDir,
   dataDir,
-  director: args.only ? { only: args.only, lobbySeconds: 10 } : {},
+  // dev: loop one piece and hold its clock (→ on the projector or "Next now" restarts it)
+  director: args.only ? { only: args.only, lobbySeconds: 10, hold: !args.noHold } : {},
 });
 
 const urls = await server.start();
 const pieces = server.director.librarySummary();
 console.log(`
   vibenight is up — ${pieces.filter(p => p.valid).length} pieces in ${libraryDir}
-  ${args.only ? `  looping only: ${args.only}\n` : ''}
+  ${args.only ? `  looping only: ${args.only}${args.noHold ? '' : ' (clock held: it plays until it ends itself; → restarts)'}\n` : ''}
   Projector:  ${urls.host}
   Dev view:   ${urls.dev}            (projector + virtual phones side by side)
   Phones:     ${urls.phone}           (the QR code on the projector points here)

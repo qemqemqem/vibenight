@@ -30,6 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      # gh calls occasionally fail transiently ("unexpected end of JSON input"): retry them
+      RETRY: 'retry() { for i in 1 2 3 4 5; do "$@" && return 0; echo "retrying ($i): $*" >&2; sleep $((i * 3)); done; return 1; }'
       REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -40,8 +42,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          eval "$RETRY"
           for c in policy smoke; do
-            gh api "repos/$REPO/statuses/$HEAD_SHA" -f state=pending -f context="vibenight/$c" \
+            retry gh api "repos/$REPO/statuses/$HEAD_SHA" -f state=pending -f context="vibenight/$c" \
               -f description="running" -f target_url="$RUN_URL" > /dev/null
           done
 
@@ -65,7 +68,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          node engine/ci/policy.js
+          eval "$RETRY"
+          node engine/ci/policy.js || node engine/ci/policy.js
           {
             echo "ok=$(jq -r .ok policy.json)"
             echo "engine=$(jq -r .engine policy.json)"
@@ -73,7 +77,7 @@ jobs:
             echo "slugs=$(jq -r '.slugs | join(" ")' policy.json)"
           } >> "$GITHUB_OUTPUT"
           if [ "$(jq -r .ok policy.json)" = true ]; then state=success; desc="Follows the rules"; else state=failure; desc="$(jq -r '.errors[0]' policy.json | cut -c1-130)"; fi
-          gh api "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context=vibenight/policy \
+          retry gh api "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context=vibenight/policy \
             -f description="$desc" -f target_url="$RUN_URL" > /dev/null
 
       - name: Bring in the PR's files
@@ -93,6 +97,13 @@ jobs:
               git checkout pr/head -- "library/$s"
             done
           fi
+
+      - name: Cache Playwright's browsers
+        if: steps.policy.outputs.ok == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install Chromium
         if: steps.policy.outputs.ok == 'true'
@@ -125,10 +136,11 @@ jobs:
           POLICY_OK: ${{ steps.policy.outputs.ok }}
           SMOKE_OK: ${{ steps.smoke.outputs.ok }}
         run: |
+          eval "$RETRY"
           if [ "$POLICY_OK" != true ]; then state=failure; desc="Skipped: fix the policy problems first"
           elif [ "$SMOKE_OK" = true ]; then state=success; desc="Loads and runs without errors"
           else state=failure; desc="Failed: see the PR comment"; fi
-          gh api "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context=vibenight/smoke \
+          retry gh api "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context=vibenight/smoke \
             -f description="$desc" -f target_url="$RUN_URL" > /dev/null
 
       - name: Upload screenshots
@@ -151,11 +163,22 @@ jobs:
             echo
             echo "[Run details and screenshots]($RUN_URL)"
           } > comment.md
+          eval "$RETRY"
           gh pr comment "$PR" --repo "$REPO" --body-file comment.md --edit-last 2>/dev/null \
-            || gh pr comment "$PR" --repo "$REPO" --body-file comment.md
+            || retry gh pr comment "$PR" --repo "$REPO" --body-file comment.md
 
       - name: Merge
-        if: steps.policy.outputs.automerge == 'true' && steps.smoke.outputs.ok == 'true' && env.DRAFT != 'true'
+        id: merge
+        if: always() && steps.policy.outputs.automerge == 'true' && steps.smoke.outputs.ok == 'true' && env.DRAFT != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr merge "$PR" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
+        run: |
+          eval "$RETRY"
+          retry gh pr merge "$PR" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
+
+      - name: Say so if the merge failed
+        if: always() && steps.merge.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr comment "$PR" --repo "$REPO" --body "⚠️ Both checks passed but the automatic merge failed (see [the run]($RUN_URL)). To retry, push an empty commit: \`git commit --allow-empty -m retry && git push\`." || true

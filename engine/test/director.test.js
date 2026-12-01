@@ -392,3 +392,26 @@ test('steady input keeps the clients\' idle countdown fresh (no false warning)',
     assert.ok(left > 8, `clients would show the warning with ${left.toFixed(1)} s left at ${i / 10} s`);
   }
 });
+
+test('dev hold: the clock never runs out', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 })], { only: 'a', hold: true });
+  d.tick(); step(0.1);
+  for (let i = 0; i < 100; i++) step(10);
+  assert.equal(d.phase, 'playing');
+});
+
+test('self-ending games run their cap in real time, unpaced', () => {
+  const { d, step } = setup([piece('quiz', { ends: 'self', players: { min: 1, max: 4 }, controller: 'buttons', buttons: ['A', 'B'] })],
+    { only: 'quiz', idleRate: 1.75, idleEndSeconds: 0, lobbySeconds: 5 });
+  d.phoneConnected('p1'); d.tick(); step(0.1); d.join('p1'); step(5);
+  assert.equal(d.phase, 'playing');
+  assert.equal(d.paceRate(), 1);
+});
+
+test('vn.busy() holds off the idle end', () => {
+  const g = { ends: 'self', players: { min: 1, max: 4 }, controller: 'joystick' };
+  const { d, step } = setup([piece('race', g)], { only: 'race', idleEndSeconds: 20, lobbySeconds: 5 });
+  d.phoneConnected('p1'); d.tick(); step(0.1); d.join('p1'); step(5);
+  step(15); d.pieceBusy(d.play.playId); step(15);
+  assert.equal(d.phase, 'playing');
+});

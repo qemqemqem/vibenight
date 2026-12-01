@@ -7,13 +7,15 @@
 //   vnc.pad({ x, y, a, b, buttons });      // → piece: onInput(p, { type: 'pad', ... }) and vn.pad(id)
 //   vnc.touch('move', x, y, aspect);       // → piece: onInput(p, { type: 'touch', phase, x, y, aspect })  (x, y in 0..1)
 //   vnc.onMessage(d => ...);               // ← piece called vn.toPhone(p.id, d)
-//   vnc.onReady(({ player, piece }) => …)  // player = { id, name, color, index }; piece = { title, buttons, slug }
+//   vnc.onReady(({ player, piece }) => …)  // piece = { title, buttons, slug }; player may still be null here…
+//   vnc.onPlayer(player => …)             // …so use this for { id, name, color, colorName, index }
 //   vnc.vibrate(30);
 //
 // Widgets for building controllers (joystick, buttons, d-pad, touch surface): /sdk/padkit.js
 
 const inPhone = window.parent !== window;
-const handlers = { ready: [], message: [], phase: [] };
+const handlers = { ready: [], message: [], phase: [], player: [], state: [] };
+let phoneState = undefined;
 let player = null;
 let piece = null;
 let phase = null;
@@ -31,13 +33,18 @@ window.addEventListener('message', ev => {
       isReady = true;
       for (const fn of handlers.ready) fn({ player, piece });
     }
+    if (player) for (const fn of handlers.player) fn(player);
   } else if (m.t === 'player') {
     player = m.player;
+    for (const fn of handlers.player) fn(player);
   } else if (m.t === 'phase') {
     phase = m.phase;
     for (const fn of handlers.phase) fn(phase);
   } else if (m.t === 'msg') {
     for (const fn of handlers.message) fn(m.d);
+  } else if (m.t === 'state') {
+    phoneState = m.d;
+    for (const fn of handlers.state) fn(phoneState);
   }
 });
 
@@ -52,7 +59,7 @@ const touched = () => {
   const t = performance.now();
   if (t - lastAlive < 1000) return;
   lastAlive = t;
-  post({ t: 'alive' });
+  post({ t: 'alive', touch: true });
 };
 for (const ev of ['pointerdown', 'pointermove', 'keydown']) window.addEventListener(ev, touched, { passive: true, capture: true });
 
@@ -104,7 +111,8 @@ const vnc = {
    * aspect = area width / height, so the piece can undo the stretch (a portrait pad is about 0.5).
    */
   touch(phase, x, y, aspect = null) {
-    post({ t: 'input', d: { type: 'touch', phase, x: +(+x).toFixed(4), y: +(+y).toFixed(4), aspect: aspect && +(+aspect).toFixed(3) } });
+    // x/y may run past 0..1 when a finger slides off the pad; the piece gets both clamped and raw values
+    post({ t: 'input', d: { type: 'touch', phase, x: +(+x).toFixed(4), y: +(+y).toFixed(4), aspect: aspect && +(+aspect).toFixed(3), t: Math.round(performance.timeOrigin + performance.now()) } });
   },
 
   /**
@@ -112,10 +120,15 @@ const vnc = {
    * Self-ending games end after 20 s with no player input; call this if your
    * controller can sit legitimately idle that long. (vnc.pad repeats held input itself.)
    */
-  alive() { post({ t: 'alive' }); },
+  alive() { post({ t: 'alive', touch: false }); },
 
   onReady(fn) { handlers.ready.push(fn); if (isReady) fn({ player, piece }); },
+  /** The player's info ({ id, name, color, colorName, index }); fires when it arrives or changes. onReady's player can be null if the join wasn't confirmed yet. */
+  onPlayer(fn) { handlers.player.push(fn); if (player) fn(player); },
   onMessage(fn) { handlers.message.push(fn); },
+  /** The state the piece set with vn.phoneState for this player (or '*'); fires on load and on every change. */
+  onState(fn) { handlers.state.push(fn); if (phoneState !== undefined) fn(phoneState); },
+  get state() { return phoneState; },
   onPhase(fn) { handlers.phase.push(fn); },
   vibrate(ms = 30) { post({ t: 'vibrate', ms }); },
 };

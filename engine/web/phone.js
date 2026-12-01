@@ -46,7 +46,11 @@ const net = connect({
 function onMessage(m) {
   switch (m.t) {
     case 'welcome':
-      for (const [scope, v] of Object.entries(m.phoneStates ?? {})) phoneStates[scope] = v;
+      for (const [scope, v] of Object.entries(m.phoneStates ?? {})) {
+        phoneStates[scope] = v;
+        // after a reconnect, an open controller gets the latest state too
+        if (padFrame && padFramePlay === v.playId) toPad({ t: 'state', d: v.d });
+      }
       admin = m.admin;
       piecesOrigin = m.piecesOrigin || `${location.protocol}//${location.hostname}:${m.piecesPort}`;
       pieces = m.pieces;

@@ -330,6 +330,11 @@ const vn = {
     const elapsed = info.rate * ((Date.now() + info.serverOffset - info.at) / 1000);
     return Math.min(1, Math.max(0, (info.progress + elapsed) / info.total));
   },
+  /**
+   * The server's clock in ms: the same on every projector (to within a few ms), and the
+   * clock input.at uses. Time answers with it (input.at - questionShownAt) so screens agree.
+   */
+  serverNow() { return Date.now() + (info.serverOffset || 0); },
   /** Current clock speed: 1.75 in an idle room, 1 with one engaged phone, down to 0.5 when busy. */
   get pace() { return info.rate || 1; },
 

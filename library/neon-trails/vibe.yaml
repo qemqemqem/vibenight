@@ -1,6 +1,7 @@
 title: Neon Trails
 author: qemqemqem
 description: A glowing light-trail arena for up to 8. Steer your rider, leave a solid neon wall behind you, and don't hit anything. Last one glowing takes the round; first to 2 rounds wins.
+kind: game
 
 ends: self
 seconds: 180

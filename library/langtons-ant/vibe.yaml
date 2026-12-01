@@ -1,6 +1,7 @@
 title: Langton's Ants
 author: qemqemqem
 description: A swarm of ants on a huge grid. Each one turns left or right depending on the colour under it, recolours the cell and steps on. Order emerges from chaos, highways shoot off, and colonies collide.
+kind: vibe
 
 ends: timer
 seconds: 40

@@ -2,7 +2,7 @@
 //
 // The controller (controller.html) sends { type: 'creature', strokes: [[x, y, x, y, …], …] }
 // with points in 0..1. Each drawing becomes a creature with one of four personalities.
-// After releasing, the phone switches to steering: pad input (stick, A = dash, B = bubbles)
+// After releasing, the phone switches to steering: pad input (stick, buttons = the creature's actions)
 // moves the player's chosen creature, { type: 'pick', id } chooses which one. The pond's
 // creatures go to phones as vn.phoneState('*', { pond }) so they can pick from thumbnails;
 // each player's own { me: { steering } } says which one they hold.
@@ -25,15 +25,19 @@ const MAX_STROKES = 60;
 const COOLDOWN = 1.2;        // seconds between releases from one player
 const STEER_IDLE = 3;        // seconds without stick or buttons before a creature swims on its own again
 const STALE_INPUT = 2.5;     // held input repeats every second; silence this long = the phone went away
-const DASH_COOLDOWN = 0.7;
-const BUBBLE_COOLDOWN = 0.6;
 const THUMB_POINTS = 70;     // points per creature thumbnail sent to phones
 
+// `actions` are what the phone shows as buttons while you steer one (button i = actions[i]).
+// They name entries in ACTIONS (below), with a per-kind label and icon.
 const KINDS = {
-  swimmer: { label: 'graceful swimmer', amp: 0.08, waves: 0.9, freq: 1.5 },
-  darter:  { label: 'speedy darter',    amp: 0.05, waves: 1.1, freq: 2.4 },
-  drifter: { label: 'dreamy drifter',   amp: 0,    waves: 0,   freq: 1.0 },
-  hopper:  { label: 'bouncy hopper',    amp: 0.025, waves: 1,  freq: 2.8 },
+  swimmer: { label: 'graceful swimmer', amp: 0.08, waves: 0.9, freq: 1.5,
+    actions: [{ id: 'dash', label: 'Dash', icon: '💨' }, { id: 'bubbles', label: 'Bubbles', icon: '🫧' }] },
+  darter:  { label: 'speedy darter',    amp: 0.05, waves: 1.1, freq: 2.4,
+    actions: [{ id: 'dash', label: 'Zip', icon: '⚡' }, { id: 'bubbles', label: 'Bubbles', icon: '🫧' }] },
+  drifter: { label: 'dreamy drifter',   amp: 0,    waves: 0,   freq: 1.0,
+    actions: [{ id: 'dash', label: 'Pulse', icon: '🌀' }, { id: 'bubbles', label: 'Bubbles', icon: '🫧' }] },
+  hopper:  { label: 'bouncy hopper',    amp: 0.025, waves: 1,  freq: 2.8,
+    actions: [{ id: 'dash', label: 'Leap', icon: '🦘' }, { id: 'bubbles', label: 'Bubbles', icon: '🫧' }] },
 };
 
 let creatures = [];
@@ -348,14 +352,22 @@ function bubbles(k, pl) {
   vn.tone(820 + rand() * 200, 0.08, { type: 'sine', gain: 0.04, slide: 1500, when: 0.07 });
 }
 
+// Every action a creature can have: what it does and how often. Add new ones here and list
+// them in a kind's `actions`; the phone builds its buttons from that list.
+const ACTIONS = {
+  dash: { cooldown: 0.7, run: dash },
+  bubbles: { cooldown: 0.6, run: bubbles },
+};
+const actionsOf = k => KINDS[k.kind].actions;
+
 const live = id => creatures.find(k => k.id === id && !k.leaving);
 const heldBy = id => { for (const [pid, pl] of pilots) if (pl.target === id) return pid; return null; };
 
 function pilotFor(p) {
   let pl = pilots.get(p.id);
   if (!pl) {
-    pl = { target: null, pad: { x: 0, y: 0, a: false, b: false }, lastInput: -99, lastActive: -99,
-      prevA: false, prevB: false, dashAt: -99, bubbleAt: -99, name: p.name, color: p.color, sentTarget: undefined };
+    pl = { target: null, pad: { x: 0, y: 0, buttons: [] }, lastInput: -99, lastActive: -99,
+      prev: [], usedAt: {}, name: p.name, color: p.color, sentTarget: undefined };
     pilots.set(p.id, pl);
   }
   pl.name = p.name; pl.color = p.color;
@@ -393,19 +405,26 @@ function adopt(pid) {
 
 function onPad(p, input) {
   const pl = pilotFor(p);
-  pl.pad = { x: Number(input.x) || 0, y: Number(input.y) || 0, a: !!input.a, b: !!input.b };
+  const btn = Array.isArray(input.buttons) ? input.buttons.slice(0, 6).map(Boolean) : [];
+  if (input.a) btn[0] = true;
+  if (input.b) btn[1] = true;
+  pl.pad = { x: Number(input.x) || 0, y: Number(input.y) || 0, buttons: btn };
   pl.lastInput = time;
   const st = stickOf(pl);
-  const pressA = pl.pad.a && !pl.prevA, pressB = pl.pad.b && !pl.prevB;
-  pl.prevA = pl.pad.a; pl.prevB = pl.pad.b;
-  if (!st.m && !pl.pad.a && !pl.pad.b) return;
+  const pressed = btn.map((v, i) => v && !pl.prev[i]);
+  pl.prev = btn;
+  if (!st.m && !btn.some(Boolean)) return;
   pl.lastActive = time;
   if (!live(pl.target)) { const id = adopt(p.id); if (id) assign(p.id, id); }
   const k = live(pl.target);
   if (!k) return;
   k.pilot = p.id;
-  if (pressA && time - pl.dashAt > DASH_COOLDOWN) { pl.dashAt = time; dash(k, pl); }
-  if (pressB && time - pl.bubbleAt > BUBBLE_COOLDOWN) { pl.bubbleAt = time; bubbles(k, pl); }
+  actionsOf(k).forEach((a, i) => {
+    const act = ACTIONS[a.id];
+    if (!pressed[i] || !act || time - (pl.usedAt[a.id] ?? -99) < act.cooldown) return;
+    pl.usedAt[a.id] = time;
+    act.run(k, pl);
+  });
 }
 
 // Once a frame: who's actively steering what, and keep phones up to date.
@@ -432,6 +451,7 @@ function pondList() {
   return creatures.filter(k => !k.leaving).reverse().map(k => {
     const by = heldBy(k.id);
     return { id: k.id, name: k.name, color: k.color, kind: KINDS[k.kind].label, owner: k.owner,
+      actions: actionsOf(k).map(({ id, label, icon }) => ({ id, label, icon })),
       by, byName: by ? pilots.get(by)?.name ?? '' : '', t: k.thumb ??= thumbOf(k) };
   });
 }

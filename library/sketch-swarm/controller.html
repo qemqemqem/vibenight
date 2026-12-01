@@ -49,6 +49,8 @@
   #srow button.act { border-color: var(--me); }
   #srow button.down, #srow button:active { background: var(--me); color: #05060a; }
   #srow #toDraw { flex: 0.9; }
+  #acts { flex: 2.2; display: flex; gap: 8px; }
+  #acts button { min-width: 0; }
 
   /* pick */
   #pickHead { display: flex; align-items: center; gap: 8px; }
@@ -89,11 +91,10 @@
 <div class="view" id="steerView" hidden>
   <button id="who"><canvas width="108" height="108"></canvas><span class="txt"><b>Nothing yet</b><small>Tap to pick a creature</small></span><span class="chg">Pick</span></button>
   <div id="pond"><div id="stickHint">Drag anywhere to swim</div></div>
-  <div class="keys" id="steerKeys" hidden>keys: <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> swim · <kbd>Space</kbd> dash · <kbd>X</kbd> bubbles · <kbd>Tab</kbd>/<kbd>1–9</kbd> pick · <kbd>E</kbd> draw</div>
+  <div class="keys" id="steerKeys" hidden>keys: <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> swim · <kbd>Space</kbd>/<kbd>X</kbd> actions · <kbd>Tab</kbd>/<kbd>1–9</kbd> pick · <kbd>E</kbd> draw</div>
   <div id="srow">
     <button id="toDraw">✏️ Draw</button>
-    <button id="dashBtn" class="act">💨 Dash</button>
-    <button id="bubBtn" class="act">🫧 Bubbles</button>
+    <span id="acts"></span>
   </div>
 </div>
 <div class="view" id="pickView" hidden>
@@ -287,6 +288,7 @@
     btn.querySelector('b').textContent = k ? (k.name || 'Your creature') : 'Nothing to steer yet';
     btn.querySelector('small').textContent = k ? `${k.owner === myId ? 'yours' : k.owner ? 'borrowed' : 'a pond local'} · ${k.kind}` : 'Tap to pick one, or just drag';
     btn.style.borderColor = k ? k.color : '';
+    renderActions(k?.actions);
     const cv = btn.querySelector('canvas');
     if (k) thumb(cv, k.t, k.color); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
   }
@@ -400,8 +402,26 @@
   });
   window.addEventListener('keyup', e => { if (held.delete(e.code) && mode === 'steer') syncKeys(); });
   window.addEventListener('blur', () => { if (held.size) { held.clear(); if (mode === 'steer') syncKeys(); } });
-  hold($('#dashBtn'), v => { padState.a = v; padState.buttons[0] = v; });
-  hold($('#bubBtn'), v => { padState.b = v; padState.buttons[1] = v; });
+  // The steered creature's actions, as buttons (the screen sends the list; button i = action i).
+  const DEFAULT_ACTIONS = [{ id: 'dash', label: 'Dash', icon: '💨' }, { id: 'bubbles', label: 'Bubbles', icon: '🫧' }];
+  let actsKey = '';
+  function renderActions(list) {
+    const acts = (Array.isArray(list) && list.length ? list : DEFAULT_ACTIONS).slice(0, 4);
+    const key = JSON.stringify(acts);
+    if (key === actsKey) return;
+    actsKey = key;
+    padState.a = padState.b = false; padState.buttons = [];
+    const box = $('#acts');
+    box.replaceChildren();
+    acts.forEach((a, i) => {
+      const b = document.createElement('button');
+      b.className = 'act';
+      b.textContent = `${String(a.icon ?? '').slice(0, 4)} ${String(a.label ?? '').slice(0, 12)}`.trim();
+      hold(b, v => { padState.buttons[i] = v; if (i === 0) padState.a = v; if (i === 1) padState.b = v; });
+      box.append(b);
+    });
+  }
+  renderActions();
   $('#who').addEventListener('click', () => show('pick'));
   $('#pickBack').addEventListener('click', () => show('steer'));
   $('#toDraw').addEventListener('click', () => show('draw'));

@@ -4,6 +4,7 @@ title: Trivia Sprint
 author: qemqemqem
 description: A fast, showy multiple-choice quiz. Answer on your phone; correct answers score, quick ones score more, and streaks pay extra. Up to nine questions on science, food, geography, pop culture, animals, weird facts and the internet.
 kind: game
+editors: anyone   # starter content: anyone may riff on it
 
 ends: self
 seconds: 240

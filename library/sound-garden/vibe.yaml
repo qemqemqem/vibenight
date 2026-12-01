@@ -3,6 +3,7 @@ title: Sound Garden
 author: qemqemqem
 description: Every phone is an instrument. Pads, bass, bells, plucks, drums, choir and arps, all locked to one key and one groove. Every note you play grows a glowing plant in your colour, and the room plays a garden into bloom.
 kind: toy
+editors: anyone   # starter content: anyone may riff on it
 
 ends: timer
 seconds: 90

@@ -3,6 +3,7 @@ title: Sketch Swarm
 author: qemqemqem
 description: Draw a creature on your phone and it comes alive on the big screen. Every doodle gets a personality (swimmer, darter, drifter or hopper) and wanders the pond with your name on it.
 kind: toy
+editors: anyone   # starter content: anyone may riff on it
 
 ends: timer
 seconds: 90

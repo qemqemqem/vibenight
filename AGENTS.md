@@ -189,7 +189,7 @@ vn.onInput((p, input) => {
   //                            aspect = pad width / height (≈0.5 on a portrait phone): multiply x by aspect
   //                            to draw shapes unstretched. Moves come ≤30/s; a still finger repeats its 'move' each second.
   // input.type === 'custom' → { data }   from your own controller page
-  // every input also has input.at: when the server received it (server clock), for fair timing
+  // every input also has input.at: when the server received it (server clock, see vn.serverNow()), for fair timing
 });
 vn.pad(p.id);                       // latest pad state, for polling in your loop
 vn.presses(p.id);                   // Set of newly pressed 'up' 'down' 'left' 'right' 'a' 'b' '0'…'5' since
@@ -205,6 +205,7 @@ vn.onReact((emoji, name, player) => { });   // audience reactions: one of 🔥 �
                                     // (the engine already floats each one, with the sender's name, over your piece)
 
 vn.loop((dt, t) => { });            // rAF loop; dt in seconds (capped at 0.1)
+vn.serverNow();                     // the server's clock (ms), the same on every projector: time things with it
 vn.timeLeft();                      // real seconds until the engine moves on, at the current pace
 vn.pace;                            // clock speed: 1.75 quiet room … 1 … 0.5 busy room
 vn.toPhone(p.id, { text: 'Lap 2/3' });   // a one-off message: built-in pads show `text` (≤ 80 chars); your own page gets

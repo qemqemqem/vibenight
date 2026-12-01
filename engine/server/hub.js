@@ -81,24 +81,28 @@ export class Hub {
     const id = c.phoneId;
     switch (m.t) {
       case 'profile': d.setProfile(id, m); break;
-      case 'rate': d.rate(id, m.v); break;
+      case 'rate': d.rate(id, m.v); d.noteActivity(id); break;
       case 'skip': d.vote(id, 'skip'); break;
-      case 'linger': d.vote(id, 'linger'); break;
+      case 'linger': d.vote(id, 'linger'); d.noteActivity(id); break;
       case 'queue': d.enqueue(id, String(m.slug)); break;
       case 'join': {
         const err = d.join(id);
         if (err) this.send(c, { t: 'joinError', text: err });
+        else d.noteActivity(id);
         break;
       }
       case 'leave': d.leave(id); break;
+      case 'alive': d.noteActivity(id, { input: true }); break;
       case 'start': d.startNow(id); break;
       case 'in':
         if (d.isPlayer(id) || (d.play && d.play.manifest.players?.join === 'anytime' && d.phase === 'playing' && !d.join(id))) {
+          d.noteActivity(id, { input: true });
           this.toHosts({ t: 'in', playId: d.play.playId, p: id, d: m.d });
         }
         break;
       case 'react':
         if (REACTIONS.includes(m.e)) {
+          d.noteActivity(id);
           const ph = d.phones.get(id);
           this.toHosts({ t: 'react', e: m.e, name: ph?.name ?? '' });
         }

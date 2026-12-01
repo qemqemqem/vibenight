@@ -44,7 +44,7 @@ async function smokeOne(browser, slug, { libraryDir, seconds, shots, log }) {
     libraryDir, dataDir, adminKey: 'smoke', statsFile: null, scanMs: 600_000,
     publicUrl: 'http://127.0.0.1/',
     // long outros so the result of this play is still there when we read it
-    director: { only: slug, lobbySeconds: 3, readyTimeoutSeconds: 25, resultSeconds: 600, noticeSeconds: 600, transitionSeconds: 600 },
+    director: { only: slug, idleRate: 1, lobbySeconds: 3, readyTimeoutSeconds: 25, resultSeconds: 600, noticeSeconds: 600, transitionSeconds: 600 },
     log: () => {},
   });
   const urls = await server.start();
@@ -127,7 +127,7 @@ async function smokeOne(browser, slug, { libraryDir, seconds, shots, log }) {
 
 async function screenshot(page) {
   // hide every engine overlay so only the piece itself counts
-  await page.addStyleTag({ content: '#info,#votes,.timebar,#result,#card,#qr,#toasts,#reactions,#paused{display:none!important}' });
+  await page.addStyleTag({ content: '#info,#votes,.timebar,#pace,#result,#card,#qr,#toasts,#reactions,#paused{display:none!important}' });
   await sleep(100);
   const png = await page.screenshot();
   const stddev = await page.evaluate(async b64 => {

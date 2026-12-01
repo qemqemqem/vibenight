@@ -78,6 +78,8 @@ function setState(s) {
   if (frame.phaseSent !== s.phase) {
     frame.phaseSent = s.phase;
     postToPiece({ t: 'phase', phase: s.phase, info: pieceInfo(p) });
+  } else {
+    postToPiece({ t: 'clock', info: pieceInfo(p) });
   }
   // Reveal once the piece is ready (or the server gave up waiting).
   if (!frame.revealedAt && (p.ready || s.phase !== 'intro')) reveal();
@@ -85,7 +87,10 @@ function setState(s) {
 }
 
 function pieceInfo(p) {
-  return { seconds: p.seconds, endsAt: p.endsAt, serverOffset, title: p.title };
+  return {
+    seconds: p.seconds, progress: p.progress, total: p.total, rate: p.rate, at: state.serverNow,
+    endsAt: p.endsAt, serverOffset, title: p.title,
+  };
 }
 
 function mount(p) {
@@ -304,9 +309,11 @@ function animate() {
   const now = s.paused ? s.serverNow : Date.now() + serverOffset;
   if (s.phase === 'lobby') info.querySelector('.count').textContent = Math.max(0, Math.ceil((p.phaseEndsAt - now) / 1000));
   if (s.phase === 'playing') {
-    const total = p.endsAt - p.startedAt;
-    const frac = total > 0 ? Math.min(1, (now - p.startedAt) / total) : 0;
-    $('.timebar .fill').style.width = `${(frac * 100).toFixed(2)}%`;
+    const progress = p.progress + (p.rate * (now - s.serverNow)) / 1000;
+    $('.timebar .fill').style.width = `${(Math.min(1, progress / p.total) * 100).toFixed(2)}%`;
+    renderPace(p, now);
+  } else {
+    pace.className = 'hidden';
   }
   // After a lobby, players already know what this is: shrink as soon as play starts.
   const lingering = frame?.revealedAt && p.intro.style === 'overlay' && Date.now() - frame.revealedAt < p.intro.seconds * 1000
@@ -314,6 +321,19 @@ function animate() {
   info.classList.toggle('tag', !lingering && s.phase !== 'lobby');
 }
 requestAnimationFrame(animate);
+
+// Pace indicator by the time bar: the clock runs fast in a quiet room and slow
+// in a busy one; self-ending games warn before they end for lack of input.
+const pace = $('#pace');
+function renderPace(p, now) {
+  let text = '', cls = '';
+  const idleLeft = p.idleEndsAt ? Math.ceil((p.idleEndsAt - now) / 1000) : Infinity;
+  if (idleLeft <= 8) { text = `💤 no one's playing · ending in ${Math.max(0, idleLeft)}s`; cls = 'warn'; }
+  else if (p.rate >= 1.15) { text = `⏩ ${p.rate.toFixed(1)}× · quiet room`; cls = 'fast'; }
+  else if (p.rate <= 0.85) { text = `⏳ ${p.rate.toFixed(1)}× · busy room`; cls = 'slow'; }
+  if (pace.textContent !== text) pace.textContent = text;
+  pace.className = text ? cls : 'hidden';
+}
 
 // ---- toasts & reactions ---------------------------------------------------------
 function toast(text) {

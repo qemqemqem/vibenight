@@ -30,7 +30,7 @@ const players = new Map();
 const pads = new Map();
 let phase = 'loading';
 let started = false;
-let info = { seconds: 0, endsAt: 0, serverOffset: 0, title: document.title };
+let info = { seconds: 0, progress: 0, total: 0, rate: 1, at: 0, serverOffset: 0, title: document.title };
 let readySent = false;
 
 const emptyPad = () => ({ type: 'pad', x: 0, y: 0, a: false, b: false, buttons: [] });
@@ -72,6 +72,7 @@ window.addEventListener('message', ev => {
       else if (m.phase === 'outro' && phase !== 'outro') { phase = 'outro'; fire('end'); }
       else phase = m.phase;
       break;
+    case 'clock': info = { ...info, ...m.info }; break;
     case 'join': addPlayer(m.player); break;
     case 'leave': removePlayer(m.player.id); break;
     case 'in': {
@@ -192,11 +193,18 @@ const vn = {
   get players() { return [...players.values()]; },
   /** Latest pad state for a player: { x, y, a, b, buttons }. */
   pad(id) { return pads.get(id) ?? emptyPad(); },
-  /** Seconds left before the engine moves on (Infinity standalone). */
+  /**
+   * Real seconds left before the engine moves on, at the current pace (Infinity standalone).
+   * The clock runs faster in a quiet room and slower in a busy one, so this can change.
+   */
   timeLeft() {
-    if (!info.endsAt) return Infinity;
-    return Math.max(0, (info.endsAt - (Date.now() + info.serverOffset)) / 1000);
+    if (!info.total) return Infinity;
+    const elapsed = info.rate * ((Date.now() + info.serverOffset - info.at) / 1000);
+    const left = info.total - info.progress - elapsed;
+    return Math.max(0, info.rate > 0 ? left / info.rate : left);
   },
+  /** Current clock speed: 1.75 in an idle room, 1 with one engaged phone, down to 0.5 when busy. */
+  get pace() { return info.rate || 1; },
 
   /** Called when play begins (after the intro / lobby). Late registration still fires. */
   onStart(fn) { handlers.start.push(fn); if (started) queueMicrotask(() => fn({ players: vn.players, seconds: info.seconds })); },

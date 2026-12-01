@@ -12,7 +12,7 @@ function piece(slug, extra = {}) {
 function setup(pieces, config = {}) {
   let t = 1_000_000;
   const clock = { now: () => t, advance: s => { t += s * 1000; } };
-  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, ...config } });
+  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, idleRate: 1, busyRate: 1, idleEndSeconds: 0, ...config } });
   d.setPieces(pieces, { initial: true });
   d.setHostsReady(1);
   // pieces in these tests load instantly: report ready whenever one is loading
@@ -110,11 +110,10 @@ test('skip needs half of connected phones', () => {
 test('linger extends a timer piece, capped at double', () => {
   const { d, step } = setup([piece('a', { seconds: 20 }), piece('b')], { lingerStepSeconds: 15 });
   d.tick(); step(5);
-  const end0 = d.play.endsAt;
   d.vote('p1', 'linger');
-  assert.equal(d.play.endsAt - end0, 15_000);
+  assert.equal(d.play.total, 35);
   d.vote('p2', 'linger');
-  assert.equal(d.play.endsAt - end0, 20_000, 'capped at +seconds');
+  assert.equal(d.play.total, 40, 'capped at +seconds');
 });
 
 test('"again" votes on a self-ending piece replay it', () => {
@@ -184,15 +183,18 @@ test('pieces that crash twice are benched until updated', () => {
   assert.ok(d.eligible().some(p => p.slug === 'bad'));
 });
 
-test('pause freezes deadlines', () => {
+test('pause freezes the clock', () => {
   const { d, step, clock } = setup([piece('a', { seconds: 30 }), piece('b')]);
   d.tick(); step(5);
-  const end = d.play.endsAt;
+  step(10);
   d.setPaused(true);
   clock.advance(100); d.tick();
   assert.equal(d.phase, 'playing');
   d.setPaused(false);
-  assert.equal(d.play.endsAt, end + 100_000);
+  step(10);
+  assert.ok(Math.abs(d.play.progress - 20) < 0.01, `progress ${d.play.progress}`);
+  step(10.1);
+  assert.equal(d.phase, 'outro');
 });
 
 test('stale messages from an old play are ignored', () => {
@@ -212,7 +214,7 @@ test('intro waits for vn.ready() so the clock starts when the piece is visible',
   d.pieceReady(d.play.playId);
   d.tick();
   assert.equal(d.phase, 'playing');
-  assert.equal(d.play.endsAt - d.play.startedAt, 30_000);
+  assert.equal(d.play.total, 30);
 });
 
 test('a piece that never reports ready starts after the timeout anyway', () => {
@@ -241,4 +243,52 @@ test('outro is a quick transition unless there is a result or a notice', () => {
   step(1); step(0.1);
   d.pieceEnded(d.play.playId, { winner: 'Ada' });
   assert.equal(d.play.phaseEndsAt - d.now(), 6000);
+});
+
+test('pacing: an idle room runs the clock fast, a busy one slow', () => {
+  const { d, step, clock } = setup([piece('a', { seconds: 30 }), piece('b')], { idleRate: 1.75, busyRate: 0.5 });
+  for (const id of ['p1', 'p2', 'p3', 'p4']) d.phoneConnected(id);
+  d.tick(); step(0.1);
+  assert.equal(d.paceRate(), 1.75);
+  // one phone reacting a lot → 1x
+  for (let i = 0; i < 4; i++) d.noteActivity('p1');
+  assert.equal(d.paceRate(), 1);
+  // three engaged phones → slowest
+  for (const id of ['p2', 'p3']) for (let i = 0; i < 4; i++) d.noteActivity(id);
+  assert.equal(d.paceRate(), 0.5);
+  // activity ages out
+  clock.advance(9); 
+  assert.equal(d.paceRate(), 1.75);
+});
+
+test('pacing: an untouched 30 s visual is over in about 17 s', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b')], { idleRate: 1.75 });
+  d.tick(); step(0.1); step(0.1);
+  for (let i = 0; i < 168; i++) step(0.1);
+  assert.equal(d.phase, 'playing');
+  for (let i = 0; i < 4; i++) step(0.1);
+  assert.equal(d.phase, 'outro');
+});
+
+test('idle end: a game nobody touches ends; input keeps it going', () => {
+  const g = { ends: 'self', players: { min: 1, max: 4 }, controller: 'joystick' };
+  const { d, step } = setup([piece('race', g)], { only: 'race', idleEndSeconds: 20, lobbySeconds: 5 });
+  d.phoneConnected('p1');
+  d.tick(); step(0.1);
+  d.join('p1');
+  step(5);
+  assert.equal(d.phase, 'playing');
+  step(15); d.noteActivity('p1', { input: true });
+  step(15);
+  assert.equal(d.phase, 'playing', 'input 15 s ago keeps it alive');
+  step(5.1);
+  assert.equal(d.phase, 'outro');
+  assert.equal(d.play.reason, "Nobody's playing");
+});
+
+test('idle end never applies to watch-only pieces', () => {
+  const { d, step } = setup([piece('show', { ends: 'self', seconds: 120 })], { only: 'show', idleEndSeconds: 20 });
+  d.tick(); step(0.1);
+  step(60);
+  assert.equal(d.phase, 'playing');
 });

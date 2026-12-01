@@ -195,7 +195,7 @@ function animate() {
   if (!p) return;
   const now = state.paused ? state.serverNow : Date.now() + serverOffset;
   let frac = 0;
-  if (state.phase === 'playing') frac = Math.min(1, (now - p.startedAt) / Math.max(1, p.endsAt - p.startedAt));
+  if (state.phase === 'playing') frac = Math.min(1, (p.progress + (p.rate * (now - state.serverNow)) / 1000) / p.total);
   else if (state.phase === 'outro') frac = 1;
   $('#now-bar').style.width = `${(frac * 100).toFixed(1)}%`;
   if (padOpen && state.phase === 'lobby') {
@@ -303,6 +303,8 @@ window.addEventListener('message', ev => {
     if (padLog.playId === p.playId) for (const d of padLog.msgs) toPad({ t: 'msg', d });
   } else if (m.t === 'input' && m.d && ['pad', 'touch', 'custom'].includes(m.d.type)) {
     net.send({ t: 'in', d: m.d });
+  } else if (m.t === 'alive') {
+    net.send({ t: 'alive' });
   } else if (m.t === 'vibrate') {
     navigator.vibrate?.(Math.min(1000, Number(m.ms) || 30));
   }

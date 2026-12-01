@@ -55,6 +55,12 @@ body.cursor { cursor: default; }
 .timebar.off { opacity: 0; }
 .timebar .fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent2), var(--accent)); }
 
+#pace { position: fixed; right: 1vw; bottom: 1.1vh; font-size: 0.85vw; font-weight: 700; padding: 0.2em 0.7em; border-radius: 999px;
+  background: var(--glass); color: var(--dim); transition: opacity 0.5s; }
+#pace.fast { color: var(--accent2); }
+#pace.slow { color: #ffd23f; }
+#pace.warn { color: #fff; background: rgba(255, 79, 216, 0.55); font-size: 1vw; }
+
 /* ---- result / notice overlay (outro) ---- */
 #result { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; padding: 2vw 3vw; border-radius: 1.4vw;
   background: var(--glass); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); animation: pop 0.4s; min-width: 30vw; }

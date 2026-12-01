@@ -4,7 +4,12 @@
 //   intro   : the piece loads (and, with intro.style: card, a title card shows);
 //             ends once the piece calls vn.ready(), so the clock starts when it's visible
 //   lobby   : join countdown over the running piece (players.join: lobby)
-//   playing : runs until the timer (ends: timer), vn.end() (ends: self), or a skip
+//   playing : runs until the clock runs out (ends: timer), vn.end() (ends: self), or a skip
+//
+// The clock is paced by the room: it runs fast (idleRate) when no phone is doing
+// anything, at 1x with one engaged phone, and slows towards busyRate as more
+// phones join in. A self-ending game with players also ends once nobody has
+// touched a controller for idleEndSeconds.
 //   outro   : a quick crossfade, or a few seconds of result overlay if the piece sent one
 //
 // The director is plain state + a tick(); the hub wires it to sockets.
@@ -20,6 +25,10 @@ const DEFAULTS = {
   resultSeconds: 6,         // outro with a result (winner / scores)
   noticeSeconds: 2.5,       // outro with a notice ("Nobody joined", "Crashed")
   transitionSeconds: 1,     // plain outro: just the crossfade
+  idleRate: 1.75,           // clock speed with no interaction at all
+  busyRate: 0.5,            // slowest clock speed, with lots of interaction
+  activitySeconds: 8,       // how far back interaction counts
+  idleEndSeconds: 20,       // self-ending games with players end after this long without input
   lingerStepSeconds: 15,
   skipFraction: 0.5,
   lobbySeconds: null,     // override every piece's lobby length (tests, smoke)
@@ -153,11 +162,18 @@ export class Director {
           else this.enterOutro(n === 0 ? 'Nobody joined' : `Needed ${min} players`);
         }
         break;
-      case 'playing':
-        if (t >= this.play.endsAt) {
-          this.enterOutro(this.play.manifest.ends === 'self' ? 'Time limit reached' : null);
+      case 'playing': {
+        const p = this.play;
+        this.advanceClock(t);
+        const rate = this.paceRate(t);
+        if (Math.abs(rate - p.rate) > 0.04) { p.rate = rate; this.changed(); }
+        if (p.progress >= p.total) {
+          this.enterOutro(p.manifest.ends === 'self' ? 'Time limit reached' : null);
+        } else if (this.idleEnds() && t - p.lastInput >= this.cfg.idleEndSeconds * 1000) {
+          this.enterOutro("Nobody's playing");
         }
         break;
+      }
       case 'outro':
         if (t >= this.play.phaseEndsAt) this.startNext();
         break;
@@ -168,6 +184,7 @@ export class Director {
     if (paused === this.paused) return;
     const t = this.now();
     if (paused) {
+      if (this.phase === 'playing') this.advanceClock(t);
       this.paused = true;
       this.pausedAt = t;
     } else {
@@ -175,10 +192,60 @@ export class Director {
       this.paused = false;
       if (this.play) {
         if (this.play.phaseEndsAt) this.play.phaseEndsAt += d;
-        if (this.play.endsAt) this.play.endsAt += d;
+        this.play.lastTick = t;
+        this.play.lastInput += d;
       }
     }
     this.changed();
+  }
+
+  // ---- pacing -------------------------------------------------------------
+  // Any phone engagement counts towards the pace: controller input, reactions,
+  // ratings, linger votes, joins. Skip votes don't.
+  noteActivity(phoneId, { input = false } = {}) {
+    const t = this.now();
+    const ph = this.phones.get(phoneId);
+    if (ph) {
+      ph.recent ??= [];
+      ph.recent.push(t);
+      if (ph.recent.length > 4) ph.recent.shift();
+    }
+    if (input && this.play?.players.has(phoneId)) {
+      const quietFor = t - this.play.lastInput;
+      this.play.lastInput = t;
+      // clients may be showing the "ending soon" warning: tell them it's off
+      if (this.phase === 'playing' && this.idleEnds() && quietFor > (this.cfg.idleEndSeconds - 10) * 1000) this.changed();
+    }
+  }
+
+  // Engagement: each phone counts up to 1 (4+ events in the window).
+  activity(t = this.now()) {
+    const since = t - this.cfg.activitySeconds * 1000;
+    let s = 0;
+    for (const ph of this.phones.values()) {
+      if (!ph.recent) continue;
+      s += ph.recent.filter(x => x >= since).length / 4;
+    }
+    return s;
+  }
+
+  paceRate(t = this.now()) {
+    const { idleRate, busyRate } = this.cfg;
+    const s = this.activity(t);
+    const r = s <= 1 ? idleRate + (1 - idleRate) * s : 1 - (1 - busyRate) * Math.min(1, (s - 1) / 2);
+    return Math.round(Math.max(busyRate, Math.min(idleRate, r)) * 100) / 100;
+  }
+
+  advanceClock(t) {
+    const p = this.play;
+    if (this.paused) return;
+    p.progress += ((t - p.lastTick) / 1000) * p.rate;
+    p.lastTick = t;
+  }
+
+  idleEnds() {
+    const m = this.play?.manifest;
+    return !!m && m.ends === 'self' && !!m.players && this.cfg.idleEndSeconds > 0;
   }
 
   // ---- choosing the next piece ---------------------------------------------
@@ -232,8 +299,12 @@ export class Director {
       phaseEndsAt: t + (piece.manifest.intro.style === 'card' ? piece.manifest.intro.seconds * 1000 : 0),
       readyDeadline: t + this.cfg.readyTimeoutSeconds * 1000,
       startedAt: 0,
-      endsAt: 0,
-      extendedMs: 0,
+      progress: 0,           // seconds of the piece's clock used so far
+      total: 0,              // seconds the clock runs to (grows with linger votes)
+      rate: 1,               // current clock speed
+      lastTick: 0,
+      lastInput: 0,          // last controller input from a player
+      extended: 0,
       players: new Map(),
       skip: new Set(),
       linger: new Set(),
@@ -264,7 +335,11 @@ export class Director {
     this.phase = 'playing';
     this.play.startedAt = t;
     this.play.phaseEndsAt = 0;
-    this.play.endsAt = t + this.play.manifest.seconds * 1000;
+    this.play.progress = 0;
+    this.play.total = this.play.manifest.seconds;
+    this.play.lastTick = t;
+    this.play.lastInput = t;
+    this.play.rate = this.paceRate(t);
     this.changed();
   }
 
@@ -307,10 +382,8 @@ export class Director {
       if (p.linger.has(phoneId)) return;
       p.linger.add(phoneId);
       if (p.manifest.ends === 'timer' && this.phase === 'playing') {
-        const step = this.cfg.lingerStepSeconds * 1000;
-        const cap = p.manifest.seconds * 1000;
-        const add = Math.min(step, cap - p.extendedMs);
-        if (add > 0) { p.endsAt += add; p.extendedMs += add; }
+        const add = Math.min(this.cfg.lingerStepSeconds, p.manifest.seconds - p.extended);
+        if (add > 0) { p.total += add; p.extended += add; }
       }
       this.changed();
     }
@@ -466,7 +539,7 @@ export class Director {
         byName: p.byName,
         phaseEndsAt: p.phaseEndsAt,
         startedAt: p.startedAt,
-        endsAt: p.endsAt,
+        ...this.clockState(p),
         players: [...p.players.values()],
         votes: { skip: p.skip.size, linger: p.linger.size, need: this.votesNeeded() },
         ratings: countRatings(p.ratings),
@@ -477,6 +550,21 @@ export class Director {
       queue: this.queue
         .filter(q => q.by !== 'again')
         .map(q => ({ slug: q.slug, title: this.pieces.get(q.slug)?.manifest?.title ?? q.slug, byName: q.byName })),
+    };
+  }
+
+  // The clock as clients see it: progress at serverNow, advancing at rate.
+  clockState(p) {
+    if (this.phase !== 'playing' && this.phase !== 'outro') return { progress: 0, total: p.manifest.seconds, rate: 1, endsAt: 0, idleEndsAt: 0 };
+    const t = this.paused ? this.pausedAt : this.now();
+    const live = this.phase === 'playing' && !this.paused;
+    const progress = Math.min(p.total, p.progress + (live ? ((t - p.lastTick) / 1000) * p.rate : 0));
+    return {
+      progress,
+      total: p.total,
+      rate: live ? p.rate : 0,
+      endsAt: live ? t + ((p.total - progress) / p.rate) * 1000 : 0,
+      idleEndsAt: live && this.idleEnds() ? p.lastInput + this.cfg.idleEndSeconds * 1000 : 0,
     };
   }
 

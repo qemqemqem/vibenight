@@ -74,7 +74,9 @@ const G = {
   ended: false,
 };
 
-// What each phone shows: one full snapshot per change, so a reloaded phone catches up.
+// What each phone shows: one full snapshot per change, sent as that player's phoneState.
+// The server keeps the latest and re-delivers it whenever the controller (re)loads,
+// so the phone always renders the current question, never a replayed old one.
 function snapshot(id) {
   const c = roster.get(id);
   const s = { s: G.mode, qi: G.qi, n: G.n, final: G.final };
@@ -105,19 +107,21 @@ function snapshot(id) {
   }
   return s;
 }
-const send = id => { if (roster.has(id)) vn.toPhone(id, snapshot(id)); };
+const send = id => { if (roster.has(id)) vn.phoneState(id, snapshot(id)); };
 const sendAll = () => { for (const c of active()) send(c.id); };
 
+// Returns false when the pick doesn't count (late, a past question, already answered).
 function answer(id, qi, choice) {
   const c = roster.get(id);
-  if (!c || c.gone || G.mode !== 'question' || qi !== G.qi || G.answers.has(id)) return;
-  if (!Number.isInteger(choice) || choice < 0 || choice > 3) return;
+  if (!c || c.gone || G.mode !== 'question' || qi !== G.qi || G.answers.has(id)) return false;
+  if (!Number.isInteger(choice) || choice < 0 || choice > 3) return false;
   G.answers.set(id, { choice, t: (performance.now() - G.openAt) / 1000 });
   sfx.lock();
   vn.vibrate(id, 25);
   board.lock(id);
   renderLockLine();
   sendAll();
+  return true;
 }
 
 // ---- questions -----------------------------------------------------------------
@@ -724,8 +728,10 @@ const padPrev = new Map();
 vn.onInput((p, input) => {
   if (input.type === 'custom') {
     const d = input.data ?? {};
-    if (d.t === 'pick') answer(p.id, d.q, d.c);
-    else if (d.t === 'hello') send(p.id);          // the controller (re)loaded
+    // A pick that doesn't count (or a resent duplicate) still gets this player's state back, so the phone corrects itself.
+    if (d.t === 'pick') { if (!answer(p.id, d.q, d.c)) send(p.id); }
+    // The controller (re)loaded: its re-delivered state is current, but its answer clock (`ends`) was stamped when it was sent.
+    else if (d.t === 'hello') send(p.id);
   } else if (input.type === 'pad') {
     // Keyboard (standalone: keys 1–4) or a plain buttons pad: buttons 0–3 are A–D.
     const prev = padPrev.get(p.id) ?? [];

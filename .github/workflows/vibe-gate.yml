@@ -98,6 +98,13 @@ jobs:
             done
           fi
 
+      - name: Cache Playwright's browsers
+        if: steps.policy.outputs.ok == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install Chromium
         if: steps.policy.outputs.ok == 'true'
         run: npx playwright install --with-deps chromium

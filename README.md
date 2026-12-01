@@ -102,8 +102,8 @@ dance battle judged by reactions…
 | **Langton's Ants**: turmites build highways; emoji add ants | **Lantern Maze**: an endless walk through 3D mazes | **Life Paint**: Game of Life you paint from your phone | **Loop Racers**: up to 8 players race 3 laps |
 | [![Sketch Swarm](library/sketch-swarm/thumbnail.jpg)](library/sketch-swarm) | [![Crowd Rally](library/crowd-rally/thumbnail.jpg)](library/crowd-rally) | [![Neon Trails](library/neon-trails/thumbnail.jpg)](library/neon-trails) | [![Reaction Fireworks](library/reaction-fireworks/thumbnail.jpg)](library/reaction-fireworks) |
 | **Sketch Swarm**: draw a creature, watch it swim | **Crowd Rally**: the whole room on two paddles | **Neon Trails**: light-trail arena, last rider wins | **Reaction Fireworks**: every emoji launches a firework |
-| [![Flock](library/flock/thumbnail.jpg)](library/flock) | [![Sound Garden](library/sound-garden/thumbnail.jpg)](library/sound-garden) | [![Doodle Duel](library/doodle-duel/thumbnail.jpg)](library/doodle-duel) | |
-| **Flock**: herd thousands of birds with your finger | **Sound Garden**: pick an instrument; the room makes music | **Doodle Duel**: draw the prompt, the room votes | |
+| [![Flock](library/flock/thumbnail.jpg)](library/flock) | [![Sound Garden](library/sound-garden/thumbnail.jpg)](library/sound-garden) | [![Doodle Duel](library/doodle-duel/thumbnail.jpg)](library/doodle-duel) | [![Trivia Sprint](library/trivia-sprint/thumbnail.jpg)](library/trivia-sprint) |
+| **Flock**: herd thousands of birds with your finger | **Sound Garden**: pick an instrument; the room makes music | **Doodle Duel**: draw the prompt, the room votes | **Trivia Sprint**: fast quiz with kudos and streaks |
 
 Browse every piece in [`library/`](library).
 

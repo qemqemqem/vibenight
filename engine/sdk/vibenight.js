@@ -259,6 +259,13 @@ const vn = {
     post({ t: 'ready' });
   },
 
+  /**
+   * "The game is busy, not idle": holds off the idle end (20 s without player input) for
+   * another round of it. Call it during reveals, scoreboards or cutscenes when nobody is
+   * expected to press anything.
+   */
+  busy() { post({ t: 'busy' }); },
+
   /** End the piece (for `ends: self`). result: { winner?, message?, scores?: [{name, score, color}] } */
   end(result = null) {
     post({ t: 'end', result });

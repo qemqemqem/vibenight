@@ -120,7 +120,7 @@ function setState(s) {
     (p.joinMode === 'anytime' || s.phase === 'intro' || s.phase === 'lobby');
   const joined = !!myPlayer();
   const join = $('#join');
-  const backToGame = joined && s.phase !== 'outro' && p.controller !== 'none';
+  const backToGame = joined && p.controller !== 'none';
   join.classList.toggle('hidden', !canJoin && !backToGame);
   if (backToGame) join.textContent = '🎮 Back to the game';
   else if (canJoin) join.textContent = p.joinMode === 'anytime' ? '🎮 Play along' : `🎮 Join (${p.players.length}/${p.maxPlayers})`;
@@ -155,7 +155,7 @@ function setState(s) {
 
   // controller
   dropStalePad();
-  if (padOpen && (!p || p.playId !== padFor || !joined || s.phase === 'outro')) closePad();
+  if (padOpen && (!p || p.playId !== padFor || !joined)) closePad();
   else if (padOpen) renderPadPhase();
   else if (joined && p.playId !== padFor && s.phase !== 'outro' && p.controller !== 'none') openPad();
 }

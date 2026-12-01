@@ -269,6 +269,8 @@ export class Director {
   }
 
   paceRate(t = this.now()) {
+    // Self-ending games end themselves (and idle out on their own): their cap runs in real time.
+    if (this.play?.manifest.ends === 'self') return 1;
     const { idleRate, busyRate } = this.cfg;
     const s = this.activity(t);
     const busyAt = Math.max(3, 0.3 * this.connectedPhones());   // "busy" grows with the room
@@ -549,6 +551,11 @@ export class Director {
     if (this.play?.playId !== playId) return;
     if (this.phase !== 'playing' && this.phase !== 'lobby') return;
     this.enterOutro(null, sanitizeResult(result));
+  }
+
+  pieceBusy(playId) {
+    if (this.play?.playId !== playId || this.phase !== 'playing') return;
+    this.play.lastInput = this.now();
   }
 
   pieceError(playId, { message, fatal }) {

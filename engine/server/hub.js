@@ -166,6 +166,7 @@ export class Hub {
     if (d.play?.playId !== playId) return;
     switch (m.ev) {
       case 'ready': d.pieceReady(playId); break;
+      case 'busy': d.pieceBusy(playId); break;
       case 'end': d.pieceEnded(playId, m.result); break;
       case 'error': d.pieceError(playId, { message: m.message, fatal: !!m.fatal }); break;
       case 'toPhone':

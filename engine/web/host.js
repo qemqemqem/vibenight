@@ -170,6 +170,9 @@ window.addEventListener('message', ev => {
     case 'vibrate':
       net.send({ t: 'piece', ev: 'vibrate', playId: frame.playId, p: m.p, ms: m.ms });
       break;
+    case 'busy':
+      net.send({ t: 'piece', ev: 'busy', playId: frame.playId });
+      break;
     case 'phoneState':
       net.send({ t: 'piece', ev: 'phoneState', playId: frame.playId, p: m.p, d: m.d });
       break;

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Loop Racers</title>
+<link rel="stylesheet" href="/sdk/padkit.css">
+<style>
+  :root { --hot: #ff9f43; --bad: #ff6b6b; --good: #ffe066; --ink: #f5f5fa; --dim: #9a9ab4; }
+  body { background: radial-gradient(120% 60% at 50% 0%, #1b2230 0%, #07080d 70%); }
+  #hud { flex: none; display: flex; align-items: baseline; justify-content: space-between; padding: 8px 16px 0; }
+  #pos { font-size: clamp(34px, 12vw, 54px); font-weight: 900; font-style: italic; line-height: 1; color: var(--me); }
+  #pos small { font-size: 0.42em; color: var(--dim); font-style: normal; margin-left: 4px; }
+  #lap { font-size: 17px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); text-align: right; }
+  #lap b { color: var(--ink); font-size: 1.3em; }
+  .pk-status { flex: none; font-size: 17px; min-height: 1.9em; padding: 4px 12px; transition: color 0.2s; }
+  .pk-status.bad { color: var(--bad); }
+  .pk-status.hot { color: var(--hot); }
+  .pk-status.good { color: var(--good); }
+  #pad { flex: 1; min-height: 0; display: flex; }
+  #stick { flex: 1.05; position: relative; display: flex; }
+  #stick .pk-stick { flex: 1; }
+  #stick .hint { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 13px; color: #6d6d86; pointer-events: none; }
+  #btns { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 6px 12px 14px 0; min-width: 0; }
+  #btns button { border: 3px solid var(--me); background: #1a1b28; font-weight: 900; color: var(--ink); touch-action: none; }
+  #btns button.down { background: var(--me); color: #000; }
+  #item { flex: 1.05; border-radius: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    border-style: dashed !important; border-color: #3a3a52 !important; color: var(--dim) !important; }
+  #item .ico { font-size: clamp(34px, 11vw, 56px); line-height: 1.05; }
+  #item .nm { font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase; }
+  #item.ready { border-style: solid !important; border-color: #ffd23f !important; color: #fff !important; background: #2a2412;
+    animation: glow 0.9s ease-in-out infinite alternate; }
+  #item.ready.down { background: #ffd23f; color: #000 !important; }
+  #item.rolling .ico { animation: spin 0.1s steps(1) infinite; }
+  #brake { flex: 0.9; border-radius: 22px; font-size: 20px; }
+  #gas { flex: 1.35; border-radius: 26px; font-size: 26px; }
+  @keyframes glow { from { box-shadow: 0 0 6px #ffd23f55; } to { box-shadow: 0 0 26px #ffd23fcc; } }
+  @keyframes spin { 50% { transform: scale(0.85) rotate(-8deg); } }
+  body.over #pad { opacity: 0.35; }
+</style>
+</head>
+<body>
+<div id="hud"><div id="pos">–</div><div id="lap"></div></div>
+<div class="pk-status" id="msg">Join the grid!</div>
+<div id="pad">
+  <div id="stick"><div class="hint">steer anywhere here</div></div>
+  <div id="btns">
+    <button id="item"><span class="ico">·</span><span class="nm">No item</span></button>
+    <button id="brake">Brake<br><small style="font-weight:700;font-size:12px;opacity:.7">+ steer = drift</small></button>
+    <button id="gas">GAS</button>
+  </div>
+</div>
+<script type="module">
+  import vnc from '/sdk/controller.js';
+  import { padState, joystick, hold, keyboard, playerColor } from '/sdk/padkit.js';
+
+  const ITEMS = {
+    turbo: ['🚀', 'Turbo'],
+    oil: ['🛢️', 'Oil slick'],
+    shield: ['🛡️', 'Shield'],
+    magnet: ['🧲', 'Magnet'],
+    ghost: ['👻', 'Ghost'],
+  };
+  const $ = id => document.getElementById(id);
+  const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+
+  playerColor();
+  padState.buttons = [false, false, false];
+  joystick($('stick'));
+  // Gas = A / button 0, Brake = B / button 1, Item = button 2
+  hold($('gas'), v => { padState.a = v; padState.buttons[0] = v; });
+  hold($('brake'), v => { padState.b = v; padState.buttons[1] = v; });
+  hold($('item'), v => { padState.buttons[2] = v; });
+  keyboard();   // desktop: arrows/WASD steer, Z gas, X brake, 3 or C item
+  addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) { padState.buttons[2] = true; vnc.pad(padState); } });
+  addEventListener('keyup', e => { if (e.code === 'KeyC') { padState.buttons[2] = false; vnc.pad(padState); } });
+
+  let rollTimer = null;
+  function showItem(s) {
+    const btn = $('item');
+    clearInterval(rollTimer);
+    btn.classList.toggle('ready', !!s.item && !s.rolling);
+    btn.classList.toggle('rolling', !!s.rolling);
+    if (s.rolling) {
+      const keys = Object.keys(ITEMS);
+      let k = 0;
+      const step = () => { btn.querySelector('.ico').textContent = ITEMS[keys[k++ % keys.length]][0]; };
+      step();
+      rollTimer = setInterval(step, 90);
+      btn.querySelector('.nm').textContent = '…';
+    } else if (s.item && ITEMS[s.item]) {
+      btn.querySelector('.ico').textContent = ITEMS[s.item][0];
+      btn.querySelector('.nm').textContent = `${ITEMS[s.item][1]} · tap!`;
+    } else {
+      btn.querySelector('.ico').textContent = '·';
+      btn.querySelector('.nm').textContent = 'Drive through ✦ crates';
+    }
+  }
+
+  let lastItem = null;
+  vnc.onState(s => {
+    if (!s || typeof s !== 'object') return;
+    document.body.classList.toggle('over', s.mode === 'done');
+    $('pos').innerHTML = s.mode === 'lobby' || s.mode === 'countdown' ? '<small>on the grid</small>'
+      : `${ordinal(s.pos)}<small>/ ${s.of}</small>`;
+    $('lap').innerHTML = s.mode === 'lobby' || s.mode === 'countdown' ? (s.track ?? '') : `Lap <b>${s.lap}</b>/${s.laps}`;
+    const msg = $('msg');
+    msg.textContent = s.msg ?? '';
+    msg.className = `pk-status ${s.tone ?? ''}`;
+    const key = `${s.item}|${s.rolling}`;
+    if (key !== lastItem) { lastItem = key; showItem(s); }
+  });
+</script>
+</body>
+</html>

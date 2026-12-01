@@ -1,0 +1,20 @@
+title: Neon Trails
+author: qemqemqem
+description: A glowing light-trail arena for up to 8. Steer your rider, leave a solid neon wall behind you, and don't hit anything. Last one glowing takes the round; first to 2 rounds wins.
+
+ends: self
+seconds: 180
+
+controller: dpad
+buttons: ["↺ Turn", "Turn ↻"]
+players:
+  min: 1
+  max: 8
+  join: lobby
+  lobby_seconds: 20
+
+intro:
+  style: overlay
+  hint: D-pad steers (↺ ↻ turn too) · dodge every trail and the walls · last one glowing wins
+
+tags: [game, arcade, neon]

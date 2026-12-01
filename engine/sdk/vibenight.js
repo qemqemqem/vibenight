@@ -58,10 +58,17 @@ const overlayHandlers = [];
 function notePresses(id, prev, next) {
   const set = presses.get(id) ?? new Set();
   const edge = (was, now, name) => { if (now && !was) set.add(name); };
-  edge(prev.y < -0.5, next.y < -0.5, 'up');
-  edge(prev.y > 0.5, next.y > 0.5, 'down');
-  edge(prev.x < -0.5, next.x < -0.5, 'left');
-  edge(prev.x > 0.5, next.x > 0.5, 'right');
+  // Directions from the stick's dominant axis (past half-tilt), so running diagonally
+  // right isn't also an 'up' press; a d-pad diagonal (both axes full) counts as both.
+  const dirs = ({ x, y }) => {
+    const ax = Math.abs(x), ay = Math.abs(y), out = new Set();
+    if (Math.max(ax, ay) < 0.5) return out;
+    if (ay >= ax * 0.9 || ay > 0.9) out.add(y < 0 ? 'up' : 'down');
+    if (ax >= ay * 0.9 || ax > 0.9) out.add(x < 0 ? 'left' : 'right');
+    return out;
+  };
+  const was = dirs(prev), now = dirs(next);
+  for (const d of ['up', 'down', 'left', 'right']) edge(was.has(d), now.has(d), d);
   edge(prev.a, next.a, 'a');
   edge(prev.b, next.b, 'b');
   next.buttons.forEach((v, i) => edge(prev.buttons[i], v, String(i)));

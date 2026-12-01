@@ -65,6 +65,9 @@
   .card.mine-steer { border-color: var(--me); box-shadow: 0 0 14px var(--me); }
   .card .badge { position: absolute; top: 4px; right: 4px; font-size: 0.7em; font-weight: 800; padding: 2px 7px; border-radius: 999px;
     background: rgba(4, 10, 26, 0.85); border: 1.5px solid currentColor; max-width: 85%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .num { position: absolute; top: 4px; left: 6px; font-size: 0.75em; font-weight: 900; color: rgba(255, 255, 255, 0.7); }
+  .keys { font-size: 0.78em; color: rgba(255, 255, 255, 0.5); text-align: center; line-height: 1.4; }
+  .keys kbd { font: inherit; font-weight: 800; color: rgba(255, 255, 255, 0.8); padding: 0 4px; border-radius: 4px; background: #222846; }
   #empty { color: rgba(255, 255, 255, 0.5); text-align: center; padding: 2em 1em; }
 </style>
 </head>
@@ -75,6 +78,7 @@
   <canvas id="ink"></canvas>
   <div id="hint"><b>✏️</b>Draw a creature here<small>a fish, a bug, a blob with eyes…</small></div>
 </div>
+<div class="keys" id="drawKeys" hidden>keys: <kbd>Enter</kbd> release · <kbd>Tab</kbd> steer · <kbd>⌫</kbd> undo</div>
 <div id="row">
   <button id="undo">Undo</button>
   <button id="clear">Clear</button>
@@ -85,6 +89,7 @@
 <div class="view" id="steerView" hidden>
   <button id="who"><canvas width="108" height="108"></canvas><span class="txt"><b>Nothing yet</b><small>Tap to pick a creature</small></span><span class="chg">Pick</span></button>
   <div id="pond"><div id="stickHint">Drag anywhere to swim</div></div>
+  <div class="keys" id="steerKeys" hidden>keys: <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> swim · <kbd>Space</kbd> dash · <kbd>X</kbd> bubbles · <kbd>Tab</kbd>/<kbd>1–9</kbd> pick · <kbd>E</kbd> draw</div>
   <div id="srow">
     <button id="toDraw">✏️ Draw</button>
     <button id="dashBtn" class="act">💨 Dash</button>
@@ -93,13 +98,14 @@
 </div>
 <div class="view" id="pickView" hidden>
   <div id="pickHead"><b>Who do you want to steer?</b><button id="pickBack">Back</button></div>
+  <div class="keys" id="pickKeys" hidden>keys: <kbd>1–9</kbd> pick · <kbd>Esc</kbd> back</div>
   <div id="list"></div>
 </div>
 <script type="module">
   // Draw on the canvas; Release! sends the drawing to the big screen as
   // { type: 'creature', strokes: [[x, y, x, y, …], …] }, points in 0..1, at most MAX_POINTS of them.
   import vnc from '/sdk/controller.js';
-  import { statusLine, playerColor, joystick, hold, padState, keyboard } from '/sdk/padkit.js';
+  import { statusLine, playerColor, joystick, hold, padState } from '/sdk/padkit.js';
 
   const MAX_POINTS = 300;    // sent, after simplifying
   const MAX_STROKES = 40;    // sent (the longest ones win)
@@ -242,7 +248,7 @@
   const views = { draw: $('#drawView'), steer: $('#steerView'), pick: $('#pickView') };
 
   function show(m) {
-    if (mode === 'steer' && m !== 'steer') { padState.x = 0; padState.y = 0; padState.a = padState.b = false; padState.buttons = []; vnc.pad(padState); }
+    if (mode === 'steer' && m !== 'steer') { held.clear(); padState.x = 0; padState.y = 0; padState.a = padState.b = false; padState.buttons = []; vnc.pad(padState); }
     mode = m;
     for (const [k, v] of Object.entries(views)) v.hidden = k !== m;
     try { sessionStorage.setItem('swarm-mode', m === 'pick' ? 'steer' : m); } catch {}
@@ -300,24 +306,33 @@
       bd.style.color = k.id === steering ? 'var(--me)' : '#c8d8f0';
       b.append(bd);
     }
-    b.addEventListener('click', () => {
-      vnc.send({ type: 'pick', id: k.id });
-      vnc.vibrate(20);
-      steering = k.id;   // optimistic; the screen confirms with phoneState
-      show('steer');
-    });
+    b.addEventListener('click', () => pick(k.id));
     return b;
   }
+
+  function pick(id) {
+    vnc.send({ type: 'pick', id });
+    vnc.vibrate(20);
+    steering = id;   // optimistic; the screen confirms with phoneState
+    show('steer');
+  }
+  // the pick view's order: yours first, then everyone else's, newest first
+  const ordered = () => [...pond.filter(k => k.owner && k.owner === myId), ...pond.filter(k => !(k.owner && k.owner === myId))];
 
   function renderList() {
     const list = $('#list');
     list.replaceChildren();
     const mine = pond.filter(k => k.owner && k.owner === myId), rest = pond.filter(k => !(k.owner && k.owner === myId));
+    let n = 0;
     const section = (title, items) => {
       if (!items.length) return;
       const h = document.createElement('h3'); h.textContent = title;
       const g = document.createElement('div'); g.className = 'grid';
-      for (const k of items) g.append(card(k));
+      for (const k of items) {
+        const c = card(k);
+        if (usedKeys && ++n <= 9) { const num = document.createElement('span'); num.className = 'num'; num.textContent = n; c.append(num); }
+        g.append(c);
+      }
       list.append(h, g);
     };
     section('Yours', mine);
@@ -326,7 +341,65 @@
   }
 
   joystick($('#pond'), { radius: 80 });
-  keyboard();   // desktop testing
+
+  // ---- keyboard (a laptop with the controller open) ------------------------
+  const held = new Set();
+  let usedKeys = false;
+  const MOVE = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
+  const DASH = ['Space', 'KeyZ'], BUB = ['KeyX', 'ShiftLeft', 'ShiftRight'];
+  function syncKeys() {
+    let x = 0, y = 0;
+    for (const c of held) if (MOVE[c]) { x += MOVE[c][0]; y += MOVE[c][1]; }
+    const len = Math.hypot(x, y) || 1;
+    padState.x = x / len; padState.y = y / len;
+    padState.a = padState.buttons[0] = DASH.some(c => held.has(c));
+    padState.b = padState.buttons[1] = BUB.some(c => held.has(c));
+    vnc.pad(padState);
+  }
+  function keysUsed() {
+    if (usedKeys) return;
+    usedKeys = true;
+    for (const id of ['#drawKeys', '#steerKeys', '#pickKeys']) $(id).hidden = false;
+    if (mode === 'pick') renderList();
+  }
+  window.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const c = e.code;
+    if (mode === 'draw') {
+      if (c === 'Tab') { e.preventDefault(); keysUsed(); show('steer'); }
+      else if (c === 'Enter') { e.preventDefault(); keysUsed(); releaseBtn.click(); }
+      else if (c === 'Backspace') { e.preventDefault(); keysUsed(); $('#undo').click(); }
+      return;
+    }
+    const digit = /^(Digit|Numpad)([1-9])$/.exec(c);
+    if (digit) {
+      e.preventDefault(); keysUsed();
+      const k = ordered()[Number(digit[2]) - 1];
+      if (k) pick(k.id);
+      return;
+    }
+    if (mode === 'pick') {
+      if (c === 'Escape' || c === 'Backspace') { e.preventDefault(); show('steer'); }
+      return;
+    }
+    // steer
+    if (c === 'Tab') {
+      e.preventDefault(); keysUsed();
+      const list = ordered();
+      if (!list.length) return;
+      const i = list.findIndex(k => k.id === steering);
+      pick(list[(i + (e.shiftKey ? -1 : 1) + list.length) % list.length].id);
+      return;
+    }
+    if (c === 'KeyE' || c === 'Escape') { e.preventDefault(); keysUsed(); show('draw'); return; }
+    if (c === 'KeyP') { e.preventDefault(); keysUsed(); show('pick'); return; }
+    if (MOVE[c] || DASH.includes(c) || BUB.includes(c)) {
+      e.preventDefault(); keysUsed();
+      if (!held.has(c)) { held.add(c); syncKeys(); }
+    }
+  });
+  window.addEventListener('keyup', e => { if (held.delete(e.code) && mode === 'steer') syncKeys(); });
+  window.addEventListener('blur', () => { if (held.size) { held.clear(); if (mode === 'steer') syncKeys(); } });
   hold($('#dashBtn'), v => { padState.a = v; padState.buttons[0] = v; });
   hold($('#bubBtn'), v => { padState.b = v; padState.buttons[1] = v; });
   $('#who').addEventListener('click', () => show('pick'));

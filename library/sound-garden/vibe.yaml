@@ -1,0 +1,20 @@
+# Full reference: AGENTS.md at the repo root.
+title: Sound Garden
+author: qemqemqem
+description: Every phone is an instrument. Pads, bass, bells, plucks, drums, choir and arps, all locked to one key and one groove. Every note you play grows a glowing plant in your colour, and the room plays a garden into bloom.
+
+ends: timer
+seconds: 90
+
+controller: controller.html
+players:
+  min: 0
+  max: 16
+  join: anytime
+
+intro:
+  style: overlay
+  seconds: 12
+  hint: Pick an instrument and play. Every note lands in key and on the beat.
+
+tags: [music, webaudio, generative, garden]

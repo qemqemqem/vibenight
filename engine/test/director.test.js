@@ -341,3 +341,23 @@ test('freshFirst can be switched off', () => {
   d.setPieces([piece('a'), piece('b'), piece('c')]);
   assert.notEqual(d.chooseNext().why, 'fresh');
 });
+
+test('up next lists requests, then fresh pieces, then the shuffle pick, and play follows it', () => {
+  const { d, step } = setup([piece('a'), piece('b'), piece('c'), piece('d')], { recentWindow: 1 });
+  d.phoneConnected('p1', { name: 'Ada' });
+  d.tick();
+  d.setPieces([piece('a'), piece('b'), piece('c'), piece('d'), piece('new')]);
+  const other = ['a', 'b', 'c', 'd'].find(s => s !== d.play.slug);
+  d.enqueue('p1', other);
+  const up = d.upcoming();
+  assert.deepEqual(up.map(u => u.why), ['requested', 'fresh', 'shuffle']);
+  assert.equal(up[0].slug, other);
+  assert.equal(up[0].byName, 'Ada');
+  assert.equal(up[1].slug, 'new');
+  const shuffle = up[2].slug;
+  assert.ok(![other, 'new'].includes(shuffle), 'shuffle pick is not already listed');
+  for (const want of [other, 'new', shuffle]) {
+    d.admin('next'); step(4);
+    assert.equal(d.play.slug, want);
+  }
+});

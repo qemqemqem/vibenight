@@ -48,6 +48,7 @@ export class Director {
     this.play = null;
     this.playSeq = 0;
     this.queue = [];               // [{ slug, by, byName }]
+    this.planned = null;           // the next shuffle pick, rolled ahead so phones can show it
     this.history = [];
     this.paused = false;
     this.pausedAt = 0;
@@ -107,6 +108,7 @@ export class Director {
       if (!seen.has(slug)) { this.pieces.delete(slug); this.fresh.delete(slug); }
     }
     this.queue = this.queue.filter(q => this.pieces.has(q.slug));
+    if (this.planned && !this.pieces.get(this.planned)?.manifest) this.planned = null;
     this.emit({ type: 'library' });
     this.changed();
   }
@@ -280,17 +282,61 @@ export class Director {
     const fresh = this.cfg.freshFirst ? pool.filter(p => this.fresh.has(p.slug)) : [];
     if (fresh.length) return { slug: fresh[0].slug, why: 'fresh' };
 
-    const recent = new Set(this.history.slice(-Math.min(this.cfg.recentWindow, pool.length - 1)));
-    const candidates = pool.filter(p => !recent.has(p.slug));
-    const list = candidates.length ? candidates : pool;
+    // The shuffle pick is made ahead of time so phones can show it as up next.
+    const planned = this.validPlan(pool);
+    this.planned = null;
+    if (planned) return { slug: planned, why: 'shuffle' };
+    const pick = this.shufflePick(pool);
+    return pick && { slug: pick, why: 'shuffle' };
+  }
+
+  recentSet(pool) {
+    return new Set(this.history.slice(-Math.min(this.cfg.recentWindow, pool.length - 1)));
+  }
+
+  // Weighted random pick: ratings, lingers and recency raise a piece's weight.
+  shufflePick(pool, exclude = new Set()) {
+    const recent = this.recentSet(pool);
+    let list = pool.filter(p => !recent.has(p.slug) && !exclude.has(p.slug));
+    if (!list.length) list = pool.filter(p => !recent.has(p.slug));
+    if (!list.length) list = pool;
     const weights = list.map(p => (this.stats?.weight(p.slug) ?? 1) * this.recency(p));
     const total = weights.reduce((a, b) => a + b, 0);
     let r = this.rng() * total;
     for (let i = 0; i < list.length; i++) {
       r -= weights[i];
-      if (r <= 0) return { slug: list[i].slug, why: 'shuffle' };
+      if (r <= 0) return list[i].slug;
     }
-    return { slug: list[list.length - 1].slug, why: 'shuffle' };
+    return list[list.length - 1].slug;
+  }
+
+  validPlan(pool) {
+    if (!this.planned) return null;
+    if (!pool.some(p => p.slug === this.planned) || this.recentSet(pool).has(this.planned)) return null;
+    return this.planned;
+  }
+
+  // What's coming up, in the order chooseNext will take it: requests, fresh
+  // pieces, then the (pre-rolled) shuffle pick.
+  upcoming(n = 4) {
+    const pool = this.eligible();
+    if (!pool.length) return [];
+    const ok = new Set(pool.map(p => p.slug));
+    const out = [];
+    for (const q of this.queue) {
+      if (ok.has(q.slug)) out.push({ slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName });
+    }
+    if (this.cfg.freshFirst) {
+      for (const p of pool) if (this.fresh.has(p.slug) && !out.some(o => o.slug === p.slug)) out.push({ slug: p.slug, why: 'fresh' });
+    }
+    if (out.length < n) {
+      if (!this.validPlan(pool)) this.planned = this.shufflePick(pool, new Set(out.map(o => o.slug)));
+      if (this.planned) out.push({ slug: this.planned, why: 'shuffle' });
+    }
+    return out.slice(0, n).map(o => {
+      const p = this.pieces.get(o.slug);
+      return { ...o, title: p.manifest.title, author: p.manifest.author, thumb: p.thumb ?? null, version: p.version };
+    });
   }
 
   // Recently built pieces come up more often: up to (1 + recencyBoost)x, fading over recencyMinutes.
@@ -574,9 +620,7 @@ export class Director {
         result: p.result,
         reason: p.reason,
       },
-      queue: this.queue
-        .filter(q => q.by !== 'again')
-        .map(q => ({ slug: q.slug, title: this.pieces.get(q.slug)?.manifest?.title ?? q.slug, byName: q.byName })),
+      upNext: this.upcoming(),
     };
   }
 

@@ -450,7 +450,6 @@
   vn.loop(dt => {
     if (c.width !== W || c.height !== H) setup();
     clock += dt;
-    if (ending) fadeOut = Math.max(0, fadeOut - dt);
     if (bloom) watchFrameRate();
 
     // Holding a finger still keeps spraying cells.

@@ -180,8 +180,7 @@
     return MIN_RATE * (RULE.rate / MIN_RATE) ** Math.min(1, t / RAMP);
   }
 
-  let fade = 0, fading = false;
-  vn.onEnd(() => { fading = true; });
+  // vn.onEnd: keep drawing; the engine crossfades to the next piece.
 
   // ---- frame -------------------------------------------------------------------
   vn.loop(dt => {
@@ -246,11 +245,6 @@
     ctx.fillText(label, fs * 1.7, fs * 1.95);
     ctx.textBaseline = 'alphabetic';
 
-    if (fading) {
-      fade = Math.min(1, fade + dt);
-      ctx.fillStyle = `rgba(0,0,0,${fade.toFixed(3)})`;
-      ctx.fillRect(0, 0, W, H);
-    }
   });
 
   vn.ready();

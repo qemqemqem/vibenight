@@ -416,10 +416,6 @@ function step(dt, t) {
   } else if (!ending) {
     fade = Math.max(0, fade - dt / FADE_IN);
   }
-  if (ending) {
-    fadeEl.style.background = '#000';
-    fade = Math.min(1, fade + dt / 0.9);
-  }
   fadeEl.style.opacity = fade.toFixed(3);
 
   // portal shimmer

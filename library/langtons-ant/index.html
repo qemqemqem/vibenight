@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Langton's Ants</title>
+</head>
+<body>
+<script type="module">
+  // Langton's ants / turmites. Every ant reads the state of the cell it stands on,
+  // turns by the rule letter for that state (L, R), advances the cell to the
+  // next state and steps forward. All ants share one wrap-around grid.
+  //
+  // The grid is a small ImageData (about 640 cells wide) scaled up with
+  // nearest-neighbour, so a frame costs one putImageData + one drawImage no
+  // matter how many steps the ants take. Pixels are written as cells change.
+  //
+  // Dev params (optional): ?seed=123 &rule=LLRR
+  import vn from '/sdk/vibenight.js';
+
+  const params = new URLSearchParams(location.search);
+  const seed = params.has('seed') ? Number(params.get('seed')) : Date.now();
+  const rand = vn.rng(seed);
+  const pick = arr => arr[Math.floor(rand() * arr.length)];
+
+  // ---- the run's look --------------------------------------------------------
+  // rate: steps per second per ant at full speed (tuned so each rule fills in nicely in ~40 s)
+  const RULES = [
+    { rule: 'RL', rate: 9000 },            // classic: chaos, then diagonal highways
+    { rule: 'RLR', rate: 25000 },          // chaotic growth
+    { rule: 'LLRR', rate: 60000 },         // symmetric, brain-like blobs
+    { rule: 'LRRRRRLLR', rate: 6000 },     // fills a square around itself
+    { rule: 'LLRRRLRLRLLR', rate: 12000 }, // convoluted highway
+    { rule: 'RRLLLRLLLRRR', rate: 6000 },  // a filled triangle that grows and drifts
+  ];
+  const PALETTES = [
+    { name: 'neon', h0: 0, span: 360, s: 0.95, l: 0.58, bg: [6, 6, 12] },
+    { name: 'sunset', h0: 320, span: 100, s: 0.92, l: 0.6, bg: [12, 5, 10] },
+    { name: 'ocean', h0: 160, span: 110, s: 0.85, l: 0.56, bg: [3, 8, 14] },
+    { name: 'candy', h0: 270, span: 170, s: 0.8, l: 0.7, bg: [10, 6, 14] },
+    { name: 'aurora', h0: 90, span: 200, s: 0.85, l: 0.58, bg: [4, 9, 10] },
+  ];
+  const forced = RULES.find(r => r.rule === params.get('rule')?.toUpperCase());
+  const RULE = forced ?? pick(RULES);
+  const PAL = pick(PALETTES);
+  const N = RULE.rule.length;                       // number of cell states
+  const TURN = Int8Array.from(RULE.rule, ch => (ch === 'R' ? 1 : 3));   // dir += turn (mod 4); 0 up, 1 right
+  const START_ANTS = 6 + Math.floor(rand() * 11);  // 6..16
+  const MAX_ANTS = 64;
+  const SPRITE = 64;                                // glow sprite size (px)
+  const LAYOUT = rand() < 0.3 ? 'ring' : 'scatter';
+
+  // ---- canvas + grid ---------------------------------------------------------
+  const c = vn.canvas({ background: rgb(PAL.bg) });
+  const ctx = c.ctx;
+  const devW = c.canvas.width, devH = c.canvas.height;
+  const CELL = Math.max(2, Math.round(devW / 640));  // device pixels per cell
+  const COLS = Math.ceil(devW / CELL), ROWS = Math.ceil(devH / CELL);
+
+  const grid = document.createElement('canvas');
+  grid.width = COLS; grid.height = ROWS;
+  const gctx = grid.getContext('2d');
+  const img = gctx.createImageData(COLS, ROWS);
+  const pix = new Uint32Array(img.data.buffer);      // one ABGR word per cell
+  const state = new Uint8Array(COLS * ROWS);
+  pix.fill(pack(PAL.bg));
+
+  // Colour lookup: lut[owner * N + state]. Each ant owns a row; the cell takes the
+  // colour of the last ant to touch it, shaded by its state.
+  const lut = new Uint32Array(256 * N);
+  let nextOwner = 1;
+
+  function colourRow(owner, hue) {
+    const base = hsl(hue, PAL.s, PAL.l);
+    lut[owner * N] = pack(mix(PAL.bg, base, 0.13));          // state 0, visited: a faint tint
+    for (let k = 1; k < N; k++) {
+      const f = N > 2 ? (k - 1) / (N - 2) : 1;               // 0..1 across the coloured states
+      const h = hue + (f - 0.5) * 50;
+      const l = Math.min(0.86, PAL.l * (0.55 + 0.6 * f));
+      lut[owner * N + k] = pack(hsl(h, PAL.s, l));
+    }
+    return base;
+  }
+
+  // ---- ants --------------------------------------------------------------------
+  const ants = [];
+  const pops = [];          // reaction ripples: { x, y, t0, colour, emoji }
+
+  function addAnt(x, y, dir, hue) {
+    const owner = nextOwner;
+    nextOwner = nextOwner >= 255 ? START_ANTS + 1 : nextOwner + 1;
+    const colour = colourRow(owner, hue);
+    const ant = { x, y, dir, owner, colour, sprite: glowSprite(colour), acc: rand() };
+    ants.push(ant);
+    return ant;
+  }
+
+  function startHues(n) {
+    const full = PAL.span >= 360;
+    const hues = [];
+    for (let i = 0; i < n; i++) {
+      const f = full ? i / n : (i + 0.5) / n;
+      hues.push(PAL.h0 + PAL.span * f + (rand() - 0.5) * 8);
+    }
+    for (let i = hues.length - 1; i > 0; i--) {          // shuffle so neighbours differ
+      const j = Math.floor(rand() * (i + 1));
+      [hues[i], hues[j]] = [hues[j], hues[i]];
+    }
+    return hues;
+  }
+
+  const hues = startHues(START_ANTS);
+  if (LAYOUT === 'ring') {
+    const r = ROWS * (0.18 + rand() * 0.14);
+    const spin = rand() < 0.5 ? 1 : 3;                  // all face clockwise or anticlockwise
+    for (let i = 0; i < START_ANTS; i++) {
+      const a = (i / START_ANTS) * Math.PI * 2;
+      const x = Math.round(COLS / 2 + Math.cos(a) * r), y = Math.round(ROWS / 2 + Math.sin(a) * r);
+      const outward = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? (Math.cos(a) > 0 ? 1 : 3) : (Math.sin(a) > 0 ? 2 : 0);
+      addAnt(x, y, (outward + spin) & 3, hues[i]);
+    }
+  } else {
+    // best-candidate sampling spreads the ants out without a visible pattern
+    for (let i = 0; i < START_ANTS; i++) {
+      let best = null, bestD = -1;
+      for (let k = 0; k < 24; k++) {
+        const x = Math.floor(COLS * (0.08 + 0.84 * rand())), y = Math.floor(ROWS * (0.1 + 0.8 * rand()));
+        let d = Infinity;
+        for (const a of ants) d = Math.min(d, (a.x - x) ** 2 + (a.y - y) ** 2);
+        if (d > bestD) { bestD = d; best = [x, y]; }
+      }
+      addAnt(best[0], best[1], Math.floor(rand() * 4), hues[i]);
+    }
+  }
+
+  // The hot loop: one ant, `steps` steps.
+  function run(ant, steps) {
+    let x = ant.x, y = ant.y, d = ant.dir;
+    const row = ant.owner * N;
+    for (let s = 0; s < steps; s++) {
+      const i = y * COLS + x;
+      const st = state[i];
+      d = (d + TURN[st]) & 3;
+      const ns = st + 1 === N ? 0 : st + 1;
+      state[i] = ns;
+      pix[i] = lut[row + ns];
+      if (d === 0) y = y === 0 ? ROWS - 1 : y - 1;
+      else if (d === 1) x = x === COLS - 1 ? 0 : x + 1;
+      else if (d === 2) y = y === ROWS - 1 ? 0 : y + 1;
+      else x = x === 0 ? COLS - 1 : x - 1;
+    }
+    ant.x = x; ant.y = y; ant.dir = d;
+  }
+
+  // ---- audience reactions drop new ants ------------------------------------------
+  const EMOJI_HUE = { '🔥': 24, '😂': 50, '🤯': 300, '❤️': 350, '👏': 38, '😱': 200, '🎉': null, '💀': null };
+  vn.onReact(emoji => {
+    if (ants.length >= MAX_ANTS) ants.splice(START_ANTS, 1);   // retire the oldest dropped-in ant
+    const x = Math.floor(rand() * COLS), y = Math.floor(rand() * ROWS);
+    let hue = EMOJI_HUE[emoji];
+    if (hue == null) hue = rand() * 360;
+    const ant = addAnt(x, y, Math.floor(rand() * 4), hue);
+    if (emoji === '💀') {                                    // bone white
+      const row = ant.owner * N;
+      for (let k = 1; k < N; k++) lut[row + k] = pack(mix([235, 232, 220], [120, 120, 130], N > 2 ? (k - 1) / (N - 1) : 0));
+      ant.colour = [235, 232, 220];
+      ant.sprite = glowSprite(ant.colour);
+    }
+    pops.push({ x, y, t0: performance.now(), colour: ant.colour, emoji });
+    const note = [0, 2, 4, 7, 9, 12][Math.floor(rand() * 6)];
+    vn.tone(523.25 * 2 ** (note / 12), 0.35, { type: 'sine', gain: 0.05, slide: 523.25 * 2 ** ((note + 12) / 12) });
+  });
+
+  // ---- speed: slow enough to watch the ants walk at first, then a time-lapse ------
+  let startedAt = null;
+  let steps = 0;
+  vn.onStart(() => { startedAt = performance.now(); });
+  const MIN_RATE = 120;     // steps/s per ant at the start
+  const RAMP = 16;          // seconds to reach full speed (exponential ramp)
+  function rate(t) {
+    return MIN_RATE * (RULE.rate / MIN_RATE) ** Math.min(1, t / RAMP);
+  }
+
+  let fade = 0, fading = false;
+  vn.onEnd(() => { fading = true; });
+
+  // ---- frame -------------------------------------------------------------------
+  vn.loop(dt => {
+    if (startedAt !== null) {
+      const t = (performance.now() - startedAt) / 1000;
+      const want = rate(t) * dt;
+      for (const ant of ants) {
+        ant.acc += want;
+        const n = Math.floor(ant.acc);
+        if (n > 0) { ant.acc -= n; run(ant, n); steps += n; }
+      }
+    }
+
+    const W = c.canvas.width, H = c.canvas.height;
+    const scale = Math.max(W / COLS, H / ROWS);
+    const ox = (W - COLS * scale) / 2, oy = (H - ROWS * scale) / 2;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);                   // work in device pixels
+    ctx.imageSmoothingEnabled = false;
+    gctx.putImageData(img, 0, 0);
+    ctx.drawImage(grid, ox, oy, COLS * scale, ROWS * scale);
+
+    // ant heads
+    ctx.globalCompositeOperation = 'lighter';
+    const size = Math.max(12, scale * 9);
+    for (const a of ants) {
+      ctx.drawImage(a.sprite, ox + (a.x + 0.5) * scale - size / 2, oy + (a.y + 0.5) * scale - size / 2, size, size);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+
+    // reaction ripples
+    const now = performance.now();
+    for (let i = pops.length - 1; i >= 0; i--) {
+      const p = pops[i];
+      const age = (now - p.t0) / 1000;
+      if (age > 1.6) { pops.splice(i, 1); continue; }
+      const px = ox + (p.x + 0.5) * scale, py = oy + (p.y + 0.5) * scale;
+      const k = age / 1.6;
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = rgb(p.colour);
+      ctx.lineWidth = Math.max(2, scale * 0.8);
+      ctx.beginPath();
+      ctx.arc(px, py, (8 + 90 * Math.sqrt(k)) * c.dpr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = `${Math.round(32 * c.dpr)}px system-ui, "Noto Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(p.emoji, px, py - (24 + 50 * k) * c.dpr);
+      ctx.globalAlpha = 1;
+    }
+
+    // a quiet caption, top-left (engine overlays live bottom-left/right and top-right)
+    const fs = Math.max(12, Math.round(H / 54));
+    ctx.font = `600 ${fs}px ui-monospace, Menlo, Consolas, monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const label = `rule ${RULE.rule} · ${ants.length} ants · ${formatSteps(steps)} steps`;
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath();
+    ctx.roundRect(fs, fs, tw + fs * 1.4, fs * 1.9, fs * 0.5);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.fillText(label, fs * 1.7, fs * 1.95);
+    ctx.textBaseline = 'alphabetic';
+
+    if (fading) {
+      fade = Math.min(1, fade + dt);
+      ctx.fillStyle = `rgba(0,0,0,${fade.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  });
+
+  vn.ready();
+
+  // ---- helpers -------------------------------------------------------------------
+  function glowSprite(col) {
+    const s = document.createElement('canvas');
+    s.width = s.height = SPRITE;
+    const g = s.getContext('2d');
+    const grad = g.createRadialGradient(SPRITE / 2, SPRITE / 2, 0, SPRITE / 2, SPRITE / 2, SPRITE / 2);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.18, rgb(mix(col, [255, 255, 255], 0.5)));
+    grad.addColorStop(0.4, `rgba(${col[0]},${col[1]},${col[2]},0.55)`);
+    grad.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, SPRITE, SPRITE);
+    return s;
+  }
+
+  function hsl(h, s, l) {
+    h = ((h % 360) + 360) % 360 / 360;
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    const f = t => {
+      t = (t + 1) % 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
+    return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => Math.round(v * 255));
+  }
+  function mix(a, b, f) { return a.map((v, i) => Math.round(v + (b[i] - v) * f)); }
+  function pack([r, g, b]) { return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0; }
+  function rgb([r, g, b]) { return `rgb(${r},${g},${b})`; }
+  function formatSteps(n) {
+    if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+    if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
+    return String(n);
+  }
+</script>
+</body>
+</html>

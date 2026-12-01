@@ -533,8 +533,22 @@ function drawPodium(W, H, u, t) {
   }
   ctx.restore();
 
-  const k = 1 - 0.18 * easeInOut(lift);
-  const baseY = H * 0.97 + 170 * u * easeInOut(lift);
+  // Fit the podium (about 760×540 design units: blocks plus the fighters bouncing on top) into
+  // the visible area. Once the engine's result box is up ('done'), shrink it into the band
+  // below that box, so it stays on screen at any window shape (it used to sink 170 units,
+  // which pushed it off the bottom of short or non-16:9 windows).
+  const PW = 760, PH = 540, bottom = H - 14 * u;
+  const fitIn = (top, bot) => Math.min(W * 0.94 / PW, Math.max(0, bot - top) / PH);
+  const s0 = Math.min(u, fitIn(H * 0.04, bottom));
+  let s1 = s0;
+  const box = vn.overlays?.result;
+  if (box && box.h > 0) {
+    const below = fitIn(box.y + box.h + 8, bottom);
+    if (below * PH >= 110) s1 = Math.min(s0, below);
+  }
+  const e = easeInOut(lift);
+  const k = (s0 + (s1 - s0) * e) / u;   // podium scale relative to u
+  const baseY = bottom;
   const order = decided.order;
   const slots = [{ i: 1, dx: -250, h: 150 }, { i: 0, dx: 0, h: 230 }, { i: 2, dx: 250, h: 100 }];
   for (const s of slots) {
@@ -554,12 +568,12 @@ function drawPodium(W, H, u, t) {
     const jumpY = s.i === 0 ? -Math.abs(Math.sin(t * 4.2)) * 70 : -Math.abs(Math.sin(t * 2 + s.i)) * 10;
     const display = {
       ...f, x: 0, y: 0, state: s.i === 0 && jumpY < -10 ? 'attack' : 'normal', move: null, mf: 0, charge: 0,
-      hitlag: 0, invuln: 0, flash: 0, hurtT: 0, spin: 0, trail: [], ground: null,
+      hitlag: 0, invuln: 0, flash: 0, hurtT: 0, spin: 0, trail: [], ground: null, held: null, powerT: 0, smashT: 0,
       facing: s.dx < 0 ? 1 : s.dx > 0 ? -1 : 1,
       squash: s.i === 0 ? Math.max(0, 0.5 - Math.abs(Math.sin(t * 4.2)) * 4) : 0,
     };
     ctx.save();
-    ctx.translate(bx + bw / 2, by + jumpY * u);
+    ctx.translate(bx + bw / 2, by + jumpY * u * k);
     ctx.scale(1.5 * u * k, 1.5 * u * k);
     drawFighter(ctx, display, t, { frame: Math.floor(t * 60), showTag: true, noShadow: true });
     ctx.restore();

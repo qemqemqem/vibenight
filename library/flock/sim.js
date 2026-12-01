@@ -1,10 +1,12 @@
 // Flock simulation: boids in screen space (CSS px) in typed arrays, with a
 // counting-sort spatial hash rebuilt every frame. The flock owns its wandering
-// roost point and the invisible hawk; players' cursors and bursts come in from
-// main.js through setCursor() / burst() / rise().
+// roost point, the invisible hawk, and the drifting eddies / roost splits that
+// keep it lively; players' cursors (and the rival herder, see herder.js) and
+// bursts come in from main.js through setCursor() / burst() / rise().
 
-export const CAP = 4200;     // hard ceiling on birds (adaptive target stays below this)
+export const CAP = 6400;     // hard ceiling on birds (adaptive target stays below this)
 export const SLOTS = 64;     // colour owners (players), reused once their birds fade
+export const RIVAL = SLOTS - 1;   // the AI herder's colour slot: never handed to a player
 const MAXN = 40;             // neighbours considered per bird (bounds the work in dense knots)
 const TAU = Math.PI * 2;
 
@@ -31,6 +33,9 @@ export class Flock {
     this.cx = new Float32Array(SLOTS);
     this.cy = new Float32Array(SLOTS);
     this.cOn = new Uint8Array(SLOTS);
+    this.cPull = new Float32Array(SLOTS).fill(1);   // per-cursor strength of the pull
+    this.cDye = new Float32Array(SLOTS).fill(1);    // … and of the dye
+    this.leaky = -1;          // a slot whose birds lose its colour when they stray from its cursor
     this.activeSlots = [];
 
     this.W = 0; this.H = 0; this.S = 1;
@@ -40,6 +45,10 @@ export class Flock {
     this.roost = { x: 0, y: 0 };
     this.hawk = { x: -300, y: -300, vx: 120, vy: 40, mode: 'cruise', timer: 7, target: 0 };
     this.startle = 2;
+    // eddies: short-lived whirlpools that spin a knot out of the flock
+    this.eddy = { x: 0, y: 0, vx: 0, vy: 0, age: 0, dur: 0, spin: 1, wait: 5 };
+    // roost splits: the murmuration parts into two sub-flocks for a while, then rejoins
+    this.split = { s: 0, ox: 0, oy: 0, age: 0, dur: 0, wait: 12 };
   }
 
   resize(W, H) {
@@ -117,6 +126,50 @@ export class Flock {
 
   setCursor(slot, x, y, on) {
     this.cx[slot] = x; this.cy[slot] = y; this.cOn[slot] = on ? 1 : 0;
+  }
+
+  /** Strip `slot`'s colour from birds within `rad` of (x0, y0), with a startle. */
+  release(x0, y0, rad, slot) {
+    const { n, x, y, panic, owner, tint } = this;
+    const R2 = rad * rad;
+    let freed = 0;
+    for (let i = 0; i < n; i++) {
+      if (owner[i] !== slot) continue;
+      const dx = x[i] - x0, dy = y[i] - y0, d2 = dx * dx + dy * dy;
+      if (d2 >= R2) continue;
+      owner[i] = -1; tint[i] = 0; freed++;
+      panic[i] = Math.max(panic[i], 0.6);
+    }
+    return freed;
+  }
+
+  /** Eddies and roost splits: timers and placement (seeded, so repeatable). */
+  moveSwirls(dt) {
+    const { rand, W, H } = this;
+    const e = this.eddy;
+    if (e.dur > 0) {
+      e.age += dt;
+      if (e.age >= e.dur) { e.dur = 0; e.wait = 5 + rand() * 8; }
+      else { e.x += e.vx * dt; e.y += e.vy * dt; }
+    } else if ((e.wait -= dt) <= 0 && this.n > 0) {
+      const j = (rand() * this.n) | 0;   // start inside the flock, on some bird
+      e.x = Math.min(W * 0.85, Math.max(W * 0.15, this.x[j]));
+      e.y = Math.min(H * 0.85, Math.max(H * 0.15, this.y[j]));
+      e.vx = this.vx[j] * 0.25; e.vy = this.vy[j] * 0.25;
+      e.age = 0; e.dur = 3.5 + rand() * 2.5; e.spin = rand() < 0.5 ? -1 : 1;
+    }
+    const sp = this.split;
+    if (sp.dur > 0) {
+      sp.age += dt;
+      // ease in over 1.5 s, hold, ease out over 2 s
+      sp.s = Math.min(1, sp.age / 1.5, Math.max(0, (sp.dur - sp.age) / 2));
+      if (sp.age >= sp.dur) { sp.dur = 0; sp.s = 0; sp.wait = 14 + rand() * 12; }
+    } else if ((sp.wait -= dt) <= 0) {
+      const a = rand() * Math.PI;
+      const d = (0.16 + rand() * 0.08) * Math.min(W, H) * 1.3;
+      sp.ox = Math.cos(a) * d; sp.oy = Math.sin(a) * d * 0.6;
+      sp.age = 0; sp.dur = 7 + rand() * 4;
+    }
   }
 
   /** A predator burst at (x0, y0): birds flee and other players' colour is knocked off. */
@@ -204,6 +257,7 @@ export class Flock {
     this.frame++;
     this.buildGrid();
     this.moveHawk(dt, calm);
+    this.moveSwirls(dt);
 
     const { n, x, y, vx, vy, ax, ay, panic, panicNext, owner, tint, seed, sorted, cellStart, cols, rows, rand, S } = this;
     const R = this.R, R2 = R * R, RS2 = this.RS * this.RS, inv = 1 / R;
@@ -218,6 +272,14 @@ export class Flock {
     const rx = this.roost.x = W * (0.5 + 0.22 * Math.sin(t * 0.071 + 1.3) + 0.07 * Math.sin(t * 0.19));
     const ry = this.roost.y = H * (0.47 + 0.15 * Math.sin(t * 0.113) + 0.05 * Math.cos(t * 0.23));
     const r0 = 0.12 * minWH, roostK = 0.42 * roost;
+    const spS = this.split.s, spX = this.split.ox * spS, spY = this.split.oy * spS;
+
+    const ed = this.eddy;
+    const eOn = ed.dur > 0 ? Math.min(1, ed.age / 0.8, (ed.dur - ed.age) / 1.2) : 0;
+    const ex = ed.x, ey = ed.y, ER = 190 * S, ER2 = ER * ER, eSpin = 520 * S * ed.spin * eOn, eIn = 160 * S * eOn;
+
+    // the rival herder unsettles birds near it: they shimmer and speed up a little
+    const rv = this.cOn[RIVAL], rvx = this.cx[RIVAL], rvy = this.cy[RIVAL], RN = 260 * S, RN2 = RN * RN;
 
     const hx = this.hawk.x, hy = this.hawk.y;
     const RH = 150 * S, RH2 = RH * RH, fear = 1600 * S;
@@ -227,7 +289,7 @@ export class Flock {
     const active = this.activeSlots;
     active.length = 0;
     for (let s = 0; s < SLOTS; s++) if (this.cOn[s]) active.push(s);
-    const cx = this.cx, cy = this.cy, cOn = this.cOn;
+    const cx = this.cx, cy = this.cy, cOn = this.cOn, cPull = this.cPull, cDye = this.cDye, leaky = this.leaky;
 
     const pDecay = Math.exp(-2.4 * dt);
     const rot = this.frame;
@@ -284,10 +346,26 @@ export class Flock {
         fy += (hdy / hd) * fear * f;
         if (f > p) p = f;
       }
+
+      if (rv && owner[i] !== RIVAL) {
+        const dx = xi - rvx, dy = yi - rvy, d2 = dx * dx + dy * dy;
+        if (d2 < RN2) { const f = 0.22 * (1 - Math.sqrt(d2) / RN); if (f > p) p = f; }
+      }
       panicNext[i] = p;
 
-      // roost
-      const rdx = rx - xi, rdy = ry - yi, rd = Math.sqrt(rdx * rdx + rdy * rdy) + 1e-3;
+      // eddy: a whirlpool that winds the birds near it into a spinning knot
+      if (eOn > 0) {
+        const dx = ex - xi, dy = ey - yi, d2 = dx * dx + dy * dy;
+        if (d2 < ER2) {
+          const d = Math.sqrt(d2) + 1e-3, f = 1 - d / ER, ux = dx / d, uy = dy / d;
+          fx += (-uy * eSpin + ux * eIn) * f;
+          fy += (ux * eSpin + uy * eIn) * f;
+        }
+      }
+
+      // roost (during a split, half the birds aim for each side of it)
+      const side = seed[i] < 0.5 ? 1 : -1;
+      const rdx = rx + spX * side - xi, rdy = ry + spY * side - yi, rd = Math.sqrt(rdx * rdx + rdy * rdy) + 1e-3;
       if (rd > r0) { const k = roostK * (rd - r0) / rd; fx += rdx * k; fy += rdy * k; }
 
       // soft walls: turn away near the edges
@@ -303,11 +381,13 @@ export class Flock {
         const dx = cx[s] - xi, dy = cy[s] - yi, d2 = dx * dx + dy * dy;
         if (d2 >= RA2) continue;
         const d = Math.sqrt(d2) + 1e-3, f = 1 - d / RA, ux = dx / d, uy = dy / d;
-        const spin = (s & 1) ? swirl : -swirl;
-        const radial = d > ringR ? pull * (0.35 + f) : -pull * 0.8 * (1 - d / ringR);
+        const cp = cPull[s];
+        const spin = ((s & 1) ? swirl : -swirl) * cp;
+        const radial = (d > ringR ? pull * (0.35 + f) : -pull * 0.8 * (1 - d / ringR)) * cp;
         fx += ux * radial - uy * spin * f;
         fy += uy * radial + ux * spin * f;
-        const k = dyeRate * (0.3 + f);
+        const k = dyeRate * (0.3 + f) * cDye[s];
+        if (k <= 0) continue;
         const o = owner[i];
         if (o === s) tint[i] = Math.min(1, tint[i] + k);
         else if (o < 0) { owner[i] = s; tint[i] = k; }
@@ -320,7 +400,15 @@ export class Flock {
       const o = owner[i];
       if (o >= 0 && cOn[o] && tint[i] > 0.5) {
         const dx = cx[o] - xi, dy = cy[o] - yi, d2 = dx * dx + dy * dy;
-        if (d2 >= RA2) { const d = Math.sqrt(d2); fx += (dx / d) * home * tint[i]; fy += (dy / d) * home * tint[i]; }
+        if (d2 >= RA2) {
+          const d = Math.sqrt(d2), hk = home * tint[i] * cPull[o];
+          fx += (dx / d) * hk; fy += (dy / d) * hk;
+          // a leaky owner's strays slowly forget it (keeps the rival from hoarding forever)
+          if (o === leaky && d2 > RA2 * 2.5) {
+            tint[i] -= 0.06 * dt;
+            if (tint[i] <= 0) { owner[i] = -1; tint[i] = 0; }
+          }
+        }
       }
 
       // a gentle per-bird wobble keeps it alive

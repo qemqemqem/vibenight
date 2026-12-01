@@ -25,10 +25,52 @@
   #row button:active { background: #2a2f48; }
   #row #release { flex: 1; background: var(--me); color: #05060a; border: none; font-size: 1.5em; }
   #row #release:disabled { opacity: 0.4; }
+  #row #toSteer { padding: 0.8em 0.7em; }
+  [hidden] { display: none !important; }
+  .view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+
+  /* steer */
+  #who { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 16px; background: #10142a;
+    border: 2px solid rgba(255, 255, 255, 0.12); text-align: left; width: 100%; }
+  #who canvas { width: 54px; height: 54px; flex: none; border-radius: 12px; background: #060a15; }
+  #who .txt { flex: 1; min-width: 0; line-height: 1.25; }
+  #who .txt b { display: block; font-size: 1.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #who .txt small { color: rgba(255, 255, 255, 0.55); }
+  #who .chg { font-weight: 800; padding: 0.45em 0.8em; border-radius: 999px; background: #222846; flex: none; }
+  #pond { position: relative; flex: 1; min-height: 0; display: flex; border: 3px solid var(--me); border-radius: 18px; overflow: hidden;
+    background: radial-gradient(circle at 50% 40%, #13223f, #060a15); }
+  #pond .pk-stick { flex: 1; }
+  #pond .pk-stick-base { width: 170px; height: 170px; }
+  #stickHint { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; color: rgba(255, 255, 255, 0.4);
+    pointer-events: none; font-size: 0.95em; }
+  #srow { display: flex; gap: 8px; }
+  #srow button { flex: 1; border-radius: 16px; border: 2px solid rgba(255, 255, 255, 0.2); background: #1a1d2e; font-weight: 800;
+    padding: 0.85em 0.5em; font-size: 1.1em; }
+  #srow button.act { border-color: var(--me); }
+  #srow button.down, #srow button:active { background: var(--me); color: #05060a; }
+  #srow #toDraw { flex: 0.9; }
+
+  /* pick */
+  #pickHead { display: flex; align-items: center; gap: 8px; }
+  #pickHead b { flex: 1; font-size: 1.1em; }
+  #pickHead button { border-radius: 999px; border: 2px solid rgba(255, 255, 255, 0.2); background: #1a1d2e; font-weight: 800; padding: 0.5em 1em; }
+  #list { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding-bottom: 8px; }
+  #list h3 { margin: 10px 2px 6px; font-size: 0.8em; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.5); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px 8px;
+    border-radius: 16px; background: #10142a; border: 2px solid rgba(255, 255, 255, 0.1); touch-action: pan-y; }
+  .card canvas { width: 100%; aspect-ratio: 1; border-radius: 12px; background: radial-gradient(circle at 50% 40%, #13223f, #060a15); }
+  .card .nm { font-weight: 800; font-size: 0.9em; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .kd { font-size: 0.72em; color: rgba(255, 255, 255, 0.5); }
+  .card.mine-steer { border-color: var(--me); box-shadow: 0 0 14px var(--me); }
+  .card .badge { position: absolute; top: 4px; right: 4px; font-size: 0.7em; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+    background: rgba(4, 10, 26, 0.85); border: 1.5px solid currentColor; max-width: 85%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #empty { color: rgba(255, 255, 255, 0.5); text-align: center; padding: 2em 1em; }
 </style>
 </head>
 <body>
 <div id="top"></div>
+<div class="view" id="drawView">
 <div id="paper">
   <canvas id="ink"></canvas>
   <div id="hint"><b>✏️</b>Draw a creature here<small>a fish, a bug, a blob with eyes…</small></div>
@@ -36,13 +78,28 @@
 <div id="row">
   <button id="undo">Undo</button>
   <button id="clear">Clear</button>
+  <button id="toSteer" title="Steer a creature">🎮</button>
   <button id="release" disabled>Release!</button>
+</div>
+</div>
+<div class="view" id="steerView" hidden>
+  <button id="who"><canvas width="108" height="108"></canvas><span class="txt"><b>Nothing yet</b><small>Tap to pick a creature</small></span><span class="chg">Pick</span></button>
+  <div id="pond"><div id="stickHint">Drag anywhere to swim</div></div>
+  <div id="srow">
+    <button id="toDraw">✏️ Draw</button>
+    <button id="dashBtn" class="act">💨 Dash</button>
+    <button id="bubBtn" class="act">🫧 Bubbles</button>
+  </div>
+</div>
+<div class="view" id="pickView" hidden>
+  <div id="pickHead"><b>Who do you want to steer?</b><button id="pickBack">Back</button></div>
+  <div id="list"></div>
 </div>
 <script type="module">
   // Draw on the canvas; Release! sends the drawing to the big screen as
   // { type: 'creature', strokes: [[x, y, x, y, …], …] }, points in 0..1, at most MAX_POINTS of them.
   import vnc from '/sdk/controller.js';
-  import { statusLine, playerColor } from '/sdk/padkit.js';
+  import { statusLine, playerColor, joystick, hold, padState, keyboard } from '/sdk/padkit.js';
 
   const MAX_POINTS = 300;    // sent, after simplifying
   const MAX_STROKES = 40;    // sent (the longest ones win)
@@ -62,8 +119,10 @@
   let dpr = 1;
   let lastAlive = 0;
   let coolUntil = 0;
+  let myId = null;
 
   vnc.onReady(({ player }) => { color = player?.color ?? color; redraw(); });
+  vnc.onPlayer(player => { color = player.color ?? color; myId = player.id; redraw(); renderAll(); });
 
   function fit() {
     const r = canvas.getBoundingClientRect();
@@ -171,9 +230,111 @@
     current = null;
     paper.classList.add('fly');
     releaseBtn.disabled = true;
-    setTimeout(() => { paper.classList.remove('fly'); strokes = []; rawCount = 0; redraw(); }, 600);
+    setTimeout(() => { paper.classList.remove('fly'); strokes = []; rawCount = 0; redraw(); show('steer'); }, 600);
     setTimeout(redraw, 1550);
   });
+
+  // ---- modes: draw / steer / pick ---------------------------------------------
+  // The big screen sends { pond: [{ id, name, color, kind, owner, by, byName, t }] } to everyone
+  // and { me: { steering } } to each player (both via vn.phoneState, so a reload gets them back).
+
+  let pond = [], steering = null, mode = 'draw';
+  const views = { draw: $('#drawView'), steer: $('#steerView'), pick: $('#pickView') };
+
+  function show(m) {
+    if (mode === 'steer' && m !== 'steer') { padState.x = 0; padState.y = 0; padState.a = padState.b = false; padState.buttons = []; vnc.pad(padState); }
+    mode = m;
+    for (const [k, v] of Object.entries(views)) v.hidden = k !== m;
+    try { sessionStorage.setItem('swarm-mode', m === 'pick' ? 'steer' : m); } catch {}
+    if (m === 'draw') { status.textContent = 'Draw a creature, then tap Release!'; requestAnimationFrame(fit); }
+    if (m === 'pick') { status.textContent = 'Tap a creature to steer it'; renderList(); }
+    if (m === 'steer') { if (!pond.some(k => k.id === steering)) status.textContent = 'Drag to steer, or tap Pick to choose a creature'; renderWho(); }
+  }
+
+  vnc.onState(s => {
+    if (!s || typeof s !== 'object') return;
+    if (Array.isArray(s.pond)) { pond = s.pond; renderAll(); }
+    if (s.me && typeof s.me === 'object') { steering = s.me.steering ?? null; renderAll(); }
+  });
+  function renderAll() { if (mode === 'pick') renderList(); renderWho(); }
+
+  // a thumbnail: flat [x, y, …] strokes in 0..1, drawn in the creature's colour
+  function thumb(cv, t, col) {
+    const g = cv.getContext('2d'), w = cv.width, h = cv.height, pad = w * 0.12, sc = w - pad * 2;
+    g.clearRect(0, 0, w, h);
+    g.lineCap = g.lineJoin = 'round';
+    g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = w * 0.05; g.lineWidth = Math.max(1.5, w * 0.025);
+    for (const s of t ?? []) {
+      g.beginPath();
+      for (let i = 0; i + 1 < s.length; i += 2) {
+        const x = pad + s[i] * sc, y = pad + s[i + 1] * sc;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      if (s.length === 2) g.lineTo(pad + s[0] * sc + 0.5, pad + s[1] * sc);
+      g.stroke();
+    }
+  }
+
+  function renderWho() {
+    const k = pond.find(c => c.id === steering);
+    const btn = $('#who');
+    btn.querySelector('b').textContent = k ? (k.name || 'Your creature') : 'Nothing to steer yet';
+    btn.querySelector('small').textContent = k ? `${k.owner === myId ? 'yours' : k.owner ? 'borrowed' : 'a pond local'} · ${k.kind}` : 'Tap to pick one, or just drag';
+    btn.style.borderColor = k ? k.color : '';
+    const cv = btn.querySelector('canvas');
+    if (k) thumb(cv, k.t, k.color); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+  }
+
+  function card(k) {
+    const b = document.createElement('button');
+    b.className = 'card' + (k.id === steering ? ' mine-steer' : '');
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 160;
+    thumb(cv, k.t, k.color);
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = k.name || '???'; nm.style.color = k.color;
+    const kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = k.kind;
+    b.append(cv, nm, kd);
+    if (k.id === steering || k.by) {
+      const bd = document.createElement('span'); bd.className = 'badge';
+      bd.textContent = k.id === steering ? '🎮 you' : `🎮 ${k.byName || 'taken'}`;
+      bd.style.color = k.id === steering ? 'var(--me)' : '#c8d8f0';
+      b.append(bd);
+    }
+    b.addEventListener('click', () => {
+      vnc.send({ type: 'pick', id: k.id });
+      vnc.vibrate(20);
+      steering = k.id;   // optimistic; the screen confirms with phoneState
+      show('steer');
+    });
+    return b;
+  }
+
+  function renderList() {
+    const list = $('#list');
+    list.replaceChildren();
+    const mine = pond.filter(k => k.owner && k.owner === myId), rest = pond.filter(k => !(k.owner && k.owner === myId));
+    const section = (title, items) => {
+      if (!items.length) return;
+      const h = document.createElement('h3'); h.textContent = title;
+      const g = document.createElement('div'); g.className = 'grid';
+      for (const k of items) g.append(card(k));
+      list.append(h, g);
+    };
+    section('Yours', mine);
+    section(mine.length ? 'Everyone else' : 'In the pond', rest);
+    if (!pond.length) { const e = document.createElement('div'); e.id = 'empty'; e.textContent = 'The pond is empty. Draw something!'; list.append(e); }
+  }
+
+  joystick($('#pond'), { radius: 80 });
+  keyboard();   // desktop testing
+  hold($('#dashBtn'), v => { padState.a = v; padState.buttons[0] = v; });
+  hold($('#bubBtn'), v => { padState.b = v; padState.buttons[1] = v; });
+  $('#who').addEventListener('click', () => show('pick'));
+  $('#pickBack').addEventListener('click', () => show('steer'));
+  $('#toDraw').addEventListener('click', () => show('draw'));
+  $('#toSteer').addEventListener('click', () => show('steer'));
+
+  try { if (sessionStorage.getItem('swarm-mode') === 'steer') show('steer'); } catch {}
 
   // ---- simplify + normalise -------------------------------------------------
 

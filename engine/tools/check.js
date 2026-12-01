@@ -61,6 +61,12 @@ const shots = path.join(ROOT, '.data', 'shots');
 const results = await smoke(slugs, { shots });
 for (const r of results) {
   if (r.screenshot) console.log(`   screenshot: ${path.relative(process.cwd(), r.screenshot)}`);
+  const dir = path.join(ROOT, 'library', r.slug);
+  const hasThumb = ['thumbnail.jpg', 'thumbnail.jpeg', 'thumbnail.png', 'thumbnail.webp'].some(f => fs.existsSync(path.join(dir, f)));
+  if (r.ok && r.thumb && !hasThumb) {
+    fs.writeFileSync(path.join(dir, 'thumbnail.jpg'), r.thumb);
+    console.log(`   added library/${r.slug}/thumbnail.jpg for the phone library (replace it with a better shot if you like, then commit it)`);
+  }
   for (const w of r.warnings.slice(0, 5)) console.log(`   ⚠ ${w}`);
 }
 ok = ok && results.every(r => r.ok);

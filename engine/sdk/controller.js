@@ -48,6 +48,7 @@ function post(msg) {
 let lastPadSend = 0;
 let padTimer = null;
 let pendingPad = null;
+let keepalive = null;   // resends held input every second, so the engine knows you're still playing
 
 const vnc = {
   inPhone,
@@ -69,6 +70,9 @@ const vnc = {
       lastPadSend = performance.now();
       post({ t: 'input', d: pendingPad });
       if (!inPhone) console.log('[controller] pad', pendingPad);
+      const held = pendingPad.x || pendingPad.y || pendingPad.a || pendingPad.b || pendingPad.buttons.some(Boolean);
+      clearInterval(keepalive);
+      keepalive = held ? setInterval(() => post({ t: 'input', d: pendingPad }), 1000) : null;
     };
     const since = performance.now() - lastPadSend;
     if (since > 33) flush();
@@ -82,6 +86,13 @@ const vnc = {
   touch(phase, x, y, aspect = null) {
     post({ t: 'input', d: { type: 'touch', phase, x: +(+x).toFixed(4), y: +(+y).toFixed(4), aspect: aspect && +(+aspect).toFixed(3) } });
   },
+
+  /**
+   * Tell the engine this player is still playing without sending the piece anything.
+   * Self-ending games end after 20 s with no player input; call this if your
+   * controller can sit legitimately idle that long. (vnc.pad repeats held input itself.)
+   */
+  alive() { post({ t: 'alive' }); },
 
   onReady(fn) { handlers.ready.push(fn); if (isReady) fn({ player, piece }); },
   onMessage(fn) { handlers.message.push(fn); },

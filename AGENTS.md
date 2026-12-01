@@ -42,6 +42,9 @@ A folder `library/<slug>/` (slug: lowercase letters, digits, dashes) with:
 - `vibe.yaml`: metadata (below). Required.
 - `index.html`: the page shown full-screen on the projector. It must load the SDK (directly or from one of your own modules) and call `vn.ready()`.
 - Anything else you need: JS, images, sounds, models. No build step: the files are served as they are.
+- Optional: `thumbnail.jpg` (or .png / .webp), 16:9, about 640×360, shown on the
+  phone's library cards. `npm run check` writes one from its screenshot if you
+  have none; swap in a better frame if you like, and commit it.
 - Optional: your own phone controller page (see Phone controllers).
 
 Limits: 10 MB per file, 30 MB per piece, 500 files, no symlinks or submodules.
@@ -98,6 +101,19 @@ the lobby the engine's info box stays full-size in the lower-left, showing the
 countdown and who's joined, so keep that corner free. Render the lobby as an
 attract mode: cars on the grid, a demo running.
 
+**Pacing:** the engine's clock follows the room. It runs at 1.75× when no phone
+is doing anything (no input, reactions or ratings), 1× with one engaged phone,
+and slows to 0.5× with three or more. So `seconds` is the length at 1×, and a
+30 s visual nobody touches is gone in about 17 s. A small indicator by the time
+bar shows the pace. `vn.timeLeft()` follows the current pace, and `vn.pace` is
+the speed itself.
+
+**Idle end:** a self-ending game with players (`ends: self` plus a `players`
+block) ends after **20 s with no controller input from any player**. A warning
+shows for the last 8 s. Built-in controllers repeat held input every second, so
+holding Gas counts. A custom controller that can sit idle that long should call
+`vnc.alive()`.
+
 **Picking `ends`:** use `timer` for visuals and toys. Use `self` for games with a
 natural end, and call `vn.end({ winner })` when it comes; `seconds` is only the
 fallback. Phones can vote to skip anything, or vote "linger" (timer pieces get
@@ -117,7 +133,7 @@ vn.onInput((p, input) => {
   // input.type === 'pad'    → { x, y, a, b, buttons }   x/y in -1..1, y positive = down
   // input.type === 'touch'  → { phase: 'start'|'move'|'end', x, y, aspect }   x/y in 0..1 of the phone's pad
   //                            aspect = pad width / height (≈0.5 on a portrait phone): multiply x by aspect
-  //                            to draw shapes unstretched. Moves come ≤30/s and stop while the finger is still.
+  //                            to draw shapes unstretched. Moves come ≤30/s; a still finger repeats its 'move' each second.
   // input.type === 'custom' → { data }   from your own controller page
 });
 vn.pad(p.id);                       // latest pad state, for polling in your loop
@@ -129,7 +145,8 @@ vn.onReact((emoji, name) => { });   // audience reactions: one of 🔥 😂 🤯
                                     // (the engine already floats each one, with the sender's name, over your piece)
 
 vn.loop((dt, t) => { });            // rAF loop; dt in seconds (capped at 0.1)
-vn.timeLeft();                      // seconds until the engine moves on
+vn.timeLeft();                      // real seconds until the engine moves on, at the current pace
+vn.pace;                            // clock speed: 1.75 quiet room … 1 … 0.5 busy room
 vn.toPhone(p.id, { text: 'Lap 2/3' });   // built-in controllers show `text` (≤ 80 chars); your own get any data ('*' = all players)
 vn.vibrate(p.id, 40);
 vn.end({ winner: 'Ada', message: 'Photo finish!', scores: [{ name: 'Ada', score: '0:41.3', color: '#f55' }] });
@@ -165,7 +182,7 @@ Rules of thumb:
 - **Draw your own scores and names**, and keep them clear of the engine's
   overlays: the info box, then a faint title tag, in the **lower-left**; toasts
   **top-right**; a vote count **bottom-centre**; a thin time bar along the
-  **bottom edge**; an optional QR code **bottom-right**; and a result box in the
+  **bottom edge**, with a small pace label at its **bottom-right** end; an optional QR code **bottom-right**; and a result box in the
   **centre** after `vn.end()`. The top-left and top-centre are yours.
 
 ## Libraries
@@ -217,7 +234,8 @@ title, their name and colour), belongs entirely to your piece.
   vnc.onReady(({ player, piece }) => { /* player.name, player.color */ });
   vnc.onMessage(d => { /* data from vn.toPhone(p.id, d) */ });
   // vnc.send(anyData) → onInput(p, { type: 'custom', data })
-  // vnc.pad({ x, y, a, b, buttons }) · vnc.touch(phase, x, y) · vnc.vibrate(ms)
+  // vnc.pad({ x, y, a, b, buttons }) · vnc.touch(phase, x, y, aspect) · vnc.vibrate(ms)
+  // vnc.alive() → counts as input for the idle end, sends the piece nothing
 </script>
 ```
 

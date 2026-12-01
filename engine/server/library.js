@@ -30,7 +30,8 @@ export function scanLibrary(dir) {
         }
       }
     }
-    out.push({ slug, manifest: errors.length ? null : manifest, errors, version: versionOf(root) });
+    const thumb = ['thumbnail.jpg', 'thumbnail.jpeg', 'thumbnail.png', 'thumbnail.webp'].find(f => fs.existsSync(path.join(root, f))) ?? null;
+    out.push({ slug, manifest: errors.length ? null : manifest, errors, version: versionOf(root), thumb });
   }
   return out;
 }

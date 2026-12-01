@@ -121,15 +121,20 @@ export function dpad(parent) {
 
 /**
  * A surface that sends touch start / move / end with x, y in 0..1 and the surface's
- * aspect (width / height). Moves are sent at most ~30 times a second, and nothing is
- * sent while the finger is held still. A cancelled touch sends 'end'.
+ * aspect (width / height). Moves are sent at most ~30 times a second; a finger held
+ * still repeats its last 'move' once a second. A cancelled touch sends 'end'.
  */
 export function touchSurface(parent, { hint = 'Touch & drag here' } = {}) {
   const zone = el('div', 'pk-touch');
   zone.append(el('div', 'pk-touch-hint', hint));
   parent.append(zone);
   let last = 0;
+  let hold = null;
+  let lastEv = null;
   const send = (phase, e) => {
+    lastEv = { clientX: e.clientX, clientY: e.clientY };
+    clearInterval(hold);
+    hold = phase === 'end' ? null : setInterval(() => send('move', lastEv), 1000);
     const r = zone.getBoundingClientRect();
     vnc.touch(phase, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r.width / r.height);
     const dot = el('div', 'pk-dot');

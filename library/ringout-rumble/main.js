@@ -1,0 +1,604 @@
+// Ringout Rumble: a party platform fighter. Lobby (CPUs spar, joined players warm up) →
+// countdown → 3-stock brawl → sudden death if time runs out → podium → vn.end.
+import vn from '/sdk/vibenight.js';
+import {
+  WORLD_W, WORLD_H, DT, STOCKS, MAIN, NO_INPUT, BODY_H,
+  makeGame, makeFighter, placeFighter, stepGame, dropComet,
+} from './game.js';
+import { cpuInput, lookTarget } from './ai.js';
+import {
+  drawBackground, drawStage, drawFighter, drawShots, drawComets, drawParts, drawBeams, drawHud,
+  drawOffscreen, bigText, fx, stepParts, parts, beams, ordinal, roundRect, rgba,
+} from './draw.js';
+import { sfx, setSound, fadeOut, frame as soundFrame } from './sound.js';
+
+// Shared, screen-synced randomness for anything that changes the game.
+const rand = () => (vn.random ? vn.random() : Math.random());
+
+const FIGHT_SECONDS = 140;
+const SUDDEN_SECONDS = 20;
+const COUNTDOWN = 3;
+const CPU_NAMES = ['Bramble', 'Nimbus', 'Pebble', 'Gusto', 'Mochi', 'Rumpus', 'Taffy', 'Ziggy'];
+
+const c = vn.canvas({ background: '#07081f' });
+const ctx = c.ctx;
+
+let G = makeGame({ infinite: true });
+let mode = 'lobby';          // lobby · countdown · fight · suddenIntro · sudden · finale · podium · done
+let modeT = 0, matchT = 0, suddenT = 0, cometT = 0, busyT = 0;
+let humansAtStart = 0;
+let decided = null;          // { order, how }
+let banner = null;           // { text, t, dur, grad }
+let slow = 0;
+let shakeMag = 0;
+let whiteout = 0;
+let ended = false;
+let lift = 0;
+let frozenClock = null;
+let speed = 1;               // test hook: sim speed multiplier
+let autopilot = false;       // test hook: CPUs drive the human fighters
+const cam = { s: 1, ox: 0, oy: 0, ready: false };
+const pending = new Map();   // fighter id → edges seen since the last sim step
+const phoneSent = new Map(); // player id → { json, at }
+const confetti = [];
+let cpuSerial = 0;
+
+// ---- roster ------------------------------------------------------------------------------
+function humanFighter(p, i) {
+  return makeFighter({ id: p.id, name: p.name || `Player ${i + 1}`, color: p.color, playerId: p.id, look: i % 6 });
+}
+
+function cpuFighter(used, skill, infinite = false) {
+  const color = vn.palette.find(col => !used.has(col)) ?? vn.palette[cpuSerial % 12];
+  used.add(color);
+  const name = CPU_NAMES[cpuSerial % CPU_NAMES.length];
+  const f = makeFighter({ id: `cpu-${cpuSerial}`, name, color, cpu: true, look: (cpuSerial + 3) % 6, skill, stocks: infinite ? 99 : STOCKS });
+  cpuSerial++;
+  return f;
+}
+
+const humans = () => G.fighters.filter(f => f.playerId);
+const freeLook = () => { for (let i = 0; i < 6; i++) if (!G.fighters.some(f => f.look === i)) return i; return G.fighters.length % 6; };
+
+// Lobby: everyone who joined warms up with infinite lives; a couple of CPUs spar with them.
+function syncLobby() {
+  if (mode !== 'lobby') return;
+  const present = vn.players;
+  for (const p of present) {
+    if (G.fighters.some(f => f.playerId === p.id)) continue;
+    const f = humanFighter(p, G.fighters.filter(o => o.playerId).length);
+    f.stocks = 99; f.look = freeLook();
+    G.fighters.push(f);
+    f.state = 'ko'; f.st = 78;   // appears on the respawn halo next step
+  }
+  for (const f of [...G.fighters]) {
+    if (f.playerId && !present.some(p => p.id === f.playerId)) G.fighters.splice(G.fighters.indexOf(f), 1);
+  }
+  const want = present.length >= 4 ? 0 : present.length >= 2 ? 1 : 2;
+  let cpus = G.fighters.filter(f => f.cpu);
+  while (cpus.length > want) {
+    const f = cpus.pop();
+    fx.sparkle(f.x, f.y - BODY_H / 2, f.color, 10);
+    G.fighters.splice(G.fighters.indexOf(f), 1);
+  }
+  const used = new Set(G.fighters.map(f => f.color));
+  for (const p of present) used.add(p.color);
+  while (cpus.length < want) {
+    const f = cpuFighter(used, 0.75, true);
+    f.look = freeLook();
+    G.fighters.push(f);
+    placeFighter(f, cpus.length % 2 ? 1180 : 740);
+    cpus.push(f);
+  }
+}
+
+function startMatch() {
+  G = makeGame();
+  parts.length = 0; beams.length = 0; confetti.length = 0;
+  pending.clear();
+  const ps = vn.players;
+  const used = new Set(ps.map(p => p.color));
+  ps.forEach((p, i) => G.fighters.push(humanFighter(p, i)));
+  const ncpu = ps.length === 1 ? 2 : ps.length === 0 ? 3 : 0;
+  for (let k = 0; k < ncpu; k++) G.fighters.push(cpuFighter(used, ps.length ? 0.3 + 0.15 * k : 0.7));
+  const n = G.fighters.length;
+  G.fighters.forEach((f, i) => { f.look = i % 6; placeFighter(f, 520 + (i + 0.5) * (880 / n)); });
+  humansAtStart = ps.length;
+  mode = 'countdown'; modeT = 0; matchT = 0;
+  decided = null; ended = false; lift = 0; banner = null; slow = 0;
+  vn.busy();
+}
+
+// ---- input --------------------------------------------------------------------------------
+const EDGE = { a: 'pAtk', 0: 'pAtk', b: 'pSpc', 1: 'pSpc', 2: 'pJmp', 3: 'pShd', up: 'pUp', down: 'pDown' };
+
+function gatherEdges() {
+  for (const f of G.fighters) {
+    if (!f.playerId) continue;
+    const pr = vn.presses(f.playerId);
+    if (!pr.size) continue;
+    const e = pending.get(f.id) ?? {};
+    for (const k of pr) if (EDGE[k]) e[EDGE[k]] = true;
+    pending.set(f.id, e);
+  }
+}
+
+function inputFor(f) {
+  if (mode === 'finale') return NO_INPUT;
+  if (f.cpu || autopilot) return cpuInput(f, G, rand);
+  const pad = vn.pad(f.playerId);
+  const e = pending.get(f.id) ?? {};
+  const b = pad.buttons ?? [];
+  return {
+    x: pad.x, y: pad.y,
+    atk: !!(b[0] || pad.a), spc: !!(b[1] || pad.b), jmp: !!b[2], shd: !!b[3],
+    pAtk: !!e.pAtk, pSpc: !!e.pSpc, pJmp: !!e.pJmp, pShd: !!e.pShd,
+    pUp: !!e.pUp, pDown: !!e.pDown,
+  };
+}
+
+// ---- simulation ------------------------------------------------------------------------------
+function step() {
+  stepGame(G, inputFor);
+  pending.clear();
+  handleEvents();
+  if (mode === 'sudden') {
+    cometT -= DT;
+    if (cometT <= 0) {
+      cometT = suddenT > 10 ? 0.9 : 1.5;
+      dropComet(G, MAIN.x0 + 40 + rand() * (MAIN.x1 - MAIN.x0 - 80));
+    }
+  }
+  if (mode === 'fight' || mode === 'sudden') checkMatch();
+}
+
+function shake(m) { shakeMag = Math.max(shakeMag, m); }
+
+function handleEvents() {
+  for (const e of G.events) {
+    switch (e.type) {
+      case 'hit': {
+        const strong = e.L > 1500;
+        fx.hit(e.x, e.y, e.dmg, e.a.color ?? '#ffb347', strong);
+        sfx.hit(e.dmg, strong);
+        if (strong) shake(6 + Math.min(10, (e.L - 1500) / 150));
+        if (e.v.playerId) vn.vibrate(e.v.playerId, Math.min(140, 20 + e.dmg * 6));
+        break;
+      }
+      case 'block': fx.block(e.x, e.y, e.v.color); sfx.block(); break;
+      case 'ko': {
+        const ang = Math.atan2(WORLD_H / 2 - e.y, WORLD_W / 2 - e.x);
+        fx.ko(e.x, e.y, e.f.color, ang);
+        sfx.ko();
+        shake(26);
+        whiteout = 0.35;
+        if (e.f.playerId) vn.vibrate(e.f.playerId, 320);
+        if (e.by?.playerId) vn.vibrate(e.by.playerId, 60);
+        break;
+      }
+      case 'jump':
+        if (e.air) fx.ring(e.f.x, e.f.y, 18, 'rgba(255,255,255,0.7)', 160, 0.25, 4);
+        else fx.dust(e.f.x, e.f.y, 4, 0.7);
+        sfx.jump(e.air);
+        break;
+      case 'land': fx.dust(e.f.x, e.f.y, e.impact > 1100 ? 8 : 4, 0.8); sfx.land(); break;
+      case 'ledge': fx.dust(e.f.x, e.f.y, 5, 0.7); sfx.land(); break;
+      case 'swing': sfx.swing(['side', 'up', 'down', 'fair', 'dair', 'dash', 'rise'].includes(e.move)); break;
+      case 'charge': sfx.charge(); break;
+      case 'shot': sfx.shot(e.c); break;
+      case 'quake': fx.quake(e.f.x, e.f.y, e.big); sfx.quake(e.big); shake(e.big ? 7 : 4); break;
+      case 'break': fx.ring(e.f.x, e.f.y - 40, 40, '#bfe9ff', 400, 0.4, 10); sfx.shieldBreak(); shake(6); break;
+      case 'dodge': fx.puff(e.f.x, e.f.y - 40, 'rgba(255,255,255,0.8)'); sfx.dodge(); break;
+      case 'respawn': fx.sparkle(e.f.x, e.f.y - 40, '#fff3b0', 10); sfx.respawn(); break;
+      case 'rise': fx.ring(e.f.x, e.f.y, 24, e.f.color, 260, 0.3, 6); break;
+      case 'pop': fx.ring(e.x, e.y, e.r, e.color, 200, 0.25, 4); break;
+      case 'comet': fx.comet(e.x, e.y); sfx.comet(); shake(14); break;
+      case 'bounce': fx.dust(e.f.x, e.f.y, 8, 1); shake(8); break;
+      case 'wallhit': fx.dust(e.f.x, e.f.y - 40, 6, 1); break;
+    }
+  }
+  G.events.length = 0;
+}
+
+// ---- match flow -----------------------------------------------------------------------------
+const standingNow = () => G.fighters.filter(f => f.state !== 'out' && f.stocks > 0);
+const byStanding = (a, b) => (b.stocks - a.stocks) || (a.damage - b.damage);
+
+function checkMatch() {
+  if (decided) return;
+  const st = standingNow();
+  if (st.length <= 1) return decide(st[0] ?? null, 'ko');
+  if (humansAtStart > 0 && !st.some(f => !f.cpu)) return decide([...st].sort(byStanding)[0], 'cpu');
+}
+
+function decide(winner, how) {
+  if (decided) return;
+  if (how === 'ko' && mode === 'sudden') how = 'sudden';
+  frozenClock = clockNow();
+  const st = standingNow().filter(f => f !== winner).sort(byStanding);
+  if (winner) winner.place = 1;
+  st.forEach((f, i) => { f.place = 2 + i; });
+  const order = [...G.fighters].sort((a, b) => (a.place || 99) - (b.place || 99));
+  decided = { order, how, winner };
+  G.over = true;
+  mode = 'finale'; modeT = 0;
+  slow = how === 'ko' ? 1.1 : 0;
+  banner = { text: how === 'time' || how === 'timeout' ? 'TIME!' : 'GAME!', t: 0, dur: 2.2, grad: ['#fff7c2', '#ffb347', '#ff5a6a'] };
+  sfx.game();
+  vn.busy();
+}
+
+function toSuddenDeath() {
+  const st = standingNow();
+  const top = Math.max(...st.map(f => f.stocks));
+  const contenders = st.filter(f => f.stocks === top);
+  if (contenders.length === 1) return decide(contenders[0], 'time');
+  const rest = st.filter(f => !contenders.includes(f)).sort(byStanding);
+  rest.forEach((f, i) => { f.place = contenders.length + 1 + i; f.state = 'out'; f.stocks = 0; });
+  G.shots.length = 0; G.comets.length = 0;
+  contenders.forEach((f, i) => {
+    placeFighter(f, 620 + (i + 0.5) * (680 / contenders.length));
+    f.stocks = 1; f.damage = 150; f.invuln = 0; f.shield = 100;
+  });
+  mode = 'suddenIntro'; modeT = 0; suddenT = 0; cometT = 2;
+  banner = { text: 'SUDDEN DEATH', t: 0, dur: 2, grad: ['#ffd0d0', '#ff5a5a', '#9a1030'] };
+  sfx.beep(false);
+  vn.busy();
+}
+
+function finishGame() {
+  if (ended) return;
+  ended = true;
+  const { order, how, winner } = decided;
+  const nm = f => (f.cpu ? `${f.name} (CPU)` : f.name);
+  const scores = order.map(f => ({ name: nm(f), score: `${ordinal(f.place || order.indexOf(f) + 1)} · ${f.kos} KO${f.kos === 1 ? '' : 's'}`, color: f.color }));
+  const res = { scores };
+  if (winner) {
+    res.winner = nm(winner);
+    const lives = winner.stocks;
+    res.message = how === 'sudden' ? 'Won it in sudden death!'
+      : how === 'time' || how === 'timeout' ? `Most lives left when time ran out`
+      : how === 'cpu' ? 'The CPUs take this one. Rematch?'
+      : `${winner.kos} KO${winner.kos === 1 ? '' : 's'} · ${lives} ${lives === 1 ? 'life' : 'lives'} left`;
+  } else res.message = 'Double KO! Nobody made it.';
+  vn.end(res);
+}
+
+function updateMode(dt) {
+  modeT += dt;
+  if (banner) banner.t += dt;
+  busyT -= dt;
+  const keepBusy = () => { if (busyT <= 0) { vn.busy(); busyT = 2; } };
+  switch (mode) {
+    case 'countdown': {
+      keepBusy();
+      const n = Math.ceil(COUNTDOWN - modeT);
+      if (n !== updateMode.lastBeep && n > 0) { updateMode.lastBeep = n; sfx.beep(false); }
+      if (modeT >= COUNTDOWN) {
+        mode = 'fight'; modeT = 0; updateMode.lastBeep = null;
+        banner = { text: 'BRAWL!', t: 0, dur: 0.9, grad: ['#fffbe0', '#ffd23f', '#ff7a3a'] };
+        sfx.beep(true);
+      }
+      break;
+    }
+    case 'fight':
+      matchT += dt;
+      if (matchT >= FIGHT_SECONDS) toSuddenDeath();
+      else if (vn.timeLeft() < 9) decide([...standingNow()].sort(byStanding)[0] ?? null, 'timeout');
+      break;
+    case 'suddenIntro':
+      keepBusy();
+      if (modeT >= 2) { mode = 'sudden'; modeT = 0; sfx.beep(true); }
+      break;
+    case 'sudden':
+      suddenT += dt;
+      if (suddenT >= SUDDEN_SECONDS || vn.timeLeft() < 9) {
+        const st = standingNow().sort((a, b) => a.damage - b.damage);
+        decide(st[0] ?? null, 'sudden');
+      }
+      break;
+    case 'finale':
+      keepBusy();
+      if (modeT >= 2.4) {
+        mode = 'podium'; modeT = 0;
+        sfx.fanfare();
+        if (decided.winner?.playerId) vn.vibrate(decided.winner.playerId, 220);
+      }
+      break;
+    case 'podium':
+      keepBusy();
+      if (modeT >= 3.4) { finishGame(); mode = 'done'; modeT = 0; }
+      break;
+    case 'done':
+      lift = Math.min(1, lift + dt * 1.4);
+      break;
+  }
+}
+
+function clockNow() {
+  const t = mode === 'countdown' ? FIGHT_SECONDS
+    : mode === 'fight' ? FIGHT_SECONDS - matchT
+    : mode === 'suddenIntro' ? SUDDEN_SECONDS
+    : mode === 'sudden' ? SUDDEN_SECONDS - suddenT : 0;
+  return { t, sudden: mode === 'sudden' || mode === 'suddenIntro' };
+}
+
+// ---- phones ---------------------------------------------------------------------------------
+function phoneStatus(f) {
+  if (mode === 'lobby') return { title: 'Warm-up', text: 'Practise! The match starts soon.' };
+  if (mode === 'countdown') return { title: 'Get ready', text: `${Math.max(1, Math.ceil(COUNTDOWN - modeT))}…` };
+  if (['finale', 'podium', 'done'].includes(mode) && decided) {
+    const p = f.place || decided.order.indexOf(f) + 1;
+    return p === 1 ? { title: 'You won!', text: `${f.kos} KO${f.kos === 1 ? '' : 's'} · champion of the void` } : { title: `${ordinal(p)} place`, text: `${f.kos} KO${f.kos === 1 ? '' : 's'} · good brawl!` };
+  }
+  if (f.state === 'out') return { title: `Out · ${ordinal(f.place || 0)}`, text: 'Cheer on the rest!' };
+  if (f.state === 'ko') return { title: 'KO!', text: f.stocks > 0 ? 'Back in a moment…' : '' };
+  if (f.state === 'respawn') return { title: 'Drop in', text: 'Move to leave the halo' };
+  if (f.state === 'stunned') return { title: 'Dizzy!', text: 'Your shield broke' };
+  if (mode === 'suddenIntro' || mode === 'sudden') return { title: 'Sudden death', text: 'One good hit ends it' };
+  return { title: '', text: '' };
+}
+
+function updatePhones(now) {
+  for (const f of G.fighters) {
+    if (!f.playerId) continue;
+    const s = phoneStatus(f);
+    const state = {
+      mode, color: f.color, damage: Math.floor(f.damage),
+      stocks: G.infinite ? -1 : Math.max(0, f.stocks), maxStocks: STOCKS,
+      title: s.title, text: s.text,
+    };
+    const json = JSON.stringify(state);
+    const last = phoneSent.get(f.playerId);
+    if (last?.json === json) continue;
+    if (last && now - last.at < 120 && last.mode === mode) continue;
+    phoneSent.set(f.playerId, { json, at: now, mode });
+    vn.phoneState(f.playerId, state);
+  }
+}
+
+// ---- SDK wiring -------------------------------------------------------------------------------
+vn.onJoin(() => syncLobby());
+vn.onLeave(p => {
+  if (mode === 'lobby') { syncLobby(); return; }
+  const f = G.fighters.find(o => o.playerId === p.id);
+  if (!f || f.state === 'out' || decided) return;
+  f.place = standingNow().filter(o => o !== f).length + 1;
+  f.state = 'out'; f.stocks = 0;
+  if (!vn.players.length) { decided = null; decide([...standingNow()].sort(byStanding)[0] ?? null, 'cpu'); return; }
+  checkMatch();
+});
+vn.onStart(() => startMatch());
+vn.onEnd(() => fadeOut());
+
+window.__rr = {
+  get G() { return G; }, get mode() { return mode; },
+  set autopilot(v) { autopilot = !!v; }, get autopilot() { return autopilot; },
+  set speed(v) { speed = v; }, get speed() { return speed; },
+  set matchT(v) { matchT = v; }, get matchT() { return matchT; },
+  get fps() { return vn.fps; },
+};
+
+// ---- camera ---------------------------------------------------------------------------------
+function fit(x0, y0, w, h, ax, ay, aw, ah) {
+  const s = Math.min(aw / w, ah / h);
+  return { s, ox: ax + (aw - w * s) / 2 - x0 * s, oy: ay + (ah - h * s) / 2 - y0 * s };
+}
+function camTarget(W, H) {
+  if (mode === 'lobby') {
+    const info = vn.overlays?.info;
+    if (info && info.w > 0) {
+      const ax = Math.min(W * 0.5, info.x + info.w + 16);
+      return fit(360, 190, 1200, 840, ax, 0, W - ax, H - 16);
+    }
+  }
+  return fit(0, 0, WORLD_W, WORLD_H, 0, 0, W, H);
+}
+
+// ---- drawing ----------------------------------------------------------------------------------
+function drawTrail(f) {
+  const n = f.trail.length;
+  if (n < 2) return;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = 1; i < n; i++) {
+    const a = i / n;
+    ctx.strokeStyle = rgba(f.color, a * 0.55);
+    ctx.lineWidth = 10 + a * 34;
+    ctx.beginPath(); ctx.moveTo(f.trail[i - 1].x, f.trail[i - 1].y); ctx.lineTo(f.trail[i].x, f.trail[i].y); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  f.trail.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.stroke();
+}
+
+function drawBanner(W, H, u) {
+  if (!banner || banner.t > banner.dur) return;
+  const t = banner.t;
+  const pop = t < 0.18 ? 0.4 + (t / 0.18) * 0.75 : t < 0.3 ? 1.15 - ((t - 0.18) / 0.12) * 0.15 : 1;
+  const alpha = Math.min(1, (banner.dur - t) / 0.25);
+  bigText(ctx, banner.text, W / 2, H * 0.42, 150 * u, { scale: pop, alpha, grad: banner.grad });
+}
+
+function drawCountdown(W, H, u) {
+  const n = Math.ceil(COUNTDOWN - modeT);
+  if (n <= 0) return;
+  const frac = modeT % 1;
+  const sc = frac < 0.15 ? 0.5 + frac / 0.15 * 0.7 : 1.2 - Math.min(0.2, (frac - 0.15));
+  bigText(ctx, String(n), W / 2, H * 0.42, 200 * u, { scale: sc, alpha: 1 - Math.max(0, frac - 0.75) * 3, grad: ['#ffffff', '#c9b8ff'] });
+  bigText(ctx, 'GET READY', W / 2, H * 0.58, 44 * u, { fill: '#ffe9a8' });
+}
+
+function drawLobbyTitle(W, H, u, t) {
+  const info = vn.overlays?.info;
+  const left = info && info.w > 0 ? Math.min(W * 0.5, info.x + info.w + 16) : 0;
+  const cx = (left + W) / 2;
+  const wob = Math.sin(t * 2) * 0.02;
+  ctx.save();
+  ctx.translate(cx, 78 * u);
+  ctx.rotate(wob);
+  bigText(ctx, 'RINGOUT RUMBLE', 0, 0, 78 * u, { grad: ['#fff7c2', '#ffb347', '#ff5a8a'] });
+  ctx.restore();
+  const n = humans().length;
+  const sub = n ? `${n} brawler${n === 1 ? '' : 's'} warming up · tap Start on your phone when ready` : 'CPUs sparring · join on your phone to brawl';
+  ctx.font = `700 ${24 * u}px system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 5 * u; ctx.strokeStyle = 'rgba(10,4,24,0.8)';
+  ctx.strokeText(sub, cx, 140 * u);
+  ctx.fillStyle = '#f2ecff';
+  ctx.fillText(sub, cx, 140 * u);
+}
+
+function drawPodium(W, H, u, t) {
+  if (!decided) return;
+  const appear = Math.min(1, (mode === 'podium' ? modeT : 9) / 0.6);
+  const ease = 1 - Math.pow(1 - appear, 3);
+  ctx.fillStyle = `rgba(8,4,22,${0.62 * ease})`;
+  ctx.fillRect(0, 0, W, H);
+  // spotlights
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 3; i++) {
+    const x = W / 2 + (i - 1) * 260 * u + Math.sin(t * 0.8 + i * 2) * 40 * u;
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, `rgba(255,240,200,${0.16 * ease})`);
+    g.addColorStop(1, 'rgba(255,240,200,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(x - 30 * u, 0); ctx.lineTo(x + 30 * u, 0); ctx.lineTo(x + 170 * u, H); ctx.lineTo(x - 170 * u, H); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+
+  const k = 1 - 0.18 * easeInOut(lift);
+  const baseY = H * 0.97 + 170 * u * easeInOut(lift);
+  const order = decided.order;
+  const slots = [{ i: 1, dx: -250, h: 150 }, { i: 0, dx: 0, h: 230 }, { i: 2, dx: 250, h: 100 }];
+  for (const s of slots) {
+    const f = order[s.i];
+    if (!f) continue;
+    const bw = 210 * u * k, bh = s.h * u * k;
+    const bx = W / 2 + s.dx * u * k - bw / 2;
+    const by = baseY - bh - (1 - ease) * 300 * u;
+    const g = ctx.createLinearGradient(0, by, 0, by + bh);
+    g.addColorStop(0, '#6a55b0'); g.addColorStop(1, '#2a1d50');
+    ctx.fillStyle = g;
+    roundRect(ctx, bx, by, bw, bh, 14 * u); ctx.fill();
+    ctx.fillStyle = f.color;
+    roundRect(ctx, bx, by, bw, 12 * u * k, 6 * u); ctx.fill();
+    bigText(ctx, String(s.i + 1), bx + bw / 2, by + 62 * u * k, 70 * u * k, { grad: s.i === 0 ? ['#fff7c2', '#ffc93a'] : s.i === 1 ? ['#ffffff', '#b8c4d8'] : ['#ffd9b8', '#d08a4a'] });
+    // the fighter on top
+    const jumpY = s.i === 0 ? -Math.abs(Math.sin(t * 4.2)) * 70 : -Math.abs(Math.sin(t * 2 + s.i)) * 10;
+    const display = {
+      ...f, x: 0, y: 0, state: s.i === 0 && jumpY < -10 ? 'attack' : 'normal', move: null, mf: 0, charge: 0,
+      hitlag: 0, invuln: 0, flash: 0, hurtT: 0, spin: 0, trail: [], ground: null,
+      facing: s.dx < 0 ? 1 : s.dx > 0 ? -1 : 1,
+      squash: s.i === 0 ? Math.max(0, 0.5 - Math.abs(Math.sin(t * 4.2)) * 4) : 0,
+    };
+    ctx.save();
+    ctx.translate(bx + bw / 2, by + jumpY * u);
+    ctx.scale(1.5 * u * k, 1.5 * u * k);
+    drawFighter(ctx, display, t, { frame: Math.floor(t * 60), showTag: true, noShadow: true });
+    ctx.restore();
+  }
+  // confetti
+  if (mode === 'podium' || mode === 'done') {
+    if (confetti.length < 160 && Math.random() < 0.7) {
+      const cols = [order[0]?.color ?? '#fff', '#ffd23f', '#ffffff', '#ff6bcb'];
+      confetti.push({ x: Math.random() * W, y: -20, vx: (Math.random() - 0.5) * 60, vy: 80 + Math.random() * 120, r: Math.random() * TAU, vr: (Math.random() - 0.5) * 8, c: cols[Math.floor(Math.random() * cols.length)], s: (6 + Math.random() * 8) * u });
+    }
+  }
+  for (const p of confetti) {
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+    ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
+    ctx.restore();
+  }
+}
+const TAU = Math.PI * 2;
+const easeInOut = x => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+
+function render(dt, t) {
+  const W = c.width, H = c.height, dpr = c.dpr;
+  const u = Math.min(W / 1920, H / 1080);
+  const low = vn.fps < 32;
+  // camera
+  const target = camTarget(W, H);
+  const fightScale = fit(0, 0, WORLD_W, WORLD_H, 0, 0, W, H).s;
+  if (!cam.ready) { Object.assign(cam, target); cam.ready = true; }
+  const k = 1 - Math.exp(-dt * 3.2);
+  cam.s += (target.s - cam.s) * k; cam.ox += (target.ox - cam.ox) * k; cam.oy += (target.oy - cam.oy) * k;
+  shakeMag *= Math.exp(-dt * 7);
+  const sx = (Math.random() - 0.5) * shakeMag * cam.s, sy = (Math.random() - 0.5) * shakeMag * cam.s;
+
+  drawBackground(ctx, W, H, dpr, t, cam, low);
+
+  ctx.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (cam.ox + sx), dpr * (cam.oy + sy));
+  drawStage(ctx, cam, dpr, fightScale, t);
+  drawComets(ctx, G, t);
+  const frame = G.frame;
+  for (const f of G.fighters) drawTrail(f);
+  const order = [...G.fighters].sort((a, b) => (a.state === 'attack') - (b.state === 'attack'));
+  for (const f of order) {
+    if (f.state === 'out' || f.state === 'ko') continue;
+    const pad = f.playerId && !autopilot ? vn.pad(f.playerId) : null;
+    drawFighter(ctx, f, t, {
+      frame, look: lookTarget(f, G), tagDamage: mode === 'lobby',
+      crouch: pad ? pad.y > 0.6 : false,
+    });
+  }
+  drawShots(ctx, G, t);
+  drawParts(ctx);
+  drawBeams(ctx);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawOffscreen(ctx, W, H, cam, G, t);
+  if (mode === 'lobby') drawLobbyTitle(W, H, u, t);
+  else if (!['podium', 'done'].includes(mode)) {
+    const clock = mode === 'finale' ? frozenClock?.t ?? 0 : clockNow().t;
+    const sudden = mode === 'finale' ? !!frozenClock?.sudden : mode === 'sudden' || mode === 'suddenIntro';
+    drawHud(ctx, W, H, { fighters: G.fighters, clock, sudden, infinite: false, maxStocks: STOCKS });
+  }
+  if (mode === 'countdown') drawCountdown(W, H, u);
+  if (mode === 'podium' || mode === 'done') drawPodium(W, H, u, t);
+  drawBanner(W, H, u);
+  if (whiteout > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${whiteout * 0.6})`;
+    ctx.fillRect(0, 0, W, H);
+    whiteout = Math.max(0, whiteout - dt * 1.6);
+  }
+}
+
+// ---- main loop ----------------------------------------------------------------------------------
+let acc = 0;
+let soundMode = '';
+vn.loop((dt, t) => {
+  const ph = vn.phase;
+  const want = ph === 'playing' ? 'on' : ph === 'intro' || ph === 'lobby' ? 'quiet' : 'off';
+  if (want !== soundMode && ph !== 'outro') {
+    soundMode = want;
+    if (want === 'off') setSound(false); else setSound(true, want === 'on' ? 1 : 0.45);
+  }
+  soundFrame();
+  gatherEdges();
+  updateMode(dt);
+  const simulate = ['lobby', 'fight', 'sudden', 'finale'].includes(mode);
+  if (simulate) {
+    let scale = speed;
+    if (slow > 0) { slow -= dt; scale *= 0.28; }
+    acc += dt * scale;
+    let n = 0;
+    while (acc >= DT && n < 12) { acc -= DT; step(); n++; }
+    if (n >= 12) acc = 0;
+  } else {
+    pending.clear();
+    acc = 0;
+  }
+  if (slow <= 0) stepParts(dt); else stepParts(dt * 0.35);
+  for (const p of confetti) { p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; }
+  for (let i = confetti.length - 1; i >= 0; i--) if (confetti[i].y > c.height + 30) confetti.splice(i, 1);
+  // humans idle on the halo too long in the lobby: nudge nothing, just keep it lively
+  render(dt, t);
+  updatePhones(performance.now());
+});
+
+syncLobby();
+vn.ready();

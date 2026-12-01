@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Ringout Rumble controller</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    body { background: radial-gradient(120% 80% at 50% 0%, #241a52 0%, #0b0820 60%, #07061a 100%); }
+    #hud { display: flex; align-items: center; gap: 0.7em; padding: 0.5em 0.9em 0.4em; border-bottom: 2px solid color-mix(in srgb, var(--me) 55%, transparent); }
+    #dmg { font-weight: 900; font-size: 3.1em; line-height: 1; min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums;
+      text-shadow: 0 3px 0 #150d26, 0 0 18px rgba(0,0,0,0.6); transition: transform 0.08s; }
+    #dmg small { font-size: 0.45em; margin-left: 0.05em; }
+    #dmg.bump { transform: scale(1.18) rotate(-3deg); }
+    #info { flex: 1; min-width: 0; }
+    #title { font-weight: 900; font-size: 1.15em; text-transform: uppercase; letter-spacing: 0.04em; color: var(--me);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; }
+    #text { font-size: 0.85em; color: #cfc8ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.1em; }
+    #stocks { display: flex; gap: 6px; margin-top: 4px; min-height: 16px; align-items: center; font-size: 0.8em; color: #bdb4e6; }
+    .stock { width: 16px; height: 16px; border-radius: 50%; background: var(--me); border: 2px solid #fff; box-shadow: 0 0 8px var(--me); }
+    .stock.lost { background: transparent; box-shadow: none; opacity: 0.4; }
+    body.won #hud { background: linear-gradient(90deg, rgba(255,210,63,0.25), transparent); }
+    body.won #title { color: #ffd23f; }
+
+    #pad { flex: 1; display: flex; position: relative; overflow: hidden; }
+    #stickZone { flex: 0.9; position: relative; display: flex; }
+    #stickZone .pk-stick { flex: 1; }
+    #hint { position: absolute; left: 0; right: 0; bottom: 0.6em; text-align: center; font-size: 0.72em; color: #8f86b8; line-height: 1.35; pointer-events: none; padding: 0 0.6em; }
+    #btnZone { flex: 1.2; position: relative; }
+    .rb { position: absolute; border-radius: 50%; border: 3px solid var(--me); background: radial-gradient(circle at 35% 30%, #2e2650, #15112a);
+      color: #f5f2ff; font-weight: 900; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 6px 0 #070512, 0 0 0 0 var(--me); touch-action: none; padding: 0; letter-spacing: 0.03em; }
+    .rb span { font-size: 0.62em; font-weight: 700; opacity: 0.75; margin-top: 0.15em; letter-spacing: 0; }
+    .rb.down { background: var(--me); color: #120a22; transform: translateY(4px); box-shadow: 0 2px 0 #070512, 0 0 24px var(--me); }
+    #bShd { border-style: dashed; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div id="dmg">0<small>%</small></div>
+    <div id="info">
+      <div id="title">Ringout Rumble</div>
+      <div id="text">Waiting for the match…</div>
+      <div id="stocks"></div>
+    </div>
+  </div>
+  <div id="pad">
+    <div id="stickZone">
+      <div id="hint">Stick ↑ jumps · ↓ drops<br>Stick + Attack aims it<br>Hold Attack to charge<br>Stick ↑ + Special = recover</div>
+    </div>
+    <div id="btnZone">
+      <button class="rb" id="bShd">SHIELD</button>
+      <button class="rb" id="bJmp">JUMP</button>
+      <button class="rb" id="bSpc">SPECIAL<span>↑ recover</span></button>
+      <button class="rb" id="bAtk">ATTACK<span>hold = charge</span></button>
+    </div>
+  </div>
+  <script type="module">
+    // Joystick on the left, four buttons on the right. Buttons map to pad.buttons:
+    // 0 Attack (also a) · 1 Special (also b) · 2 Jump · 3 Shield.
+    import vnc from '/sdk/controller.js';
+    import { padState, joystick, hold, keyboard, playerColor } from '/sdk/padkit.js';
+
+    playerColor();
+    joystick(document.getElementById('stickZone'), { radius: 64 });
+    keyboard();
+    const bind = (id, i) => hold(document.getElementById(id), v => {
+      padState.buttons[i] = v;
+      if (i === 0) padState.a = v;
+      if (i === 1) padState.b = v;
+    });
+    padState.buttons = [false, false, false, false];
+    bind('bAtk', 0); bind('bSpc', 1); bind('bJmp', 2); bind('bShd', 3);
+
+    const $ = id => document.getElementById(id);
+
+    // Lay the buttons out in an arc that fits the zone: portrait phones get a tall arc,
+    // landscape ones a wide one. [x, y, size] as fractions of the zone.
+    const zone = $('btnZone');
+    function layout() {
+      const { width: w, height: h } = zone.getBoundingClientRect();
+      if (!w || !h) return;
+      const portrait = h > w * 1.2;
+      const S = portrait ? Math.min(w * 0.24, h * 0.09) : Math.min(h * 0.2, w * 0.13);
+      const spots = portrait
+        ? { bAtk: [0.62, 0.7, 1.3], bSpc: [0.3, 0.5, 1], bJmp: [0.7, 0.3, 1], bShd: [0.28, 0.18, 0.75] }
+        : { bAtk: [0.7, 0.66, 1.3], bSpc: [0.38, 0.74, 1], bJmp: [0.86, 0.26, 1], bShd: [0.5, 0.28, 0.75] };
+      for (const [id, [x, y, k]] of Object.entries(spots)) {
+        const b = $(id), d = 2 * S * k;
+        Object.assign(b.style, { width: `${d}px`, height: `${d}px`, left: `${x * w - d / 2}px`, top: `${y * h - d / 2}px`, fontSize: `${Math.max(11, d * 0.15)}px` });
+      }
+    }
+    layout();
+    addEventListener('resize', layout);
+    new ResizeObserver(layout).observe(zone);
+    // white → yellow → orange → red → dark red, as on the big screen
+    const STOPS = [[0, [255, 255, 255]], [45, [255, 236, 120]], [90, [255, 160, 60]], [140, [255, 70, 60]], [220, [170, 20, 40]]];
+    const damageColor = d => {
+      for (let i = 1; i < STOPS.length; i++) {
+        if (d > STOPS[i][0]) continue;
+        const [a, ca] = STOPS[i - 1], [b, cb] = STOPS[i], t = (d - a) / (b - a);
+        return `rgb(${ca.map((c, j) => Math.round(c + (cb[j] - c) * t)).join(',')})`;
+      }
+      return 'rgb(170,20,40)';
+    };
+    let lastDmg = 0;
+    vnc.onState(s => {
+      if (!s || typeof s !== 'object') return;
+      const d = Math.max(0, Math.floor(s.damage ?? 0));
+      const el = $('dmg');
+      el.innerHTML = `${d}<small>%</small>`;
+      el.style.color = damageColor(d);
+      if (d > lastDmg) { el.classList.add('bump'); setTimeout(() => el.classList.remove('bump'), 120); }
+      lastDmg = d;
+      $('title').textContent = s.title || (s.mode === 'lobby' ? 'Warm-up' : 'Brawl!');
+      $('text').textContent = s.text || (s.mode === 'fight' ? 'Knock them off the screen!' : '');
+      const st = $('stocks');
+      st.innerHTML = '';
+      if (s.stocks === -1) st.textContent = '∞ lives while warming up';
+      else for (let i = 0; i < (s.maxStocks ?? 3); i++) {
+        const dot = document.createElement('div');
+        dot.className = 'stock' + (i < s.stocks ? '' : ' lost');
+        st.append(dot);
+      }
+      document.body.classList.toggle('won', s.title === 'You won!');
+    });
+  </script>
+</body>
+</html>

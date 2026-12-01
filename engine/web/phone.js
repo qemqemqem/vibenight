@@ -122,6 +122,12 @@ function setState(s) {
     join.textContent = joined ? '🎮 Open controller' : (p.joinMode === 'anytime' ? '🎮 Play along' : `🎮 Join (${p.players.length}/${p.maxPlayers})`);
   }
 
+  // reactions: a piece can say what they do
+  const hint = p?.reactions?.hint ?? '';
+  $('#react-hint').textContent = hint ? `✨ ${hint}` : '';
+  $('#react-hint').classList.toggle('hidden', !hint);
+  $('#reacts').classList.toggle('live', !!hint && s.phase !== 'outro');
+
   // votes
   const v = p?.votes;
   $('#skip-count').textContent = v?.skip ? `${v.skip}/${v.need}` : '';
@@ -388,6 +394,8 @@ window.addEventListener('message', ev => {
     net.send({ t: 'in', d: m.d });
   } else if (m.t === 'alive') {
     net.send({ t: 'alive' });
+  } else if (m.t === 'toast' && typeof m.text === 'string') {
+    toast(m.text.slice(0, 80));
   } else if (m.t === 'vibrate') {
     navigator.vibrate?.(Math.min(1000, Number(m.ms) || 30));
   }

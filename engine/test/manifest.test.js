@@ -85,3 +85,10 @@ test('controller can be a built-in or the piece\'s own page', () => {
   assert.ok(parseManifest(base + 'controller: ../evil.html\n').errors.length);
   assert.ok(parseManifest(base + 'controller: custom\n').errors.length);
 });
+
+test('reactions block: hint and floats', () => {
+  const m = parseManifest(base + 'reactions:\n  hint: Each emoji launches a firework\n  floats: false\n').manifest;
+  assert.deepEqual(m.reactions, { hint: 'Each emoji launches a firework', floats: false });
+  assert.deepEqual(parseManifest(base).manifest.reactions, { hint: '', floats: true });
+  assert.ok(parseManifest(base + 'reactions: yes\n').errors.length);
+});

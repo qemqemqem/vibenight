@@ -34,6 +34,22 @@ let info = { seconds: 0, progress: 0, total: 0, rate: 1, at: 0, serverOffset: 0,
 let readySent = false;
 
 const emptyPad = () => ({ type: 'pad', x: 0, y: 0, a: false, b: false, buttons: [] });
+const presses = new Map();   // player id → Set of newly pressed 'up'|'down'|'left'|'right'|'a'|'b'|'0'..'5'
+let overlays = { info: null, votes: null, pace: null, result: null, toasts: null };
+const overlayHandlers = [];
+
+function notePresses(id, prev, next) {
+  const set = presses.get(id) ?? new Set();
+  const edge = (was, now, name) => { if (now && !was) set.add(name); };
+  edge(prev.y < -0.5, next.y < -0.5, 'up');
+  edge(prev.y > 0.5, next.y > 0.5, 'down');
+  edge(prev.x < -0.5, next.x < -0.5, 'left');
+  edge(prev.x > 0.5, next.x > 0.5, 'right');
+  edge(prev.a, next.a, 'a');
+  edge(prev.b, next.b, 'b');
+  next.buttons.forEach((v, i) => edge(prev.buttons[i], v, String(i)));
+  presses.set(id, set);
+}
 
 function post(msg) {
   if (inEngine) window.parent.postMessage({ vn: 1, playId, ...msg }, '*');
@@ -73,6 +89,10 @@ window.addEventListener('message', ev => {
       else phase = m.phase;
       break;
     case 'clock': info = { ...info, ...m.info }; break;
+    case 'overlays':
+      overlays = m.rects;
+      for (const fn of overlayHandlers) { try { fn(overlays); } catch (e) { reportError(e, false); } }
+      break;
     case 'join': addPlayer(m.player); break;
     case 'leave': removePlayer(m.player.id); break;
     case 'in': {
@@ -117,6 +137,7 @@ function handleInput(p, d) {
       a: !!d.a, b: !!d.b,
       buttons: Array.isArray(d.buttons) ? d.buttons.map(Boolean) : [],
     };
+    notePresses(p.id, pads.get(p.id) ?? emptyPad(), input);
     pads.set(p.id, input);
   } else if (d.type === 'touch') {
     const aspect = +d.aspect > 0 ? clamp(+d.aspect, 0.1, 10) : null;
@@ -143,18 +164,28 @@ if (!inEngine) {
     if (b) buttons[1] = true;
     handleInput(me, { type: 'pad', x, y, a, b, buttons });
   };
-  window.addEventListener('keydown', e => { if (!keys.has(e.code)) { keys.add(e.code); sync(); } });
+  const REACTS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];
+  window.addEventListener('keydown', e => {
+    if (e.altKey && /^Digit[1-8]$/.test(e.code)) { e.preventDefault(); fire('react', REACTS[+e.code.slice(5) - 1], 'Keyboard'); return; }
+    if (e.code === 'Enter' && phase === 'lobby') { begin(); return; }
+    if (!keys.has(e.code)) { keys.add(e.code); sync(); }
+  });
   window.addEventListener('keyup', e => { keys.delete(e.code); sync(); });
   let down = false;
   const touch = (phase, e) => handleInput(me, { type: 'touch', phase, x: e.clientX / innerWidth, y: e.clientY / innerHeight, aspect: innerWidth / innerHeight });
   window.addEventListener('pointerdown', e => { down = true; touch('start', e); });
   window.addEventListener('pointermove', e => { if (down) touch('move', e); });
   window.addEventListener('pointerup', e => { down = false; touch('end', e); });
+  const wake = () => { if (audioCtx?.state === 'suspended') audioCtx.resume(); };
+  window.addEventListener('pointerdown', wake, true);
+  window.addEventListener('keydown', wake, true);
   queueMicrotask(() => {
     addPlayer(me);
-    begin();
+    // ?lobby=1: stay in the lobby (attract mode) until Enter, like the engine's join countdown
+    if (params.has('lobby')) { phase = 'lobby'; console.log('[vibenight] lobby: press Enter to start'); }
+    else begin();
   });
-  console.log('[vibenight] standalone mode: keyboard = player 1, mouse = touchpad');
+  console.log('[vibenight] standalone mode: keyboard = player 1 (arrows/WASD, Z/X), mouse = touchpad, Alt+1…8 = reactions');
 }
 
 // ---- handshake + heartbeat (proves the page isn't frozen) -----------------
@@ -167,6 +198,23 @@ function audio() {
   audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === 'suspended') audioCtx.resume();
   return audioCtx;
+}
+
+// Standalone: show what the engine's result box would, with a restart hint.
+function standaloneResult(result) {
+  console.log('[vibenight] vn.end', result);
+  if (phase === 'outro') return;
+  phase = 'outro';
+  fire('end');
+  const r = result ?? {};
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:24px 40px;border-radius:18px;background:rgba(8,8,16,.8);color:#fff;font:600 20px system-ui;text-align:center;z-index:99999';
+  const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  box.innerHTML = `${r.winner ? `<div style="font-size:48px;font-weight:900">🏆 ${esc(r.winner)}</div>` : ''}${r.message ? `<div>${esc(r.message)}</div>` : ''}`
+    + `${(r.scores ?? []).map(s => `<div><span style="color:${esc(s.color ?? '#fff')}">${esc(s.name)}</span> ${esc(s.score)}</div>`).join('')}`
+    + '<div style="opacity:.6;font-size:14px;margin-top:12px">vn.end() · standalone: press R to restart</div>';
+  document.body.appendChild(box);
+  window.addEventListener('keydown', e => { if (e.code === 'KeyR') location.reload(); });
 }
 
 // ---- public API -----------------------------------------------------------
@@ -184,7 +232,7 @@ const vn = {
   /** End the piece (for `ends: self`). result: { winner?, message?, scores?: [{name, score, color}] } */
   end(result = null) {
     post({ t: 'end', result });
-    if (!inEngine) console.log('[vibenight] vn.end', result);
+    if (!inEngine) standaloneResult(result);
   },
 
   /** 'loading' | 'intro' | 'lobby' | 'playing' | 'outro' */
@@ -194,6 +242,22 @@ const vn = {
   /** Latest pad state for a player: { x, y, a, b, buttons }. */
   pad(id) { return pads.get(id) ?? emptyPad(); },
   /**
+   * What a player newly pressed since you last asked: a Set of 'up', 'down', 'left', 'right',
+   * 'a', 'b' and button indexes '0'…'5'. Reading clears it. Handy for grid games and menus.
+   */
+  presses(id) {
+    const s = presses.get(id) ?? new Set();
+    presses.set(id, new Set());
+    return s;
+  },
+  /**
+   * Where the engine is drawing over you right now, in CSS pixels ({ x, y, w, h } or null):
+   * info (the intro box / title tag, lower-left), votes (bottom centre), pace (bottom right),
+   * result (centre, after vn.end) and toasts (top right). Keep important things clear of them.
+   */
+  get overlays() { return overlays; },
+  onOverlays(fn) { overlayHandlers.push(fn); },
+  /**
    * Real seconds left before the engine moves on, at the current pace (Infinity standalone).
    * The clock runs faster in a quiet room and slower in a busy one, so this can change.
    */
@@ -202,6 +266,15 @@ const vn = {
     const elapsed = info.rate * ((Date.now() + info.serverOffset - info.at) / 1000);
     const left = info.total - info.progress - elapsed;
     return Math.max(0, info.rate > 0 ? left / info.rate : left);
+  },
+  /**
+   * How far through its run the piece is, 0..1. Steadier than timeLeft() for an
+   * on-screen countdown: it never runs backwards when the pace slows.
+   */
+  progress() {
+    if (!info.total) return 0;
+    const elapsed = info.rate * ((Date.now() + info.serverOffset - info.at) / 1000);
+    return Math.min(1, Math.max(0, (info.progress + elapsed) / info.total));
   },
   /** Current clock speed: 1.75 in an idle room, 1 with one engaged phone, down to 0.5 when busy. */
   get pace() { return info.rate || 1; },

@@ -187,9 +187,10 @@ export function mountPad(kind) {
   const body = el('div', 'pk-body');
   document.body.append(body);
   vnc.onReady(({ piece }) => {
-    const labels = piece?.buttons?.length ? piece.buttons : ['A', 'B'];
-    if (kind === 'joystick') { joystick(body); buttons(body, labels.slice(0, 2)); }
-    else if (kind === 'dpad') { dpad(body); buttons(body, labels.slice(0, 2)); }
+    const labels = piece?.buttons ?? ['A', 'B'];       // [] = buttons: none in vibe.yaml
+    if (!labels.length) body.classList.add('pk-solo');
+    if (kind === 'joystick') { joystick(body); if (labels.length) buttons(body, labels.slice(0, 2)); }
+    else if (kind === 'dpad') { dpad(body); if (labels.length) buttons(body, labels.slice(0, 2)); }
     else if (kind === 'buttons') buttons(body, labels, { layout: 'grid' });
     else if (kind === 'touchpad') touchSurface(body);
     if (kind !== 'touchpad') keyboard();

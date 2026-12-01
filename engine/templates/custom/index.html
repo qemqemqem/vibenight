@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>My Piece</title>
+</head>
+<body>
+<script type="module">
+  // Starter for a piece with its own phone page: controller.html sends
+  // { kind: 'blob', x, y } with vnc.send; we draw a blob there in the player's colour.
+  import vn from '/sdk/vibenight.js';
+
+  const c = vn.canvas();
+  const ctx = c.ctx;
+  const blobs = [];
+
+  vn.onJoin(p => vn.toPhone(p.id, { text: `You're ${p.colorName}! Tap to paint.` }));
+  vn.onInput((p, input) => {
+    if (input.type !== 'custom') return;
+    const d = input.data;
+    if (d?.kind === 'blob') {
+      blobs.push({ x: d.x * c.width, y: d.y * c.height, r: 10, color: p.color, life: 1 });
+      if (blobs.length > 400) blobs.shift();
+    }
+    if (d?.kind === 'boom') vn.toPhone(p.id, { text: 'Boom!' });
+  });
+
+  vn.loop(dt => {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+    ctx.fillRect(0, 0, c.width, c.height);
+    for (const b of blobs) {
+      b.r += dt * 40; b.life -= dt * 0.3;
+      if (b.life <= 0) continue;
+      ctx.globalAlpha = b.life;
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    if (!vn.players.length) {
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 48px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('Grab your phone and play along!', c.width / 2, c.height / 2);
+    }
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

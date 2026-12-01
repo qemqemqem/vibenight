@@ -13,27 +13,44 @@ Everything else (the engine) belongs to the maintainers listed in
 
 ```bash
 npm install
-npm run new -- my-piece        # creates library/my-piece/ from the starter template
-npm run dev -- my-piece        # loops your piece; open the printed "Dev view" URL
+npm run new -- my-piece        # starter: a joystick game · add --watch (visual) or --custom (own phone page)
+npm run dev -- my-piece        # loops your piece; open the printed "Dev view" URL (add --bots 6 for fake players)
 npm run check -- my-piece      # the same checks CI runs (needs: npx playwright install chromium)
 git checkout -b my-piece && git add library/my-piece && git commit -m "Add my-piece"
 git push -u origin my-piece && gh pr create --fill
 ```
 
 The dev view shows the projector with virtual phones beside it. Click a phone,
-then use arrows/WASD and Z/X. You can also open the piece directly at
-`http://localhost:7071/library/my-piece/`. Standalone, the SDK fakes a host:
-the keyboard is player 1 and the mouse acts as a touchpad. Sound starts after
-your first click there, because of the browser's autoplay rule.
+then use arrows/WASD and Z/X.
 
-Standalone mode is simpler than the real thing: no lobby (`onStart` fires
-straight away), `vn.end()` only logs, and `vn.timeLeft()` is `Infinity`. Use the
-dev view to try the lobby and endings.
+## Testing your piece
 
-Several people on one machine? Give each dev server its own ports:
-`PORT=7270 PIECES_PORT=7271 npm run dev -- my-piece` (the standalone URL then uses 7271).
+- **Standalone:** open `http://localhost:7071/library/my-piece/`. The SDK fakes a host:
+  - the keyboard is player 1 (arrows/WASD, Z/X, 1–6 for buttons);
+  - the mouse acts as a touchpad;
+  - Alt+1…8 sends the eight reactions;
+  - `?lobby=1` holds in the lobby until Enter;
+  - `vn.end()` shows a result box (R restarts).
 
-`npm run check` saves its screenshot to `.data/shots/<slug>.png`.
+  Sound wakes on your first click or key.
+- **Fake players:** `npm run dev -- my-piece --bots 6` adds bot phones with
+  mixed behaviours (smooth sticks, button mashers, a holder, an idler). They
+  play the built-in controllers the way people do, and react now and then.
+- **A real session in one command:**
+  ```
+  npm run try -- my-piece --phones 2 --bots 4 --seconds 20 --shots 5,10,20 [--size 1920x1080] [--thumbnail]
+  ```
+  This runs a headless projector plus phone pages that join and fuzz your
+  controller (custom ones too). Clean screenshots, with the engine overlays
+  hidden, go to `.data/shots/`; `--thumbnail` saves the last one as your thumbnail.
+- **Scripted tests:** `npm run try -- my-piece --script t.mjs`, where `t.mjs`
+  does `export default async h => { … }`. Helpers from `engine/tools/harness.js`:
+  `h.phones[0].join()`, `.drag([[x, y], …])`, `.tap([x, y])`, `.fuzz(s)`,
+  `.react('🎉')`, `.status()`; `h.shot(file)`, `h.play()`, `h.restart()` and
+  `h.errors`. You can also import `startHarness` directly.
+- **Several sessions on one machine?** Give each dev server its own ports:
+  `PORT=7270 PIECES_PORT=7271 npm run dev -- my-piece`. The server prints its pid.
+- `npm run check` saves its screenshot to `.data/shots/<slug>.png`.
 
 ## What a piece is
 
@@ -66,6 +83,7 @@ seconds: 30        # timer: 10–300 (default 30) · self: 20–600 (default 300
 # Phones. Leave both keys out for a watch-only piece.
 controller: joystick   # none | joystick | dpad | touchpad | buttons | my-controller.html
 buttons: [Jump, Fire]  # labels for the joystick/dpad A/B buttons, or the list for `buttons`
+                       # `buttons: none` hides A/B so the d-pad or stick fills the phone
 players:               # optional; with a controller and no players block: drop-in, up to 32
   min: 1               # needs at least this many to start (0 = fine with nobody)
   max: 8
@@ -91,9 +109,18 @@ notes: anything        # free text for humans; ignored by the engine
 Unknown keys are errors, so typos surface.
 
 **The intro:** the overlay and the card show your `title`, `@author`,
-`description`, and a how-to-play line (how to join, plus your `hint`). The
-overlay sits in the lower-left over your running piece, and its time counts
-against `seconds`. Afterwards it shrinks to a faint title tag.
+`description`, and a how-to-play line (how to join, plus your `hint`).
+- **overlay:** your piece is already `playing` (`onStart` has fired) while the
+  box sits in the lower-left, up to 38% of the width. Its time counts against
+  `seconds`, and afterwards it shrinks to a faint title tag.
+- **card:** you load and receive reactions behind the card, and `onStart` fires when it clears.
+
+**Reactions block** (optional):
+```yaml
+reactions:
+  hint: Each emoji launches its own firework   # shown above the phone's reaction buttons, which light up
+  floats: false        # hide the engine's floating emoji + names (when you draw your own)
+```
 
 **The lobby** (`join: lobby`): people can join from the moment your piece
 appears (intro) until the countdown ends. The countdown ends early when `max`
@@ -139,6 +166,8 @@ vn.onInput((p, input) => {
   // input.type === 'custom' → { data }   from your own controller page
 });
 vn.pad(p.id);                       // latest pad state, for polling in your loop
+vn.presses(p.id);                   // Set of newly pressed 'up' 'down' 'left' 'right' 'a' 'b' '0'…'5' since
+                                    // you last asked (reading clears it): grid games, menus
 vn.players;                         // players right now
 vn.onStart(({ players }) => { });   // play begins (after any lobby); late registration still fires
 vn.onEnd(() => { });                // the engine is moving on (time up, skipped, or just after vn.end()):
@@ -160,7 +189,13 @@ vn.end({ winner: 'Ada', message: 'Photo finish!', scores: [{ name: 'Ada', score:
 vn.audio();                         // shared AudioContext, already resumed
 vn.tone(440, 0.1, { type: 'square', gain: 0.15, slide: 880 });   // quick synth blip
 vn.rng(42);                         // seeded random → () => [0, 1); vn.rng() seeds from the clock
-vn.palette;                         // the 12 player colours (they repeat after 12 players)
+vn.palette;                         // the 12 player colours (they repeat after 12 players);
+                                    // players also carry p.colorName ('red', 'blue', …)
+vn.progress();                      // 0..1 through the run: use this for an on-screen countdown,
+                                    // since timeLeft() can grow when the room gets busy
+vn.overlays;                        // where the engine is drawing over you now, in CSS px:
+                                    // { info, votes, pace, result, toasts }, each { x, y, w, h } or null
+vn.onOverlays(rects => { });        // … and when that changes (e.g. the intro box shrinks to a tag)
 vn.phase;                           // 'loading' | 'intro' | 'lobby' | 'playing' | 'outro'
 vn.inEngine;                        // false when opened standalone
 // vn.canvas() also returns c.canvas (the element) and c.dpr (its pixel ratio)
@@ -184,10 +219,17 @@ Rules of thumb:
 - **No players is normal.** Look good with zero players (attract mode), and
   cope with players joining and leaving at any time.
 - **Draw your own scores and names**, and keep them clear of the engine's
-  overlays: the info box, then a faint title tag, in the **lower-left**; toasts
-  **top-right**; a vote count **bottom-centre**; a thin time bar along the
-  **bottom edge**, with a small pace label at its **bottom-right** end; an optional QR code **bottom-right**; and a result box in the
-  **centre** after `vn.end()`. The top-left and top-centre are yours.
+  overlays:
+  - the info box, then a faint title tag, in the **lower-left**: up to 38vw wide,
+    and taller during a lobby;
+  - toasts at the **top right**;
+  - a vote count at the **bottom centre**;
+  - a thin time bar along the **bottom edge**, with a small pace label at its right end;
+  - an optional QR code at the **bottom right**;
+  - a result box in the **centre** after `vn.end()`.
+
+  `vn.overlays` gives the live rectangles. The top-left and top-centre are yours.
+- **Players come and go.** A player whose phone has been gone for 20 s leaves (`onLeave`).
 
 ## Libraries
 
@@ -239,7 +281,8 @@ title, their name and colour), belongs entirely to your piece.
   vnc.onMessage(d => { /* data from vn.toPhone(p.id, d) */ });
   // vnc.send(anyData) → onInput(p, { type: 'custom', data })
   // vnc.pad({ x, y, a, b, buttons }) · vnc.touch(phase, x, y, aspect) · vnc.vibrate(ms)
-  // vnc.alive() → counts as input for the idle end, sends the piece nothing
+  // vnc.alive() → counts as playing, sends the piece nothing (touches and keys on your page count automatically)
+  // vnc.send is limited to 200 KB per message: send simplified points, not canvas.toDataURL()
 </script>
 ```
 

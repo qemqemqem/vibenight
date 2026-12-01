@@ -13,7 +13,7 @@ export const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const KEYS = [
   'title', 'author', 'description',
   'ends', 'seconds',
-  'players', 'controller', 'buttons', 'intro',
+  'players', 'controller', 'buttons', 'intro', 'reactions',
   'editors', 'entry', 'tags', 'notes',
 ];
 const INTRO_KEYS = ['style', 'seconds', 'hint'];
@@ -68,16 +68,36 @@ export function validateManifest(raw) {
 
   m.intro = intro(raw.intro, errors);
 
-  m.buttons = [];
-  if (raw.buttons !== undefined) {
+  // reactions: { hint: what the emoji do here, floats: false to hide the engine's floating emoji }
+  m.reactions = { hint: '', floats: true };
+  if (raw.reactions !== undefined) {
+    const r = raw.reactions;
+    if (!r || typeof r !== 'object' || Array.isArray(r) || Object.keys(r).some(k => !['hint', 'floats'].includes(k))) {
+      errors.push('reactions must be a mapping with hint (text) and/or floats (true/false)');
+    } else {
+      if (r.hint !== undefined) {
+        if (typeof r.hint !== 'string' || r.hint.length > 80) errors.push('reactions.hint must be text of at most 80 characters');
+        else m.reactions.hint = r.hint.trim();
+      }
+      if (r.floats !== undefined) {
+        if (typeof r.floats !== 'boolean') errors.push('reactions.floats must be true or false');
+        else m.reactions.floats = r.floats;
+      }
+    }
+  }
+
+  m.buttons = null;   // null: the built-in pads show A and B
+  if (raw.buttons === 'none') {
+    m.buttons = [];   // no buttons: the d-pad or stick gets the whole screen
+  } else if (raw.buttons !== undefined) {
     if (!Array.isArray(raw.buttons) || raw.buttons.length < 1 || raw.buttons.length > 6 ||
         raw.buttons.some(b => typeof b !== 'string' || !b.trim() || b.length > 16)) {
-      errors.push('buttons must be a list of 1–6 short labels (each ≤ 16 characters)');
+      errors.push('buttons must be a list of 1–6 short labels (each ≤ 16 characters), or "none"');
     } else {
       m.buttons = raw.buttons.map(b => b.trim());
     }
   }
-  if (m.controller === 'buttons' && m.buttons.length === 0) {
+  if (m.controller === 'buttons' && !m.buttons?.length) {
     errors.push('controller "buttons" needs a `buttons:` list of labels');
   }
 

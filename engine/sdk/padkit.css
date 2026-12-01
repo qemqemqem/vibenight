@@ -23,8 +23,12 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: none; }
 .pk-grid { flex: 1; display: grid; gap: 0.8em; padding: 0.8em; grid-template-columns: repeat(auto-fit, minmax(40%, 1fr)); }
 .pk-grid .pk-btn { width: auto; height: auto; border-radius: 18px; font-size: 1.5em; }
 
-.pk-dpad { align-self: center; margin-left: 4%; display: grid; grid-template-columns: repeat(3, min(16vw, 15vh));
-  grid-template-rows: repeat(3, min(16vw, 15vh)); gap: 4px; }
+.pk-dpad { align-self: center; margin-left: 4%; display: grid; grid-template-columns: repeat(3, min(18vw, 16vh));
+  grid-template-rows: repeat(3, min(18vw, 16vh)); gap: 6px; }
+/* buttons: none → the d-pad fills the screen */
+.pk-solo { justify-content: center; }
+.pk-solo .pk-dpad { margin: 0; grid-template-columns: repeat(3, min(30vw, 28vh)); grid-template-rows: repeat(3, min(30vw, 28vh)); }
+.pk-solo .pk-stick { flex: 1; }
 .pk-dpad .pk-btn { width: 100%; height: 100%; border-radius: 12px; font-size: 1.4em; }
 
 .pk-touch { position: relative; flex: 1; margin: 0.6em; border-radius: 16px; border: 2px dashed rgba(255, 255, 255, 0.22); overflow: hidden; }

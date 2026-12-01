@@ -21,6 +21,7 @@ export const PALETTE = [
   '#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43',
   '#00d2d3', '#ff6bcb', '#a3e635', '#f8fafc', '#fb7185', '#38bdf8',
 ];
+export const PALETTE_NAMES = ['red', 'blue', 'yellow', 'green', 'purple', 'orange', 'cyan', 'pink', 'lime', 'white', 'rose', 'sky'];
 
 // Live-tunable settings (settings.js) plus a few fixed internals.
 const DEFAULTS = {
@@ -29,6 +30,7 @@ const DEFAULTS = {
   resultSeconds: 6,         // outro with a result (winner / scores)
   noticeSeconds: 2.5,       // outro with a notice ("Nobody joined", "Crashed")
   activitySeconds: 8,       // how far back interaction counts for the pace
+  dropAfterSeconds: 20,     // a player whose phone is gone this long leaves the game
   only: null,               // pin rotation to one slug (dev, smoke)
   recentWindow: 3,          // don't repeat any of the last N pieces in the shuffle
 };
@@ -130,6 +132,7 @@ export class Director {
   phoneConnected(id, profile) {
     const ph = this.phones.get(id) ?? { id, name: 'Guest', github: '', sockets: 0 };
     ph.sockets += 1;
+    ph.goneAt = 0;
     if (profile) this.setProfile(id, profile, ph);
     this.phones.set(id, ph);
     this.changed();
@@ -138,7 +141,18 @@ export class Director {
     const ph = this.phones.get(id);
     if (!ph) return;
     ph.sockets = Math.max(0, ph.sockets - 1);
+    if (ph.sockets === 0) ph.goneAt = this.now();
     this.changed();
+  }
+
+  // Players whose phone has been offline for dropAfterSeconds leave the game.
+  dropGonePlayers(t) {
+    const p = this.play;
+    if (!p) return;
+    for (const id of [...p.players.keys()]) {
+      const ph = this.phones.get(id);
+      if (ph && ph.sockets === 0 && t - ph.goneAt >= this.cfg.dropAfterSeconds * 1000) this.leave(id);
+    }
   }
   setProfile(id, { name, github }, ph = this.phones.get(id)) {
     if (!ph) return;
@@ -165,6 +179,7 @@ export class Director {
   tick() {
     if (this.paused) return;
     const t = this.now();
+    if (this.phase !== 'idle') this.dropGonePlayers(t);
     switch (this.phase) {
       case 'idle':
         if (this.hostsReady > 0) this.startNext();
@@ -188,6 +203,8 @@ export class Director {
         this.advanceClock(t);
         const rate = this.paceRate(t);
         if (Math.abs(rate - p.rate) > 0.04) { p.rate = rate; this.changed(); }
+        // keep clients' idle countdown honest: resend once input has moved on 4 s past what they know
+        else if (this.idleEnds() && p.lastInput - (p.lastInputSent ?? 0) >= 4000) this.changed();
         if (p.progress >= p.total) {
           this.enterOutro(p.manifest.ends === 'self' ? 'Time limit reached' : null);
         } else if (this.idleEnds() && t - p.lastInput >= this.cfg.idleEndSeconds * 1000) {
@@ -234,7 +251,7 @@ export class Director {
     if (input && this.play?.players.has(phoneId)) {
       const quietFor = t - this.play.lastInput;
       this.play.lastInput = t;
-      // clients may be showing the "ending soon" warning: tell them it's off
+      // the projector may be showing the "ending soon" warning: clear it now
       if (this.phase === 'playing' && this.idleEnds() && quietFor > (this.cfg.idleEndSeconds - 10) * 1000) this.changed();
     }
   }
@@ -253,7 +270,8 @@ export class Director {
   paceRate(t = this.now()) {
     const { idleRate, busyRate } = this.cfg;
     const s = this.activity(t);
-    const r = s <= 1 ? idleRate + (1 - idleRate) * s : 1 - (1 - busyRate) * Math.min(1, (s - 1) / 2);
+    const busyAt = Math.max(3, 0.3 * this.connectedPhones());   // "busy" grows with the room
+    const r = s <= 1 ? idleRate + (1 - idleRate) * s : 1 - (1 - busyRate) * Math.min(1, (s - 1) / (busyAt - 1));
     return Math.round(Math.max(busyRate, Math.min(idleRate, r)) * 100) / 100;
   }
 
@@ -497,6 +515,7 @@ export class Director {
       name: ph?.name ?? 'Player',
       index,
       color: PALETTE[index % PALETTE.length],
+      colorName: PALETTE_NAMES[index % PALETTE.length],
     });
     if (this.phase === 'lobby' && p.players.size >= max) this.enterPlaying();
     else this.changed();
@@ -600,6 +619,7 @@ export class Director {
         description: p.manifest.description,
         controller: p.manifest.controller,
         intro: p.manifest.intro,
+        reactions: p.manifest.reactions,
         buttons: p.manifest.buttons,
         ends: p.manifest.ends,
         seconds: this.effectiveSeconds(p.manifest),
@@ -635,7 +655,7 @@ export class Director {
       total: p.total,
       rate: live ? p.rate : 0,
       endsAt: live ? t + ((p.total - progress) / p.rate) * 1000 : 0,
-      idleEndsAt: live && this.idleEnds() ? p.lastInput + this.cfg.idleEndSeconds * 1000 : 0,
+      idleEndsAt: live && this.idleEnds() ? (p.lastInputSent = p.lastInput) + this.cfg.idleEndSeconds * 1000 : 0,
     };
   }
 

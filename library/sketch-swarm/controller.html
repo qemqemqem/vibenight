@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sketch Swarm</title>
+<link rel="stylesheet" href="/sdk/padkit.css">
+<style>
+  body { padding: 0 10px 10px; gap: 8px; }
+  #top .pk-status { font-size: 1em; min-height: 2.8em; display: flex; align-items: center; justify-content: center; line-height: 1.2; }
+  #paper { position: relative; flex: 1; min-height: 0; border: 3px solid var(--me); border-radius: 18px; overflow: hidden;
+    background: radial-gradient(circle at 50% 40%, #13223f, #060a15); }
+  #ink { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #hint { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.3em; color: rgba(255, 255, 255, 0.4); pointer-events: none; text-align: center; font-size: 1.15em; padding: 1em; }
+  #hint b { font-size: 2.6em; }
+  #hint small { color: rgba(255, 255, 255, 0.28); }
+  #paper.fly #ink { animation: fly 0.55s ease-in forwards; }
+  @keyframes fly { to { transform: translateY(-115%) scale(0.45) rotate(-10deg); opacity: 0; } }
+  #paper.nope { animation: nope 0.35s; }
+  @keyframes nope { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  #row { display: flex; gap: 8px; }
+  #row button { border-radius: 16px; border: 2px solid rgba(255, 255, 255, 0.2); background: #1a1d2e; font-weight: 800;
+    padding: 0.8em 0.9em; font-size: 1em; }
+  #row button:active { background: #2a2f48; }
+  #row #release { flex: 1; background: var(--me); color: #05060a; border: none; font-size: 1.5em; }
+  #row #release:disabled { opacity: 0.4; }
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div id="paper">
+  <canvas id="ink"></canvas>
+  <div id="hint"><b>✏️</b>Draw a creature here<small>a fish, a bug, a blob with eyes…</small></div>
+</div>
+<div id="row">
+  <button id="undo">Undo</button>
+  <button id="clear">Clear</button>
+  <button id="release" disabled>Release!</button>
+</div>
+<script type="module">
+  // Draw on the canvas; Release! sends the drawing to the big screen as
+  // { type: 'creature', strokes: [[x, y, x, y, …], …] }, points in 0..1, at most MAX_POINTS of them.
+  import vnc from '/sdk/controller.js';
+  import { statusLine, playerColor } from '/sdk/padkit.js';
+
+  const MAX_POINTS = 300;    // sent, after simplifying
+  const MAX_STROKES = 40;    // sent (the longest ones win)
+  const MAX_RAW = 6000;      // points kept while drawing
+  const $ = s => document.querySelector(s);
+
+  playerColor();
+  const status = statusLine($('#top'));
+  status.textContent = 'Draw a creature, then tap Release!';
+
+  const paper = $('#paper'), canvas = $('#ink'), hint = $('#hint'), releaseBtn = $('#release');
+  const ctx = canvas.getContext('2d');
+  let strokes = [];          // arrays of [x, y] in CSS px
+  let current = null;        // { id, pts } while a finger is down
+  let rawCount = 0;
+  let color = '#4dabff';
+  let dpr = 1;
+  let lastAlive = 0;
+  let coolUntil = 0;
+
+  vnc.onReady(({ player }) => { color = player?.color ?? color; redraw(); });
+
+  function fit() {
+    const r = canvas.getBoundingClientRect();
+    dpr = Math.min(3, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.round(r.width * dpr));
+    canvas.height = Math.max(1, Math.round(r.height * dpr));
+    redraw();
+  }
+  new ResizeObserver(fit).observe(canvas);
+
+  function pen() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+  }
+
+  function drawStroke(s) {
+    ctx.beginPath();
+    if (s.length === 1) { ctx.arc(s[0][0], s[0][1], 3.5, 0, Math.PI * 2); ctx.fill(); return; }
+    ctx.moveTo(s[0][0], s[0][1]);
+    for (let i = 1; i < s.length; i++) ctx.lineTo(s[i][0], s[i][1]);
+    ctx.stroke();
+  }
+
+  function redraw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    pen();
+    for (const s of strokes) drawStroke(s);
+    hint.style.display = strokes.length ? 'none' : '';
+    releaseBtn.disabled = !strokes.length || performance.now() < coolUntil;
+  }
+
+  // Drawing is quiet for the engine, so tell it we're busy: it keeps the clock at a
+  // playing pace (and would keep a self-ending game alive).
+  function busy() {
+    const t = performance.now();
+    if (t - lastAlive > 1500) { lastAlive = t; vnc.alive(); }
+  }
+
+  const at = e => {
+    const r = canvas.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+
+  canvas.addEventListener('pointerdown', e => {
+    if (current || paper.classList.contains('fly')) return;
+    if (strokes.length >= 120 || rawCount >= MAX_RAW) { status.textContent = "That's plenty of ink! Release it."; return; }
+    canvas.setPointerCapture(e.pointerId);
+    current = { id: e.pointerId, pts: [at(e)] };
+    strokes.push(current.pts);
+    rawCount++;
+    redraw();
+    busy();
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!current || e.pointerId !== current.id) return;
+    for (const ev of e.getCoalescedEvents?.() ?? [e]) {
+      const p = at(ev), last = current.pts[current.pts.length - 1];
+      if (rawCount >= MAX_RAW || Math.hypot(p[0] - last[0], p[1] - last[1]) < 2.5) continue;
+      current.pts.push(p);
+      rawCount++;
+      ctx.beginPath();
+      ctx.moveTo(last[0], last[1]);
+      ctx.lineTo(p[0], p[1]);
+      ctx.stroke();
+    }
+    busy();
+  });
+  const lift = e => { if (current && e.pointerId === current.id) { current = null; redraw(); } };
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
+
+  $('#undo').addEventListener('click', () => {
+    if (current) return;
+    const s = strokes.pop();
+    rawCount -= s?.length ?? 0;
+    redraw();
+  });
+  $('#clear').addEventListener('click', () => {
+    if (current) return;
+    strokes = [];
+    rawCount = 0;
+    redraw();
+  });
+
+  releaseBtn.addEventListener('click', () => {
+    const data = strokes.length ? pack(strokes) : null;
+    if (!data) {
+      paper.classList.remove('nope');
+      void paper.offsetWidth;
+      paper.classList.add('nope');
+      status.textContent = 'Draw a little more first!';
+      return;
+    }
+    vnc.send({ type: 'creature', strokes: data });
+    vnc.vibrate(40);
+    status.textContent = 'Off it goes…';
+    coolUntil = performance.now() + 1500;
+    current = null;
+    paper.classList.add('fly');
+    releaseBtn.disabled = true;
+    setTimeout(() => { paper.classList.remove('fly'); strokes = []; rawCount = 0; redraw(); }, 600);
+    setTimeout(redraw, 1550);
+  });
+
+  // ---- simplify + normalise -------------------------------------------------
+
+  // Fit the drawing into a 0..1 square (centred, proportions kept), thin it with
+  // Ramer–Douglas–Peucker until it's at most MAX_POINTS, round to 3 decimals.
+  function pack(all) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const s of all) for (const [x, y] of s) {
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    }
+    const ext = Math.max(maxX - minX, maxY - minY);
+    if (ext < 12) return null;   // a speck, not a creature
+    const ox = minX - (ext - (maxX - minX)) / 2, oy = minY - (ext - (maxY - minY)) / 2;
+    let list = all.map(s => s.map(([x, y]) => [(x - ox) / ext, (y - oy) / ext]));
+    if (list.length > MAX_STROKES) list = [...list].sort((a, b) => b.length - a.length).slice(0, MAX_STROKES);
+    let eps = 0.003, out = list;
+    for (let i = 0; i < 25; i++) {
+      out = list.map(s => rdp(s, eps));
+      if (out.reduce((n, s) => n + s.length, 0) <= MAX_POINTS) break;
+      eps *= 1.4;
+    }
+    const r3 = v => Math.round(v * 1000) / 1000;
+    return out.map(s => s.flatMap(([x, y]) => [r3(x), r3(y)]));
+  }
+
+  function rdp(pts, eps) {
+    if (pts.length <= 2) return pts.slice();
+    const keep = new Uint8Array(pts.length);
+    keep[0] = keep[pts.length - 1] = 1;
+    const stack = [[0, pts.length - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop();
+      const [ax, ay] = pts[a], [bx, by] = pts[b];
+      const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+      let far = 0, idx = -1;
+      for (let i = a + 1; i < b; i++) {
+        const [px, py] = pts[i];
+        const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+        const d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
+        if (d > far) { far = d; idx = i; }
+      }
+      if (idx > 0 && far > eps) { keep[idx] = 1; stack.push([a, idx], [idx, b]); }
+    }
+    return pts.filter((_, i) => keep[i]);
+  }
+</script>
+</body>
+</html>

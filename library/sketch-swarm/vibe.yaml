@@ -1,0 +1,20 @@
+# Full reference: AGENTS.md at the repo root.
+title: Sketch Swarm
+author: qemqemqem
+description: Draw a creature on your phone and it comes alive on the big screen. Every doodle gets a personality (swimmer, darter, drifter or hopper) and wanders the pond with your name on it.
+
+ends: timer
+seconds: 90
+
+controller: controller.html
+players:
+  min: 0
+  max: 24
+  join: anytime
+
+intro:
+  style: overlay
+  seconds: 12
+  hint: Tap Play along, draw a creature, then hit Release! Send reactions to make them jump and spin.
+
+tags: [drawing, creatures, toy]

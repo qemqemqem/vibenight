@@ -43,7 +43,9 @@ export const MOVES = {
   fair:  { total: 30, air: true, landLag: 8, limb: 'kick', boxes: [box(7, 12, 58, 6, 32, 10, 40, 360, 12)] },
   uair:  { total: 26, air: true, landLag: 6, limb: 'up', boxes: [box(5, 10, 6, -54, 34, 8, 84, 340, 12, { radial: true })] },
   dair:  { total: 34, air: true, landLag: 12, limb: 'stomp', boxes: [box(10, 15, 4, 52, 32, 11, -80, 300, 10, { radial: true })] },
-  shot:  { total: 24, chargeAt: 5, special: true, limb: 'palm', boxes: [] },
+  // shot: fires on frame 3 and recovers by frame 5, so mashing Special shoots ~10 times a second.
+  // A charged shot (held past PELLET_C) recovers SHOT_CHARGED_LAG frames later.
+  shot:  { total: 5, chargeAt: 2, special: true, limb: 'palm', boxes: [] },
   dash:  { total: 38, special: true, limb: 'fist', boxes: [box(8, 21, 54, 0, 36, 9, 35, 380, 9)] },
   rise:  { total: 36, special: true, limb: 'spin', boxes: [box(5, 22, 0, -12, 52, 6, 80, 320, 8, { radial: true })] },
   pound: { total: 52, special: true, limb: 'stomp', boxes: [box(11, 52, 0, 48, 36, 10, -70, 300, 10, { radial: true })] },
@@ -379,8 +381,8 @@ function runMove(f, inp, G) {
       if (mf === 9 && f.ground) f.vx = f.facing * (300 + f.charge * 4);
       break;
     case 'shot':
-      if (!f.ground) { grav = 0.5; f.vy = Math.min(f.vy, 400); }
-      if (mf === 7) fireShot(f, G);
+      if (!f.ground && f.charge > 6) { grav = 0.5; f.vy = Math.min(f.vy, 400); }   // only a real charge slows a fall
+      if (mf === 3) fireShot(f, G);
       break;
     case 'dash':
       if (mf < 8) { grav = 0; f.vy *= 0.6; f.lvy *= 0.6; f.vx *= 0.8; }
@@ -404,7 +406,8 @@ function runMove(f, inp, G) {
       if (mf === 10) G.events.push({ type: 'quake', f });
       break;
   }
-  if (f.mf >= m.total) endMove(f);
+  const total = m === MOVES.shot && f.charge / CHARGE_MAX > PELLET_C ? m.total + SHOT_CHARGED_LAG : m.total;
+  if (f.mf >= total) endMove(f);
   return grav;
 }
 
@@ -421,15 +424,44 @@ function shieldBreak(f, G) {
   G.events.push({ type: 'break', f });
 }
 
+// Uncharged (or barely charged) shots are pellets: fast, 2% each, a small shove and no
+// hitstun, so ten a second sting without stun-locking anyone. A held charge still makes the
+// old big flinching shot.
+const PELLET_C = 0.25, SHOT_CHARGED_LAG = 14, MAX_SHOTS = 8;
+const PELLET_HIT = box(0, 0, 0, 0, 0, 2, 0, 0, 0);
 function fireShot(f, G) {
-  if (G.shots.some(s => s.owner === f)) { G.events.push({ type: 'fizzle', f }); return; }
+  if (G.shots.filter(s => s.owner === f).length >= MAX_SHOTS) { G.events.push({ type: 'fizzle', f }); return; }
   const c = f.charge / CHARGE_MAX;
-  G.shots.push({
-    owner: f, x: f.x + f.facing * 46, y: f.y - BODY_H / 2 - 4, vx: f.facing * (1050 - 320 * c),
+  const pellet = c <= PELLET_C;
+  const y = f.y - BODY_H / 2 - 4 + (pellet ? ((G.frame % 3) - 1) * 6 : 0);   // a little spread so a stream reads as many shots
+  G.shots.push(pellet ? {
+    owner: f, x: f.x + f.facing * 46, y, vx: f.facing * 1300,
+    r: 8, c: 0, life: 48, pellet: true, hit: PELLET_HIT,
+  } : {
+    owner: f, x: f.x + f.facing * 46, y, vx: f.facing * (1050 - 320 * c),
     r: 11 + 15 * c, c, life: 66 + Math.round(20 * c),
     hit: box(0, 0, 0, 0, 0, Math.round(4 + 9 * c), 32, 220 + 160 * c, 4 + 7 * c),
   });
-  G.events.push({ type: 'shot', f, c });
+  G.events.push({ type: 'shot', f, c, pellet });
+}
+
+// A pellet: chip damage and a nudge, no hitstun, no hitlag.
+function pelletHit(G, s, v) {
+  const a = s.owner, dir = sign(s.vx);
+  if (v.state === 'shield') {
+    v.shield -= 3;
+    v.vx += dir * 40;
+    G.events.push({ type: 'block', a, v, x: s.x, y: s.y, dmg: 1, pellet: true });
+    if (v.shield <= 0) shieldBreak(v, G);
+    return;
+  }
+  const dmg = Math.max(1, Math.round(s.hit.dmg * (a.powerT > 0 ? POWER_DMG : 1)));
+  v.damage = Math.min(999, v.damage + dmg);
+  v.lvx += dir * (70 + v.damage * 0.4);
+  v.flash = 3; v.hurtT = Math.max(v.hurtT, 12);
+  v.lastHitBy = a.id; v.lastHitF = G.frame;
+  a.dealt += dmg;
+  G.events.push({ type: 'hit', a, v, dmg, L: 0, x: s.x, y: s.y, dir, ang: 0, pellet: true });
 }
 
 // ---- physics ----------------------------------------------------------------------------
@@ -620,7 +652,8 @@ function stepShots(G) {
       if (v === s.owner || !canBeHit(v)) continue;
       const dx = s.x - v.x, dy = s.y - hurtY(v), rr = s.r + HURT_R;
       if (dx * dx + dy * dy > rr * rr) continue;
-      applyHit(G, s.owner, v, s.hit, sign(s.vx), 1, s.x, s.y, true);
+      if (s.pellet) pelletHit(G, s, v);
+      else applyHit(G, s.owner, v, s.hit, sign(s.vx), 1, s.x, s.y, true);
       s.life = 0;
     }
     if (s.life <= 0) G.events.push({ type: 'pop', x: s.x, y: s.y, color: s.owner.color, r: s.r });

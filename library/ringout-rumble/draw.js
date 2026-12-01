@@ -592,7 +592,7 @@ function limbPose(f) {
   const mf = f.mf;
   if (m === MOVES.shot) {
     const c = f.charge / CHARGE_MAX;
-    return { kind: 'palm', x: 40, y: -42, orb: 10 + 15 * c, active: mf >= 5 };
+    return { kind: 'palm', x: 40, y: -42, orb: 10 + 15 * c, active: mf >= 3 };
   }
   if (!b) return null;
   const pre = clamp(mf / b.f0, 0, 1);
@@ -931,6 +931,15 @@ function drawAccessory(ctx, f, ry, t, fc) {
 // ---- shots & comets ---------------------------------------------------------------------------
 export function drawShots(ctx, G, t) {
   for (const s of G.shots) {
+    if (s.pellet) {   // a small bright bolt with a streak
+      ctx.strokeStyle = rgba(s.owner.color, 0.6); ctx.lineWidth = 8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - Math.sign(s.vx) * 34, s.y); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.8, 0, TAU); ctx.fill();
+      ctx.strokeStyle = s.owner.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.stroke();
+      continue;
+    }
     const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 2.2);
     g.addColorStop(0, 'rgba(255,255,255,1)');
     g.addColorStop(0.35, rgba(s.owner.color, 0.95));

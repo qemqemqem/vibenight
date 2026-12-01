@@ -171,6 +171,7 @@ function handleEvents() {
   for (const e of G.events) {
     switch (e.type) {
       case 'hit': {
+        if (e.pellet) { fx.ring(e.x, e.y, 6, e.a.color ?? '#fff', 120, 0.15, 3); sfx.pellet(); break; }
         const strong = e.L > 1500;
         fx.hit(e.x, e.y, e.dmg, e.a.color ?? '#ffb347', strong);
         sfx.hit(e.dmg, strong);
@@ -178,7 +179,7 @@ function handleEvents() {
         if (e.v.playerId) vn.vibrate(e.v.playerId, Math.min(140, 20 + e.dmg * 6));
         break;
       }
-      case 'block': fx.block(e.x, e.y, e.v.color); sfx.block(); break;
+      case 'block': if (e.pellet) fx.ring(e.x, e.y, 8, e.v.color, 120, 0.15, 3); else { fx.block(e.x, e.y, e.v.color); sfx.block(); } break;
       case 'ko': {
         const ang = Math.atan2(WORLD_H / 2 - e.y, WORLD_W / 2 - e.x);
         fx.ko(e.x, e.y, e.f.color, ang);
@@ -198,7 +199,7 @@ function handleEvents() {
       case 'ledge': fx.dust(e.f.x, e.f.y, 5, 0.7); sfx.land(); break;
       case 'swing': sfx.swing(['side', 'up', 'down', 'fair', 'dair', 'dash', 'rise'].includes(e.move)); break;
       case 'charge': sfx.charge(); break;
-      case 'shot': sfx.shot(e.c); break;
+      case 'shot': if (e.pellet) sfx.pew(); else sfx.shot(e.c); break;
       case 'quake': fx.quake(e.f.x, e.f.y, e.big); sfx.quake(e.big); shake(e.big ? 7 : 4); break;
       case 'break': fx.ring(e.f.x, e.f.y - 40, 40, '#bfe9ff', 400, 0.4, 10); sfx.shieldBreak(); shake(6); break;
       case 'dodge': fx.puff(e.f.x, e.f.y - 40, 'rgba(255,255,255,0.8)'); sfx.dodge(); break;

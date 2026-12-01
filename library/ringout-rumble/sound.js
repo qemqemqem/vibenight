@@ -109,6 +109,15 @@ export const sfx = {
     if (!ok()) return;
     osc({ type: 'square', f0: 1100 - 500 * c, f1: 260, dur: 0.14 + 0.1 * c, gain: 0.04 + 0.03 * c });
   },
+  // rapid-fire pellets: short and quiet, since there can be ten a second
+  pew() {
+    if (!ok()) return;
+    osc({ type: 'square', f0: 1500 + Math.random() * 200, f1: 700, dur: 0.05, gain: 0.018 });
+  },
+  pellet() {
+    if (!ok()) return;
+    burst({ dur: 0.04, freq: 2600, q: 1.2, gain: 0.05 });
+  },
   charge() {
     if (!ok()) return;
     osc({ type: 'triangle', f0: 220, f1: 660, dur: 0.5, gain: 0.03 });

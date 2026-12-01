@@ -70,6 +70,8 @@ export function makeFighter({ id, name, color, cpu = false, playerId = null, loo
     squash: 0, flash: 0, hurtT: 0, spin: 0, trail: [], eye: 0, ai: null,
     // items: a bomb held overhead, and frames left on a power-up
     held: null, powerT: 0,
+    // head stomps: frames of the flattened look, and a cooldown so one landing is one stomp
+    smashT: 0, stompCd: 0,
   };
 }
 
@@ -216,6 +218,8 @@ function stepFighter(f, inp, G) {
   if (f.dropT > 0) f.dropT--;
   if (f.state !== 'shield') f.shield = Math.min(100, f.shield + 0.14);
   if (f.spin > 0) f.spin = Math.max(0, f.spin - 0.06);
+  if (f.smashT > 0) f.smashT--;
+  if (f.stompCd > 0) f.stompCd--;
   if (f.powerT > 0 && --f.powerT === 0) G.events.push({ type: 'powerEnd', f });
 
   let grav = 1;
@@ -692,6 +696,55 @@ function stepComets(G) {
   G.comets = G.comets.filter(c => !c.dead);
 }
 
+// ---- head stomps -------------------------------------------------------------------------
+// Fall onto someone's head, Mario style: they get squashed flat (and take a little damage);
+// you bounce back up with your double jump refreshed. In the air the victim is spiked down.
+const STOMP_DMG = 6, STOMP_BOUNCE = 980, STOMP_STUN = 26;
+const STOMPERS = ['normal', 'attack', 'helpless', 'dodge', 'land'];
+function checkStomps(G) {
+  for (const a of G.fighters) {
+    if (a.ground || a.hitlag > 0 || !inPlay(a) || !STOMPERS.includes(a.state)) continue;
+    if (a.state === 'attack' && !a.move?.air && a.move !== MOVES.pound) continue;
+    if (a.vy + a.lvy < 150) continue;
+    for (const v of G.fighters) {
+      if (v === a || !canBeHit(v) || v.stompCd > 0) continue;
+      const head = v.y - BODY_H;
+      if (Math.abs(a.x - v.x) > 46 || a.y < head - 10 || a.y > head + 28) continue;
+      stomp(G, a, v);
+      break;
+    }
+  }
+}
+
+function stomp(G, a, v) {
+  v.stompCd = 30;
+  // bounce the stomper
+  a.y = v.y - BODY_H - 2;
+  a.vy = -STOMP_BOUNCE; a.lvy = 0; a.lvx *= 0.5;
+  a.fastfall = false; a.jumps = 1; a.upB = a.sideB = a.dodgeOk = true;
+  if (a.state !== 'attack' || a.move === MOVES.pound) { a.state = 'normal'; a.move = null; a.st = 0; a.charge = 0; }
+  a.squash = -0.6; a.spin = 1;
+  a.hitlag = 4;
+  if (v.state === 'shield') {
+    v.shield -= 18;
+    v.hitlag = 4;
+    G.events.push({ type: 'block', a, v, x: v.x, y: v.y - BODY_H, dmg: STOMP_DMG });
+    if (v.shield <= 0) shieldBreak(v, G);
+    return;
+  }
+  const dmg = Math.round(STOMP_DMG * (a.powerT > 0 ? POWER_DMG : 1));
+  v.damage = Math.min(999, v.damage + dmg);
+  v.move = null; v.charge = 0; v.fastfall = false;
+  v.state = 'hitstun'; v.st = 0; v.stun = STOMP_STUN;
+  v.hitlag = 4;
+  v.vx = 0; v.vy = 0; v.lvx = 0;
+  v.lvy = v.ground ? 0 : 500 + v.damage * 3;   // pinned on the ground, spiked in the air
+  v.smashT = 34; v.squash = 1; v.flash = 4; v.hurtT = 34;
+  v.lastHitBy = a.id; v.lastHitF = G.frame;
+  a.dealt += dmg;
+  G.events.push({ type: 'headstomp', a, v, dmg, x: v.x, y: v.y - BODY_H });
+}
+
 // ---- items -----------------------------------------------------------------------------
 // Crates of goodies fall from the sky now and then (main.js decides when and where, with the
 // screen-synced random). Touch one to grab it:
@@ -859,6 +912,7 @@ export function stepGame(G, inputFor) {
   G.frame++;
   for (const f of G.fighters) stepFighter(f, inputFor(f), G);
   separate(G);
+  checkStomps(G);
   checkHits(G);
   stepShots(G);
   stepComets(G);

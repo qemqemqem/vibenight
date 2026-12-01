@@ -662,6 +662,11 @@ export function drawFighter(ctx, f, t, opts = {}) {
   if (f.ground && f.state === 'normal' && opts.crouch) { sx *= 1.08; sy *= 0.84; }
   if (f.state === 'squat') { sx *= 1.12; sy *= 0.82; }
   if (f.state === 'shield') { sx *= 1.04; sy *= 0.92; }
+  if (f.smashT > 0) {   // stomped flat like a pancake, then springing back
+    const k = f.smashT > 24 ? 1 : f.smashT / 24;
+    const wob = f.smashT < 24 ? Math.sin(f.smashT * 0.9) * 0.08 * k : 0;
+    sx *= 1 + 0.5 * k + wob; sy *= 1 - 0.55 * k - wob;
+  }
   const bob = f.ground && f.state === 'normal' ? Math.sin(t * 5 + f.look) * 1.5 : 0;
   const R = 38;
   const cy = -40 * sy + bob;
@@ -770,6 +775,14 @@ export function drawFighter(ctx, f, t, opts = {}) {
   // a bomb held overhead
   if (f.held) drawItem(ctx, f.held, 0, -104 + Math.sin(t * 8) * 2, t);
   // dizzy stars
+  if (f.smashT > 0) {
+    ctx.fillStyle = '#ffe66b';
+    const top = -40 * 2 * (1 - 0.55 * Math.min(1, f.smashT / 24)) - 18;
+    for (let i = 0; i < 3; i++) {
+      const a = t * 9 + (i * TAU) / 3;
+      star(ctx, Math.cos(a) * 40, top + Math.sin(a) * 8, 9, a);
+    }
+  }
   if (f.state === 'stunned') {
     ctx.fillStyle = '#ffe66b';
     for (let i = 0; i < 3; i++) {

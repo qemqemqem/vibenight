@@ -220,6 +220,15 @@ function handleEvents() {
         break;
       case 'throw': sfx.swing(true); break;
       case 'boom': fx.comet(e.x, e.y); sfx.boom(); shake(10); break;
+      case 'headstomp':
+        fx.ring(e.x, e.y + 4, 20, '#fff1c4', 320, 0.3, 7);
+        fx.sparkle(e.x, e.y, '#ffe66b', 8);
+        fx.word(e.x, e.y - 70, 'BONK!', '#ffe66b', 46);
+        sfx.stomp();
+        shake(6);
+        if (e.v.playerId) vn.vibrate(e.v.playerId, 90);
+        if (e.a.playerId) vn.vibrate(e.a.playerId, 30);
+        break;
       case 'powerEnd': fx.puff(e.f.x, e.f.y - 40, 'rgba(255,230,120,0.8)'); break;
     }
   }

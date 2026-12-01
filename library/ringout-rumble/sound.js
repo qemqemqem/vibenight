@@ -150,6 +150,13 @@ export const sfx = {
     osc({ f0: 80, f1: 30, dur: 0.6, gain: 0.45 });
     burst({ dur: 0.6, freq: 900, q: 0.5, gain: 0.3, type: 'lowpass', sweep: 100 });
   },
+  // head stomp: a squishy thump and a springy boing
+  stomp() {
+    if (!ok()) return;
+    osc({ f0: 160, f1: 60, dur: 0.12, gain: 0.35 });
+    burst({ dur: 0.08, freq: 500, q: 0.8, gain: 0.15, type: 'lowpass' });
+    osc({ type: 'square', f0: 220, f1: 880, dur: 0.18, gain: 0.04, when: 0.04 });
+  },
   pickup(kind) {
     if (!ok()) return;
     const notes = kind === 'heal' ? [660, 880, 1175] : kind === 'power' ? [523, 784, 1047, 1568] : [440, 660];

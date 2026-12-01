@@ -108,3 +108,10 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 
 #react-hint { font-size: 0.85em; color: var(--accent2); font-weight: 700; margin: -0.2em 0 0.4em; text-align: center; }
 #reacts.live .react button { border-color: var(--accent2); box-shadow: 0 0 12px rgba(77, 216, 255, 0.25); }
+
+/* ---- library header: back on the left, Newest / Liked switch ---- */
+.libhead { justify-content: flex-start !important; gap: 0.6em; }
+.libhead .back { font-size: 1.05em; color: var(--fg); padding-left: 0; }
+.seg { display: flex; gap: 0.4em; margin: 0 0 0.9em; background: var(--panel); padding: 0.3em; border-radius: 12px; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 0.55em; border-radius: 9px; color: var(--dim); font-weight: 700; }
+.seg button.on { background: var(--panel2); color: var(--fg); }

@@ -162,15 +162,26 @@ function setState(s) {
 }
 
 // ---- remote buttons --------------------------------------------------------------
+// What this phone liked, kept on the phone: 👍 / 😍 ratings and 🔥 reactions.
+const likes = JSON.parse(store.get('vn.likes') ?? '{}');   // slug → true
+function noteLike(slug, liked) {
+  if (!slug) return;
+  if (liked) likes[slug] = true; else delete likes[slug];
+  store.set('vn.likes', JSON.stringify(likes));
+}
 for (const b of document.querySelectorAll('[data-rate]')) {
   b.addEventListener('click', () => {
     mine.rate = b.dataset.rate;
     net.send({ t: 'rate', v: mine.rate });
+    noteLike(state?.play?.slug, mine.rate !== 'down');
     setState(state);
   });
 }
 for (const b of document.querySelectorAll('[data-react]')) {
-  b.addEventListener('click', () => net.send({ t: 'react', e: b.dataset.react }));
+  b.addEventListener('click', () => {
+    net.send({ t: 'react', e: b.dataset.react });
+    if (b.dataset.react === '🔥') noteLike(state?.play?.slug, true);
+  });
 }
 $('#skip').addEventListener('click', () => { mine.skip = true; net.send({ t: 'skip' }); setState(state); });
 $('#linger').addEventListener('click', () => { mine.linger = true; net.send({ t: 'linger' }); setState(state); });
@@ -200,19 +211,29 @@ function renderSettings() {
 bindSettingsForm($('#settings-form'), patch => net.send({ t: 'settings', patch }));
 
 // ---- library sheet -----------------------------------------------------------
+let libFilter = 'newest';
 $('#pick').addEventListener('click', () => { renderLibrary(); $('#library').classList.remove('hidden'); });
+$('#lib-filter').addEventListener('click', e => {
+  const b = e.target.closest('[data-filter]');
+  if (!b) return;
+  libFilter = b.dataset.filter;
+  for (const x of document.querySelectorAll('#lib-filter button')) x.classList.toggle('on', x === b);
+  renderLibrary();
+});
 $('#lib-close').addEventListener('click', () => $('#library').classList.add('hidden'));
 
 // Image-forward cards: thumbnail (or a generated gradient), title over it, small tags.
 function renderLibrary() {
   // newest first: by when each piece was last built
-  const list = [...pieces].sort((a, b) => (b.valid - a.valid) || ((b.updatedAt ?? 0) - (a.updatedAt ?? 0)) || a.title.localeCompare(b.title));
+  let list = [...pieces].sort((a, b) => (b.valid - a.valid) || ((b.updatedAt ?? 0) - (a.updatedAt ?? 0)) || a.title.localeCompare(b.title));
+  if (libFilter === 'liked') list = list.filter(p => likes[p.slug]);
   const kindsOn = state?.kinds ?? { vibe: true, toy: true, game: true };
   $('#lib-count').textContent = `${list.filter(p => p.valid && !p.hidden).length} pieces`;
   $('#lib-list').innerHTML = list.map(p => {
     const kindTag = { vibe: '<span class="tag">👀 Vibe</span>', toy: '<span class="tag on">🧸 Toy</span>', game: '<span class="tag game">🎮 Game</span>' }[p.kind] ?? '';
     const tags = [kindTag];
-    if (p.kind && kindsOn[p.kind] === false) tags.push('<span class="tag bad">off right now</span>');
+    if (p.enabled === false) tags.push('<span class="tag bad">🚧 work in progress</span>');
+    else if (p.kind && kindsOn[p.kind] === false) tags.push('<span class="tag bad">off right now</span>');
     if (p.players) {
       tags.push(p.players.join === 'anytime'
         ? '<span class="tag">drop-in</span>'
@@ -229,7 +250,7 @@ function renderLibrary() {
       ? `<img src="${esc(piecesOrigin)}/library/${esc(p.slug)}/${esc(p.thumb)}?v=${esc(p.version)}" alt="" loading="lazy">`
       : `<div class="ph" style="background:${gradientFor(p.slug)}">${esc(initials(p.title))}</div>`;
     const acts = [];
-    if (p.valid && !p.hidden) acts.push(`<button class="primary" data-q="${esc(p.slug)}">▶ Play next</button>`);
+    if (p.valid && !p.hidden && p.enabled !== false) acts.push(`<button class="primary" data-q="${esc(p.slug)}">▶ Play next</button>`);
     if (admin && p.valid) acts.push(`<button data-play="${esc(p.slug)}">⚡ Now</button>`);
     if (admin) acts.push(p.hidden ? `<button data-unhide="${esc(p.slug)}">Unhide</button>` : `<button data-hide="${esc(p.slug)}">Hide</button>`);
     const desc = p.valid ? esc(p.description) : `⚠️ ${esc(p.errors.join('; '))}`;
@@ -238,7 +259,9 @@ function renderLibrary() {
       <div class="tags">${tags.join('')}${st}</div>
       <div class="d">${desc}</div>
       <div class="acts">${acts.join('')}</div></li>`;
-  }).join('') || '<li class="empty">The library is empty — be the first to add something!</li>';
+  }).join('') || (libFilter === 'liked'
+    ? '<li class="empty">Nothing yet. Rate a piece 👍 or 😍, or send it a 🔥, and it shows up here.</li>'
+    : '<li class="empty">The library is empty — be the first to add something!</li>');
 }
 
 function ago(ms) {

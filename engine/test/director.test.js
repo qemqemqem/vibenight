@@ -440,3 +440,29 @@ test('idle reason says why nothing plays', () => {
   d.updateSettings({ playGames: false });
   assert.equal(d.publicState().idleReason, 'filtered');
 });
+
+test('enabled: false keeps a piece out of rotation and the queue, but the host can still play it', () => {
+  const { d, step } = setup([piece('done'), piece('wip', { enabled: false })]);
+  d.phoneConnected('p1');
+  assert.deepEqual(d.eligible().map(p => p.slug), ['done']);
+  assert.equal(d.enqueue('p1', 'wip'), false);
+  d.tick();
+  assert.equal(d.play.slug, 'done');
+  d.admin('play', 'wip'); step(4);
+  assert.equal(d.play.slug, 'wip');
+});
+
+test('pinning a piece from the projector library holds it, loops it, and unpinning resumes rotation', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b', { seconds: 30 }), piece('g', { ends: 'self' })]);
+  d.tick(); step(0.1);
+  d.admin('pin', 'g'); step(4); step(0.1);
+  assert.equal(d.play.slug, 'g');
+  assert.equal(d.publicState().pinned, 'g');
+  step(400);
+  assert.equal(d.phase, 'playing', 'no time limit while pinned');
+  d.pieceEnded(d.play.playId, { winner: 'x' }); step(4); step(0.1);
+  assert.equal(d.play.slug, 'g', 'a pinned game starts again when it ends');
+  d.admin('unpin');
+  d.pieceEnded(d.play.playId, null); step(4);
+  assert.notEqual(d.play.slug, 'g');
+});

@@ -50,6 +50,11 @@ async function smokeOne(browser, slug, { libraryDir, seconds, shots, log }) {
     if (!piece) { problems.push(`no folder library/${slug}`); return result; }
     if (!piece.manifest) { problems.push(...piece.errors.map(e => `vibe.yaml: ${e}`)); return result; }
     const m = piece.manifest;
+    if (m.enabled === false) {
+      warnings.push('skipped: enabled: false (it stays out of rotation until you turn it on, and gets checked then)');
+      log('  skipped (enabled: false)');
+      return result;
+    }
     const custom = m.controller.endsWith('.html');
 
     if (m.players) {

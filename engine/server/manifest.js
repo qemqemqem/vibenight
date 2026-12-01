@@ -16,7 +16,7 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,40}$/;
 export const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 const KEYS = [
-  'title', 'author', 'description', 'kind',
+  'title', 'author', 'description', 'kind', 'enabled',
   'ends', 'seconds',
   'players', 'controller', 'buttons', 'intro', 'reactions',
   'editors', 'entry', 'tags', 'notes',
@@ -52,6 +52,13 @@ export function validateManifest(raw) {
   m.title = text(raw.title, 'title', 60, errors, true);
   m.description = text(raw.description, 'description', 280, errors, true);
   m.author = login(raw.author, 'author', errors);
+
+  // enabled: false takes a piece out of rotation while you work on it
+  m.enabled = raw.enabled ?? true;
+  if (typeof m.enabled !== 'boolean') {
+    errors.push('enabled must be true or false');
+    m.enabled = true;
+  }
 
   m.ends = raw.ends ?? 'timer';
   if (!['timer', 'self'].includes(m.ends)) {

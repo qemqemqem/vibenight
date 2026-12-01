@@ -78,7 +78,14 @@
 
   <!-- library picker -->
   <section id="library" class="sheet hidden">
-    <header><div><div class="label">Library</div><div id="lib-count" class="sub"></div></div><button id="lib-close" class="ghost">Done</button></header>
+    <header class="libhead">
+      <button id="lib-close" class="ghost back">← Back</button>
+      <div><div class="label">Library</div><div id="lib-count" class="sub"></div></div>
+    </header>
+    <div class="seg" id="lib-filter">
+      <button data-filter="newest" class="on">Newest</button>
+      <button data-filter="liked">👍 Liked by me</button>
+    </div>
     <ul id="lib-list"></ul>
   </section>
 

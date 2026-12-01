@@ -14,6 +14,7 @@ const autostart = params.has('autostart');
 const qrParam = params.has('qr');   // ?qr=1 forces the QR code on for this screen
 let settings = null;
 let settingsSchema = null;
+let pieces = [];
 
 const $ = sel => document.querySelector(sel);
 const stage = $('#stage');
@@ -24,7 +25,7 @@ let state = null;
 let serverOffset = 0;           // serverNow - Date.now()
 let joinUrl = '';
 let piecesOrigin = '';
-let primary = false;
+let primary = false;  // the lead projector reports results and errors (every screen shows the piece)
 let started = false;
 
 // The live piece:
@@ -46,7 +47,12 @@ function onMessage(m) {
       $('#qr .url').textContent = joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
       if (started) net.send({ t: 'hostReady' });
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
+      pieces = m.pieces ?? [];
       setState(m.state);
+      break;
+    case 'library':
+      pieces = m.pieces;
+      if (!$('#hostlib').classList.contains('hidden')) renderHostLib();
       break;
     case 'settings':
       settings = m.settings;
@@ -110,7 +116,7 @@ function mount(p) {
   el.className = 'entering';
   el.allow = 'autoplay; fullscreen; gamepad; accelerometer; gyroscope';
   el.sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
-  el.src = `${piecesOrigin}/library/${p.slug}/${p.entry}?play=${p.playId}&v=${p.version}`;
+  el.src = `${piecesOrigin}/library/${p.slug}/${p.entry}?play=${p.playId}&seed=${p.seed}&v=${p.version}`;
   stage.appendChild(el);
   lastRects = '';
   frame = {
@@ -397,6 +403,10 @@ function floatReaction(e, name) {
 function qrShown() { return qrParam || !!state?.showQr; }
 function toggleQr() { net.send({ t: 'settings', patch: { showQr: !state?.showQr } }); }
 function syncControls() {
+  const pinned = !!state?.pinned;
+  document.body.classList.toggle('pinned', pinned);
+  $('#unpin').classList.toggle('hidden', !pinned);
+  $('#hostlib-rotation').classList.toggle('hidden', !pinned);
   $('#toggle-qr').classList.toggle('on', qrShown());
   $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
 }
@@ -414,6 +424,42 @@ function closeMaster() {
   $('#master').classList.add('hidden');
   document.body.classList.remove('master');
 }
+// ---- library: pick what plays (pinned until you pick another or go back to rotation)
+const KIND_ICON = { vibe: '👀 Vibe', toy: '🧸 Toy', game: '🎮 Game' };
+function renderHostLib() {
+  const list = pieces.filter(p => p.valid).sort((a, b) => a.title.localeCompare(b.title));
+  $('#hostlib-grid').innerHTML = list.map(p => {
+    const art = p.thumb
+      ? `style="background-image:url('${esc(piecesOrigin)}/library/${esc(p.slug)}/${esc(p.thumb)}?v=${esc(p.version)}')">`
+      : `style="background:linear-gradient(135deg,#3b1f6e,#0f4c5c)">${esc(p.title.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase())}`;
+    const now = state?.play?.slug === p.slug ? ' now' : '';
+    const extra = [KIND_ICON[p.kind] ?? '', p.players ? (p.players.join === 'anytime' ? 'drop-in' : `${Math.max(1, p.players.min)}–${p.players.max} players`) : '', p.enabled === false ? '🚧 WIP' : '']
+      .filter(Boolean).join(' · ');
+    return `<button class="lcard${now}" data-pin="${esc(p.slug)}"><div class="art" ${art}</div>
+      <div class="meta"><b>${esc(p.title)}</b><small>@${esc(p.author)} · ${esc(extra)}</small></div></button>`;
+  }).join('') || '<p>The library is empty.</p>';
+}
+function openHostLib() {
+  renderHostLib();
+  $('#hostlib').classList.remove('hidden');
+  document.body.classList.add('libopen');
+}
+function closeHostLib() {
+  $('#hostlib').classList.add('hidden');
+  document.body.classList.remove('libopen');
+}
+$('#open-library').addEventListener('click', () => ($('#hostlib').classList.contains('hidden') ? openHostLib() : closeHostLib()));
+$('#hostlib-close').addEventListener('click', closeHostLib);
+$('#hostlib-grid').addEventListener('click', e => {
+  const b = e.target.closest('[data-pin]');
+  if (!b) return;
+  net.send({ t: 'admin', a: 'pin', slug: b.dataset.pin });
+  closeHostLib();
+});
+const unpin = () => { net.send({ t: 'admin', a: 'unpin' }); closeHostLib(); };
+$('#unpin').addEventListener('click', unpin);
+$('#hostlib-rotation').addEventListener('click', unpin);
+
 $('#open-master').addEventListener('click', toggleMaster);
 $('#master-close').addEventListener('click', closeMaster);
 $('#toggle-qr').addEventListener('click', toggleQr);
@@ -438,7 +484,8 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });
   else if (e.key === 'q') toggleQr();
   else if (e.key === 's') toggleMaster();
-  else if (e.key === 'Escape') closeMaster();
+  else if (e.key === 'l') ($('#hostlib').classList.contains('hidden') ? openHostLib() : closeHostLib());
+  else if (e.key === 'Escape') { closeMaster(); closeHostLib(); }
   else if (e.key === 'r' && frame) {
     const src = frame.el.src;
     frame.el.src = 'about:blank';

@@ -86,6 +86,8 @@ reason; fix it and push again.
   folder: remixing is encouraged.
 - **Say what it is.** `kind: vibe` (just watch), `toy` (drop in and play) or
   `game` (players and a winner). The host can choose which kinds play.
+- **Still working on it?** `enabled: false` keeps it out of rotation, so you can
+  merge work in progress and turn it on when it's ready.
 - **It has to run.** CI loads your piece in a headless projector with fake
   players. It must start, not crash, not freeze, and not be a black screen.
 - **Be original, and keep it fun for the room.** Make your own games; don't copy existing ones.

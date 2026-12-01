@@ -60,6 +60,7 @@ if (args.sync) {
 }
 
 const server = createVibeServer({
+  bind: env.BIND ?? '0.0.0.0',   // 127.0.0.1 behind a reverse proxy
   port: Number(env.PORT ?? 7070),
   piecesPort: Number(env.PIECES_PORT ?? 7071),
   publicUrl: env.PUBLIC_URL ?? null,

@@ -36,9 +36,18 @@
 
   <!-- host controls: appear when the mouse moves -->
   <div id="host-controls">
+    <button id="open-library" title="Library: pick what plays (L)">📚</button>
     <button id="open-master" title="Settings (S)">⚙️</button>
     <button id="toggle-qr" title="Join QR code (Q)">QR</button>
+    <button id="unpin" class="hidden" title="Back to rotation">↩ Back to rotation</button>
   </div>
+  <section id="hostlib" class="hidden">
+    <header>
+      <div><div class="label">Library</div><div class="sub">Pick what plays. It stays on screen until you pick another or go back to rotation.</div></div>
+      <div class="hostlib-actions"><button id="hostlib-rotation" class="hidden">↩ Back to rotation</button><button id="hostlib-close" title="Close (Esc)">✕</button></div>
+    </header>
+    <div id="hostlib-grid"></div>
+  </section>
   <aside id="master" class="hidden">
     <header><div><div class="label">Settings</div><div class="sub">Live, and saved</div></div><button id="master-close" title="Close (Esc)">✕</button></header>
     <div id="master-form"></div>
@@ -49,7 +58,7 @@
     <div class="gate-inner">
       <div class="logo">vibe<span>night</span></div>
       <button id="go">Click to start (turns on sound)</button>
-      <div class="gate-help">Keys: → next · P pause · H hide current · R reload · Q QR code · S settings</div>
+      <div class="gate-help">Keys: → next · P pause · H hide current · R reload · L library · Q QR code · S settings</div>
     </div>
   </div>
 

@@ -85,6 +85,8 @@ kind: game         # vibe | toy | game, for the projector's Vibes / Toys / Games
                    #   toy  = interactive, drop in and play, no winning
                    #   game = players, usually a winner
                    # Leave it out and it's inferred (no controller → vibe; a lobby or ends: self → game; else toy).
+enabled: true      # false = out of rotation while you work on it (it merges without the smoke test,
+                   # shows as 🚧 in the library, and only plays from npm run dev or the host's library)
 
 # How long it stays on screen
 ends: timer        # timer: the engine moves on after `seconds` (default)
@@ -220,7 +222,9 @@ vn.audio();                         // shared AudioContext, already resumed
 vn.audioOut;                        // master bus (gain → limiter → speakers): connect your sounds HERE, not to
                                     // ctx.destination, so a room full of players can't blow the speakers
 vn.tone(440, 0.1, { type: 'square', gain: 0.15, slide: 880 });   // quick synth blip
-vn.rng(42);                         // seeded random → () => [0, 1); vn.rng() seeds from the clock
+vn.random();                        // [0, 1) for GAME DECISIONS (question order, maps, who goes first): the same
+                                    // sequence on every projector, so several screens stay in step
+vn.rng(42);                         // your own seeded stream → () => [0, 1); vn.rng() uses the play's seed
 vn.palette;                         // the 12 player colours (they repeat after 12 players);
                                     // players also carry p.colorName ('red', 'blue', …)
 vn.progress();                      // 0..1 through the run: use this for an on-screen countdown,
@@ -267,6 +271,12 @@ Rules of thumb:
 
   `vn.overlays` gives the live rectangles. The top-left and top-centre are yours.
 - **Players come and go.** A player whose phone has been gone for 20 s leaves (`onLeave`).
+- **Several projectors can show you at once**, each running its own copy of
+  your piece with the same player input. `Math.random` is seeded per play and
+  `vn.random()` is identical everywhere, so random choices match. Use
+  `vn.random()` for decisions, because animation code that also calls
+  `Math.random` can make the copies' sequences differ. Phones and results
+  follow the first projector opened.
 
 ## Libraries
 

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Trivia Sprint</title>
+<link rel="stylesheet" href="/sdk/padkit.css">
+<style>
+  :root { --lime: #c8ff3d; --coral: #ff6b57; --ink: #f7f5ff; --dim: #b3acd6; --night: #0d0a24; }
+  html, body { background: var(--night); color: var(--ink); }
+  #top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px 4px; font-size: 13px;
+    font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+  #top b { color: var(--ink); }
+  #view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 6px 12px 14px; }
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 0 10px; }
+  .big { font-size: clamp(44px, 16vw, 76px); font-weight: 900; font-style: italic; line-height: 1; }
+  .mid { font-size: clamp(20px, 6.5vw, 30px); font-weight: 900; line-height: 1.15; }
+  .small { font-size: 15px; color: var(--dim); font-weight: 600; line-height: 1.35; }
+  .slab { display: inline-block; padding: 0.08em 0.4em 0.12em; transform: skewX(-10deg); background: var(--c, var(--lime)); color: #140f2c;
+    font-weight: 900; font-style: italic; text-transform: uppercase; }
+  .q { font-size: clamp(15px, 4.4vw, 19px); font-weight: 700; line-height: 1.25; }
+  .bar { height: 8px; background: rgba(255, 255, 255, 0.12); transform: skewX(-20deg); overflow: hidden; flex: none; }
+  .bar i { display: block; height: 100%; background: var(--lime); transform-origin: left; }
+  .bar.hurry i { background: var(--coral); }
+  .opts { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 9px; }
+  .opt { flex: 1; min-height: 0; display: flex; align-items: center; gap: 12px; border: 0; padding: 0 22px 0 12px; background: var(--c);
+    color: #140f2c; font-weight: 800; font-size: clamp(16px, 5.4vw, 24px); line-height: 1.15; text-align: left;
+    clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); transition: transform 0.08s, opacity 0.3s, filter 0.3s; }
+  .opt b { flex: none; width: 42px; height: 42px; display: grid; place-items: center; background: rgba(13, 10, 36, 0.85); color: var(--c);
+    transform: skewX(-10deg); font-size: 21px; font-weight: 900; margin-left: 4px; }
+  .opt:active { transform: scale(0.97); }
+  .opt.off { opacity: 0.2; filter: saturate(0.2); }
+  .opt.mine { outline: 4px solid var(--ink); outline-offset: -4px; }
+  .opt.right { filter: drop-shadow(0 0 10px var(--c)); }
+  .locked { font-size: 15px; font-weight: 800; color: var(--dim); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.08);
+    font-size: 13px; font-weight: 800; color: var(--ink); animation: pop 0.3s cubic-bezier(.2,1.6,.4,1); }
+  .pill i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .pick { padding: 14px 18px; min-width: 70%; font-size: clamp(18px, 6vw, 26px); text-transform: none; }
+  .good { color: var(--lime); }
+  .bad { color: var(--coral); }
+  .pulse { animation: pulse 1.4s ease-in-out infinite; }
+  .score { font-size: 17px; font-weight: 800; }
+  @keyframes pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes pulse { 50% { opacity: 0.5; } }
+  @keyframes slam { from { transform: scale(1.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .slam { animation: slam 0.35s cubic-bezier(.2,1.4,.4,1) both; }
+  .slab.slam { animation-name: slamskew; }
+  @keyframes slamskew { from { transform: skewX(-10deg) scale(1.8); opacity: 0; } to { transform: skewX(-10deg) scale(1); opacity: 1; } }
+</style>
+</head>
+<body>
+<div id="top"><span id="where"></span><span id="mine"></span></div>
+<div id="view"></div>
+<script type="module">
+  import vnc from '/sdk/controller.js';
+  import { playerColor } from '/sdk/padkit.js';
+
+  const LETTERS = ['A', 'B', 'C', 'D'];
+  const COLORS = ['#ff6b57', '#22c8b4', '#ffbe2e', '#9d7bff'];
+  const view = document.getElementById('view');
+  const where = document.getElementById('where');
+  const mineEl = document.getElementById('mine');
+
+  playerColor();
+  let S = { s: 'lobby' };     // latest snapshot from the big screen
+  let picked = null;           // { qi, c }: our own tap, shown before the screen confirms it
+  let deadline = 0;            // local clock time the answer window closes
+  let engaged = false;         // answered recently, so keep the engine's idle timer happy between questions
+  let rendered = '';
+  let bootAt = performance.now();
+
+  const h = (tag, cls = '', text = '') => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== '') e.textContent = text;
+    return e;
+  };
+  const fmt = n => Math.round(n || 0).toLocaleString('en-US');
+  const ord = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+  const buzz = ms => { if (performance.now() - bootAt > 800) vnc.vibrate(ms); };   // not for replayed messages
+
+  vnc.onReady(() => vnc.send({ t: 'hello' }));
+  vnc.onMessage(d => {
+    if (!d || typeof d.s !== 'string') return;
+    const prev = S;
+    S = d;
+    if (S.s === 'question') {
+      deadline = performance.now() + (S.ends ?? 0);
+      if (S.mine == null && !(picked && picked.qi === S.qi)) engaged = false;   // a new question: answer it to stay "in"
+    }
+    if (S.s === 'ready') engaged = true;
+    if (S.s === 'podium' || S.s === 'lobby') engaged = false;
+    if (S.s === 'reveal' && prev.s !== 'reveal' && S.res) buzz(S.res.ok ? 60 : 160);
+    render();
+  });
+
+  // Between questions nobody touches anything, so tell the engine we're still here.
+  setInterval(() => { if (engaged) vnc.alive(); }, 3000);
+
+  function choose(i) {
+    if (S.s !== 'question' || S.mine != null || (picked && picked.qi === S.qi)) return;
+    picked = { qi: S.qi, c: i };
+    engaged = true;
+    vnc.send({ t: 'pick', q: S.qi, c: i });
+    buzz(30);
+    render(true);
+  }
+
+  function myChoice() {
+    if (S.mine != null) return S.mine;
+    return picked && picked.qi === S.qi ? picked.c : null;
+  }
+
+  function header() {
+    if (S.qi && S.s !== 'lobby' && S.s !== 'podium') {
+      where.innerHTML = '';
+      where.append(S.final ? 'Final question' : 'Question ', ...(S.final ? [] : [h('b', '', String(S.qi)), ` / ${S.n}`]));
+    } else where.textContent = 'Trivia Sprint';
+    mineEl.textContent = S.score != null && S.s !== 'lobby' ? `${fmt(S.score)} pts` : '';
+  }
+
+  function render(force = false) {
+    header();
+    // While the answer buttons are up, only a new question redraws them (lock-in updates just move the timer).
+    const key = S.s === 'question' && myChoice() == null ? `opts:${S.qi}` : JSON.stringify([S, myChoice()]);
+    if (!force && key === rendered) return;
+    rendered = key;
+    view.replaceChildren();
+    const box = h('div', 'center');
+    switch (S.s) {
+      case 'lobby': {
+        box.append(h('div', 'big', '🏁'), h('div', 'mid', "You're in!"),
+          h('div', 'small', 'Questions appear on the big screen. Tap the right answer here, fast. Quicker answers and streaks score more.'));
+        break;
+      }
+      case 'ready':
+        box.append(h('div', 'big slam', 'Get set…'), h('div', 'small', 'First question coming up'));
+        break;
+      case 'category': {
+        const slab = h('div', 'mid slab slam', S.cat?.name ?? '');
+        slab.style.setProperty('--c', S.cat?.color ?? '#c8ff3d');
+        box.append(h('div', 'big', S.cat?.emoji ?? '❓'), slab);
+        if (S.final) box.append(h('div', 'mid good', '⚡ Double points ⚡'));
+        break;
+      }
+      case 'question': {
+        const mine = myChoice();
+        if (mine == null) { renderOptions(); return; }
+        box.append(h('div', 'small', '🔒 Locked in'), optionSlab(mine), h('div', 'small pulse', 'Waiting for the others…'));
+        box.append(lockedList());
+        break;
+      }
+      case 'judging': {
+        const mine = myChoice();
+        if (mine == null) box.append(h('div', 'big', '⌛'), h('div', 'mid bad', "Time's up!"));
+        else box.append(h('div', 'big pulse', '🥁'), h('div', 'mid', 'And the answer is…'), optionSlab(mine));
+        break;
+      }
+      case 'reveal': {
+        const r = S.res;
+        if (r?.ok) {
+          box.append(h('div', 'big good slam', `✅ +${fmt(r.pts)}`));
+          const bits = [`${r.t.toFixed(1)}s`];
+          if (r.streak >= 2) bits.push(`🔥 ${r.streak} in a row${r.bonus ? ` (+${fmt(r.bonus)})` : ''}`);
+          box.append(h('div', 'mid', bits.join(' · ')));
+        } else {
+          box.append(h('div', 'big bad slam', r?.ok === false ? '❌' : '⌛'), h('div', 'mid', r?.ok === false ? 'Not quite!' : 'Too slow!'));
+          if (r?.broke >= 2) box.append(h('div', 'small', `Your ${r.broke}-streak ends here`));
+          box.append(h('div', 'small', 'The answer was'), optionSlab(S.correct));
+        }
+        if (S.rank) box.append(h('div', 'score', `${fmt(S.score)} pts · ${ord(S.rank)} of ${S.of}`));
+        break;
+      }
+      case 'podium': {
+        const medal = ['🏆', '🥈', '🥉'][S.rank - 1] ?? '🏁';
+        box.append(h('div', 'big slam', medal),
+          h('div', 'mid', S.rank === 1 ? (S.of > 1 ? 'You win!' : 'Finished!') : `${ord(S.rank)} of ${S.of}`),
+          h('div', 'score', `${fmt(S.score)} pts`),
+          h('div', 'small', `${S.right} of ${S.asked} right · best streak ${S.best}`));
+        break;
+      }
+      default:
+        box.append(h('div', 'mid', 'Trivia Sprint'));
+    }
+    view.append(box);
+  }
+
+  function optionSlab(i) {
+    const s = h('div', 'mid slab pick', `${LETTERS[i]} · ${S.answers?.[i] ?? ''}`);
+    s.style.setProperty('--c', COLORS[i]);
+    return s;
+  }
+
+  function lockedList() {
+    const wrap = h('div', 'locked');
+    const list = S.locked ?? [];
+    wrap.append(h('div', '', `${list.length} of ${S.total ?? list.length} locked in`));
+    const row = h('div', 'locked');
+    for (const p of list) {
+      const pill = h('span', 'pill');
+      const dot = h('i');
+      dot.style.background = p.c;
+      pill.append(dot, p.n);
+      row.append(pill);
+    }
+    const col = h('div');
+    col.style.cssText = 'display:flex;flex-direction:column;gap:8px;align-items:center';
+    col.append(wrap, row);
+    return col;
+  }
+
+  let bar = null;
+  function renderOptions() {
+    view.append(h('div', 'q', S.text ?? ''));
+    bar = h('div', 'bar');
+    bar.append(h('i'));
+    view.append(bar);
+    const opts = h('div', 'opts');
+    (S.answers ?? []).forEach((text, i) => {
+      const b = h('button', 'opt');
+      b.style.setProperty('--c', COLORS[i]);
+      b.append(h('b', '', LETTERS[i]), h('span', '', text));
+      b.addEventListener('pointerdown', e => { e.preventDefault(); choose(i); });
+      opts.append(b);
+    });
+    view.append(opts);
+  }
+
+  (function tick() {
+    requestAnimationFrame(tick);
+    if (!bar || !bar.isConnected) return;
+    const left = Math.max(0, deadline - performance.now());
+    bar.firstChild.style.transform = `scaleX(${(left / (S.win || 12000)).toFixed(4)})`;
+    bar.classList.toggle('hurry', left < 3500);
+  })();
+
+  render();
+
+  // Opened directly in a browser: show a sample question so the page can be styled.
+  if (!vnc.inPhone) {
+    bootAt = -1e9;
+    S = { s: 'question', qi: 3, n: 9, final: false, cat: { name: 'Animals', emoji: '🐾', color: '#ffd23f' },
+      text: 'How many hearts does an octopus have?', answers: ['2', '3', '8', '1'], ends: 12000, win: 12000, locked: [{ n: 'Ada', c: '#ff5d5d' }], total: 3, score: 1650, rank: 2, of: 3 };
+    deadline = performance.now() + 12000;
+    render(true);
+  }
+</script>
+</body>
+</html>

@@ -12,7 +12,6 @@ const LETTERS = ['A', 'B', 'C', 'D'];
 const COLORS = ['#ff6b57', '#22c8b4', '#ffbe2e', '#9d7bff'];
 const LIME = '#c8ff3d';
 const KUDO_COLORS = ['#c8ff3d', '#ffbe2e', '#4dd8ff', '#ff8fd0', '#3ee6c8'];
-const RECENT_KEY = 'trivia-sprint.recent';
 const ABORT = Symbol('abort');
 
 const $ = s => document.querySelector(s);
@@ -23,12 +22,15 @@ function h(tag, cls = '', text = '') {
   return e;
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Two random streams. Game decisions (which questions, answer order) use vn.random(), which is the same on every
+// projector showing this play, so their copies of the piece ask the same quiz. Looks (streaks, confetti, the lobby
+// demo) use `rand`, which they draw from at frame-rate-dependent moments, so it must never feed a decision.
 const rand = vn.rng();
-const pickOne = arr => arr[Math.floor(rand() * arr.length)];
-function shuffle(arr) {
+const pickOne = (arr, r = rand) => arr[Math.floor(r() * arr.length)];
+function shuffle(arr, r = rand) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
+    const j = Math.floor(r() * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
@@ -125,37 +127,28 @@ function answer(id, qi, choice) {
 }
 
 // ---- questions -----------------------------------------------------------------
-function loadRecent() {
-  try { return new Set(JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')); } catch { return new Set(); }
-}
-function saveRecent(list) {
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(-50))); } catch { /* storage may be blocked */ }
-}
-
 // Every category once (in a random order), then extras, never the same category twice in a row.
-function chooseQuestions(n) {
-  const recent = loadRecent();
+// No per-browser "recently asked" memory: it made each projector pick a different quiz.
+function chooseQuestions(n, r) {
   const byCat = {};
   for (const q of BANK) (byCat[q.c] ??= []).push(q);
-  for (const k of Object.keys(byCat)) {
-    byCat[k] = [...shuffle(byCat[k].filter(q => !recent.has(q.q))), ...shuffle(byCat[k].filter(q => recent.has(q.q)))];
-  }
-  const cats = shuffle(Object.keys(byCat));
+  for (const k of Object.keys(byCat)) byCat[k] = shuffle(byCat[k], r);
+  const cats = shuffle(Object.keys(byCat), r);
   const order = cats.slice(0, n);
-  while (order.length < n) order.push(pickOne(cats.filter(k => k !== order.at(-1) && byCat[k].length > 1)));
-  const chosen = order.map(k => byCat[k].shift());
-  saveRecent([...recent, ...chosen.map(q => q.q)]);
-  return chosen;
+  while (order.length < n) order.push(pickOne(cats.filter(k => k !== order.at(-1) && byCat[k].length > 1), r));
+  return order.map(k => byCat[k].shift());
 }
 
-// Picked up front so the lobby's warm-up questions never spoil the real ones.
-const PLAN = chooseQuestions(PLANNED);
-const WARMUPS = BANK.filter(q => !PLAN.includes(q));
-
-function prepare(raw) {
-  const order = shuffle([0, 1, 2, 3]);
+function prepare(raw, r = rand) {
+  const order = shuffle([0, 1, 2, 3], r);
   return { text: raw.q, answers: order.map(i => raw.a[i]), correct: order.indexOf(0), cat: CATEGORIES[raw.c] };
 }
+
+// The whole quiz, answer order included, is decided here at load, so every projector's copy asks the same one.
+// Picked up front too so the lobby's warm-up questions never spoil the real ones.
+const CHOSEN = chooseQuestions(PLANNED, vn.random);
+const PLAN = CHOSEN.map(q => prepare(q, vn.random));
+const WARMUPS = BANK.filter(q => !CHOSEN.includes(q));
 
 // ---- drawing helpers -----------------------------------------------------------
 function tiles(container, q) {
@@ -580,7 +573,7 @@ function finish(quiet = false) {
 }
 
 async function runGame() {
-  const qs = PLAN.map(prepare);
+  const qs = PLAN;
   G.n = qs.length;
   await getReady();
   for (let i = 0; i < qs.length; i++) {

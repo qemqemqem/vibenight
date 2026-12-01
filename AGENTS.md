@@ -64,14 +64,21 @@ intro:
                        # card: a full-screen title card first · none: just a small title tag
   seconds: 15          # overlay 3–30 (default 15) · card 2–10 (default 5)
   hint: Tilt to steer  # one line on how to play, ≤ 120 chars
+# (shorthand: `intro: card` sets only the style)
 
 # Optional
 editors: [a-friend]    # others who may edit this folder; ["*"] lets anyone
 tags: [particles]
 entry: index.html      # the page to load (default index.html)
+notes: anything        # free text for humans; ignored by the engine
 ```
 
 Unknown keys are errors, so typos surface.
+
+**The intro:** the overlay and the card show your `title`, `@author`,
+`description`, and a how-to-play line (how to join, plus your `hint`). The
+overlay sits in the lower-left over your running piece, and its time counts
+against `seconds`. Afterwards it shrinks to a faint title tag.
 
 **Picking `ends`:** use `timer` for visuals and toys. Use `self` for games with a
 natural end, and call `vn.end({ winner })` when it comes; `seconds` is only the
@@ -97,7 +104,8 @@ vn.pad(p.id);                       // latest pad state, for polling in your loo
 vn.players;                         // players right now
 vn.onStart(({ players }) => { });   // play begins (after any lobby); late registration still fires
 vn.onEnd(() => { });                // about 1 s before you're removed: fade out, stop sounds
-vn.onReact((emoji, name) => { });   // audience emoji reactions
+vn.onReact((emoji, name) => { });   // audience reactions: one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀
+                                    // (the engine already floats each one, with the sender's name, over your piece)
 
 vn.loop((dt, t) => { });            // rAF loop; dt in seconds (capped at 0.1)
 vn.timeLeft();                      // seconds until the engine moves on
@@ -107,7 +115,7 @@ vn.end({ winner: 'Ada', message: 'Photo finish!', scores: [{ name: 'Ada', score:
 
 vn.audio();                         // shared AudioContext, already resumed
 vn.tone(440, 0.1, { type: 'square', gain: 0.15, slide: 880 });   // quick synth blip
-vn.rng(42);                         // seeded random → () => [0, 1)
+vn.rng(42);                         // seeded random → () => [0, 1); vn.rng() seeds from the clock
 vn.palette;                         // the player colours
 vn.ready();                         // REQUIRED, once you're loaded
 ```
@@ -122,7 +130,9 @@ Rules of thumb:
   entered your GitHub login there. An error thrown inside `vn.loop` stops the loop
   and counts as a crash.
 - **Fill the window and handle resizes.** The projector is probably 1920×1080
-  (16:9), but don't assume it. `vn.canvas()` handles this for you.
+  (16:9), but don't assume it. `vn.canvas()` handles this for you. Resizing a
+  canvas resets its context state (transform, `imageSmoothingEnabled`, fonts),
+  so set that state each frame rather than once.
 - **Sound is on.** Keep it reasonable, and stop it in `vn.onEnd`.
 - **No players is normal.** Look good with zero players (attract mode), and
   cope with players joining and leaving at any time.
@@ -178,10 +188,12 @@ Open `http://localhost:7071/library/<slug>/controller.html` directly to build it
 - `vibe.yaml` is valid, the entry file (and controller page) exist, and the size limits hold.
 
 `vibenight/smoke` (engine/ci/smoke.js): loads the piece in a headless projector
-page with fake phones mashing buttons for about 10 s. It fails on: never calling
-`vn.ready()`, uncaught errors, freezing, or a blank screen.
+page with fake phones mashing buttons (and sending the odd reaction) for about
+10 s. It fails on: never calling `vn.ready()`, uncaught errors, freezing, or a
+blank screen (with the engine's overlays hidden).
 
-If both pass, the PR merges itself. A bot comment on the PR explains any failure.
+If both pass, the PR merges itself, usually about 5 minutes after you push. A
+bot comment on the PR explains any failure.
 
 ## Engine layout (for maintainers)
 

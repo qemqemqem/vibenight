@@ -126,7 +126,8 @@ async function smokeOne(browser, slug, { libraryDir, seconds, shots, log }) {
 }
 
 async function screenshot(page) {
-  await page.addStyleTag({ content: '#hud,#card,#toasts,#reactions,#paused{display:none!important}' });
+  // hide every engine overlay so only the piece itself counts
+  await page.addStyleTag({ content: '#info,#votes,.timebar,#result,#card,#qr,#toasts,#reactions,#paused{display:none!important}' });
   await sleep(100);
   const png = await page.screenshot();
   const stddev = await page.evaluate(async b64 => {
@@ -149,7 +150,9 @@ async function screenshot(page) {
   return { png, stddev };
 }
 
-// A fake phone: joins and sends random input.
+const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];
+
+// A fake phone: joins, sends random input and the occasional reaction.
 function bot(port, i, m) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
   const id = `smokebot-${i}-${Math.random().toString(36).slice(2, 8)}`;
@@ -167,17 +170,19 @@ function bot(port, i, m) {
   });
   let t = 0;
   timer = setInterval(() => {
+    // (pad/touch input every tick; an emoji reaction every few seconds to exercise vn.onReact)
     if (ws.readyState !== 1) return;
     t++;
     let d;
     if (m.controller === 'touchpad') {
       d = { type: 'touch', phase: t % 10 === 0 ? 'start' : 'move', x: Math.random(), y: Math.random() };
     } else if (m.controller.endsWith('.html')) {
-      return; // custom controllers send piece-specific data; bots just join and idle
+      d = null; // custom controllers send piece-specific data; bots don't fake it
     } else {
       d = { type: 'pad', x: Math.sin(t / 7 + i), y: Math.cos(t / 11 + i), a: t % 4 < 3, b: t % 13 === 0, buttons: [t % 4 < 3, t % 13 === 0, t % 5 === 0] };
     }
-    ws.send(JSON.stringify({ t: 'in', d }));
+    if (d) ws.send(JSON.stringify({ t: 'in', d }));
+    if (t % 45 === i * 7) ws.send(JSON.stringify({ t: 'react', e: REACTIONS[t % REACTIONS.length] }));
   }, 66);
   return { stop: () => { clearInterval(timer); ws.close(); } };
 }

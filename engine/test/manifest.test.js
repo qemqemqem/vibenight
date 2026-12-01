@@ -108,3 +108,9 @@ test('editors: anyone opens a piece to everyone', () => {
   assert.deepEqual(m.editors, ['*']);
   assert.ok(canEdit(m, 'whoever'));
 });
+
+test('enabled defaults to true and must be a boolean', () => {
+  assert.equal(parseManifest(base).manifest.enabled, true);
+  assert.equal(parseManifest(base + 'enabled: false\n').manifest.enabled, false);
+  assert.ok(parseManifest(base + 'enabled: maybe\n').errors.length);
+});

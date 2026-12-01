@@ -19,6 +19,16 @@ export class Hub {
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
     this.clients = new Set();
     this.statePending = false;
+    this.primary = null;   // the lead projector: the first one started (its piece talks to phones)
+
+    // Keepalive: proxies (Cloudflare) drop idle sockets; dead ones get cleaned up.
+    this.pinger = setInterval(() => {
+      for (const c of this.clients) {
+        if (c.alive === false) { c.ws.terminate(); continue; }
+        c.alive = false;
+        try { c.ws.ping(); } catch { /* closing */ }
+      }
+    }, 25_000);
 
     director.on(ev => {
       if (ev.type === 'state') this.scheduleState();
@@ -45,8 +55,9 @@ export class Hub {
   }
 
   onConnection(ws) {
-    const c = { ws, role: null, phoneId: null, admin: false, hostReady: false, since: Date.now(), msgs: 0, windowStart: Date.now() };
+    const c = { ws, role: null, phoneId: null, admin: false, hostReady: false, since: Date.now(), msgs: 0, windowStart: Date.now(), alive: true };
     this.clients.add(c);
+    ws.on('pong', () => { c.alive = true; });
     ws.on('message', raw => {
       // crude flood control: 200 messages / second per socket
       const t = Date.now();
@@ -209,17 +220,22 @@ export class Hub {
     return out;
   }
 
+  // Every projector shows the piece; the lead (first started, then the next oldest)
+  // is the one whose piece talks to phones and reports results and errors.
   primaryHost() {
-    for (const c of this.clients) if (c.role === 'host' && c.hostReady) return c;
-    return null;
+    if (this.primary && this.clients.has(this.primary) && this.primary.hostReady) return this.primary;
+    this.primary = null;
+    for (const c of this.clients) if (c.role === 'host' && c.hostReady) { this.primary = c; break; }
+    return this.primary;
   }
 
   updateHosts() {
+    const primary = this.primaryHost();
     let n = 0;
     for (const c of this.clients) if (c.role === 'host' && c.hostReady) n++;
     this.director.setHostsReady(n);
     for (const c of this.clients) {
-      if (c.role === 'host') this.send(c, { t: 'primary', primary: c === this.primaryHost() });
+      if (c.role === 'host') this.send(c, { t: 'primary', primary: c === primary });
     }
   }
 
@@ -239,6 +255,7 @@ export class Hub {
     const s = JSON.stringify(msg);
     for (const c of this.clients) if (c.role && c.ws.readyState === 1) c.ws.send(s);
   }
+  // Player input and reactions go to every projector, so every screen plays the same game.
   toHosts(msg) {
     const s = JSON.stringify(msg);
     for (const c of this.clients) if (c.role === 'host' && c.ws.readyState === 1) c.ws.send(s);
@@ -253,6 +270,7 @@ export class Hub {
   }
 
   close() {
+    clearInterval(this.pinger);
     for (const c of this.clients) c.ws.terminate();
     this.wss.close();
   }

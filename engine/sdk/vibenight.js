@@ -25,6 +25,23 @@ const inEngine = window.parent !== window;
 const params = new URLSearchParams(location.search);
 const playId = Number(params.get('play') ?? 0);
 
+// Every screen projecting this play gets the same seed, so their random choices
+// match: Math.random is seeded per play, and vn.random() is a separate stream
+// for game decisions that animation code can't disturb.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const playSeed = params.has('seed') ? Number(params.get('seed')) : Math.floor(Math.random() * 2 ** 31);
+if (params.has('seed')) Math.random = mulberry32(playSeed ^ 0x9e3779b9);
+const decisions = mulberry32(playSeed);
+
 const handlers = { start: [], join: [], leave: [], input: [], end: [], message: [], react: [] };
 const players = new Map();
 const pads = new Map();
@@ -407,8 +424,16 @@ const vn = {
     osc.stop(t + seconds + 0.02);
   },
 
-  /** Seeded random numbers: const r = vn.rng(42); r() → [0, 1). */
-  rng(seed = Date.now()) {
+  /**
+   * Random number in [0, 1) for game decisions (question order, maps, who goes first).
+   * Identical on every screen projecting this play, so they stay in step.
+   */
+  random() { return decisions(); },
+  /** The play's shared seed (same on every screen). */
+  seed: playSeed,
+
+  /** Your own seeded stream: const r = vn.rng(42); r() → [0, 1). Without a seed, the play's seed. */
+  rng(seed = playSeed) {
     let a = seed >>> 0;
     return () => {
       a = (a + 0x6D2B79F5) >>> 0;

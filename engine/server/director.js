@@ -52,6 +52,7 @@ export class Director {
     this.playSeq = 0;
     this.queue = [];               // [{ slug, by, byName }]
     this.planned = null;           // the next shuffle pick, rolled ahead so phones can show it
+    this.pinned = null;            // host picked a piece from the projector's library: it stays, no rotation
     this.history = [];
     this.paused = false;
     this.pausedAt = 0;
@@ -112,6 +113,7 @@ export class Director {
       if (!seen.has(slug)) { this.pieces.delete(slug); this.fresh.delete(slug); }
     }
     this.queue = this.queue.filter(q => this.pieces.has(q.slug));
+    if (this.pinned && !this.pieces.get(this.pinned)?.manifest) this.pinned = null;
     if (this.planned && !this.pieces.get(this.planned)?.manifest) this.planned = null;
     this.emit({ type: 'library' });
     this.changed();
@@ -122,15 +124,18 @@ export class Director {
   }
 
   // anyKind: explicit "play next" requests ignore the Vibes/Toys/Games filter
-  eligible({ anyKind = false } = {}) {
+  // anyEnabled: the host's "play now" also plays pieces marked enabled: false
+  eligible({ anyKind = false, anyEnabled = false } = {}) {
     const phones = this.connectedPhones();
     const out = [];
     for (const p of this.pieces.values()) {
       if (!p.manifest || this.hidden.has(p.slug) || p.broken >= 2) continue;
+      if (!anyEnabled && p.manifest.enabled === false && !this.cfg.only) continue;
       if (!anyKind && !this.kindOn(p.manifest.kind) && !this.cfg.only) continue;
+      if (this.pinned && p.slug !== this.pinned) continue;
       if (this.cfg.only && p.slug !== this.cfg.only) continue;
       const min = p.manifest.players?.min ?? 0;
-      if (min > phones && !this.cfg.only) continue;
+      if (min > phones && !this.cfg.only && !this.pinned) continue;
       out.push(p);
     }
     return out;
@@ -288,7 +293,7 @@ export class Director {
   advanceClock(t) {
     const p = this.play;
     if (this.paused) return;
-    if (this.cfg.hold) { p.lastTick = t; return; }   // dev: the piece never times out
+    if (this.cfg.hold || this.pinned) { p.lastTick = t; return; }   // dev / picked by the host: no time limit
     p.progress += ((t - p.lastTick) / 1000) * p.rate;
     p.lastTick = t;
   }
@@ -300,10 +305,12 @@ export class Director {
 
   // ---- choosing the next piece ---------------------------------------------
   chooseNext() {
+    if (this.pinned && this.pieces.get(this.pinned)?.manifest) return { slug: this.pinned, why: 'picked' };
     const ok = new Set(this.eligible({ anyKind: true }).map(p => p.slug));
+    const okAdmin = new Set(this.eligible({ anyKind: true, anyEnabled: true }).map(p => p.slug));
     while (this.queue.length) {
       const q = this.queue.shift();
-      if (ok.has(q.slug)) return { slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName };
+      if ((q.by === 'admin' ? okAdmin : ok).has(q.slug)) return { slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName };
     }
     const pool = this.eligible();
     if (pool.length === 0) return null;
@@ -397,6 +404,7 @@ export class Director {
       version: piece.version,
       why: pick.why,
       byName: pick.byName ?? null,
+      seed: Math.floor(Math.random() * 2 ** 31),   // shared by every screen's copy of the piece
       // a title card holds the intro for its seconds; otherwise only vn.ready() gates it
       phaseEndsAt: t + (piece.manifest.intro.style === 'card' ? piece.manifest.intro.seconds * 1000 : 0),
       readyDeadline: t + this.cfg.readyTimeoutSeconds * 1000,
@@ -500,7 +508,7 @@ export class Director {
 
   enqueue(phoneId, slug) {
     const piece = this.pieces.get(slug);
-    if (!piece?.manifest || this.hidden.has(slug)) return false;
+    if (!piece?.manifest || this.hidden.has(slug) || piece.manifest.enabled === false) return false;
     const ph = this.phones.get(phoneId);
     this.queue = this.queue.filter(q => q.by !== phoneId);
     this.queue.push({ slug, by: phoneId, byName: ph?.name ?? 'someone' });
@@ -617,6 +625,19 @@ export class Director {
       case 'pause':
         this.setPaused(!this.paused);
         break;
+      // The projector's library: play this and stay on it (no rotation) until unpinned.
+      case 'pin':
+        if (!this.pieces.get(slug)?.manifest) return;
+        this.pinned = slug;
+        if (this.play?.slug === slug && this.phase !== 'outro') { this.changed(); break; }
+        if (this.phase === 'outro' || this.phase === 'idle') this.startNext();
+        else this.enterOutro('Skipped');
+        break;
+      case 'unpin':
+        this.pinned = null;
+        this.planned = null;
+        this.changed();
+        break;
     }
   }
 
@@ -656,6 +677,7 @@ export class Director {
         minPlayers: p.manifest.players?.min ?? 0,
         maxPlayers: p.manifest.players?.max ?? 0,
         version: p.version,
+        seed: p.seed,
         why: p.why,
         byName: p.byName,
         phaseEndsAt: p.phaseEndsAt,
@@ -668,7 +690,8 @@ export class Director {
         result: p.result,
         reason: p.reason,
       },
-      upNext: this.upcoming(),
+      upNext: this.pinned ? [] : this.upcoming(),
+      pinned: this.pinned,
       idleReason: this.phase === 'idle' ? this.idleReason() : null,
       kinds: { vibe: this.kindOn('vibe'), toy: this.kindOn('toy'), game: this.kindOn('game') },
       showQr: !!this.cfg.showQr,
@@ -698,6 +721,7 @@ export class Director {
       description: p.manifest?.description ?? '',
       controller: p.manifest?.controller ?? 'none',
       kind: p.manifest?.kind ?? null,
+      enabled: p.manifest?.enabled ?? true,
       players: p.manifest?.players ?? null,
       ends: p.manifest?.ends ?? 'timer',
       seconds: p.manifest?.seconds ?? 0,

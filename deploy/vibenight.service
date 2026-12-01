@@ -1,3 +1,4 @@
+# Installed by deploy/setup.sh (placeholders filled in there).
 [Unit]
 Description=vibenight party server
 After=network-online.target
@@ -5,17 +6,47 @@ Wants=network-online.target
 
 [Service]
 User=vibenight
+Group=vibenight
 WorkingDirectory=/opt/vibenight
-Environment=PUBLIC_URL=https://vibenight.example.com/
-Environment=PIECES_ORIGIN=https://vibenight-pieces.example.com
+Environment=NODE_ENV=production
+Environment=BIND=127.0.0.1
 Environment=PORT=7070
 Environment=PIECES_PORT=7071
-ExecStart=/usr/bin/node engine/server/index.js --sync 15
-Restart=on-failure
+Environment=PUBLIC_URL=https://__MAIN__/
+Environment=PIECES_ORIGIN=https://__PIECES__
+Environment=DATA_DIR=/opt/vibenight/.data
+Environment=HOME=/opt/vibenight/.data
+Environment=SYNC_REPO=__REPO__
+# --sync: keep a separate clone of the repo in .data and pull it every 15 s.
+# Only library/ is served from it; engine code changes only via deploy/update.sh.
+ExecStart=/usr/local/bin/node engine/server/index.js --sync 15
+Restart=always
+RestartSec=2
+
+# Sandbox: the server only serves files and relays messages, so it needs very little.
 NoNewPrivileges=true
 ProtectSystem=strict
 ReadWritePaths=/opt/vibenight/.data
+ProtectHome=true
 PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+MemoryMax=1G
+TasksMax=256
 
 [Install]
 WantedBy=multi-user.target

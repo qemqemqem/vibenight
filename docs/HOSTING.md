@@ -26,7 +26,16 @@ The server prints its URLs:
 
 The key lives in `.data/admin-key` (or set `ADMIN_KEY`).
 
-**Projector keys:** `→` next · `P` pause · `H` hide the current piece · `R` reload it · `Q` QR code · `S` settings. Moving the mouse shows ⚙️ and **QR** buttons in the top-left.
+**Several projectors** can run at once (a second room, a TV by the bar). Each
+runs the piece with the same player input and the same random seed, so games
+stay in step. Phones and results follow the first projector opened; if it
+closes, the next one takes over.
+
+**The library on the projector:** move the mouse and press 📚 (or `L`) to pick
+what plays from an alphabetical grid. The pick stays on screen, with no time
+limit and replaying when it ends, until you pick another or press **↩ Back to rotation**.
+
+**Projector keys:** `→` next · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `Q` QR code · `S` settings · `Esc` close. Moving the mouse shows 📚, ⚙️ and **QR** buttons in the top-left.
 
 **Admin phone:**
 - Next now, Pause, and Hide this.
@@ -111,9 +120,9 @@ Ratings and play counts are kept in `.data/stats.json`.
 
 ## On a real server
 
-See [deploy/README.md](../deploy/README.md) for Caddy and systemd on a small VPS
-with two subdomains (one for the engine, one for pieces). It hasn't been
-deployed yet.
+See [deploy/README.md](../deploy/README.md): a dedicated Hetzner box at
+vibenight.limitcycle.ai behind Cloudflare, set up by one script
+(`deploy/setup.sh`), with the security reasoning.
 
 ## How merging stays safe
 

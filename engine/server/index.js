@@ -41,7 +41,8 @@ if (args.sync) {
   if (!fs.existsSync(path.join(repoDir, '.git'))) {
     console.log(`sync: cloning ${remote} into ${repoDir}`);
     fs.mkdirSync(dataDir, { recursive: true });
-    execFileSync('git', ['clone', '--quiet', '--depth', '1', remote, repoDir], { stdio: 'inherit' });
+    // partial clone: full history (for 'recently built' times) without old file contents
+    execFileSync('git', ['clone', '--quiet', '--filter=blob:none', remote, repoDir], { stdio: 'inherit' });
   }
   libraryDir = path.join(repoDir, 'library');
   const pull = () => {
@@ -62,7 +63,7 @@ const server = createVibeServer({
   piecesOrigin: env.PIECES_ORIGIN ?? null,
   libraryDir,
   dataDir,
-  director: args.only ? { only: args.only, introSeconds: 2, outroSeconds: 2, lobbySeconds: 10 } : {},
+  director: args.only ? { only: args.only, lobbySeconds: 10 } : {},
 });
 
 const urls = await server.start();

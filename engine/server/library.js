@@ -2,9 +2,39 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { parseManifest, SLUG_RE } from './manifest.js';
 
 const MAX_FILES = 3000;
+
+const builtCache = new Map(); // `${root}@${version}` → ms
+
+// When a piece was last built: its last git commit, or its newest file.
+function builtAt(root, version) {
+  const key = `${root}@${version}`;
+  if (builtCache.has(key)) return builtCache.get(key);
+  let t = 0;
+  try {
+    const out = execFileSync('git', ['-C', root, 'log', '-1', '--format=%ct', '--', '.'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
+    if (out) t = Number(out) * 1000;
+  } catch { /* not a git checkout */ }
+  if (!t) t = newestMtime(root);
+  builtCache.set(key, t);
+  return t;
+}
+
+function newestMtime(root) {
+  let t = 0;
+  const walk = d => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, ent.name);
+      if (ent.isDirectory()) walk(p);
+      else if (ent.isFile()) t = Math.max(t, fs.statSync(p).mtimeMs);
+    }
+  };
+  walk(root);
+  return t;
+}
 
 export function scanLibrary(dir) {
   if (!fs.existsSync(dir)) return [];
@@ -31,7 +61,8 @@ export function scanLibrary(dir) {
       }
     }
     const thumb = ['thumbnail.jpg', 'thumbnail.jpeg', 'thumbnail.png', 'thumbnail.webp'].find(f => fs.existsSync(path.join(root, f))) ?? null;
-    out.push({ slug, manifest: errors.length ? null : manifest, errors, version: versionOf(root), thumb });
+    const version = versionOf(root);
+    out.push({ slug, manifest: errors.length ? null : manifest, errors, version, thumb, updatedAt: builtAt(root, version) });
   }
   return out;
 }

@@ -60,6 +60,8 @@ description: Snakes eat light.     # required, ≤ 280 chars
 ends: timer        # timer: the engine moves on after `seconds` (default)
                    # self:  you call vn.end() when done (e.g. race over); `seconds` is a safety cap
 seconds: 30        # timer: 10–300 (default 30) · self: 20–600 (default 300)
+                   # The room's settings clamp this: by default timer pieces run 30–60 s and
+                   # games are capped at 300 s, at 1× pace (see Pacing below).
 
 # Phones. Leave both keys out for a watch-only piece.
 controller: joystick   # none | joystick | dpad | touchpad | buttons | my-controller.html
@@ -140,7 +142,9 @@ vn.pad(p.id);                       // latest pad state, for polling in your loo
 vn.players;                         // players right now
 vn.onStart(({ players }) => { });   // play begins (after any lobby); late registration still fires
 vn.onEnd(() => { });                // the engine is moving on (time up, skipped, or just after vn.end()):
-                                    // fade out, stop sounds. You stay visible ~1 s more (~6 s under the result box)
+                                    // stop or fade your sounds, but KEEP DRAWING. Don't fade to black: you stay
+                                    // on screen until the next piece is ready and the engine crossfades
+                                    // (~6 s under the result box if you sent a result)
 vn.onReact((emoji, name) => { });   // audience reactions: one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀
                                     // (the engine already floats each one, with the sender's name, over your piece)
 

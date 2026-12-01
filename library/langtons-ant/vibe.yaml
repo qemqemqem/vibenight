@@ -1,0 +1,13 @@
+title: Langton's Ants
+author: qemqemqem
+description: A swarm of ants on a huge grid. Each one turns left or right depending on the colour under it, recolours the cell and steps on. Order emerges from chaos, highways shoot off, and colonies collide.
+
+ends: timer
+seconds: 40
+
+intro:
+  style: overlay
+  seconds: 8
+  hint: Send an emoji reaction from your phone to drop in a new ant
+
+tags: [cellular-automata, generative, watch]

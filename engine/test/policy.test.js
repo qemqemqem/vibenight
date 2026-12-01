@@ -73,7 +73,7 @@ test('big files, symlinks and submodules fail', () => {
   const r = run({
     tree: [
       blob('library/ants/index.html'), blob('library/ants/vibe.yaml'),
-      blob('library/ants/huge.bin', 11 * 1024 * 1024),
+      blob('library/ants/huge.bin', 26 * 1024 * 1024),
       { path: 'library/ants/link', mode: '120000', type: 'blob', size: 10 },
       { path: 'library/ants/sub', mode: '160000', type: 'commit' },
     ],

@@ -195,7 +195,7 @@ window.addEventListener('message', ev => {
 });
 
 // Watchdog: a piece that never loads, or freezes, gets skipped.
-const READY_TIMEOUT = 20_000;
+const READY_TIMEOUT = 45_000;   // heavy runtimes (Pyodide, engine exports) take a while
 const HB_TIMEOUT = 8_000;
 setInterval(() => {
   if (!frame || !primary || document.visibilityState !== 'visible' || state?.paused) return;

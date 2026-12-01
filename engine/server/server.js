@@ -18,6 +18,7 @@ import { Stats } from './stats.js';
 import { scanLibrary } from './library.js';
 import { serveFile } from './static.js';
 import { validateSettings, SETTINGS } from './settings.js';
+import { resolvePieceFile, needsCompile, compile, withImportMap } from './pieces.js';
 
 const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -108,10 +109,31 @@ export function createVibeServer(opts = {}) {
     else socket.destroy();
   });
 
-  const piecesServer = http.createServer((req, res) => {
+  const piecesServer = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
     const headers = { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' };
+    // Piece pages get the import map; .ts/.tsx/.jsx are compiled; extensionless imports resolve.
+    if (p.startsWith('/library/')) {
+      const rel = p.slice('/library/'.length) + (p.endsWith('/') ? 'index.html' : '');
+      const file = resolvePieceFile(config.libraryDir, rel);
+      if (file && (file.endsWith('.html') || needsCompile(file))) {
+        try {
+          const html = file.endsWith('.html');
+          const body = html ? withImportMap(fs.readFileSync(file, 'utf8')) : await compile(file);
+          res.writeHead(200, { ...headers, 'Content-Type': html ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+          return res.end(req.method === 'HEAD' ? undefined : body);
+        } catch (e) {
+          res.writeHead(500, { 'Content-Type': 'text/plain' });
+          return res.end(String(e.message));
+        }
+      }
+      if (file && !path.extname(p)) {
+        // an extensionless import that resolved to a .js/.mjs file
+        res.writeHead(200, { ...headers, 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return fs.createReadStream(file).pipe(res);
+      }
+    }
     const mounts = [
       ['/library/', config.libraryDir],
       ['/sdk/', path.join(ENGINE, 'sdk')],

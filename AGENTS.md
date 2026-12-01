@@ -74,7 +74,7 @@ A folder `library/<slug>/` (slug: lowercase letters, digits, dashes) with:
 
 - `vibe.yaml`: metadata (below). Required.
 - `index.html`: the page shown full-screen on the projector. It must load the SDK (directly or from one of your own modules) and call `vn.ready()`.
-- Anything else you need: JS, images, sounds, models. No build step: the files are served as they are.
+- Anything else you need: JS or TypeScript, images, sounds, models, wasm, built output. Files are served as they are (TypeScript/JSX compiled on the fly); see Languages and libraries.
 - Optional: `thumbnail.jpg` (or .png / .webp), 16:9, about 640×360, shown on the
   phone's library cards. `npm run check` writes one from its screenshot if you
   have none; swap in a better frame if you like, and commit it.
@@ -291,11 +291,68 @@ Rules of thumb:
   `Math.random` can make the copies' sequences differ. Phones and results
   follow the first projector opened.
 
-## Libraries
+## Languages and libraries
 
-Vendored, so no internet is needed: `import * as THREE from '/vendor/three.module.min.js';`
-CDN imports (esm.sh, unpkg, jsdelivr) work when the venue has internet, but
-vendoring a copy into your folder is safer.
+Anything that runs in a browser works. From easiest to most involved:
+
+**JavaScript, TypeScript, JSX: no build step.**
+- `.ts`, `.tsx` and `.jsx` files are compiled to JavaScript on the fly (esbuild:
+  types are stripped, not checked). Load them from your page with
+  `<script type="module" src="./main.ts">`, or import them from each other.
+- Extensionless imports (`./util`) find `.ts`, `.tsx` or `.js`.
+- JSX uses React's automatic runtime. Put `/** @jsxImportSource preact */` at the
+  top of a file for Preact.
+
+**Bare imports just work.** Your pages get an import map:
+
+| import | from |
+|---|---|
+| `vibenight`, `vibenight/controller`, `vibenight/padkit` | the SDK |
+| `three`, `p5`, `phaser`, `pixi.js`, `tone`, `matter-js` (default export) | bundled: work offline |
+| `three/addons/…`, `react`, `react-dom/client`, `preact`, `preact/hooks`, `htm`, `gsap`, `howler`, `d3`, `cannon-es`, `simplex-noise`, `canvas-confetti`, `kaplay`, `lodash-es`, `chroma-js` | esm.sh / jsDelivr: need internet |
+
+Anything else can come from a full URL, e.g.
+`import confetti from 'https://esm.sh/canvas-confetti'`. A
+`<script type="importmap">` of your own is merged with this one, and your
+entries win.
+
+**Classic script tags** for global-style libraries: `/vendor/p5.min.js` (p5
+global mode works), `/vendor/phaser.min.js`, `/vendor/pixi.min.js`,
+`/vendor/Tone.js`, `/vendor/matter.min.js`.
+
+**Anything with a build step** works if you commit the build output to your folder:
+- web frameworks: Vite, React, Svelte, Vue, Solid;
+- Rust, C, C++, Go or Zig compiled to WebAssembly (`.wasm` is served with the right type);
+- game-engine web exports: Godot, Unity, Defold, PICO-8.
+
+Point `entry:` at the built page (e.g. `entry: dist/index.html`; Vite needs
+`base: './'`). Neither the server nor CI ever runs your build. The built page
+must still load the SDK and call `vn.ready()`. For an engine export you can't
+edit, write a small `index.html` that imports `vibenight`, embeds the export in
+an iframe, and calls `vn.ready()` once it's up.
+
+**Python** via Pyodide (needs internet; about 10 MB and a few seconds to start):
+
+```html
+<script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
+<script type="module">
+  import vn from 'vibenight';
+  const py = await loadPyodide();
+  py.globals.set('vn', vn);
+  await py.runPythonAsync(`
+from js import document
+# … draw on a canvas, call vn.ready() when set up
+vn.ready()
+`);
+</script>
+```
+
+Lua works the same way with fengari.
+
+**Limits:**
+- 25 MB per file, 60 MB per piece, 2000 files;
+- the engine waits up to 45 s for `vn.ready()`, enough for heavy runtimes;
+- CI renders without a GPU.
 
 three.js: let three make its own canvas rather than using `vn.canvas()`:
 
@@ -312,6 +369,7 @@ fit(); addEventListener('resize', fit);
 // … build the scene, render once, then:
 vn.ready();
 ```
+
 
 ## Phone controllers
 

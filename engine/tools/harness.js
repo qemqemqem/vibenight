@@ -73,7 +73,7 @@ export async function startHarness({
       if (!p) return null;
       return { playId: p.playId, slug: p.slug, phase: d.phase, ready: p.ready, errors: p.errors, reason: p.reason, result: p.result, players: p.players.size, rate: p.rate, progress: p.progress, total: p.total };
     },
-    async waitPhase(phases, ms = 40_000) {
+    async waitPhase(phases, ms = 60_000) {
       const want = [].concat(phases);
       const t0 = Date.now();
       while (Date.now() - t0 < ms) {

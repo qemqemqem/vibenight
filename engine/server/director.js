@@ -26,7 +26,7 @@ export const PALETTE_NAMES = ['red', 'blue', 'yellow', 'green', 'purple', 'orang
 // Live-tunable settings (settings.js) plus a few fixed internals.
 const DEFAULTS = {
   ...defaultSettings(),
-  readyTimeoutSeconds: 25,  // start anyway if vn.ready() never comes (the host watchdog reports it)
+  readyTimeoutSeconds: 50,  // start anyway if vn.ready() never comes (the host watchdog reports it first, at 45 s)
   resultSeconds: 6,         // outro with a result (winner / scores)
   noticeSeconds: 2.5,       // outro with a notice ("Nobody joined", "Crashed")
   activitySeconds: 8,       // how far back interaction counts for the pace

@@ -1,0 +1,86 @@
+#!/usr/bin/env node
+// vibenight server.
+//
+//   npm start                      serve ./library, rotate through everything
+//   npm run dev -- <slug>          loop one piece; open the printed /dev URL
+//   npm start -- --sync 15         party mode: keep a separate clone of the repo
+//                                  and `git pull` it every 15 s, so merged pieces
+//                                  show up on their own. Engine code never changes
+//                                  under a running server; only library/ does.
+//
+// Environment: PORT, PIECES_PORT, PUBLIC_URL, PIECES_ORIGIN, ADMIN_KEY,
+//              LIBRARY_DIR, DATA_DIR, SYNC_REPO
+import path from 'node:path';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createVibeServer } from './server.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+function parseArgs(argv) {
+  const a = { only: null, sync: 0, dev: false };
+  for (let i = 0; i < argv.length; i++) {
+    const x = argv[i];
+    if (x === '--dev') a.dev = true;
+    else if (x === '--sync') a.sync = Number(argv[++i] ?? 15) || 15;
+    else if (!x.startsWith('-')) a.only = x;
+    else throw new Error(`unknown option ${x}`);
+  }
+  return a;
+}
+
+const args = parseArgs(process.argv.slice(2));
+const env = process.env;
+const dataDir = path.resolve(env.DATA_DIR ?? path.join(ROOT, '.data'));
+let libraryDir = path.resolve(env.LIBRARY_DIR ?? path.join(ROOT, 'library'));
+
+if (args.sync) {
+  const repoDir = path.join(dataDir, 'library-repo');
+  const remote = env.SYNC_REPO ?? execFileSync('git', ['-C', ROOT, 'remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim();
+  if (!fs.existsSync(path.join(repoDir, '.git'))) {
+    console.log(`sync: cloning ${remote} into ${repoDir}`);
+    fs.mkdirSync(dataDir, { recursive: true });
+    execFileSync('git', ['clone', '--quiet', '--depth', '1', remote, repoDir], { stdio: 'inherit' });
+  }
+  libraryDir = path.join(repoDir, 'library');
+  const pull = () => {
+    try {
+      execFileSync('git', ['-C', repoDir, 'pull', '--quiet', '--ff-only'], { stdio: 'pipe', timeout: 30_000 });
+    } catch (e) {
+      console.log('sync: git pull failed:', String(e.stderr ?? e.message).trim());
+    }
+  };
+  pull();
+  setInterval(pull, args.sync * 1000);
+}
+
+const server = createVibeServer({
+  port: Number(env.PORT ?? 7070),
+  piecesPort: Number(env.PIECES_PORT ?? 7071),
+  publicUrl: env.PUBLIC_URL ?? null,
+  piecesOrigin: env.PIECES_ORIGIN ?? null,
+  libraryDir,
+  dataDir,
+  director: args.only ? { only: args.only, introSeconds: 2, outroSeconds: 2, lobbySeconds: 10 } : {},
+});
+
+const urls = await server.start();
+const pieces = server.director.librarySummary();
+console.log(`
+  vibenight is up — ${pieces.filter(p => p.valid).length} pieces in ${libraryDir}
+  ${args.only ? `  looping only: ${args.only}\n` : ''}
+  Projector:  ${urls.host}
+  Dev view:   ${urls.dev}            (projector + virtual phones side by side)
+  Phones:     ${urls.phone}           (the QR code on the projector points here)
+  Admin:      ${urls.admin}       (a phone with host controls)
+  Pieces:     ${urls.pieces}                  (open a piece standalone)
+`);
+for (const p of pieces.filter(p => !p.valid)) console.log(`  ⚠ ${p.slug}: ${p.errors.join('; ')}`);
+if (args.only && !pieces.some(p => p.slug === args.only && p.valid)) {
+  console.log(`  ⚠ no valid piece named "${args.only}" in ${libraryDir}`);
+}
+
+const shutdown = async () => { await server.stop(); process.exit(0); };
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>vibenight — dev</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0b12; color: #ddd; font-family: system-ui, sans-serif; }
+    body { display: grid; grid-template-columns: 1fr auto; height: 100vh; }
+    #host { width: 100%; height: 100%; border: 0; }
+    #side { display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow-y: auto; background: #111119; }
+    #phones { display: flex; flex-wrap: wrap; gap: 8px; max-width: 780px; }
+    .phone { display: flex; flex-direction: column; gap: 4px; }
+    .phone iframe { width: 250px; height: 460px; border: 2px solid #333; border-radius: 18px; background: #000; }
+    .phone iframe:focus-within, .phone.active iframe { border-color: #ff4fd8; }
+    .phone small { color: #888; }
+    button { font: inherit; background: #22223a; color: #eee; border: 1px solid #333; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+    .bar { display: flex; gap: 8px; align-items: center; }
+  </style>
+</head>
+<body>
+  <iframe id="host" allow="autoplay; fullscreen; gamepad"></iframe>
+  <div id="side">
+    <div class="bar">
+      <b>Virtual phones</b>
+      <button id="add">+ phone</button>
+      <button id="remove">− phone</button>
+    </div>
+    <small>Click a phone, then use arrows/WASD + Z/X. Touchpads work with the mouse.</small>
+    <div id="phones"></div>
+  </div>
+  <script>
+    const key = new URLSearchParams(location.search).get('key') ?? '';
+    document.getElementById('host').src = `/host?key=${encodeURIComponent(key)}&autostart=1`;
+    const names = ['Ada', 'Bo', 'Cy', 'Dee', 'Eli', 'Fay', 'Gus', 'Hal'];
+    let n = 0;
+    function add() {
+      if (n >= names.length) return;
+      const name = names[n++];
+      const wrap = document.createElement('div');
+      wrap.className = 'phone';
+      const f = document.createElement('iframe');
+      f.src = `/?id=dev-${name.toLowerCase()}-0000&name=${name}`;
+      wrap.append(f, Object.assign(document.createElement('small'), { textContent: name }));
+      document.getElementById('phones').append(wrap);
+    }
+    document.getElementById('add').onclick = add;
+    document.getElementById('remove').onclick = () => {
+      const last = document.querySelector('#phones .phone:last-child');
+      if (last) { last.remove(); n--; }
+    };
+    add(); add();
+  </script>
+</body>
+</html>

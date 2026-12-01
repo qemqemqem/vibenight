@@ -1,0 +1,9 @@
+node_modules/
+.data/
+shots/
+test-results/
+policy.json
+policy.md
+smoke.md
+comment.md
+.DS_Store

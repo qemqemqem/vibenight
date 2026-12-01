@@ -1,0 +1,23 @@
+# vibe.yaml: tells the engine what your piece is and how to cycle it.
+# Full reference: AGENTS.md at the repo root.
+
+title: My Piece                     # shown on the big screen (≤ 60 chars)
+author: your-github-login           # only you can edit this folder (CI checks it matches the PR author)
+description: One line about what it is.   # ≤ 280 chars
+
+# How long it stays on screen
+ends: timer        # timer = engine moves on after `seconds`
+                   # self  = you call vn.end() when done (e.g. race over); `seconds` is a safety cap
+seconds: 30        # timer: 10–300 · self: 20–600
+
+# Phones (delete this block and `controller` for a watch-only piece)
+controller: joystick   # none | joystick | dpad | touchpad | buttons | custom
+buttons: [Boost, Brake]  # labels for the A/B buttons (or the list for `controller: buttons`)
+players:
+  min: 0           # needs at least this many to start (0 = plays fine with nobody)
+  max: 8
+  join: anytime    # anytime = drop in/out whenever · lobby = join during a countdown before it starts
+
+# Optional
+# editors: [a-friend]   # others who may edit this folder; ["*"] = anyone
+# tags: [particles]

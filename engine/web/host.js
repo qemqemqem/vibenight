@@ -1,0 +1,366 @@
+// Projector page: the current piece in an iframe, with light overlays on top.
+//
+// Transitions: the next piece loads in a hidden iframe above the old one and
+// fades in once it calls vn.ready(); the old one is removed after the fade.
+// Its info (title, author, how to play) lingers in the lower-left for
+// intro.seconds, then shrinks to a small tag. intro.style: card shows a
+// full-screen title card instead; intro.style: none shows only the tag.
+import { connect, esc } from './net.js';
+
+const params = new URLSearchParams(location.search);
+const key = params.get('key') ?? '';
+const autostart = params.has('autostart');
+let showQr = params.has('qr');
+
+const $ = sel => document.querySelector(sel);
+const stage = $('#stage');
+const info = $('#info');
+const card = $('#card');
+
+let state = null;
+let serverOffset = 0;           // serverNow - Date.now()
+let joinUrl = '';
+let piecesOrigin = '';
+let primary = false;
+let started = false;
+
+// The live piece:
+// { el, playId, slug, players: Set, hello, ready, lastHb, mountedAt, revealedAt, phaseSent, reported }
+let frame = null;
+
+const net = connect({
+  hello: () => ({ t: 'hello', role: 'host', key }),
+  onMessage,
+  onStatus: up => { if (!up) toast('Reconnecting to server…'); },
+});
+
+function onMessage(m) {
+  switch (m.t) {
+    case 'welcome':
+      joinUrl = m.joinUrl;
+      piecesOrigin = m.piecesOrigin || `${location.protocol}//${location.hostname}:${m.piecesPort}`;
+      $('#qr img').src = `/qr.svg?u=${encodeURIComponent(joinUrl)}`;
+      $('#qr .url').textContent = joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      if (started) net.send({ t: 'hostReady' });
+      setState(m.state);
+      break;
+    case 'denied':
+      document.body.innerHTML = `<div style="padding:4vw;font-size:2vw">${esc(m.text)}</div>`;
+      break;
+    case 'primary': primary = m.primary; break;
+    case 'state': setState(m.state); break;
+    case 'toast': toast(m.text); break;
+    case 'in':
+      if (frame && frame.playId === m.playId) postToPiece({ t: 'in', p: m.p, d: m.d });
+      break;
+    case 'react':
+      floatReaction(m.e, m.name);
+      postToPiece({ t: 'react', e: m.e, name: m.name });
+      break;
+  }
+}
+
+// ---- state → screen ---------------------------------------------------------
+function setState(s) {
+  state = s;
+  serverOffset = s.serverNow - Date.now();
+  $('#paused').classList.toggle('hidden', !s.paused);
+  const p = s.play;
+
+  if (!p) {
+    for (const el of stage.querySelectorAll('iframe')) el.remove();
+    frame = null;
+    renderIdle();
+    return;
+  }
+  if (!frame || frame.playId !== p.playId) mount(p);
+  syncPlayers(p);
+  if (frame.phaseSent !== s.phase) {
+    frame.phaseSent = s.phase;
+    postToPiece({ t: 'phase', phase: s.phase, info: pieceInfo(p) });
+  }
+  // Reveal once the piece is ready (or the server gave up waiting).
+  if (!frame.revealedAt && (p.ready || s.phase !== 'intro')) reveal();
+  render();
+}
+
+function pieceInfo(p) {
+  return { seconds: p.seconds, endsAt: p.endsAt, serverOffset, title: p.title };
+}
+
+function mount(p) {
+  // Anything still fading out from an earlier switch goes now.
+  for (const el of stage.querySelectorAll('iframe.leaving')) el.remove();
+  if (frame) frame.el.classList.add('leaving');
+  const el = document.createElement('iframe');
+  el.className = 'entering';
+  el.allow = 'autoplay; fullscreen; gamepad; accelerometer; gyroscope';
+  el.sandbox = 'allow-scripts allow-same-origin allow-pointer-lock';
+  el.src = `${piecesOrigin}/library/${p.slug}/${p.entry}?play=${p.playId}&v=${p.version}`;
+  stage.appendChild(el);
+  frame = {
+    el, playId: p.playId, slug: p.slug, players: new Set(), hello: false, ready: false,
+    lastHb: 0, mountedAt: Date.now(), revealedAt: 0, phaseSent: null, reported: false,
+  };
+  lastInfoKey = '';
+}
+
+function reveal() {
+  frame.revealedAt = Date.now();
+  frame.el.classList.remove('entering');
+  const leaving = [...stage.querySelectorAll('iframe.leaving')];
+  setTimeout(() => leaving.forEach(el => el.remove()), 1100);
+}
+
+function syncPlayers(p) {
+  const now = new Set(p.players.map(pl => pl.id));
+  for (const pl of p.players) {
+    if (!frame.players.has(pl.id)) {
+      frame.players.add(pl.id);
+      postToPiece({ t: 'join', player: pl });
+    }
+  }
+  for (const id of [...frame.players]) {
+    if (!now.has(id)) {
+      frame.players.delete(id);
+      postToPiece({ t: 'leave', player: { id } });
+    }
+  }
+}
+
+function postToPiece(msg) {
+  if (!frame?.hello) return;
+  frame.el.contentWindow?.postMessage({ vn: 1, ...msg }, piecesOrigin);
+}
+
+// ---- messages from the piece ------------------------------------------------
+window.addEventListener('message', ev => {
+  if (!frame || ev.source !== frame.el.contentWindow || ev.origin !== piecesOrigin) return;
+  const m = ev.data;
+  if (!m || m.vn !== 1 || m.playId !== frame.playId) return;
+  frame.lastHb = Date.now();
+  switch (m.t) {
+    case 'hello': {
+      frame.hello = true;
+      const p = state.play;
+      frame.el.contentWindow.postMessage({ vn: 1, t: 'init', phase: state.phase, players: p.players, info: pieceInfo(p) }, piecesOrigin);
+      frame.phaseSent = state.phase;
+      break;
+    }
+    case 'hb': break;
+    case 'ready':
+      frame.ready = true;
+      net.send({ t: 'piece', ev: 'ready', playId: frame.playId });
+      break;
+    case 'end':
+      net.send({ t: 'piece', ev: 'end', playId: frame.playId, result: m.result });
+      break;
+    case 'error':
+      net.send({ t: 'piece', ev: 'error', playId: frame.playId, message: m.message, fatal: !!m.fatal });
+      break;
+    case 'toPhone':
+      net.send({ t: 'piece', ev: 'toPhone', playId: frame.playId, p: m.p, d: m.d });
+      break;
+    case 'vibrate':
+      net.send({ t: 'piece', ev: 'vibrate', playId: frame.playId, p: m.p, ms: m.ms });
+      break;
+  }
+});
+
+// Watchdog: a piece that never loads, or freezes, gets skipped.
+const READY_TIMEOUT = 20_000;
+const HB_TIMEOUT = 8_000;
+setInterval(() => {
+  if (!frame || !primary || document.visibilityState !== 'visible' || state?.paused) return;
+  const t = Date.now();
+  if (!frame.hello && t - frame.mountedAt > READY_TIMEOUT) fatal('never loaded the vibenight SDK (import /sdk/vibenight.js)');
+  else if (frame.hello && !frame.ready && t - frame.mountedAt > READY_TIMEOUT) fatal('never called vn.ready()');
+  else if (frame.hello && t - frame.lastHb > HB_TIMEOUT) fatal(`stopped responding for ${HB_TIMEOUT / 1000}s (frozen main thread?)`);
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (frame) frame.lastHb = Date.now(); });
+
+function fatal(message) {
+  if (frame.reported) return;
+  frame.reported = true;
+  net.send({ t: 'piece', ev: 'error', playId: frame.playId, message, fatal: true });
+}
+
+// ---- rendering ----------------------------------------------------------------
+function howToPlay(p) {
+  const hint = p.intro?.hint;
+  if (!p.maxPlayers) return hint ?? '';
+  const join = p.joinMode === 'anytime'
+    ? '📱 Play along on your phone'
+    : `🎮 Join on your phone · ${p.minPlayers > 1 ? `${p.minPlayers}–` : 'up to '}${p.maxPlayers} players`;
+  return hint ? `${join} — ${hint}` : join;
+}
+
+function kicker(p) {
+  if (p.why === 'fresh') return ['🆕 Fresh off the press', 'new'];
+  if (p.why === 'requested') return [`Requested by ${p.byName}`, ''];
+  if (p.why === 'again') return ['🔁 One more time', ''];
+  return ['', ''];
+}
+
+let lastInfoKey = '';
+let lastCardKey = '';
+function render() {
+  const s = state;
+  const p = s.play;
+
+  // full-screen card: only for intro.style card, while it lasts
+  const showCard = s.phase === 'intro' && p.intro.style === 'card';
+  if (showCard) {
+    const [k, cls] = kicker(p);
+    setCard(`card${p.playId}`, `<div>
+      <div class="kicker ${cls}">${esc(k || 'Up next')}</div>
+      <div class="big">${esc(p.title)}</div>
+      <div class="by">by <b>@${esc(p.author)}</b></div>
+      <div class="desc">${esc(p.description)}</div>
+      <div class="how">${esc(howToPlay(p))}</div></div>`);
+  } else {
+    hideCard();
+  }
+
+  // info panel
+  const infoKey = `${p.playId}|${s.phase}|${p.players.map(x => x.id + x.name).join(',')}`;
+  if (infoKey !== lastInfoKey) {
+    lastInfoKey = infoKey;
+    const [k, cls] = kicker(p);
+    const kick = info.querySelector('.kicker');
+    kick.textContent = k;
+    kick.className = `kicker ${cls}`;
+    info.querySelector('.title').textContent = p.title;
+    info.querySelector('.by').innerHTML = `by <b>@${esc(p.author)}</b>`;
+    info.querySelector('.desc').textContent = p.description;
+    info.querySelector('.how').textContent = howToPlay(p);
+    info.classList.toggle('in-lobby', s.phase === 'lobby');
+    if (s.phase === 'lobby') {
+      const need = p.minPlayers > 1 ? ` · need ${p.minPlayers}` : '';
+      info.querySelector('.lobby-text').innerHTML = p.players.length
+        ? `<b>${p.players.length}/${p.maxPlayers}</b> joined${need} · tap <b>Join</b> on your phone`
+        : `Starting soon — tap <b>Join</b> on your phone${need}`;
+      info.querySelector('.chips').innerHTML = p.players
+        .map(pl => `<span class="chip" style="background:${esc(pl.color)}">${esc(pl.name)}</span>`).join('');
+    }
+  }
+  info.classList.toggle('hidden', showCard || !frame?.revealedAt);
+
+  // result / notice
+  const r = p.result;
+  const notice = s.phase === 'outro' && (r || (p.reason && p.reason !== 'Skipped'));
+  const res = $('#result');
+  if (notice) {
+    let body = '';
+    if (r?.winner) body += `<div class="big">🏆 ${esc(r.winner)}</div>`;
+    if (r?.message) body += `<div class="msg">${esc(r.message)}</div>`;
+    if (r?.scores) body += `<div class="scores">${r.scores.map(x => `<span style="color:${esc(x.color ?? '#fff')}">${esc(x.name)}</span><b>${esc(x.score)}</b>`).join('')}</div>`;
+    if (!body) body = `<div class="big">${esc(p.reason)}</div>`;
+    const t = p.ratings;
+    const html = `<div class="kicker">${esc(p.title)}</div>${body}<div class="tally">🔥 ${t.fire} · 👍 ${t.up} · 👎 ${t.down}</div>`;
+    if (res.dataset.key !== `${p.playId}`) { res.dataset.key = `${p.playId}`; res.innerHTML = html; }
+    res.classList.remove('hidden');
+  } else {
+    res.classList.add('hidden');
+    res.dataset.key = '';
+  }
+
+  // votes
+  const v = p.votes;
+  const parts = [];
+  if (v.skip) parts.push(`⏭ skip ${v.skip}/${v.need}`);
+  if (v.linger) parts.push(p.ends === 'self' ? `🔁 again ${v.linger}/${v.need}` : `⏳ +${v.linger}`);
+  $('#votes').textContent = s.phase === 'outro' ? '' : parts.join('   ');
+  $('.timebar').classList.toggle('off', s.phase !== 'playing');
+  $('#qr').classList.toggle('hidden', !showQr);
+}
+
+function setCard(cardKey, html) {
+  card.classList.remove('hidden', 'fading');
+  if (cardKey !== lastCardKey) { lastCardKey = cardKey; card.innerHTML = html; }
+}
+function hideCard() {
+  if (card.classList.contains('hidden') || card.classList.contains('fading')) return;
+  card.classList.add('fading');
+  setTimeout(() => { if (card.classList.contains('fading')) { card.classList.add('hidden'); lastCardKey = ''; } }, 800);
+}
+
+function renderIdle() {
+  info.classList.add('hidden');
+  $('#result').classList.add('hidden');
+  $('#votes').textContent = '';
+  $('.timebar').classList.add('off');
+  $('#qr').classList.toggle('hidden', !showQr);
+  setCard('idle', `<div><div class="logo">vibe<span>night</span></div>
+    <div class="desc">${state?.phase === 'idle' ? 'Nothing to play yet: merge a piece into <b>library/</b> and it shows up here.' : 'Starting…'}</div></div>`);
+}
+
+// Per-frame: lobby countdown, time bar, collapsing the info panel.
+function animate() {
+  requestAnimationFrame(animate);
+  const s = state;
+  if (!s?.play) return;
+  const p = s.play;
+  const now = s.paused ? s.serverNow : Date.now() + serverOffset;
+  if (s.phase === 'lobby') info.querySelector('.count').textContent = Math.max(0, Math.ceil((p.phaseEndsAt - now) / 1000));
+  if (s.phase === 'playing') {
+    const total = p.endsAt - p.startedAt;
+    const frac = total > 0 ? Math.min(1, (now - p.startedAt) / total) : 0;
+    $('.timebar .fill').style.width = `${(frac * 100).toFixed(2)}%`;
+  }
+  const lingering = frame?.revealedAt && p.intro.style === 'overlay' && Date.now() - frame.revealedAt < p.intro.seconds * 1000;
+  info.classList.toggle('tag', !lingering && s.phase !== 'lobby');
+}
+requestAnimationFrame(animate);
+
+// ---- toasts & reactions ---------------------------------------------------------
+function toast(text) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = text;
+  $('#toasts').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; }, 4500);
+  setTimeout(() => el.remove(), 5200);
+}
+
+function floatReaction(e, name) {
+  const el = document.createElement('div');
+  el.className = 'reaction';
+  el.style.left = `${5 + Math.random() * 85}vw`;
+  el.style.setProperty('--rot', `${(Math.random() - 0.5) * 60}deg`);
+  el.innerHTML = `${esc(e)}<small>${esc(name)}</small>`;
+  $('#reactions').appendChild(el);
+  setTimeout(() => el.remove(), 3300);
+}
+
+// ---- start gate & keys ------------------------------------------------------
+function start() {
+  if (started) return;
+  started = true;
+  $('#gate').remove();
+  try { new AudioContext().resume(); } catch { /* audio unlock is best-effort */ }
+  net.send({ t: 'hostReady' });
+}
+$('#go').addEventListener('click', start);
+if (autostart) start();
+
+window.addEventListener('keydown', e => {
+  if (!started) return;
+  if (e.key === 'ArrowRight' || e.key === 'n') net.send({ t: 'admin', a: 'next' });
+  else if (e.key === 'p') net.send({ t: 'admin', a: 'pause' });
+  else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });
+  else if (e.key === 'q') { showQr = !showQr; $('#qr').classList.toggle('hidden', !showQr); }
+  else if (e.key === 'r' && frame) {
+    const src = frame.el.src;
+    frame.el.src = 'about:blank';
+    frame.el.src = src;
+    frame.hello = false;
+    frame.mountedAt = Date.now();
+  }
+});
+let cursorTimer;
+window.addEventListener('mousemove', () => {
+  document.body.classList.add('cursor');
+  clearTimeout(cursorTimer);
+  cursorTimer = setTimeout(() => document.body.classList.remove('cursor'), 2000);
+});

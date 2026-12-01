@@ -1,0 +1,520 @@
+// The director decides what plays on the big screen, and when it moves on.
+//
+// Phases of one play:   intro → (lobby) → playing → outro → next intro
+//   intro   : the piece loads (and, with intro.style: card, a title card shows);
+//             ends once the piece calls vn.ready(), so the clock starts when it's visible
+//   lobby   : join countdown over the running piece (players.join: lobby)
+//   playing : runs until the timer (ends: timer), vn.end() (ends: self), or a skip
+//   outro   : a quick crossfade, or a few seconds of result overlay if the piece sent one
+//
+// The director is plain state + a tick(); the hub wires it to sockets.
+// Time comes from an injected clock so tests can drive it.
+
+export const PALETTE = [
+  '#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43',
+  '#00d2d3', '#ff6bcb', '#a3e635', '#f8fafc', '#fb7185', '#38bdf8',
+];
+
+const DEFAULTS = {
+  readyTimeoutSeconds: 25,  // start anyway if vn.ready() never comes (the host watchdog reports it)
+  resultSeconds: 6,         // outro with a result (winner / scores)
+  noticeSeconds: 2.5,       // outro with a notice ("Nobody joined", "Crashed")
+  transitionSeconds: 1,     // plain outro: just the crossfade
+  lingerStepSeconds: 15,
+  skipFraction: 0.5,
+  lobbySeconds: null,     // override every piece's lobby length (tests, smoke)
+  only: null,             // pin rotation to one slug (dev, smoke)
+  recentWindow: 3,
+};
+
+export class Director {
+  constructor({ now = Date.now, rng = Math.random, stats = null, config = {} } = {}) {
+    this.now = now;
+    this.rng = rng;
+    this.cfg = { ...DEFAULTS, ...config };
+    this.stats = stats;            // Stats store (or null in tests)
+    this.pieces = new Map();       // slug → { slug, manifest, version, errors, broken }
+    this.hidden = new Set();
+    this.fresh = new Set();        // new or updated since last played
+    this.phones = new Map();       // id → { id, name, github, sockets }
+    this.hostsReady = 0;
+    this.phase = 'idle';
+    this.play = null;
+    this.playSeq = 0;
+    this.queue = [];               // [{ slug, by, byName }]
+    this.history = [];
+    this.paused = false;
+    this.pausedAt = 0;
+    this.listeners = new Set();
+  }
+
+  // ---- events -------------------------------------------------------------
+  on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  emit(ev) { for (const fn of this.listeners) fn(ev); }
+  changed() { this.emit({ type: 'state' }); }
+  toast(text, extra = {}) { this.emit({ type: 'toast', text, ...extra }); }
+  tellPhone(phoneId, msg) { this.emit({ type: 'toPhone', phoneId, msg }); }
+
+  // ---- library ------------------------------------------------------------
+  setPieces(list, { initial = false } = {}) {
+    const seen = new Set();
+    for (const p of list) {
+      seen.add(p.slug);
+      const old = this.pieces.get(p.slug);
+      if (!old) {
+        this.pieces.set(p.slug, { ...p, broken: 0 });
+        if (!initial && p.manifest) {
+          this.fresh.add(p.slug);
+          this.toast(`🆕 New: ${p.manifest.title} by @${p.manifest.author}`);
+        }
+      } else if (old.version !== p.version) {
+        this.pieces.set(p.slug, { ...p, broken: 0 });
+        if (!initial && p.manifest) {
+          this.fresh.add(p.slug);
+          this.toast(`✨ Updated: ${p.manifest.title} by @${p.manifest.author}`);
+        }
+      }
+    }
+    for (const slug of [...this.pieces.keys()]) {
+      if (!seen.has(slug)) { this.pieces.delete(slug); this.fresh.delete(slug); }
+    }
+    this.queue = this.queue.filter(q => this.pieces.has(q.slug));
+    this.emit({ type: 'library' });
+    this.changed();
+  }
+
+  eligible() {
+    const phones = this.connectedPhones();
+    const out = [];
+    for (const p of this.pieces.values()) {
+      if (!p.manifest || this.hidden.has(p.slug) || p.broken >= 2) continue;
+      if (this.cfg.only && p.slug !== this.cfg.only) continue;
+      const min = p.manifest.players?.min ?? 0;
+      if (min > phones && !this.cfg.only) continue;
+      out.push(p);
+    }
+    return out;
+  }
+
+  // ---- phones & hosts -----------------------------------------------------
+  phoneConnected(id, profile) {
+    const ph = this.phones.get(id) ?? { id, name: 'Guest', github: '', sockets: 0 };
+    ph.sockets += 1;
+    if (profile) this.setProfile(id, profile, ph);
+    this.phones.set(id, ph);
+    this.changed();
+  }
+  phoneDisconnected(id) {
+    const ph = this.phones.get(id);
+    if (!ph) return;
+    ph.sockets = Math.max(0, ph.sockets - 1);
+    this.changed();
+  }
+  setProfile(id, { name, github }, ph = this.phones.get(id)) {
+    if (!ph) return;
+    if (typeof name === 'string' && name.trim()) ph.name = name.trim().slice(0, 20);
+    if (typeof github === 'string') ph.github = github.trim().replace(/^@/, '').slice(0, 39);
+    const pl = this.play?.players.get(id);
+    if (pl) pl.name = ph.name;
+    this.changed();
+  }
+  connectedPhones() {
+    let n = 0;
+    for (const ph of this.phones.values()) if (ph.sockets > 0) n++;
+    return n;
+  }
+  setHostsReady(n) {
+    this.hostsReady = n;
+    this.changed();
+  }
+  votesNeeded() {
+    return Math.max(1, Math.ceil(this.connectedPhones() * this.cfg.skipFraction));
+  }
+
+  // ---- the clock ----------------------------------------------------------
+  tick() {
+    if (this.paused) return;
+    const t = this.now();
+    switch (this.phase) {
+      case 'idle':
+        if (this.hostsReady > 0) this.startNext();
+        break;
+      case 'intro':
+        if ((this.play.ready && t >= this.play.phaseEndsAt) || t >= this.play.readyDeadline) {
+          if (this.needsLobby()) this.enterLobby();
+          else this.enterPlaying();
+        }
+        break;
+      case 'lobby':
+        if (t >= this.play.phaseEndsAt) {
+          const n = this.play.players.size;
+          const min = this.play.manifest.players.min;
+          if (n >= min && (n > 0 || min === 0)) this.enterPlaying();
+          else this.enterOutro(n === 0 ? 'Nobody joined' : `Needed ${min} players`);
+        }
+        break;
+      case 'playing':
+        if (t >= this.play.endsAt) {
+          this.enterOutro(this.play.manifest.ends === 'self' ? 'Time limit reached' : null);
+        }
+        break;
+      case 'outro':
+        if (t >= this.play.phaseEndsAt) this.startNext();
+        break;
+    }
+  }
+
+  setPaused(paused) {
+    if (paused === this.paused) return;
+    const t = this.now();
+    if (paused) {
+      this.paused = true;
+      this.pausedAt = t;
+    } else {
+      const d = t - this.pausedAt;
+      this.paused = false;
+      if (this.play) {
+        if (this.play.phaseEndsAt) this.play.phaseEndsAt += d;
+        if (this.play.endsAt) this.play.endsAt += d;
+      }
+    }
+    this.changed();
+  }
+
+  // ---- choosing the next piece ---------------------------------------------
+  chooseNext() {
+    const pool = this.eligible();
+    if (pool.length === 0) return null;
+    const ok = new Set(pool.map(p => p.slug));
+
+    while (this.queue.length) {
+      const q = this.queue.shift();
+      if (ok.has(q.slug)) return { slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName };
+    }
+    const fresh = pool.filter(p => this.fresh.has(p.slug));
+    if (fresh.length) return { slug: fresh[0].slug, why: 'fresh' };
+
+    const recent = new Set(this.history.slice(-Math.min(this.cfg.recentWindow, pool.length - 1)));
+    const candidates = pool.filter(p => !recent.has(p.slug));
+    const list = candidates.length ? candidates : pool;
+    const weights = list.map(p => this.stats?.weight(p.slug) ?? 1);
+    const total = weights.reduce((a, b) => a + b, 0);
+    let r = this.rng() * total;
+    for (let i = 0; i < list.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return { slug: list[i].slug, why: 'shuffle' };
+    }
+    return { slug: list[list.length - 1].slug, why: 'shuffle' };
+  }
+
+  startNext() {
+    if (this.play) this.finishPlay();
+    const pick = this.chooseNext();
+    if (!pick) {
+      this.phase = 'idle';
+      this.play = null;
+      this.changed();
+      return;
+    }
+    const piece = this.pieces.get(pick.slug);
+    this.fresh.delete(pick.slug);
+    this.history.push(pick.slug);
+    if (this.history.length > 50) this.history.shift();
+    const t = this.now();
+    this.play = {
+      playId: ++this.playSeq,
+      slug: piece.slug,
+      manifest: piece.manifest,
+      version: piece.version,
+      why: pick.why,
+      byName: pick.byName ?? null,
+      // a title card holds the intro for its seconds; otherwise only vn.ready() gates it
+      phaseEndsAt: t + (piece.manifest.intro.style === 'card' ? piece.manifest.intro.seconds * 1000 : 0),
+      readyDeadline: t + this.cfg.readyTimeoutSeconds * 1000,
+      startedAt: 0,
+      endsAt: 0,
+      extendedMs: 0,
+      players: new Map(),
+      skip: new Set(),
+      linger: new Set(),
+      ratings: new Map(),
+      ready: false,
+      errors: [],
+      notifiedAuthor: false,
+      result: null,
+      reason: null,
+    };
+    this.phase = 'intro';
+    this.changed();
+  }
+
+  needsLobby() {
+    return this.play.manifest.players?.join === 'lobby';
+  }
+
+  enterLobby() {
+    const secs = this.cfg.lobbySeconds ?? this.play.manifest.players.lobby_seconds;
+    this.phase = 'lobby';
+    this.play.phaseEndsAt = this.now() + secs * 1000;
+    this.changed();
+  }
+
+  enterPlaying() {
+    const t = this.now();
+    this.phase = 'playing';
+    this.play.startedAt = t;
+    this.play.phaseEndsAt = 0;
+    this.play.endsAt = t + this.play.manifest.seconds * 1000;
+    this.changed();
+  }
+
+  enterOutro(reason, result = null) {
+    if (!this.play || this.phase === 'outro') return;
+    this.phase = 'outro';
+    this.play.reason = reason;
+    this.play.result = result;
+    const secs = result ? this.cfg.resultSeconds
+      : reason && reason !== 'Skipped' ? this.cfg.noticeSeconds
+      : this.cfg.transitionSeconds;
+    this.play.phaseEndsAt = this.now() + secs * 1000;
+    if (this.play.manifest.ends === 'self' && this.play.linger.size >= this.votesNeeded() && !reason) {
+      this.queue.unshift({ slug: this.play.slug, by: 'again', byName: null });
+    }
+    this.changed();
+  }
+
+  finishPlay() {
+    const p = this.play;
+    if (!p || p.finished) return;
+    p.finished = true;
+    this.stats?.recordPlay(p.slug, {
+      ratings: [...p.ratings.values()],
+      skipped: p.reason === 'Skipped',
+      lingers: p.linger.size,
+      crashed: p.reason === 'Crashed',
+    });
+  }
+
+  // ---- phone actions ------------------------------------------------------
+  vote(phoneId, kind) {
+    const p = this.play;
+    if (!p || this.phase === 'outro' || this.phase === 'idle') return;
+    if (kind === 'skip') {
+      p.skip.add(phoneId);
+      if (p.skip.size >= this.votesNeeded()) this.enterOutro('Skipped');
+      else this.changed();
+    } else if (kind === 'linger') {
+      if (p.linger.has(phoneId)) return;
+      p.linger.add(phoneId);
+      if (p.manifest.ends === 'timer' && this.phase === 'playing') {
+        const step = this.cfg.lingerStepSeconds * 1000;
+        const cap = p.manifest.seconds * 1000;
+        const add = Math.min(step, cap - p.extendedMs);
+        if (add > 0) { p.endsAt += add; p.extendedMs += add; }
+      }
+      this.changed();
+    }
+  }
+
+  rate(phoneId, value) {
+    if (!this.play || !['fire', 'up', 'down'].includes(value)) return;
+    this.play.ratings.set(phoneId, value);
+    this.changed();
+  }
+
+  enqueue(phoneId, slug) {
+    const piece = this.pieces.get(slug);
+    if (!piece?.manifest || this.hidden.has(slug)) return false;
+    const ph = this.phones.get(phoneId);
+    this.queue = this.queue.filter(q => q.by !== phoneId);
+    this.queue.push({ slug, by: phoneId, byName: ph?.name ?? 'someone' });
+    this.changed();
+    return true;
+  }
+
+  join(phoneId) {
+    const p = this.play;
+    if (!p || !p.manifest.players) return 'This piece has no players';
+    if (p.players.has(phoneId)) return null;
+    const { join, max } = p.manifest.players;
+    const open = join === 'anytime'
+      ? ['intro', 'lobby', 'playing'].includes(this.phase)
+      : ['intro', 'lobby'].includes(this.phase);
+    if (!open) return 'Joining is closed for this round';
+    if (p.players.size >= max) return 'Game is full';
+    const used = new Set([...p.players.values()].map(pl => pl.index));
+    let index = 0;
+    while (used.has(index)) index++;
+    const ph = this.phones.get(phoneId);
+    p.players.set(phoneId, {
+      id: phoneId,
+      name: ph?.name ?? 'Player',
+      index,
+      color: PALETTE[index % PALETTE.length],
+    });
+    if (this.phase === 'lobby' && p.players.size >= max) this.enterPlaying();
+    else this.changed();
+    return null;
+  }
+
+  leave(phoneId) {
+    if (this.play?.players.delete(phoneId)) this.changed();
+  }
+
+  startNow(phoneId) {
+    const p = this.play;
+    if (this.phase !== 'lobby' || !p.players.has(phoneId)) return;
+    if (p.players.size >= Math.max(1, p.manifest.players.min)) this.enterPlaying();
+  }
+
+  isPlayer(phoneId) {
+    return !!this.play?.players.has(phoneId);
+  }
+
+  // ---- events from the piece (via the primary host) -----------------------
+  pieceReady(playId) {
+    if (this.play?.playId !== playId) return;
+    this.play.ready = true;
+    this.changed();
+  }
+
+  pieceEnded(playId, result) {
+    if (this.play?.playId !== playId) return;
+    if (this.phase !== 'playing' && this.phase !== 'lobby') return;
+    this.enterOutro(null, sanitizeResult(result));
+  }
+
+  pieceError(playId, { message, fatal }) {
+    const p = this.play;
+    if (!p || p.playId !== playId) return;
+    const msg = String(message ?? 'unknown error').slice(0, 500);
+    if (p.errors.length < 20) p.errors.push(msg);
+    const piece = this.pieces.get(p.slug);
+    this.emit({ type: 'pieceError', slug: p.slug, message: msg, fatal: !!fatal });
+    if (!p.notifiedAuthor || fatal) {
+      p.notifiedAuthor = true;
+      for (const ph of this.phones.values()) {
+        if (ph.github && ph.github.toLowerCase() === p.manifest.author.toLowerCase()) {
+          this.tellPhone(ph.id, { t: 'toast', text: `⚠️ ${p.manifest.title}${fatal ? ' crashed' : ' threw an error'}: ${msg}` });
+        }
+      }
+    }
+    if (fatal && this.phase !== 'outro') {
+      if (piece) piece.broken += 1;
+      this.enterOutro('Crashed');
+    }
+  }
+
+  // ---- admin --------------------------------------------------------------
+  admin(action, slug) {
+    switch (action) {
+      case 'next':
+        if (this.phase === 'outro' || this.phase === 'idle') this.startNext();
+        else this.enterOutro('Skipped');
+        break;
+      case 'play':
+        if (!this.pieces.get(slug)?.manifest) return;
+        this.hidden.delete(slug);
+        this.pieces.get(slug).broken = 0;
+        this.queue.unshift({ slug, by: 'admin', byName: 'the host' });
+        if (this.phase === 'outro' || this.phase === 'idle') this.startNext();
+        else this.enterOutro('Skipped');
+        break;
+      case 'hide':
+        this.hidden.add(slug);
+        if (this.play?.slug === slug && this.phase !== 'outro') this.enterOutro('Hidden');
+        this.emit({ type: 'library' });
+        this.changed();
+        break;
+      case 'unhide':
+        this.hidden.delete(slug);
+        if (this.pieces.get(slug)) this.pieces.get(slug).broken = 0;
+        this.emit({ type: 'library' });
+        this.changed();
+        break;
+      case 'pause':
+        this.setPaused(!this.paused);
+        break;
+    }
+  }
+
+  // ---- what clients see ---------------------------------------------------
+  publicState() {
+    const p = this.play;
+    return {
+      phase: this.phase,
+      paused: this.paused,
+      serverNow: this.paused ? this.pausedAt : this.now(),
+      phones: this.connectedPhones(),
+      play: p && {
+        playId: p.playId,
+        slug: p.slug,
+        title: p.manifest.title,
+        author: p.manifest.author,
+        description: p.manifest.description,
+        controller: p.manifest.controller,
+        intro: p.manifest.intro,
+        buttons: p.manifest.buttons,
+        ends: p.manifest.ends,
+        seconds: p.manifest.seconds,
+        entry: p.manifest.entry,
+        joinMode: p.manifest.players?.join ?? null,
+        minPlayers: p.manifest.players?.min ?? 0,
+        maxPlayers: p.manifest.players?.max ?? 0,
+        version: p.version,
+        why: p.why,
+        byName: p.byName,
+        phaseEndsAt: p.phaseEndsAt,
+        startedAt: p.startedAt,
+        endsAt: p.endsAt,
+        players: [...p.players.values()],
+        votes: { skip: p.skip.size, linger: p.linger.size, need: this.votesNeeded() },
+        ratings: countRatings(p.ratings),
+        ready: p.ready,
+        result: p.result,
+        reason: p.reason,
+      },
+      queue: this.queue
+        .filter(q => q.by !== 'again')
+        .map(q => ({ slug: q.slug, title: this.pieces.get(q.slug)?.manifest?.title ?? q.slug, byName: q.byName })),
+    };
+  }
+
+  librarySummary() {
+    return [...this.pieces.values()].map(p => ({
+      slug: p.slug,
+      title: p.manifest?.title ?? p.slug,
+      author: p.manifest?.author ?? '',
+      description: p.manifest?.description ?? '',
+      controller: p.manifest?.controller ?? 'none',
+      players: p.manifest?.players ?? null,
+      ends: p.manifest?.ends ?? 'timer',
+      seconds: p.manifest?.seconds ?? 0,
+      valid: !!p.manifest,
+      errors: p.errors ?? [],
+      hidden: this.hidden.has(p.slug),
+      broken: p.broken >= 2,
+      fresh: this.fresh.has(p.slug),
+      stats: this.stats?.get(p.slug) ?? null,
+    })).sort((a, b) => a.title.localeCompare(b.title));
+  }
+}
+
+function countRatings(map) {
+  const c = { fire: 0, up: 0, down: 0 };
+  for (const v of map.values()) c[v]++;
+  return c;
+}
+
+function sanitizeResult(result) {
+  if (!result || typeof result !== 'object') return null;
+  const out = {};
+  if (typeof result.winner === 'string') out.winner = result.winner.slice(0, 40);
+  if (typeof result.message === 'string') out.message = result.message.slice(0, 120);
+  if (Array.isArray(result.scores)) {
+    out.scores = result.scores.slice(0, 16)
+      .filter(s => s && typeof s.name === 'string')
+      .map(s => ({ name: s.name.slice(0, 20), score: typeof s.score === 'number' ? s.score : String(s.score ?? '').slice(0, 20), color: typeof s.color === 'string' ? s.color.slice(0, 20) : undefined }));
+  }
+  return Object.keys(out).length ? out : null;
+}

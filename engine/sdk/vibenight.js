@@ -1,0 +1,293 @@
+// vibenight SDK: import this from your piece.
+//
+//   import vn from '/sdk/vibenight.js';
+//
+//   const { ctx } = vn.canvas();                 // full-screen 2D canvas
+//   vn.onJoin(p => spawn(p));                    // p = { id, name, color, index }
+//   vn.onLeave(p => despawn(p));
+//   vn.onInput((p, input) => { ... });           // input events, see below
+//   vn.loop(dt => { const pad = vn.pad(p.id); ... draw(ctx); });
+//   vn.ready();                                  // call once you're loaded
+//   vn.end({ winner: 'Alice' });                 // only if `ends: self`
+//
+// Input from standard controllers (vibe.yaml `controller:`):
+//   joystick / dpad / buttons → { type: 'pad', x, y, a, b, buttons: [bools] }
+//                                 x, y in -1..1 (y is down-positive, like the screen)
+//   touchpad                  → { type: 'touch', phase: 'start'|'move'|'end', x, y }  (0..1)
+//   custom                    → { type: 'custom', data }   (whatever your controller.html sends)
+//
+// Opened directly in a browser (not inside the engine) the SDK fakes a host:
+// the keyboard is player 1 (arrows/WASD, Z/Space = A, X/Shift = B) and the
+// mouse acts as a touchpad, so you can build without phones.
+
+const inEngine = window.parent !== window;
+const params = new URLSearchParams(location.search);
+const playId = Number(params.get('play') ?? 0);
+
+const handlers = { start: [], join: [], leave: [], input: [], end: [], message: [], react: [] };
+const players = new Map();
+const pads = new Map();
+let phase = 'loading';
+let started = false;
+let info = { seconds: 0, endsAt: 0, serverOffset: 0, title: document.title };
+let readySent = false;
+
+const emptyPad = () => ({ type: 'pad', x: 0, y: 0, a: false, b: false, buttons: [] });
+
+function post(msg) {
+  if (inEngine) window.parent.postMessage({ vn: 1, playId, ...msg }, '*');
+}
+
+function fire(kind, ...args) {
+  for (const fn of handlers[kind]) {
+    try { fn(...args); } catch (e) { reportError(e, false); }
+  }
+}
+
+function reportError(e, fatal) {
+  const message = e?.stack ? String(e.stack).split('\n').slice(0, 3).join(' | ') : String(e?.message ?? e);
+  post({ t: 'error', message, fatal });
+  console.error('[vibenight]', e);
+}
+
+window.addEventListener('error', ev => reportError(ev.error ?? ev.message, false));
+window.addEventListener('unhandledrejection', ev => reportError(ev.reason, false));
+
+// ---- messages from the host page ------------------------------------------
+window.addEventListener('message', ev => {
+  if (!inEngine || ev.source !== window.parent) return;
+  const m = ev.data;
+  if (!m || m.vn !== 1) return;
+  switch (m.t) {
+    case 'init':
+      info = { ...info, ...m.info };
+      for (const p of m.players ?? []) addPlayer(p);
+      if (m.phase === 'playing') begin();
+      else phase = m.phase;
+      break;
+    case 'phase':
+      info = { ...info, ...m.info };
+      if (m.phase === 'playing') begin();
+      else if (m.phase === 'outro' && phase !== 'outro') { phase = 'outro'; fire('end'); }
+      else phase = m.phase;
+      break;
+    case 'join': addPlayer(m.player); break;
+    case 'leave': removePlayer(m.player.id); break;
+    case 'in': {
+      const p = players.get(m.p);
+      if (!p) return;
+      handleInput(p, m.d);
+      break;
+    }
+    case 'react': fire('react', m.e, m.name); break;
+  }
+});
+
+function begin() {
+  if (started) return;
+  started = true;
+  phase = 'playing';
+  fire('start', { players: [...players.values()], seconds: info.seconds });
+}
+
+function addPlayer(p) {
+  if (players.has(p.id)) return;
+  players.set(p.id, p);
+  pads.set(p.id, emptyPad());
+  fire('join', p);
+}
+
+function removePlayer(id) {
+  const p = players.get(id);
+  if (!p) return;
+  players.delete(id);
+  pads.delete(id);
+  fire('leave', p);
+}
+
+function handleInput(p, d) {
+  if (!d || typeof d !== 'object') return;
+  let input;
+  if (d.type === 'pad') {
+    input = {
+      type: 'pad',
+      x: clamp(+d.x || 0, -1, 1), y: clamp(+d.y || 0, -1, 1),
+      a: !!d.a, b: !!d.b,
+      buttons: Array.isArray(d.buttons) ? d.buttons.map(Boolean) : [],
+    };
+    pads.set(p.id, input);
+  } else if (d.type === 'touch') {
+    input = { type: 'touch', phase: d.phase, x: clamp(+d.x || 0, 0, 1), y: clamp(+d.y || 0, 0, 1) };
+  } else {
+    input = { type: 'custom', data: d.data };
+  }
+  fire('input', p, input);
+}
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// ---- standalone mode: fake a host -----------------------------------------
+if (!inEngine) {
+  const me = { id: 'keyboard', name: 'Keyboard', color: '#4dabff', index: 0 };
+  const keys = new Set();
+  const sync = () => {
+    const x = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
+    const y = (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0);
+    const a = keys.has('KeyZ') || keys.has('Space') || keys.has('KeyJ');
+    const b = keys.has('KeyX') || keys.has('ShiftLeft') || keys.has('KeyK');
+    const buttons = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].map(k => keys.has(k));
+    if (a) buttons[0] = true;
+    if (b) buttons[1] = true;
+    handleInput(me, { type: 'pad', x, y, a, b, buttons });
+  };
+  window.addEventListener('keydown', e => { if (!keys.has(e.code)) { keys.add(e.code); sync(); } });
+  window.addEventListener('keyup', e => { keys.delete(e.code); sync(); });
+  let down = false;
+  const touch = (phase, e) => handleInput(me, { type: 'touch', phase, x: e.clientX / innerWidth, y: e.clientY / innerHeight });
+  window.addEventListener('pointerdown', e => { down = true; touch('start', e); });
+  window.addEventListener('pointermove', e => { if (down) touch('move', e); });
+  window.addEventListener('pointerup', e => { down = false; touch('end', e); });
+  queueMicrotask(() => {
+    addPlayer(me);
+    begin();
+  });
+  console.log('[vibenight] standalone mode: keyboard = player 1, mouse = touchpad');
+}
+
+// ---- handshake + heartbeat (proves the page isn't frozen) -----------------
+post({ t: 'hello' });
+setInterval(() => post({ t: 'hb' }), 1000);
+
+// ---- audio ----------------------------------------------------------------
+let audioCtx = null;
+function audio() {
+  audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+// ---- public API -----------------------------------------------------------
+const vn = {
+  /** True when running inside the engine (false when opened directly). */
+  inEngine,
+
+  /** Tell the engine you're loaded. Call once, after setup. */
+  ready() {
+    if (readySent) return;
+    readySent = true;
+    post({ t: 'ready' });
+  },
+
+  /** End the piece (for `ends: self`). result: { winner?, message?, scores?: [{name, score, color}] } */
+  end(result = null) {
+    post({ t: 'end', result });
+    if (!inEngine) console.log('[vibenight] vn.end', result);
+  },
+
+  /** 'loading' | 'intro' | 'lobby' | 'playing' | 'outro' */
+  get phase() { return phase; },
+  /** Players currently in the game. */
+  get players() { return [...players.values()]; },
+  /** Latest pad state for a player: { x, y, a, b, buttons }. */
+  pad(id) { return pads.get(id) ?? emptyPad(); },
+  /** Seconds left before the engine moves on (Infinity standalone). */
+  timeLeft() {
+    if (!info.endsAt) return Infinity;
+    return Math.max(0, (info.endsAt - (Date.now() + info.serverOffset)) / 1000);
+  },
+
+  /** Called when play begins (after the intro / lobby). Late registration still fires. */
+  onStart(fn) { handlers.start.push(fn); if (started) queueMicrotask(() => fn({ players: vn.players, seconds: info.seconds })); },
+  onJoin(fn) { handlers.join.push(fn); for (const p of players.values()) fn(p); },
+  onLeave(fn) { handlers.leave.push(fn); },
+  onInput(fn) { handlers.input.push(fn); },
+  /** Called ~1 s before the piece is removed. Fade out, stop sounds. */
+  onEnd(fn) { handlers.end.push(fn); },
+  /** Emoji reactions from the audience: fn(emoji, name). */
+  onReact(fn) { handlers.react.push(fn); },
+
+  /** Send data to a player's phone ('*' = every player). Standard controllers show d.text. */
+  toPhone(playerId, d) { post({ t: 'toPhone', p: playerId, d }); },
+  /** Buzz a player's phone (Android). */
+  vibrate(playerId, ms = 50) { post({ t: 'vibrate', p: playerId, ms }); },
+
+  /**
+   * A full-window canvas that tracks resizes and device pixel ratio.
+   * Draw in CSS pixels: use c.width / c.height (getters) for the size.
+   * Pass { context: 'webgl2' } (or 'webgl') for a GL canvas; then you handle the scale.
+   */
+  canvas({ context = '2d', background = '#000' } = {}) {
+    const el = document.createElement('canvas');
+    Object.assign(el.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'block', background });
+    document.documentElement.style.background = background;
+    document.body.style.margin = '0';
+    document.body.style.overflow = 'hidden';
+    document.body.appendChild(el);
+    const ctx = el.getContext(context);
+    const out = { canvas: el, ctx, width: 0, height: 0, dpr: 1 };
+    const fit = () => {
+      out.dpr = Math.min(2, window.devicePixelRatio || 1);
+      out.width = innerWidth;
+      out.height = innerHeight;
+      el.width = Math.round(innerWidth * out.dpr);
+      el.height = Math.round(innerHeight * out.dpr);
+      if (context === '2d') ctx.setTransform(out.dpr, 0, 0, out.dpr, 0, 0);
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return out;
+  },
+
+  /** requestAnimationFrame loop. fn(dt, t): dt in seconds (capped at 0.1), t total seconds. */
+  loop(fn) {
+    let last = performance.now();
+    let total = 0;
+    let stopped = false;
+    const step = now => {
+      if (stopped) return;
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      total += dt;
+      try { fn(dt, total); } catch (e) { reportError(e, true); stopped = true; return; }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    return () => { stopped = true; };
+  },
+
+  /** Shared AudioContext (already resumed). */
+  audio,
+
+  /** Play a quick synth blip: vn.tone(440, 0.1, { type: 'square', gain: 0.2, slide: 880 }). */
+  tone(freq = 440, seconds = 0.12, { type = 'square', gain = 0.15, slide = null, when = 0 } = {}) {
+    const ac = audio();
+    const t = ac.currentTime + when;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(slide, t + seconds);
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    osc.connect(g).connect(ac.destination);
+    osc.start(t);
+    osc.stop(t + seconds + 0.02);
+  },
+
+  /** Seeded random numbers: const r = vn.rng(42); r() → [0, 1). */
+  rng(seed = Date.now()) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  },
+
+  /** Player colours, in join order. */
+  palette: ['#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43', '#00d2d3', '#ff6bcb', '#a3e635', '#f8fafc', '#fb7185', '#38bdf8'],
+};
+
+export default vn;

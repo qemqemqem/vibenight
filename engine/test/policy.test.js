@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluatePolicy, parseMaintainers } from '../ci/policy-core.js';
+
+const yaml = (author, extra = '') => `title: T\nauthor: ${author}\ndescription: D\n${extra}`;
+const blob = (path, size = 100) => ({ path, mode: '100644', type: 'blob', size });
+
+function run(over) {
+  return evaluatePolicy({
+    author: 'alice',
+    maintainers: ['boss'],
+    files: [{ filename: 'library/ants/index.html', status: 'added' }, { filename: 'library/ants/vibe.yaml', status: 'added' }],
+    base: { ants: null },
+    head: { ants: yaml('alice') },
+    tree: [blob('library/ants/index.html'), blob('library/ants/vibe.yaml')],
+    ...over,
+  });
+}
+
+test('a new piece by its author passes and auto-merges', () => {
+  const r = run({});
+  assert.deepEqual(r.errors, []);
+  assert.ok(r.autoMerge);
+  assert.deepEqual(r.slugs, ['ants']);
+});
+
+test('a new piece must name the PR author', () => {
+  const r = run({ head: { ants: yaml('bob') } });
+  assert.ok(r.errors.some(e => e.includes('must be you')));
+});
+
+test('engine changes are refused for non-maintainers', () => {
+  const r = run({ files: [{ filename: 'engine/server/hub.js', status: 'modified' }] });
+  assert.ok(!r.ok);
+  assert.match(r.errors[0], /engine files/);
+});
+
+test('maintainers may change the engine, but it does not auto-merge', () => {
+  const r = run({ author: 'Boss', files: [{ filename: 'engine/server/hub.js', status: 'modified' }], base: {}, head: {} });
+  assert.ok(r.ok);
+  assert.ok(r.engine);
+  assert.ok(!r.autoMerge);
+});
+
+test('only the owner can edit an existing piece', () => {
+  const r = run({ author: 'mallory', base: { ants: yaml('alice') }, head: { ants: yaml('alice') } });
+  assert.ok(r.errors.some(e => e.includes('belongs to @alice')));
+});
+
+test('editors may edit but not change ownership', () => {
+  const base = { ants: yaml('alice', 'editors: [bob]\n') };
+  assert.ok(run({ author: 'bob', base, head: base }).ok);
+  const r = run({ author: 'bob', base, head: { ants: yaml('bob', 'editors: [bob]\n') } });
+  assert.ok(r.errors.some(e => e.includes('only @alice can change the author')));
+});
+
+test('editors: ["*"] opens a piece to everyone', () => {
+  const base = { ants: yaml('alice', 'editors: ["*"]\n') };
+  assert.ok(run({ author: 'anyone', base, head: base }).ok);
+});
+
+test('invalid vibe.yaml fails with the reason', () => {
+  const r = run({ head: { ants: 'title: T\nauthor: alice\n' } });
+  assert.ok(r.errors.some(e => e.includes('description is required')));
+});
+
+test('missing entry file fails', () => {
+  const r = run({ tree: [blob('library/ants/vibe.yaml')] });
+  assert.ok(r.errors.some(e => e.includes('entry file index.html not found')));
+});
+
+test('big files, symlinks and submodules fail', () => {
+  const r = run({
+    tree: [
+      blob('library/ants/index.html'), blob('library/ants/vibe.yaml'),
+      blob('library/ants/huge.bin', 11 * 1024 * 1024),
+      { path: 'library/ants/link', mode: '120000', type: 'blob', size: 10 },
+      { path: 'library/ants/sub', mode: '160000', type: 'commit' },
+    ],
+  });
+  assert.ok(r.errors.some(e => e.includes('per-file limit')));
+  assert.ok(r.errors.some(e => e.includes('symlinks')));
+  assert.ok(r.errors.some(e => e.includes('submodules')));
+});
+
+test('bad folder names fail', () => {
+  const r = run({ files: [{ filename: 'library/My_Piece/index.html', status: 'added' }], head: {}, tree: [] });
+  assert.ok(r.errors.some(e => e.includes('folder names')));
+});
+
+test('owner can delete their piece; others cannot', () => {
+  const files = [{ filename: 'library/ants/index.html', status: 'removed' }];
+  const base = { ants: yaml('alice') };
+  assert.ok(run({ files, base, head: { ants: null }, tree: [] }).ok);
+  assert.ok(!run({ author: 'bob', files, base, head: { ants: null }, tree: [] }).ok);
+});
+
+test('renames out of someone else\'s piece count against it', () => {
+  const r = run({
+    author: 'bob',
+    files: [{ filename: 'library/mine/x.js', previous_filename: 'library/ants/x.js', status: 'renamed' }],
+    base: { ants: yaml('alice'), mine: null },
+    head: { ants: yaml('alice'), mine: yaml('bob') },
+    tree: [blob('library/ants/index.html'), blob('library/ants/vibe.yaml'), blob('library/mine/x.js'), blob('library/mine/vibe.yaml'), blob('library/mine/index.html')],
+  });
+  assert.ok(r.errors.some(e => e.includes('belongs to @alice')));
+});
+
+test('MAINTAINERS parsing ignores comments and @', () => {
+  assert.deepEqual(parseMaintainers('# who\n@QemQemQem\nfriend # deputy\n\n'), ['qemqemqem', 'friend']);
+});

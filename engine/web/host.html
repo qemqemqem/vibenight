@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vibenight — projector</title>
+  <link rel="stylesheet" href="/host.css">
+</head>
+<body>
+  <div id="stage"></div>
+
+  <!-- lower-left: piece info (lingers, then shrinks to a tag) + lobby countdown -->
+  <div id="info" class="hidden">
+    <div class="kicker"></div>
+    <div class="title"></div>
+    <div class="by"></div>
+    <div class="more">
+      <div class="desc"></div>
+      <div class="how"></div>
+    </div>
+    <div class="lobby">
+      <div class="lobby-row"><span class="count"></span><span class="lobby-text"></span></div>
+      <div class="chips"></div>
+    </div>
+  </div>
+
+  <div id="votes"></div>
+  <div class="timebar"><div class="fill"></div></div>
+  <div id="result" class="hidden"></div>
+  <div id="card" class="hidden"></div>
+  <div id="qr" class="hidden"><img alt=""><div class="url"></div></div>
+  <div id="toasts"></div>
+  <div id="reactions"></div>
+  <div id="paused" class="hidden">⏸ paused</div>
+
+  <div id="gate">
+    <div class="gate-inner">
+      <div class="logo">vibe<span>night</span></div>
+      <button id="go">Click to start (turns on sound)</button>
+      <div class="gate-help">Keys: → next · P pause · H hide current · R reload · Q toggle QR</div>
+    </div>
+  </div>
+
+  <script type="module" src="/host.js"></script>
+</body>
+</html>

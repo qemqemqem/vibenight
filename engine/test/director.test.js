@@ -1,0 +1,244 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Director } from '../server/director.js';
+import { validateManifest } from '../server/manifest.js';
+
+function piece(slug, extra = {}) {
+  const { manifest, errors } = validateManifest({ title: slug, author: 'octocat', description: 'd', ...extra });
+  assert.deepEqual(errors, []);
+  return { slug, manifest, version: 'v1', errors: [] };
+}
+
+function setup(pieces, config = {}) {
+  let t = 1_000_000;
+  const clock = { now: () => t, advance: s => { t += s * 1000; } };
+  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, ...config } });
+  d.setPieces(pieces, { initial: true });
+  d.setHostsReady(1);
+  // pieces in these tests load instantly: report ready whenever one is loading
+  const step = s => {
+    if (d.phase === 'intro' && config.autoReady !== false) d.pieceReady(d.play.playId);
+    clock.advance(s);
+    d.tick();
+  };
+  return { d, step, clock };
+}
+
+test('a timer piece runs intro → playing → outro → next', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b', { seconds: 30 })]);
+  d.tick();
+  assert.equal(d.phase, 'intro');
+  const first = d.play.slug;
+  step(5);
+  assert.equal(d.phase, 'playing');
+  step(29.9);
+  assert.equal(d.phase, 'playing');
+  step(0.2);
+  assert.equal(d.phase, 'outro');
+  step(4);
+  assert.equal(d.phase, 'intro');
+  assert.notEqual(d.play.slug, first, 'does not repeat the piece it just played');
+});
+
+test('nothing plays until a host is ready', () => {
+  const d = new Director({ config: {} });
+  d.setPieces([piece('a')], { initial: true });
+  d.tick();
+  assert.equal(d.phase, 'idle');
+  d.setHostsReady(1);
+  d.tick();
+  assert.equal(d.phase, 'intro');
+});
+
+test('lobby: nobody joins → countdown runs out → moves on', () => {
+  const { d, step } = setup([piece('race', { ends: 'self', players: { min: 1, max: 4 }, controller: 'joystick' })], { only: 'race' });
+  d.phoneConnected('p1');
+  d.tick();
+  step(5);
+  assert.equal(d.phase, 'lobby');
+  step(20);
+  assert.equal(d.phase, 'outro');
+  assert.equal(d.play.reason, 'Nobody joined');
+});
+
+test('lobby: players join, countdown ends, game starts; vn.end finishes it', () => {
+  const { d, step } = setup([piece('race', { ends: 'self', players: { min: 1, max: 4 }, controller: 'joystick' })], { only: 'race' });
+  d.phoneConnected('p1', { name: 'Ada' });
+  d.tick();
+  step(5);
+  assert.equal(d.join('p1'), null);
+  assert.equal(d.play.players.get('p1').name, 'Ada');
+  step(20);
+  assert.equal(d.phase, 'playing');
+  assert.equal(d.join('p2'), 'Joining is closed for this round');
+  d.pieceEnded(d.play.playId, { winner: 'Ada' });
+  assert.equal(d.phase, 'outro');
+  assert.deepEqual(d.play.result, { winner: 'Ada' });
+});
+
+test('lobby fills up → starts immediately; start-now works with enough players', () => {
+  const { d, step } = setup([piece('duel', { ends: 'self', players: { min: 2, max: 2 }, controller: 'dpad' })], { only: 'duel' });
+  d.tick(); step(5);
+  d.join('a');
+  d.startNow('a');
+  assert.equal(d.phase, 'lobby', 'start-now ignored below min players');
+  d.join('b');
+  assert.equal(d.phase, 'playing');
+});
+
+test('anytime pieces accept joins while playing', () => {
+  const { d, step } = setup([piece('life', { controller: 'touchpad', seconds: 60 })]);
+  d.tick(); step(5);
+  assert.equal(d.phase, 'playing');
+  assert.equal(d.join('x'), null);
+  assert.ok(d.isPlayer('x'));
+});
+
+test('skip needs half of connected phones', () => {
+  const { d, step } = setup([piece('a'), piece('b')]);
+  for (const id of ['p1', 'p2', 'p3', 'p4']) d.phoneConnected(id);
+  d.tick(); step(5);
+  d.vote('p1', 'skip');
+  assert.equal(d.phase, 'playing');
+  d.vote('p1', 'skip');
+  assert.equal(d.phase, 'playing', 'same phone twice counts once');
+  d.vote('p2', 'skip');
+  assert.equal(d.phase, 'outro');
+  assert.equal(d.play.reason, 'Skipped');
+});
+
+test('linger extends a timer piece, capped at double', () => {
+  const { d, step } = setup([piece('a', { seconds: 20 }), piece('b')], { lingerStepSeconds: 15 });
+  d.tick(); step(5);
+  const end0 = d.play.endsAt;
+  d.vote('p1', 'linger');
+  assert.equal(d.play.endsAt - end0, 15_000);
+  d.vote('p2', 'linger');
+  assert.equal(d.play.endsAt - end0, 20_000, 'capped at +seconds');
+});
+
+test('"again" votes on a self-ending piece replay it', () => {
+  const { d, step } = setup([piece('g', { ends: 'self' }), piece('h')]);
+  d.phoneConnected('p1');
+  d.tick();
+  const slug = d.play.slug;
+  step(5);
+  d.vote('p1', 'linger');
+  d.pieceEnded(d.play.playId, null);
+  step(4);
+  assert.equal(d.play.slug, slug);
+  assert.equal(d.play.why, 'again');
+});
+
+test('queue beats fresh beats shuffle; new pieces are announced', () => {
+  const { d, step } = setup([piece('a'), piece('b'), piece('c')]);
+  const toasts = [];
+  d.on(ev => { if (ev.type === 'toast') toasts.push(ev.text); });
+  d.phoneConnected('p1', { name: 'Ada' });
+  d.tick();
+  d.setPieces([piece('a'), piece('b'), piece('c'), piece('new')]);
+  assert.match(toasts[0], /New: new/);
+  d.enqueue('p1', 'c');
+  d.admin('next');
+  step(4);
+  assert.equal(d.play.slug, 'c');
+  assert.equal(d.play.why, 'requested');
+  assert.equal(d.play.byName, 'Ada');
+  d.admin('next'); step(4);
+  assert.equal(d.play.slug, 'new');
+  assert.equal(d.play.why, 'fresh');
+});
+
+test('a piece that needs more players than phones is not picked', () => {
+  const { d } = setup([piece('quad', { players: { min: 4, max: 4 }, controller: 'dpad' }), piece('solo')]);
+  d.phoneConnected('p1');
+  d.tick();
+  assert.equal(d.play.slug, 'solo');
+});
+
+test('fatal piece errors skip it and tell the author', () => {
+  const { d, step } = setup([piece('a'), piece('b')]);
+  const msgs = [];
+  d.on(ev => { if (ev.type === 'toPhone') msgs.push(ev); });
+  d.phoneConnected('author-phone', { name: 'Octo', github: 'octocat' });
+  d.tick(); step(5);
+  d.pieceError(d.play.playId, { message: 'boom', fatal: true });
+  assert.equal(d.phase, 'outro');
+  assert.equal(d.play.reason, 'Crashed');
+  assert.equal(msgs[0].phoneId, 'author-phone');
+  assert.match(msgs[0].msg.text, /crashed: boom/);
+});
+
+test('pieces that crash twice are benched until updated', () => {
+  const { d, step } = setup([piece('bad'), piece('good')], { recentWindow: 0 });
+  d.phoneConnected('p1');
+  for (let i = 0; i < 2; i++) {
+    d.enqueue('p1', 'bad');
+    d.admin('next'); step(4);
+    assert.equal(d.play.slug, 'bad');
+    step(5);
+    d.pieceError(d.play.playId, { message: 'x', fatal: true });
+  }
+  assert.ok(!d.eligible().some(p => p.slug === 'bad'));
+  d.setPieces([{ ...piece('bad'), version: 'v2' }, piece('good')]);
+  assert.ok(d.eligible().some(p => p.slug === 'bad'));
+});
+
+test('pause freezes deadlines', () => {
+  const { d, step, clock } = setup([piece('a', { seconds: 30 }), piece('b')]);
+  d.tick(); step(5);
+  const end = d.play.endsAt;
+  d.setPaused(true);
+  clock.advance(100); d.tick();
+  assert.equal(d.phase, 'playing');
+  d.setPaused(false);
+  assert.equal(d.play.endsAt, end + 100_000);
+});
+
+test('stale messages from an old play are ignored', () => {
+  const { d, step } = setup([piece('a', { ends: 'self' }), piece('b', { ends: 'self' })]);
+  d.tick(); step(5);
+  const old = d.play.playId;
+  d.admin('next'); step(4); step(5);
+  d.pieceEnded(old, null);
+  assert.equal(d.phase, 'playing');
+});
+
+test('intro waits for vn.ready() so the clock starts when the piece is visible', () => {
+  const { d, step, clock } = setup([piece('a', { seconds: 30 }), piece('b')], { autoReady: false });
+  d.tick();
+  clock.advance(3); d.tick();
+  assert.equal(d.phase, 'intro');
+  d.pieceReady(d.play.playId);
+  d.tick();
+  assert.equal(d.phase, 'playing');
+  assert.equal(d.play.endsAt - d.play.startedAt, 30_000);
+});
+
+test('a piece that never reports ready starts after the timeout anyway', () => {
+  const { d, clock } = setup([piece('a'), piece('b')], { autoReady: false, readyTimeoutSeconds: 25 });
+  d.tick();
+  clock.advance(25); d.tick();
+  assert.equal(d.phase, 'playing');
+});
+
+test('intro.style card holds the intro for its seconds', () => {
+  const { d, clock } = setup([piece('a', { intro: { style: 'card', seconds: 6 } })], { autoReady: false });
+  d.tick();
+  d.pieceReady(d.play.playId);
+  clock.advance(5); d.tick();
+  assert.equal(d.phase, 'intro');
+  clock.advance(1); d.tick();
+  assert.equal(d.phase, 'playing');
+});
+
+test('outro is a quick transition unless there is a result or a notice', () => {
+  const { d, step } = setup([piece('a', { ends: 'self' }), piece('b', { ends: 'self' })], { transitionSeconds: 1, resultSeconds: 6, noticeSeconds: 2.5 });
+  d.tick(); step(0.1);
+  d.pieceEnded(d.play.playId, null);
+  const t0 = d.now();
+  assert.equal(d.play.phaseEndsAt - t0, 1000);
+  step(1); step(0.1);
+  d.pieceEnded(d.play.playId, { winner: 'Ada' });
+  assert.equal(d.play.phaseEndsAt - d.now(), 6000);
+});

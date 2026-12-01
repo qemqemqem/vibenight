@@ -1,0 +1,4 @@
+# GitHub logins allowed to change engine files (anything outside library/).
+# Maintainers' engine PRs are checked but never auto-merged.
+# To deputize someone, add their login here in a PR.
+qemqemqem

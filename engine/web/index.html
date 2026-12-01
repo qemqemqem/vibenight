@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#07070c">
+  <title>vibenight</title>
+  <link rel="stylesheet" href="/phone.css">
+</head>
+<body>
+  <!-- first visit: who are you? -->
+  <section id="setup" class="screen hidden">
+    <div class="logo">vibe<span>night</span></div>
+    <label>Your name <input id="name" maxlength="20" autocomplete="nickname" placeholder="e.g. Sam"></label>
+    <label>GitHub login <small>(optional: get told when your piece crashes)</small>
+      <input id="github" maxlength="39" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="octocat"></label>
+    <button id="save" class="primary">Let's go</button>
+  </section>
+
+  <!-- the remote -->
+  <section id="remote" class="screen hidden">
+    <header>
+      <div class="logo small">vibe<span>night</span></div>
+      <button id="me" class="ghost"></button>
+    </header>
+
+    <div id="now" class="panel">
+      <div class="label" id="now-label">Now playing</div>
+      <div class="title" id="now-title">…</div>
+      <div class="sub" id="now-sub"></div>
+      <div class="bar"><div class="fill" id="now-bar"></div></div>
+      <button id="join" class="primary hidden">Join</button>
+    </div>
+
+    <div class="row rate">
+      <button data-rate="fire">🔥</button>
+      <button data-rate="up">👍</button>
+      <button data-rate="down">👎</button>
+    </div>
+    <div class="row">
+      <button id="skip">⏭ Skip <span class="count" id="skip-count"></span></button>
+      <button id="linger">⏳ Linger</button>
+    </div>
+    <div class="row react">
+      <button data-react="😂">😂</button><button data-react="🤯">🤯</button><button data-react="❤️">❤️</button>
+      <button data-react="👏">👏</button><button data-react="😱">😱</button><button data-react="🎉">🎉</button>
+    </div>
+
+    <div class="panel">
+      <div class="label">Up next</div>
+      <ol id="queue"></ol>
+      <button id="pick">Pick something to play next</button>
+    </div>
+
+    <div id="admin" class="panel hidden">
+      <div class="label">Host controls</div>
+      <div class="row">
+        <button data-admin="next">⏭ Next now</button>
+        <button data-admin="pause">⏸ Pause</button>
+        <button data-admin="hide">🙈 Hide this</button>
+      </div>
+    </div>
+    <div id="conn" class="conn hidden">reconnecting…</div>
+  </section>
+
+  <!-- library picker -->
+  <section id="library" class="sheet hidden">
+    <header><div class="label">Library</div><button id="lib-close" class="ghost">Done</button></header>
+    <ul id="lib-list"></ul>
+  </section>
+
+  <!-- controller: engine bar on top, the piece's controller page below -->
+  <section id="pad" class="hidden">
+    <div class="pad-top">
+      <button id="pad-back" class="ghost">← Remote</button>
+      <div id="pad-title"></div>
+      <div id="pad-lobby" class="hidden"></div>
+      <div id="pad-me"></div>
+    </div>
+    <div id="pad-body"></div>
+  </section>
+
+  <div id="toasts"></div>
+  <script type="module" src="/phone.js"></script>
+</body>
+</html>

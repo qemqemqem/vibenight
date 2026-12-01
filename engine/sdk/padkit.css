@@ -1,0 +1,34 @@
+/* Default look for /sdk/padkit.js widgets. Override anything you like. */
+:root { --me: #4dabff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #050508; color: #f5f5fa; overflow: hidden; touch-action: none;
+  user-select: none; -webkit-user-select: none; display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: none; }
+
+.pk-status { text-align: center; font-weight: 700; font-size: 1.1em; min-height: 1.7em; padding: 0.3em; }
+.pk-body { flex: 1; position: relative; overflow: hidden; display: flex; }
+
+.pk-stick { position: relative; flex: 1.2; height: 100%; }
+.pk-stick-base { position: absolute; width: 150px; height: 150px; border-radius: 50%; background: rgba(255, 255, 255, 0.06);
+  border: 2px solid rgba(255, 255, 255, 0.18); transform: translate(-50%, -50%); pointer-events: none; }
+.pk-stick-knob { position: absolute; width: 64px; height: 64px; border-radius: 50%; background: var(--me);
+  transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 20px var(--me); }
+
+.pk-buttons { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5vh; }
+.pk-btn { background: #1c1c2c; border: 3px solid var(--me); border-radius: 50%; font-weight: 900; font-size: 1.2em;
+  width: min(28vw, 26vh); height: min(28vw, 26vh); }
+.pk-buttons .pk-btn-1 { transform: translateX(-30%); opacity: 0.9; }
+.pk-btn.down { background: var(--me); color: #000; }
+
+.pk-grid { flex: 1; display: grid; gap: 0.8em; padding: 0.8em; grid-template-columns: repeat(auto-fit, minmax(40%, 1fr)); }
+.pk-grid .pk-btn { width: auto; height: auto; border-radius: 18px; font-size: 1.5em; }
+
+.pk-dpad { align-self: center; margin-left: 4%; display: grid; grid-template-columns: repeat(3, min(16vw, 15vh));
+  grid-template-rows: repeat(3, min(16vw, 15vh)); gap: 4px; }
+.pk-dpad .pk-btn { width: 100%; height: 100%; border-radius: 12px; font-size: 1.4em; }
+
+.pk-touch { position: relative; flex: 1; margin: 0.6em; border-radius: 16px; border: 2px dashed rgba(255, 255, 255, 0.22); overflow: hidden; }
+.pk-touch-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8a8aa0; pointer-events: none; }
+.pk-dot { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--me);
+  pointer-events: none; animation: pk-fade 0.7s forwards; }
+@keyframes pk-fade { to { opacity: 0; transform: scale(2); } }

@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+// npm run check -- <slug> [<slug>…]    run the CI checks locally:
+//   vibe.yaml + folder rules, then the headless smoke test (screenshot in .data/shots/).
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { evaluatePolicy, parseMaintainers } from '../ci/policy-core.js';
+import { smoke } from '../ci/smoke.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const slugs = process.argv.slice(2);
+if (!slugs.length) {
+  console.error('usage: npm run check -- <slug> [<slug>…]');
+  process.exit(2);
+}
+
+function me() {
+  for (const [cmd, args] of [['git', ['config', 'github.user']], ['gh', ['api', 'user', '-q', '.login']]]) {
+    try {
+      const out = execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      if (out) return out;
+    } catch { /* next */ }
+  }
+  return null;
+}
+
+// Local approximation of the CI policy: treat the folder as a new piece by you.
+const login = me();
+let ok = true;
+for (const slug of slugs) {
+  const dir = path.join(ROOT, 'library', slug);
+  if (!fs.existsSync(dir)) { console.log(`❌ library/${slug} does not exist`); ok = false; continue; }
+  const tree = [];
+  const walk = (d, rel) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, ent.name);
+      const r = `${rel}/${ent.name}`;
+      if (ent.isSymbolicLink()) tree.push({ path: r, mode: '120000', type: 'blob', size: 0 });
+      else if (ent.isDirectory()) walk(p, r);
+      else tree.push({ path: r, mode: '100644', type: 'blob', size: fs.statSync(p).size });
+    }
+  };
+  walk(dir, `library/${slug}`);
+  const yamlPath = path.join(dir, 'vibe.yaml');
+  const head = { [slug]: fs.existsSync(yamlPath) ? fs.readFileSync(yamlPath, 'utf8') : null };
+  const author = login ?? (head[slug]?.match(/^author:\s*(\S+)/m)?.[1] ?? 'unknown');
+  const r = evaluatePolicy({
+    author,
+    maintainers: parseMaintainers(fs.existsSync(path.join(ROOT, '.github/MAINTAINERS')) ? fs.readFileSync(path.join(ROOT, '.github/MAINTAINERS'), 'utf8') : ''),
+    files: tree.map(t => ({ filename: t.path, status: 'added' })),
+    base: { [slug]: null },
+    head,
+    tree,
+  });
+  if (r.ok) console.log(`✅ library/${slug}: folder and vibe.yaml look good${login ? ` (as @${login})` : ''}`);
+  else { ok = false; console.log(`❌ library/${slug}:\n${r.errors.map(e => `   - ${e}`).join('\n')}`); }
+}
+
+const shots = path.join(ROOT, '.data', 'shots');
+const results = await smoke(slugs, { shots });
+for (const r of results) {
+  if (r.screenshot) console.log(`   screenshot: ${path.relative(process.cwd(), r.screenshot)}`);
+  for (const w of r.warnings.slice(0, 5)) console.log(`   ⚠ ${w}`);
+}
+ok = ok && results.every(r => r.ok);
+console.log(ok ? '\nAll checks passed — open a PR and it will merge on its own.' : '\nSome checks failed.');
+process.exit(ok ? 0 : 1);

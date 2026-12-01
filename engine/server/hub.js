@@ -1,0 +1,203 @@
+// WebSocket hub: phones and projector hosts talk to the director through here.
+//
+// phone → server : hello, profile, rate, skip, linger, queue, join, leave, start, in, react, admin
+// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate)
+// server → all   : welcome, state, library, toast
+// server → host  : in (player input), react
+// server → phone : msg (from the piece), vibrate, toast, joinError
+import { WebSocketServer } from 'ws';
+
+const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];
+
+export class Hub {
+  constructor({ director, config, publicInfo }) {
+    this.director = director;
+    this.config = config;
+    this.publicInfo = publicInfo;   // () => { joinUrl, piecesOrigin, piecesPort }
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+    this.clients = new Set();
+    this.statePending = false;
+
+    director.on(ev => {
+      if (ev.type === 'state') this.scheduleState();
+      else if (ev.type === 'library') this.broadcast({ t: 'library', pieces: director.librarySummary() });
+      else if (ev.type === 'toast') this.broadcast({ t: 'toast', text: ev.text });
+      else if (ev.type === 'toPhone') this.sendPhone(ev.phoneId, ev.msg);
+      else if (ev.type === 'pieceError') console.log(`[piece ${ev.slug}] ${ev.fatal ? 'FATAL ' : ''}${ev.message}`);
+    });
+  }
+
+  handleUpgrade(req, socket, head) {
+    const origin = req.headers.origin;
+    if (origin !== undefined) {
+      let ok = false;
+      try { ok = new URL(origin).host === req.headers.host; } catch { ok = false; }
+      if (!ok) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+    }
+    this.wss.handleUpgrade(req, socket, head, ws => this.onConnection(ws));
+  }
+
+  onConnection(ws) {
+    const c = { ws, role: null, phoneId: null, admin: false, hostReady: false, since: Date.now(), msgs: 0, windowStart: Date.now() };
+    this.clients.add(c);
+    ws.on('message', raw => {
+      // crude flood control: 200 messages / second per socket
+      const t = Date.now();
+      if (t - c.windowStart > 1000) { c.windowStart = t; c.msgs = 0; }
+      if (++c.msgs > 200) return;
+      let m;
+      try { m = JSON.parse(raw); } catch { return; }
+      if (!m || typeof m.t !== 'string') return;
+      try {
+        this.onMessage(c, m);
+      } catch (e) {
+        console.error('hub error', e);
+      }
+    });
+    ws.on('close', () => {
+      this.clients.delete(c);
+      if (c.role === 'phone') this.director.phoneDisconnected(c.phoneId);
+      if (c.role === 'host') this.updateHosts();
+    });
+  }
+
+  onMessage(c, m) {
+    const d = this.director;
+    if (m.t === 'hello') return this.hello(c, m);
+    if (!c.role) return;
+
+    if (c.role === 'host') {
+      if (m.t === 'hostReady') { c.hostReady = true; this.updateHosts(); return; }
+      if (m.t === 'piece' && c === this.primaryHost()) return this.fromPiece(m);
+      if (m.t === 'admin') return d.admin(m.a, m.slug);
+      return;
+    }
+
+    // phones
+    const id = c.phoneId;
+    switch (m.t) {
+      case 'profile': d.setProfile(id, m); break;
+      case 'rate': d.rate(id, m.v); break;
+      case 'skip': d.vote(id, 'skip'); break;
+      case 'linger': d.vote(id, 'linger'); break;
+      case 'queue': d.enqueue(id, String(m.slug)); break;
+      case 'join': {
+        const err = d.join(id);
+        if (err) this.send(c, { t: 'joinError', text: err });
+        break;
+      }
+      case 'leave': d.leave(id); break;
+      case 'start': d.startNow(id); break;
+      case 'in':
+        if (d.isPlayer(id) || (d.play && d.play.manifest.players?.join === 'anytime' && d.phase === 'playing' && !d.join(id))) {
+          this.toHosts({ t: 'in', playId: d.play.playId, p: id, d: m.d });
+        }
+        break;
+      case 'react':
+        if (REACTIONS.includes(m.e)) {
+          const ph = d.phones.get(id);
+          this.toHosts({ t: 'react', e: m.e, name: ph?.name ?? '' });
+        }
+        break;
+      case 'admin':
+        if (c.admin) d.admin(m.a, m.slug);
+        break;
+    }
+  }
+
+  hello(c, m) {
+    if (c.role) return;
+    const key = this.config.adminKey;
+    if (m.role === 'host') {
+      if (m.key !== key) {
+        this.send(c, { t: 'denied', text: 'The projector page needs the admin key: open the URL printed by the server.' });
+        c.ws.close();
+        return;
+      }
+      c.role = 'host';
+      c.admin = true;
+    } else {
+      const id = typeof m.id === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(m.id) ? m.id : null;
+      if (!id) { c.ws.close(); return; }
+      c.role = 'phone';
+      c.phoneId = id;
+      c.admin = !!key && m.key === key;
+      this.director.phoneConnected(id, { name: m.name, github: m.github });
+    }
+    this.send(c, {
+      t: 'welcome',
+      role: c.role,
+      admin: c.admin,
+      ...this.publicInfo(),
+      state: this.director.publicState(),
+      pieces: this.director.librarySummary(),
+    });
+    if (c.role === 'host') this.updateHosts();
+  }
+
+  fromPiece(m) {
+    const d = this.director;
+    const playId = m.playId;
+    if (d.play?.playId !== playId) return;
+    switch (m.ev) {
+      case 'ready': d.pieceReady(playId); break;
+      case 'end': d.pieceEnded(playId, m.result); break;
+      case 'error': d.pieceError(playId, { message: m.message, fatal: !!m.fatal }); break;
+      case 'toPhone':
+        if (d.isPlayer(m.p)) this.sendPhone(m.p, { t: 'msg', d: m.d });
+        else if (m.p === '*') for (const pl of d.play.players.keys()) this.sendPhone(pl, { t: 'msg', d: m.d });
+        break;
+      case 'vibrate':
+        if (d.isPlayer(m.p)) this.sendPhone(m.p, { t: 'vibrate', ms: Math.min(1000, Number(m.ms) || 50) });
+        break;
+    }
+  }
+
+  primaryHost() {
+    for (const c of this.clients) if (c.role === 'host' && c.hostReady) return c;
+    return null;
+  }
+
+  updateHosts() {
+    let n = 0;
+    for (const c of this.clients) if (c.role === 'host' && c.hostReady) n++;
+    this.director.setHostsReady(n);
+    for (const c of this.clients) {
+      if (c.role === 'host') this.send(c, { t: 'primary', primary: c === this.primaryHost() });
+    }
+  }
+
+  scheduleState() {
+    if (this.statePending) return;
+    this.statePending = true;
+    queueMicrotask(() => {
+      this.statePending = false;
+      this.broadcast({ t: 'state', state: this.director.publicState() });
+    });
+  }
+
+  send(c, msg) {
+    if (c.ws.readyState === 1) c.ws.send(JSON.stringify(msg));
+  }
+  broadcast(msg) {
+    const s = JSON.stringify(msg);
+    for (const c of this.clients) if (c.role && c.ws.readyState === 1) c.ws.send(s);
+  }
+  toHosts(msg) {
+    const s = JSON.stringify(msg);
+    for (const c of this.clients) if (c.role === 'host' && c.ws.readyState === 1) c.ws.send(s);
+  }
+  sendPhone(phoneId, msg) {
+    const s = JSON.stringify(msg);
+    for (const c of this.clients) if (c.role === 'phone' && c.phoneId === phoneId && c.ws.readyState === 1) c.ws.send(s);
+  }
+
+  close() {
+    for (const c of this.clients) c.ws.terminate();
+    this.wss.close();
+  }
+}

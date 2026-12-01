@@ -1,0 +1,21 @@
+[Unit]
+Description=vibenight party server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=vibenight
+WorkingDirectory=/opt/vibenight
+Environment=PUBLIC_URL=https://vibenight.example.com/
+Environment=PIECES_ORIGIN=https://vibenight-pieces.example.com
+Environment=PORT=7070
+Environment=PIECES_PORT=7071
+ExecStart=/usr/bin/node engine/server/index.js --sync 15
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/vibenight/.data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

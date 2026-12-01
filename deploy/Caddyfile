@@ -1,0 +1,10 @@
+# Two hostnames, one server: pieces get their own origin.
+# Point both DNS names at the box; Caddy fetches TLS certificates itself.
+
+vibenight.example.com {
+	reverse_proxy 127.0.0.1:7070
+}
+
+vibenight-pieces.example.com {
+	reverse_proxy 127.0.0.1:7071
+}

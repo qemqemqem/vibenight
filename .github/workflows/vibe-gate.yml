@@ -1,0 +1,161 @@
+name: vibe-gate
+
+# Checks every pull request; merges library-only PRs that pass.
+#
+# Runs on pull_request_target, so the workflow and engine code that run are the
+# BASE branch's copies: a PR can't edit its own checks. The PR's files are only
+# read. The policy step reads them through the GitHub API, and the smoke test
+# serves them to a headless browser. Node never imports anything from the PR,
+# except for maintainers' engine PRs (trusted, and never auto-merged).
+#
+# Results are commit statuses on the PR head, which branch protection requires:
+#   vibenight/policy   ownership, vibe.yaml, folder rules (engine/ci/policy-core.js)
+#   vibenight/smoke    loads in a real projector page without crashing (engine/ci/smoke.js)
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  group: vibe-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      DRAFT: ${{ github.event.pull_request.draft }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Mark checks pending
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for c in policy smoke; do
+            gh api "repos/$REPO/statuses/$HEAD_SHA" -f state=pending -f context="vibenight/$c" \
+              -f description="running" -f target_url="$RUN_URL" > /dev/null
+          done
+
+      - name: Check out the trusted engine (base branch)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Policy
+        id: policy
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          node engine/ci/policy.js
+          {
+            echo "ok=$(jq -r .ok policy.json)"
+            echo "engine=$(jq -r .engine policy.json)"
+            echo "automerge=$(jq -r .autoMerge policy.json)"
+            echo "slugs=$(jq -r '.slugs | join(" ")' policy.json)"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$(jq -r .ok policy.json)" = true ]; then state=success; desc="Follows the rules"; else state=failure; desc="$(jq -r '.errors[0]' policy.json | cut -c1-130)"; fi
+          gh api "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context=vibenight/policy \
+            -f description="$desc" -f target_url="$RUN_URL" > /dev/null
+
+      - name: Bring in the PR's files
+        if: steps.policy.outputs.ok == 'true'
+        env:
+          ENGINE: ${{ steps.policy.outputs.engine }}
+          SLUGS: ${{ steps.policy.outputs.slugs }}
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/pull/$PR/head:refs/remotes/pr/head"
+          if [ "$ENGINE" = true ]; then
+            # A maintainer's engine PR: test the PR's engine itself.
+            git checkout --force --detach pr/head
+            npm ci
+          else
+            for s in $SLUGS; do
+              rm -rf "library/$s"
+              git checkout pr/head -- "library/$s"
+            done
+          fi
+
+      - name: Install Chromium
+        if: steps.policy.outputs.ok == 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Smoke test
+        id: smoke
+        if: steps.policy.outputs.ok == 'true'
+        env:
+          ENGINE: ${{ steps.policy.outputs.engine }}
+          SLUGS: ${{ steps.policy.outputs.slugs }}
+        run: |
+          slugs="$SLUGS"
+          if [ "$ENGINE" = true ]; then slugs="$(ls library | grep -v '^[._]' | tr '\n' ' ')"; fi
+          if [ -z "${slugs// /}" ]; then
+            echo "### ✅ Smoke test: nothing to load" > smoke.md
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if node engine/ci/smoke.js $slugs --seconds 10 --shots shots --report smoke.md; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Post smoke status
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          POLICY_OK: ${{ steps.policy.outputs.ok }}
+          SMOKE_OK: ${{ steps.smoke.outputs.ok }}
+        run: |
+          if [ "$POLICY_OK" != true ]; then state=failure; desc="Skipped: fix the policy problems first"
+          elif [ "$SMOKE_OK" = true ]; then state=success; desc="Loads and runs without errors"
+          else state=failure; desc="Failed: see the PR comment"; fi
+          gh api "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context=vibenight/smoke \
+            -f description="$desc" -f target_url="$RUN_URL" > /dev/null
+
+      - name: Upload screenshots
+        if: always() && steps.smoke.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/
+          if-no-files-found: ignore
+
+      - name: Report on the PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            cat policy.md 2>/dev/null || echo "### ❌ Policy check did not run"
+            echo
+            cat smoke.md 2>/dev/null || true
+            echo
+            echo "[Run details and screenshots]($RUN_URL)"
+          } > comment.md
+          gh pr comment "$PR" --repo "$REPO" --body-file comment.md --edit-last 2>/dev/null \
+            || gh pr comment "$PR" --repo "$REPO" --body-file comment.md
+
+      - name: Merge
+        if: steps.policy.outputs.automerge == 'true' && steps.smoke.outputs.ok == 'true' && env.DRAFT != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge "$PR" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"

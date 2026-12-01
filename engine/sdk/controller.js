@@ -1,0 +1,101 @@
+// Phone controller SDK. A controller page fills the phone screen below the
+// engine's thin top bar. Use a built-in one (vibe.yaml `controller: joystick`)
+// or write your own page and point `controller:` at it.
+//
+//   import vnc from '/sdk/controller.js';
+//   vnc.send({ dir: 'left' });             // → piece: onInput(p, { type: 'custom', data })
+//   vnc.pad({ x, y, a, b, buttons });      // → piece: onInput(p, { type: 'pad', ... }) and vn.pad(id)
+//   vnc.touch('move', x, y);               // → piece: onInput(p, { type: 'touch', phase, x, y })  (x, y in 0..1)
+//   vnc.onMessage(d => ...);               // ← piece called vn.toPhone(p.id, d)
+//   vnc.onReady(({ player, piece }) => …)  // player = { id, name, color, index }; piece = { title, buttons, slug }
+//   vnc.vibrate(30);
+//
+// Widgets for building controllers (joystick, buttons, d-pad, touch surface): /sdk/padkit.js
+
+const inPhone = window.parent !== window;
+const handlers = { ready: [], message: [], phase: [] };
+let player = null;
+let piece = null;
+let phase = null;
+let isReady = false;
+
+window.addEventListener('message', ev => {
+  if (ev.source !== window.parent) return;
+  const m = ev.data;
+  if (!m || m.vnc !== 1) return;
+  if (m.t === 'init') {
+    player = m.player;
+    piece = m.piece;
+    phase = m.phase;
+    if (!isReady) {
+      isReady = true;
+      for (const fn of handlers.ready) fn({ player, piece });
+    }
+  } else if (m.t === 'player') {
+    player = m.player;
+  } else if (m.t === 'phase') {
+    phase = m.phase;
+    for (const fn of handlers.phase) fn(phase);
+  } else if (m.t === 'msg') {
+    for (const fn of handlers.message) fn(m.d);
+  }
+});
+
+function post(msg) {
+  if (inPhone) window.parent.postMessage({ vnc: 1, ...msg }, '*');
+}
+
+let lastPadSend = 0;
+let padTimer = null;
+let pendingPad = null;
+
+const vnc = {
+  inPhone,
+  get player() { return player; },
+  get piece() { return piece; },
+  get phase() { return phase; },
+
+  /** Send anything (JSON-able) to the piece. */
+  send(data) {
+    post({ t: 'input', d: { type: 'custom', data } });
+    if (!inPhone) console.log('[controller] send', data);
+  },
+
+  /** Send pad state; throttled to ~30 messages/second, last state always wins. */
+  pad({ x = 0, y = 0, a = false, b = false, buttons = [] } = {}) {
+    pendingPad = { type: 'pad', x: +(+x).toFixed(3), y: +(+y).toFixed(3), a: !!a, b: !!b, buttons: buttons.map(Boolean) };
+    const flush = () => {
+      padTimer = null;
+      lastPadSend = performance.now();
+      post({ t: 'input', d: pendingPad });
+      if (!inPhone) console.log('[controller] pad', pendingPad);
+    };
+    const since = performance.now() - lastPadSend;
+    if (since > 33) flush();
+    else padTimer ??= setTimeout(flush, 33 - since);
+  },
+
+  /** Send a touch event; x and y are 0..1 across your touch area. */
+  touch(phase, x, y) {
+    post({ t: 'input', d: { type: 'touch', phase, x: +(+x).toFixed(4), y: +(+y).toFixed(4) } });
+  },
+
+  onReady(fn) { handlers.ready.push(fn); if (isReady) fn({ player, piece }); },
+  onMessage(fn) { handlers.message.push(fn); },
+  onPhase(fn) { handlers.phase.push(fn); },
+  vibrate(ms = 30) { post({ t: 'vibrate', ms }); },
+};
+
+post({ t: 'hello' });
+
+// Opened directly (not on the phone page): pretend, so the page can be built in a browser.
+if (!inPhone) {
+  queueMicrotask(() => {
+    player = { id: 'preview', name: 'Preview', color: '#4dabff', index: 0 };
+    piece = { title: document.title, buttons: [], slug: '' };
+    isReady = true;
+    for (const fn of handlers.ready) fn({ player, piece });
+  });
+}
+
+export default vnc;

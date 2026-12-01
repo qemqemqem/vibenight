@@ -45,8 +45,12 @@
 
     let color = '#4dabff';
     let current = null;
-    let picked = false;          // the player chose an instrument themselves
     let teardown = () => {};
+    // The phone rebuilds this page when the player pops back to the remote and
+    // returns, so remember their pick for this play.
+    const memo = `sound-garden-inst-${new URLSearchParams(location.search).get('play') ?? ''}`;
+    const remembered = (() => { try { return sessionStorage.getItem(memo); } catch { return null; } })();
+    let picked = !!INST[remembered];   // the player chose an instrument themselves
 
     // ---- instrument picker -----------------------------------------------------------
     for (const inst of INSTRUMENTS) {
@@ -54,7 +58,11 @@
       b.className = 'inst';
       b.dataset.id = inst.id;
       b.innerHTML = `<span class="e">${inst.emoji}</span>${inst.name}`;
-      b.addEventListener('click', () => { picked = true; select(inst.id); });
+      b.addEventListener('click', () => {
+        picked = true;
+        try { sessionStorage.setItem(memo, inst.id); } catch { /* storage blocked: just forget */ }
+        select(inst.id);
+      });
       $('#picker').append(b);
     }
 
@@ -238,7 +246,7 @@
     // ---- talking to the piece -------------------------------------------------------------
     vnc.onReady(({ player }) => {
       color = player?.color ?? color;
-      if (!current) select(STARTERS[(player?.index ?? 0) % STARTERS.length], true);
+      if (!current) select(picked ? remembered : STARTERS[(player?.index ?? 0) % STARTERS.length], true);
     });
     // The pad can open before the join is confirmed (init then has no player), and
     // vnc has no event for the later player update: watch for the colour arriving.

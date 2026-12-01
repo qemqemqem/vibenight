@@ -6,6 +6,7 @@
 // server → host  : in (player input), react
 // server → phone : msg (from the piece), vibrate, toast, joinError
 import { WebSocketServer } from 'ws';
+import { SETTINGS } from './settings.js';
 
 const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];
 
@@ -22,6 +23,7 @@ export class Hub {
       if (ev.type === 'state') this.scheduleState();
       else if (ev.type === 'library') this.broadcast({ t: 'library', pieces: director.librarySummary() });
       else if (ev.type === 'toast') this.broadcast({ t: 'toast', text: ev.text });
+      else if (ev.type === 'settings') this.toAdmins({ t: 'settings', settings: director.settings() });
       else if (ev.type === 'toPhone') this.sendPhone(ev.phoneId, ev.msg);
       else if (ev.type === 'pieceError') console.log(`[piece ${ev.slug}] ${ev.fatal ? 'FATAL ' : ''}${ev.message}`);
     });
@@ -74,6 +76,7 @@ export class Hub {
       if (m.t === 'hostReady') { c.hostReady = true; this.updateHosts(); return; }
       if (m.t === 'piece' && c === this.primaryHost()) return this.fromPiece(m);
       if (m.t === 'admin') return d.admin(m.a, m.slug);
+      if (m.t === 'settings') return d.updateSettings(m.patch);
       return;
     }
 
@@ -110,6 +113,12 @@ export class Hub {
       case 'admin':
         if (c.admin) d.admin(m.a, m.slug);
         break;
+      case 'settings':
+        if (c.admin) {
+          const errors = d.updateSettings(m.patch);
+          if (errors.length) this.send(c, { t: 'toast', text: `⚠️ ${errors.join('; ')}` });
+        }
+        break;
     }
   }
 
@@ -139,6 +148,7 @@ export class Hub {
       ...this.publicInfo(),
       state: this.director.publicState(),
       pieces: this.director.librarySummary(),
+      ...(c.admin ? { settings: this.director.settings(), settingsSchema: SETTINGS } : {}),
     });
     if (c.role === 'host') this.updateHosts();
   }
@@ -194,6 +204,10 @@ export class Hub {
   toHosts(msg) {
     const s = JSON.stringify(msg);
     for (const c of this.clients) if (c.role === 'host' && c.ws.readyState === 1) c.ws.send(s);
+  }
+  toAdmins(msg) {
+    const s = JSON.stringify(msg);
+    for (const c of this.clients) if (c.admin && c.ws.readyState === 1) c.ws.send(s);
   }
   sendPhone(phoneId, msg) {
     const s = JSON.stringify(msg);

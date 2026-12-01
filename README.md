@@ -1,84 +1,109 @@
-# vibenight
+# vibenight 🌙
 
-A party engine for vibecoding together. Everyone builds little visuals, toys and
-games and opens pull requests. Each one merges itself once its checks pass, then
-shows up in the rotation on the big screen. Phones are the remote (rate, skip,
-linger, pick what's next, react) and the game controller.
+**A party where everyone vibecodes little visuals, toys and games, and the big screen plays them.**
 
-- **`engine/`**: the server, the projector page, the phone page, the SDK and CI. Maintainers only.
-- **`library/`**: the pieces. One folder each, with a `vibe.yaml`.
+You build something with your coding agent and open a pull request. If it
+passes the checks it merges itself, and a minute later it's on the projector
+with your name on it. Everyone else rates it, skips it, begs for more, or grabs
+their phone and plays.
+
+![The projector moving from one piece to the next](docs/media/rotation.gif)
+
+## Your phone is the remote (and the controller)
+
+Scan the QR code at the party and you get:
+
+- 🔥 👍 👎 to rate whatever's on screen, plus ⏭ **Skip** and ⏳ **Linger**.
+- Emoji reactions that float up the big screen (some pieces react to them).
+- **Pick something to play next** from the library.
+- A **controller** when a game wants players: a joystick, buttons, a touchpad,
+  or whatever the piece's author dreamed up.
+
+![The phone: remote, game lobby, joystick and library](docs/media/phones.png)
+
+Nobody fiddling with their phone? Things move along faster. A busy room keeps
+a piece around longer.
+
+![Two phones racing in Loop Racers](docs/media/loop-racers.gif)
+
+![Painting living cells from a phone in Life Paint](docs/media/life-paint.gif)
 
 ## Make something
 
-Read **[AGENTS.md](AGENTS.md)**. It's the whole contract, written so your
-coding agent can follow it. In short:
+You'll need GitHub, Node 20+, and a coding agent (Claude Code, Cursor, whatever you like).
+
+**1. Get in.** Ask Andrew to add you as a collaborator, then accept the invite
+from GitHub (check your email or https://github.com/qemqemqem/vibenight/invitations).
+
+**2. Set up.**
 
 ```bash
-npm install && npx playwright install chromium
-npm run new -- my-thing       # starter piece in library/my-thing/
-npm run dev -- my-thing       # loop it with virtual phones
-npm run check -- my-thing     # what CI checks
-# open a PR; it merges itself when the checks pass
-```
-
-## Run the party
-
-```bash
+git clone https://github.com/qemqemqem/vibenight && cd vibenight
 npm install
-npm start                     # serves ./library and prints the URLs
-npm run party                 # same, but keeps pulling main so merged pieces appear on their own
+npx playwright install chromium     # for the checks
 ```
 
-The server prints:
-
-- **Projector**: `http://localhost:7070/host?key=…`. Open it full-screen on the projector machine and click once to enable sound.
-  Keys: `→` next · `P` pause · `H` hide the current piece · `R` reload it · `Q` toggle a QR code.
-- **Phones**: `http://<lan-ip>:7070/`. Print a QR code for this.
-- **Admin**: the phone URL plus `?key=…`. That phone gets host controls (next, pause, hide, play anything now).
-- **Dev view**: the projector plus virtual phones side by side.
-
-The admin key lives in `.data/admin-key` (or set `ADMIN_KEY`). Ratings and stats are kept in `.data/stats.json`.
-
-Pieces are served from a second port (7071), so they run on their own origin
-and can't touch the engine's page, storage or socket.
-
-### Config
-
-| env | default | |
-|---|---|---|
-| `PORT` | 7070 | main origin: phones, projector, WebSocket |
-| `PIECES_PORT` | 7071 | pieces origin |
-| `PUBLIC_URL` | `http://<lan-ip>:7070/` | the URL phones should open |
-| `PIECES_ORIGIN` | same host, `PIECES_PORT` | set it when pieces get their own domain |
-| `ADMIN_KEY` | random, saved in `.data/` | needed for the projector page and admin phones |
-| `LIBRARY_DIR` | `./library` | |
-| `DATA_DIR` | `./.data` | |
-
-With `--sync N` (`npm run party` uses 15), the server keeps a separate clone in
-`.data/library-repo` and runs `git pull` on it every N seconds. Only the library
-changes under a running server; engine code changes only when you redeploy.
-
-To host it on a server instead of a laptop, see [deploy/README.md](deploy/README.md).
-
-## How merging works
-
-`.github/workflows/vibe-gate.yml` runs on every PR from the base branch's copy
-(`pull_request_target`), so a PR can't change its own checks. It posts two
-statuses that branch protection requires:
-
-- `vibenight/policy`: the PR only touches pieces its author owns, and `vibe.yaml` is valid.
-- `vibenight/smoke`: the piece loads in a headless projector page with fake players and doesn't crash, freeze or stay blank.
-
-Library-only PRs that pass are squash-merged by the workflow. Engine changes
-need a login in `.github/MAINTAINERS` and are merged by hand.
-
-The checks guard against accidents and keep the engine safe. They aren't a
-fortress against a determined collaborator with push access: the real security
-boundary is that the server never runs library code. Pieces run only in
-browsers, on their own origin.
-
-## Tests
+**3. Start a piece.**
 
 ```bash
-npm test
+npm run new -- my-thing             # creates library/my-thing/ from a starter
+npm run dev -- my-thing             # open the "Dev view" URL it prints
 ```
+
+The dev view shows the projector with fake phones next to it. Click a phone,
+then use the arrow keys and Z/X.
+
+**4. Vibe.** Tell your agent something like:
+
+> Read AGENTS.md, then turn library/my-thing into a game where everyone's phone
+> is a joystick and they herd glowing jellyfish into a net.
+
+[AGENTS.md](AGENTS.md) is the full contract, written for coding agents: the
+metadata, the SDK, phone controllers and the rules. You don't need to read it,
+but your agent does.
+
+**5. Check it and ship it.**
+
+```bash
+npm run check -- my-thing           # the same checks CI runs; also makes a thumbnail
+git checkout -b my-thing
+git add library/my-thing && git commit -m "Add my-thing"
+git push -u origin my-thing
+gh pr create --fill
+```
+
+Within about five minutes the PR merges itself. New pieces jump the queue, so
+yours plays next. If a check fails, the bot comments on your PR with the
+reason; fix it and push again.
+
+### The rules
+
+- **Stay in your folder.** Only touch `library/<your-thing>/`. Everything else is the engine.
+- **Your piece is yours.** Only you can change it, unless you list friends under
+  `editors:` in its `vibe.yaml` (or `["*"]` for anyone). Want to riff on someone
+  else's piece? Copy it into a new folder: remixing is encouraged.
+- **It has to run.** CI loads your piece in a headless projector with fake
+  players. It must start, not crash, not freeze, and not be a black screen.
+- **Be original, and keep it fun for the room.** Make your own games; don't copy existing ones.
+
+### Need ideas?
+
+A crowd-controlled kaiju, a collaborative pixel mural, a shader that reacts to
+emoji, hot potato with a phone that buzzes, a sing-along visualiser, an
+everyone-versus-the-screen boss fight, a drawing game, a weird screensaver, a
+dance battle judged by reactions…
+
+## What's in the library
+
+| | | | |
+|---|---|---|---|
+| [![Langton's Ants](library/langtons-ant/thumbnail.jpg)](library/langtons-ant) | [![Lantern Maze](library/maze-3d/thumbnail.jpg)](library/maze-3d) | [![Life Paint](library/life-paint/thumbnail.jpg)](library/life-paint) | [![Loop Racers](library/loop-racers/thumbnail.jpg)](library/loop-racers) |
+| **Langton's Ants**: turmites build highways. Send emoji to add ants. | **Lantern Maze**: an endless walk through 3D mazes. | **Life Paint**: Game of Life you paint from your phone. | **Loop Racers**: up to 8 players race 3 laps. |
+
+Browse every piece in [`library/`](library).
+
+## Hosting the party
+
+Running the projector, the admin phone, the live settings (run length, pace,
+skip and linger rules) and the server: see **[docs/HOSTING.md](docs/HOSTING.md)**.
+The short version: `npm install && npm run party`, then open the projector URL it prints.

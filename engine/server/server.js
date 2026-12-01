@@ -17,6 +17,7 @@ import { Hub } from './hub.js';
 import { Stats } from './stats.js';
 import { scanLibrary } from './library.js';
 import { serveFile } from './static.js';
+import { validateSettings, SETTINGS } from './settings.js';
 
 const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -57,7 +58,19 @@ export function createVibeServer(opts = {}) {
   config.adminKey ??= loadAdminKey(config.dataDir);
 
   const stats = new Stats(config.statsFile === null ? null : path.join(config.dataDir, 'stats.json'));
-  const director = new Director({ stats, config: config.director });
+  // Saved live settings, then command-line/dev overrides on top.
+  const settingsFile = config.statsFile === null ? null : path.join(config.dataDir, 'settings.json');
+  const saved = settingsFile && fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, 'utf8')) : {};
+  const director = new Director({ stats, config: { ...validateSettings(saved).clean, ...config.director } });
+  let saveTimer = null;
+  director.on(ev => {
+    if (ev.type !== 'settings' || !settingsFile) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      fs.mkdirSync(config.dataDir, { recursive: true });
+      fs.writeFileSync(settingsFile, JSON.stringify(director.settings(), null, 2) + '\n');
+    }, 500);
+  });
 
   const publicInfo = () => ({
     joinUrl: config.publicUrl ?? `http://${lanAddress()}:${mainServer.address()?.port ?? config.port}/`,
@@ -73,6 +86,7 @@ export function createVibeServer(opts = {}) {
     const sec = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
     if (p === '/api/state') return json(res, director.publicState());
     if (p === '/api/library') return json(res, director.librarySummary());
+    if (p === '/api/settings') return json(res, { settings: director.settings(), schema: SETTINGS });
     if (p === '/api/play') {
       // Debug view of the current play, used by the smoke test.
       const pl = director.play;

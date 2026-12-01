@@ -87,3 +87,14 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 #pad-me { font-weight: 800; color: var(--me); white-space: nowrap; }
 #pad-body { flex: 1; position: relative; }
 #pad-body iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+/* ---- settings sheet ---- */
+#open-settings { width: 100%; }
+.set { display: block; margin: 0.9em 0 0.4em; color: var(--fg); }
+.set span { display: block; }
+.set b { font-weight: 700; }
+.set output { float: right; font-weight: 800; color: var(--accent2); }
+.set small { display: block; color: var(--dim); font-size: 0.8em; margin-top: 0.2em; }
+.set input[type=range] { width: 100%; margin-top: 0.4em; padding: 0; accent-color: var(--accent); }
+.set input[type=checkbox] { width: auto; transform: scale(1.4); margin: 0.5em 0.2em; accent-color: var(--accent); }
+#settings-reset { width: 100%; margin: 0.4em 0 2em; }

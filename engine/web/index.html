@@ -59,8 +59,16 @@
         <button data-admin="pause">⏸ Pause</button>
         <button data-admin="hide">🙈 Hide this</button>
       </div>
+      <button id="open-settings">⚙️ Settings: run length, pace, votes</button>
     </div>
     <div id="conn" class="conn hidden">reconnecting…</div>
+  </section>
+
+  <!-- live settings (admin) -->
+  <section id="settings" class="sheet hidden">
+    <header><div><div class="label">Settings</div><div class="sub">Changes apply live and are saved</div></div><button id="settings-close" class="ghost">Done</button></header>
+    <div id="settings-form"></div>
+    <button id="settings-reset">Reset all to defaults</button>
   </section>
 
   <!-- library picker -->

@@ -15,25 +15,22 @@
 // The director is plain state + a tick(); the hub wires it to sockets.
 // Time comes from an injected clock so tests can drive it.
 
+import { defaultSettings, validateSettings, SETTINGS } from './settings.js';
+
 export const PALETTE = [
   '#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43',
   '#00d2d3', '#ff6bcb', '#a3e635', '#f8fafc', '#fb7185', '#38bdf8',
 ];
 
+// Live-tunable settings (settings.js) plus a few fixed internals.
 const DEFAULTS = {
+  ...defaultSettings(),
   readyTimeoutSeconds: 25,  // start anyway if vn.ready() never comes (the host watchdog reports it)
   resultSeconds: 6,         // outro with a result (winner / scores)
   noticeSeconds: 2.5,       // outro with a notice ("Nobody joined", "Crashed")
-  transitionSeconds: 1,     // plain outro: just the crossfade
-  idleRate: 1.75,           // clock speed with no interaction at all
-  busyRate: 0.5,            // slowest clock speed, with lots of interaction
-  activitySeconds: 8,       // how far back interaction counts
-  idleEndSeconds: 20,       // self-ending games with players end after this long without input
-  lingerStepSeconds: 15,
-  skipFraction: 0.5,
-  lobbySeconds: null,     // override every piece's lobby length (tests, smoke)
-  only: null,             // pin rotation to one slug (dev, smoke)
-  recentWindow: 3,
+  activitySeconds: 8,       // how far back interaction counts for the pace
+  only: null,               // pin rotation to one slug (dev, smoke)
+  recentWindow: 3,          // don't repeat any of the last N pieces in the shuffle
 };
 
 export class Director {
@@ -63,6 +60,28 @@ export class Director {
   changed() { this.emit({ type: 'state' }); }
   toast(text, extra = {}) { this.emit({ type: 'toast', text, ...extra }); }
   tellPhone(phoneId, msg) { this.emit({ type: 'toPhone', phoneId, msg }); }
+
+  // ---- live settings ------------------------------------------------------
+  settings() {
+    return Object.fromEntries(Object.keys(SETTINGS).map(k => [k, this.cfg[k]]));
+  }
+
+  updateSettings(patch) {
+    const { clean, errors } = validateSettings(patch);
+    Object.assign(this.cfg, clean);
+    if (this.cfg.minSeconds > this.cfg.maxSeconds) this.cfg.maxSeconds = this.cfg.minSeconds;
+    if (Object.keys(clean).length) {
+      this.emit({ type: 'settings' });
+      this.changed();
+    }
+    return errors;
+  }
+
+  // How long a piece runs at 1× pace, after the room-wide limits.
+  effectiveSeconds(m) {
+    if (m.ends === 'self') return Math.min(m.seconds, this.cfg.maxGameSeconds);
+    return Math.min(this.cfg.maxSeconds, Math.max(this.cfg.minSeconds, m.seconds));
+  }
 
   // ---- library ------------------------------------------------------------
   setPieces(list, { initial = false } = {}) {
@@ -258,13 +277,13 @@ export class Director {
       const q = this.queue.shift();
       if (ok.has(q.slug)) return { slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName };
     }
-    const fresh = pool.filter(p => this.fresh.has(p.slug));
+    const fresh = this.cfg.freshFirst ? pool.filter(p => this.fresh.has(p.slug)) : [];
     if (fresh.length) return { slug: fresh[0].slug, why: 'fresh' };
 
     const recent = new Set(this.history.slice(-Math.min(this.cfg.recentWindow, pool.length - 1)));
     const candidates = pool.filter(p => !recent.has(p.slug));
     const list = candidates.length ? candidates : pool;
-    const weights = list.map(p => this.stats?.weight(p.slug) ?? 1);
+    const weights = list.map(p => (this.stats?.weight(p.slug) ?? 1) * this.recency(p));
     const total = weights.reduce((a, b) => a + b, 0);
     let r = this.rng() * total;
     for (let i = 0; i < list.length; i++) {
@@ -272,6 +291,13 @@ export class Director {
       if (r <= 0) return { slug: list[i].slug, why: 'shuffle' };
     }
     return { slug: list[list.length - 1].slug, why: 'shuffle' };
+  }
+
+  // Recently built pieces come up more often: up to (1 + recencyBoost)x, fading over recencyMinutes.
+  recency(p) {
+    if (!p.updatedAt || !this.cfg.recencyBoost) return 1;
+    const ageMin = Math.max(0, (this.now() - p.updatedAt) / 60000);
+    return 1 + this.cfg.recencyBoost * Math.exp(-ageMin / this.cfg.recencyMinutes);
   }
 
   startNext() {
@@ -324,7 +350,7 @@ export class Director {
   }
 
   enterLobby() {
-    const secs = this.cfg.lobbySeconds ?? this.play.manifest.players.lobby_seconds;
+    const secs = this.cfg.lobbySeconds || this.play.manifest.players.lobby_seconds;
     this.phase = 'lobby';
     this.play.phaseEndsAt = this.now() + secs * 1000;
     this.changed();
@@ -336,7 +362,8 @@ export class Director {
     this.play.startedAt = t;
     this.play.phaseEndsAt = 0;
     this.play.progress = 0;
-    this.play.total = this.play.manifest.seconds;
+    this.play.total = this.effectiveSeconds(this.play.manifest);
+    this.play.base = this.play.total;
     this.play.lastTick = t;
     this.play.lastInput = t;
     this.play.rate = this.paceRate(t);
@@ -382,7 +409,7 @@ export class Director {
       if (p.linger.has(phoneId)) return;
       p.linger.add(phoneId);
       if (p.manifest.ends === 'timer' && this.phase === 'playing') {
-        const add = Math.min(this.cfg.lingerStepSeconds, p.manifest.seconds - p.extended);
+        const add = Math.min(this.cfg.lingerStepSeconds, p.base * this.cfg.lingerMax - p.extended);
         if (add > 0) { p.total += add; p.extended += add; }
       }
       this.changed();
@@ -529,7 +556,7 @@ export class Director {
         intro: p.manifest.intro,
         buttons: p.manifest.buttons,
         ends: p.manifest.ends,
-        seconds: p.manifest.seconds,
+        seconds: this.effectiveSeconds(p.manifest),
         entry: p.manifest.entry,
         joinMode: p.manifest.players?.join ?? null,
         minPlayers: p.manifest.players?.min ?? 0,
@@ -555,7 +582,7 @@ export class Director {
 
   // The clock as clients see it: progress at serverNow, advancing at rate.
   clockState(p) {
-    if (this.phase !== 'playing' && this.phase !== 'outro') return { progress: 0, total: p.manifest.seconds, rate: 1, endsAt: 0, idleEndsAt: 0 };
+    if (this.phase !== 'playing' && this.phase !== 'outro') return { progress: 0, total: this.effectiveSeconds(p.manifest), rate: 1, endsAt: 0, idleEndsAt: 0 };
     const t = this.paused ? this.pausedAt : this.now();
     const live = this.phase === 'playing' && !this.paused;
     const progress = Math.min(p.total, p.progress + (live ? ((t - p.lastTick) / 1000) * p.rate : 0));
@@ -585,6 +612,7 @@ export class Director {
       hidden: this.hidden.has(p.slug),
       broken: p.broken >= 2,
       fresh: this.fresh.has(p.slug),
+      updatedAt: p.updatedAt ?? null,
       stats: this.stats?.get(p.slug) ?? null,
     })).sort((a, b) => a.title.localeCompare(b.title));
   }

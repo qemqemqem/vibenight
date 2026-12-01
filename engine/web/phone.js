@@ -26,6 +26,8 @@ function randomId() {
 
 let state = null;
 let pieces = [];
+let settings = null;        // admin only
+let settingsSchema = null;
 let serverOffset = 0;
 let admin = false;
 let piecesOrigin = '';
@@ -46,6 +48,7 @@ function onMessage(m) {
       piecesOrigin = m.piecesOrigin || `${location.protocol}//${location.hostname}:${m.piecesPort}`;
       pieces = m.pieces;
       $('#admin').classList.toggle('hidden', !admin);
+      if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       setState(m.state);
       break;
     case 'state': setState(m.state); break;
@@ -53,6 +56,7 @@ function onMessage(m) {
     case 'toast': toast(m.text); break;
     case 'joinError': toast(m.text); break;
     case 'msg': fromPiece(m.d); break;
+    case 'settings': settings = m.settings; if (!$('#settings').classList.contains('hidden')) renderSettings(); break;
     case 'vibrate': navigator.vibrate?.(m.ms); break;
   }
 }
@@ -160,6 +164,43 @@ for (const b of document.querySelectorAll('[data-admin]')) {
     net.send({ t: 'admin', a, slug: state?.play?.slug });
   });
 }
+
+// ---- live settings (admin) ------------------------------------------------------
+$('#open-settings').addEventListener('click', () => { renderSettings(); $('#settings').classList.remove('hidden'); });
+$('#settings-close').addEventListener('click', () => $('#settings').classList.add('hidden'));
+$('#settings-reset').addEventListener('click', () => {
+  const patch = Object.fromEntries(Object.entries(settingsSchema).map(([k, s]) => [k, s.default]));
+  net.send({ t: 'settings', patch });
+});
+
+function renderSettings() {
+  if (!settings) return;
+  const groups = {};
+  for (const [k, s] of Object.entries(settingsSchema)) (groups[s.group] ??= []).push([k, s]);
+  $('#settings-form').innerHTML = Object.entries(groups).map(([g, items]) => `
+    <div class="panel"><div class="label">${esc(g)}</div>
+      ${items.map(([k, s]) => s.type === 'bool'
+        ? `<label class="set"><span><b>${esc(s.label)}</b><small>${esc(s.help)}</small></span>
+             <input type="checkbox" data-set="${k}" ${settings[k] ? 'checked' : ''}></label>`
+        : `<label class="set"><span><b>${esc(s.label)}</b> <output>${settings[k]}</output><small>${esc(s.help)}${settings[k] !== s.default ? ` (default ${s.default})` : ''}</small></span>
+             <input type="range" data-set="${k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${settings[k]}"></label>`).join('')}
+    </div>`).join('');
+}
+let settingsTimer = null;
+let pendingSettings = {};
+$('#settings-form').addEventListener('input', e => {
+  const k = e.target.dataset.set;
+  if (!k) return;
+  const v = e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value);
+  const out = e.target.closest('label').querySelector('output');
+  if (out) out.textContent = v;
+  pendingSettings[k] = v;
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(() => {
+    net.send({ t: 'settings', patch: pendingSettings });
+    pendingSettings = {};
+  }, 250);
+});
 
 // ---- library sheet -----------------------------------------------------------
 $('#pick').addEventListener('click', () => { renderLibrary(); $('#library').classList.remove('hidden'); });

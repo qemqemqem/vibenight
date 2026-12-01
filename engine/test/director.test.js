@@ -12,7 +12,7 @@ function piece(slug, extra = {}) {
 function setup(pieces, config = {}) {
   let t = 1_000_000;
   const clock = { now: () => t, advance: s => { t += s * 1000; } };
-  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, idleRate: 1, busyRate: 1, idleEndSeconds: 0, ...config } });
+  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, idleRate: 1, busyRate: 1, idleEndSeconds: 0, minSeconds: 1, maxSeconds: 600, ...config } });
   d.setPieces(pieces, { initial: true });
   d.setHostsReady(1);
   // pieces in these tests load instantly: report ready whenever one is loading
@@ -291,4 +291,53 @@ test('idle end never applies to watch-only pieces', () => {
   d.tick(); step(0.1);
   step(60);
   assert.equal(d.phase, 'playing');
+});
+
+test('room-wide run limits clamp timer pieces; games get a cap', () => {
+  const { d, step } = setup([piece('short', { seconds: 10 }), piece('long', { seconds: 200 }), piece('game', { ends: 'self', seconds: 600 })],
+    { minSeconds: 30, maxSeconds: 60, maxGameSeconds: 300 });
+  assert.equal(d.effectiveSeconds(d.pieces.get('short').manifest), 30);
+  assert.equal(d.effectiveSeconds(d.pieces.get('long').manifest), 60);
+  assert.equal(d.effectiveSeconds(d.pieces.get('game').manifest), 300);
+  d.admin('play', 'long'); step(0.1); step(0.1);
+  assert.equal(d.play.total, 60);
+});
+
+test('settings update live, are validated, and announce themselves', () => {
+  const { d } = setup([piece('a')]);
+  let announced = 0;
+  d.on(ev => { if (ev.type === 'settings') announced++; });
+  assert.deepEqual(d.updateSettings({ skipFraction: 0.25, maxSeconds: 45 }), []);
+  assert.equal(d.cfg.skipFraction, 0.25);
+  assert.equal(d.settings().maxSeconds, 45);
+  assert.equal(announced, 1);
+  const errs = d.updateSettings({ skipFraction: 7, bogus: 1, freshFirst: 'yes' });
+  assert.equal(errs.length, 3);
+  assert.equal(d.cfg.skipFraction, 0.25, 'bad values are not applied');
+});
+
+test('linger cap follows lingerMax', () => {
+  const { d, step } = setup([piece('a', { seconds: 40 }), piece('b')], { lingerStepSeconds: 15, lingerMax: 0.5 });
+  d.tick(); step(0.1);
+  d.vote('p1', 'linger'); d.vote('p2', 'linger');
+  assert.equal(d.play.total, 60, '40 s run can grow by at most 20 s');
+});
+
+test('recently built pieces come up more often in the shuffle', () => {
+  let t = 10_000_000;
+  const now = () => t;
+  const mk = (slug, ageMin) => ({ ...piece(slug), updatedAt: t - ageMin * 60000 });
+  let r = 0;
+  const seq = [0.1, 0.5, 0.9, 0.3, 0.7];
+  const d = new Director({ now, rng: () => seq[r++ % seq.length], config: { recentWindow: 0, recencyBoost: 9, recencyMinutes: 30, idleEndSeconds: 0 } });
+  d.setPieces([mk('old', 600), mk('new', 1)], { initial: true });
+  const counts = { old: 0, new: 0 };
+  for (let i = 0; i < 50; i++) counts[d.chooseNext().slug]++;
+  assert.ok(counts.new > counts.old * 3, JSON.stringify(counts));
+});
+
+test('freshFirst can be switched off', () => {
+  const { d } = setup([piece('a'), piece('b')], { freshFirst: false });
+  d.setPieces([piece('a'), piece('b'), piece('c')]);
+  assert.notEqual(d.chooseNext().why, 'fresh');
 });

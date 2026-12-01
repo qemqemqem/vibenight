@@ -308,7 +308,9 @@ function animate() {
     const frac = total > 0 ? Math.min(1, (now - p.startedAt) / total) : 0;
     $('.timebar .fill').style.width = `${(frac * 100).toFixed(2)}%`;
   }
-  const lingering = frame?.revealedAt && p.intro.style === 'overlay' && Date.now() - frame.revealedAt < p.intro.seconds * 1000;
+  // After a lobby, players already know what this is: shrink as soon as play starts.
+  const lingering = frame?.revealedAt && p.intro.style === 'overlay' && Date.now() - frame.revealedAt < p.intro.seconds * 1000
+    && !(p.joinMode === 'lobby' && s.phase !== 'intro');
   info.classList.toggle('tag', !lingering && s.phase !== 'lobby');
 }
 requestAnimationFrame(animate);

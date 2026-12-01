@@ -1,0 +1,21 @@
+# Full reference: AGENTS.md at the repo root.
+
+title: Trivia Sprint
+author: qemqemqem
+description: A fast, showy multiple-choice quiz. Answer on your phone; correct answers score, quick ones score more, and streaks pay extra. Up to nine questions on science, food, geography, pop culture, animals, weird facts and the internet.
+
+ends: self
+seconds: 240
+
+controller: controller.html
+players:
+  min: 1
+  max: 12
+  join: lobby
+  lobby_seconds: 25
+
+intro:
+  style: overlay
+  hint: Tap the right answer fast. Speed and streaks earn bonus points.
+
+tags: [quiz, trivia, game, party]

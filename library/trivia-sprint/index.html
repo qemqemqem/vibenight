@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Trivia Sprint</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- lobby: attract mode (the engine's join box owns the lower-left) -->
+  <div id="lobby">
+    <div class="l-title">
+      <div class="logo"><span>Trivia</span><span class="b">Sprint</span></div>
+      <div class="tagline">Fast answers. Big points. Bigger bragging rights.</div>
+    </div>
+    <ol class="l-steps">
+      <li><b>1</b> Join on your phone</li>
+      <li><b>2</b> Tap the right answer, fast</li>
+      <li><b>3</b> Chain streaks for bonus points</li>
+    </ol>
+    <div class="l-demo">
+      <div class="l-kicker">Warm-up question <span id="demo-cat"></span></div>
+      <div id="demo-q"></div>
+      <div id="demo-answers" class="grid"></div>
+    </div>
+    <div class="l-players">
+      <div class="l-kicker">Contestants <span id="l-count"></span></div>
+      <div id="l-chips"></div>
+    </div>
+  </div>
+
+  <!-- the game -->
+  <div id="game" class="hidden">
+    <div id="hud">
+      <div class="logo small"><span>Trivia</span><span class="b">Sprint</span></div>
+      <div id="qcount"></div>
+    </div>
+    <div id="timer"><div class="track"><div class="fill"></div></div><div class="secs"></div></div>
+    <div id="lockline"></div>
+    <div id="qcard"><div id="qcat"></div><div id="qtext"></div></div>
+    <div id="answers" class="grid"></div>
+    <div id="kudos"></div>
+    <div id="stamp"></div>
+    <aside id="board"><div class="bhead">Standings</div><div id="rows"></div></aside>
+  </div>
+
+  <div id="flash" class="hidden">
+    <div class="stripes"></div>
+    <div class="f-inner">
+      <div class="f-num"></div>
+      <div class="f-emoji"></div>
+      <div class="f-name"></div>
+      <div class="f-extra"></div>
+    </div>
+  </div>
+
+  <div id="podium" class="hidden">
+    <div class="p-title">Final standings</div>
+    <div class="steps"></div>
+    <div class="rest"></div>
+  </div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Doodle Duel controller</title>
+  <style>
+    :root { --ink: #1d1b22; --paper: #f2e8d5; --sheet: #fffdf6; --pink: #ff48b0; --blue: #0078bf; --yellow: #ffe800; --me: #ff48b0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); overflow: hidden;
+      user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+    body { display: flex; flex-direction: column; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    .view { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 8px; gap: 8px; }
+    .view[hidden] { display: none; }
+
+    /* draw */
+    header { display: flex; align-items: stretch; gap: 8px; }
+    #prompt { flex: 1; font-weight: 900; font-size: clamp(14px, 4.4vw, 22px); line-height: 1.15; background: var(--yellow);
+      border: 3px solid var(--ink); border-radius: 12px; padding: 6px 10px; box-shadow: 3px 3px 0 var(--ink); }
+    #prompt small { display: block; font-size: 0.62em; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
+    #timer { font-weight: 900; font-size: 20px; min-width: 3.4em; display: flex; align-items: center; justify-content: center;
+      border: 3px solid var(--ink); border-radius: 12px; background: var(--sheet); box-shadow: 3px 3px 0 var(--ink); }
+    #timer.hurry { background: #e5383b; color: #fff; animation: thump 1s infinite; }
+    @keyframes thump { 50% { transform: scale(1.08); } }
+    #board { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+    #pad { background: var(--sheet); border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--me); touch-action: none; display: block; }
+    #swatches { display: flex; gap: 5px; justify-content: center; }
+    .sw { flex: 1; max-width: 38px; aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--ink); padding: 0; }
+    .sw.eraser { background: repeating-linear-gradient(45deg, #fffdf6 0 4px, #d9d2c6 4px 8px) !important; }
+    .sw.on { transform: scale(1.15); box-shadow: 0 0 0 2px var(--sheet), 0 0 0 5px var(--ink); }
+    #tools { display: flex; gap: 6px; }
+    #tools button { border: 3px solid var(--ink); border-radius: 12px; background: var(--sheet); font-weight: 900; font-size: 15px;
+      padding: 9px 0; flex: 1; box-shadow: 2px 2px 0 var(--ink); display: flex; align-items: center; justify-content: center; min-width: 0; }
+    #tools button:active { transform: translate(2px, 2px); box-shadow: none; }
+    #tools .size i { display: block; border-radius: 50%; background: currentColor; }
+    #tools .size.on { background: var(--ink); color: var(--sheet); }
+    #done { flex: 2.2 !important; background: var(--pink) !important; color: #fff; font-size: 19px !important; }
+    #done[hidden] { display: none !important; }
+    #done.nope { background: #9a9098 !important; }
+
+    /* messages */
+    #v-msg { align-items: center; justify-content: center; text-align: center; padding: 20px; }
+    #memoji { font-size: 64px; line-height: 1; }
+    #mbig { font-weight: 900; font-size: clamp(24px, 8vw, 40px); line-height: 1.1; margin-top: 10px; }
+    #mtext { font-size: clamp(15px, 4.6vw, 20px); font-weight: 600; margin-top: 8px; max-width: 26em; }
+    #mini { margin-top: 18px; width: min(46vw, 34vh); height: min(46vw, 34vh); border: 3px solid var(--ink); background: var(--sheet);
+      box-shadow: 4px 4px 0 var(--me); transform: rotate(-3deg); }
+    #mini[hidden] { display: none; }
+
+    /* vote */
+    #vprompt { font-weight: 900; font-size: clamp(14px, 4.4vw, 21px); text-align: center; background: var(--yellow);
+      border: 3px solid var(--ink); border-radius: 12px; padding: 6px 10px; box-shadow: 3px 3px 0 var(--ink); }
+    #vprompt small { display: block; font-size: 0.6em; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.7; }
+    #picks { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+    @media (orientation: landscape) { #picks { flex-direction: row; } }
+    .pick { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center;
+      border: 3px solid var(--ink); border-radius: 16px; background: var(--sheet); padding: 6px; box-shadow: 4px 4px 0 var(--c); }
+    .pick canvas { display: block; border: 2px solid var(--ink); background: var(--sheet); }
+    .pick .tag { position: absolute; left: 8px; top: 8px; width: 40px; height: 40px; border-radius: 50%; background: var(--c); color: #fff;
+      border: 3px solid var(--ink); font-weight: 900; font-size: 22px; display: flex; align-items: center; justify-content: center; }
+    .pick.on { background: var(--c); transform: scale(0.98); }
+    .pick.on .tag::after { content: "✓"; position: absolute; right: -14px; bottom: -10px; background: var(--ink); color: #fff;
+      border-radius: 50%; width: 24px; height: 24px; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+    #vnote { text-align: center; font-weight: 800; font-size: 15px; min-height: 1.3em; }
+  </style>
+</head>
+<body>
+  <section class="view" id="v-draw" hidden>
+    <header>
+      <div id="prompt"></div>
+      <div id="timer"></div>
+    </header>
+    <div id="board"><canvas id="pad"></canvas></div>
+    <div id="swatches"></div>
+    <div id="tools">
+      <button class="size" data-size="0" aria-label="thin brush"><i style="width:6px;height:6px"></i></button>
+      <button class="size" data-size="1" aria-label="medium brush"><i style="width:11px;height:11px"></i></button>
+      <button class="size" data-size="2" aria-label="thick brush"><i style="width:19px;height:19px"></i></button>
+      <button id="undo" aria-label="undo">↶</button>
+      <button id="clear">Clear</button>
+      <button id="done">Done!</button>
+    </div>
+  </section>
+
+  <section class="view" id="v-msg" hidden>
+    <div id="memoji"></div>
+    <div id="mbig"></div>
+    <div id="mtext"></div>
+    <canvas id="mini" hidden></canvas>
+  </section>
+
+  <section class="view" id="v-vote" hidden>
+    <div id="vprompt"></div>
+    <div id="picks">
+      <button class="pick" data-pick="0" style="--c:#ff48b0"><span class="tag">A</span><canvas></canvas></button>
+      <button class="pick" data-pick="1" style="--c:#0078bf"><span class="tag">B</span><canvas></canvas></button>
+    </div>
+    <div id="vnote"></div>
+  </section>
+
+  <script type="module" src="./controller.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+title: Doodle Duel
+author: qemqemqem
+description: Everyone gets a secret prompt and 45 seconds to draw it on their phone. Then the doodles face off two at a time on the big screen and the room votes for the funnier one. Most votes after three rounds wins.
+
+ends: self
+seconds: 300
+
+controller: controller.html
+players:
+  min: 2
+  max: 10
+  join: lobby
+  lobby_seconds: 30
+
+intro:
+  style: overlay
+  seconds: 8
+  hint: Draw your secret prompt on your phone, then vote for the funnier doodle
+
+tags: [drawing, party, game, voting]

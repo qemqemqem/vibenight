@@ -11,7 +11,7 @@ ends: timer        # timer = engine moves on after `seconds`
 seconds: 30        # timer: 10–300 · self: 20–600
 
 # Phones (delete this block and `controller` for a watch-only piece)
-controller: joystick   # none | joystick | dpad | touchpad | buttons | custom
+controller: joystick   # none | joystick | dpad | touchpad | buttons | your own page, e.g. controller.html
 buttons: [Boost, Brake]  # labels for the A/B buttons (or the list for `controller: buttons`)
 players:
   min: 0           # needs at least this many to start (0 = plays fine with nobody)

@@ -865,13 +865,14 @@ function drawSprings(dt) {
 // creature has both drawings side by side, both sets of colours, and both sets of features
 // (legs + fins = amphibian). It always means one creature fewer, so the caps hold.
 
-const MERGE_GAP = 2.5;   // seconds between merges anywhere in the pond
-const MAX_GEN = 3;       // a creature made of more than 2³ drawings doesn't merge again
+const MERGE_GAP = 6;     // seconds between merges anywhere in the pond
+const MAX_GEN = 2;       // a creature made of 4 drawings doesn't merge again
+const MIN_POND = 6;      // no merging when the pond is this empty
 let lastMerge = -99;
 const mergeQueue = [];
 
 const canMerge = (a, b) => a !== b && active(a) && active(b) && a.gen < MAX_GEN && b.gen < MAX_GEN &&
-  time - lastMerge > MERGE_GAP && creatures.filter(active).length > 3;
+  time - lastMerge > MERGE_GAP && creatures.filter(active).length > MIN_POND;
 
 function applyMerges() {
   for (const [a, b] of mergeQueue) if (canMerge(a, b)) merge(a, b);
@@ -948,7 +949,7 @@ function merge(a, b) {
     strokes: keep.map(r => r.s), colors: keep.map(r => r.ink), parts: keep.map(r => r.part),
     w: (maxX - minX) / ext, h: (maxY - minY) / ext,
     arch: classify(feat), feat, headSide: hs, face: a.face,
-    sizeMul: Math.min(1.7, ext / (165 * S * crowd)), gen: Math.max(a.gen, b.gen) + 1,
+    sizeMul: Math.min(1.5, ext / (165 * S * crowd)), gen: Math.max(a.gen, b.gen) + 1,
     grow: 0.55, flash: 2, vx: (a.vx + b.vx) / 2, vy: (a.vy + b.vy) / 2,
   });
   k.base = k.sizeMul;
@@ -974,14 +975,14 @@ function merge(a, b) {
 // A ❤️ reaction. `player` is the sender (or null).
 function fallInLove(player) {
   const pool = creatures.filter(k => active(k) && k.gen < MAX_GEN);
-  if (pool.length < 4) return;
+  if (pool.length <= MIN_POND) return;
   let a = null;
   if (player) {
     const pl = pilots.get(player.id), t = pl ? live(pl.target) : null;
     if (t && active(t) && t.gen < MAX_GEN && (t.owner === player.id || !t.owner)) a = t;
     a ??= [...pool].reverse().find(k => k.owner === player.id && k.gen < MAX_GEN) ?? null;
   }
-  if (!a) { for (const k of pool) k.love = Math.max(k.love, 2.5); return; }
+  if (!a) { for (const k of pool) k.love = Math.max(k.love, 1.5); return; }
   let b = null, bd = Infinity;
   for (const o of pool) {
     const d = Math.hypot(o.x - a.x, o.y - a.y);

@@ -8,14 +8,13 @@ kind: game
 editors: anyone
 
 ends: self
-seconds: 180
+seconds: 210
 
 controller: controller.html
 players:
   min: 1
   max: 6
-  join: lobby
-  lobby_seconds: 20
+  join: anytime   # drop in mid-match; the warm-up countdown runs inside the piece (main.js)
 
 intro:
   style: overlay
@@ -23,6 +22,9 @@ intro:
 
 tags: [fighting, brawler, platformer, game, party]
 notes: >
-  Original platform fighter. Solo players get two CPU rivals; in the lobby, CPUs spar as an
-  attract mode and joined players can warm up. Phone controller: joystick + Jump, Attack,
+  Original platform fighter. Solo players get two CPU rivals; during the warm-up, CPUs spar as an
+  attract mode and joined players can practise. join: anytime, so people can drop in mid-match:
+  they fall in from the respawn halo with as many lives as the worst-off fighter left (at least 1),
+  and a CPU bows out if the field grows past 3. Joining in sudden death or on the podium waits for
+  the next match; leaving mid-match takes your fighter out of play. Phone controller: joystick + Jump, Attack,
   Special, Shield, Shoot.

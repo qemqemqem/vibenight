@@ -37,11 +37,20 @@
   <!-- host controls: appear when the mouse moves -->
   <div id="host-controls">
     <button id="pin" class="hidden" title="Pin what's playing now: it stays on screen instead of rotating on (K)">📌 Pin</button>
+    <button id="toggle-debug" title="Debug overlay: recent changes to this piece (D)">🐞</button>
     <button id="open-library" title="Library: pick what plays (L)">📚</button>
     <button id="open-master" title="Settings (S)">⚙️</button>
     <button id="toggle-qr" title="Join QR code (Q)">QR</button>
     <button id="unpin" class="hidden" title="Unpin and go back to rotation (K)">📌 Unpin · back to rotation</button>
   </div>
+  <!-- optional debug overlay (D, the 🐞 button, or ?debug=1): what's playing and its recent commits -->
+  <aside id="debug" class="hidden">
+    <div class="label">Debug · now playing</div>
+    <div class="dbg-title"></div>
+    <div class="dbg-meta"></div>
+    <div class="label">Recent changes</div>
+    <ol class="dbg-log"></ol>
+  </aside>
   <section id="hostlib" class="hidden">
     <header>
       <div><div class="label">Library</div><div class="sub">Pick what plays. It stays on screen until you pick another or go back to rotation.</div></div>
@@ -59,7 +68,7 @@
     <div class="gate-inner">
       <div class="logo">vibe<span>night</span></div>
       <button id="go">Click to start (turns on sound)</button>
-      <div class="gate-help">Keys: → next · K pin/unpin · P pause · H hide current · R reload · L library · Q QR code · S settings</div>
+      <div class="gate-help">Keys: → next · K pin/unpin · D debug · P pause · H hide current · R reload · L library · Q QR code · S settings</div>
     </div>
   </div>
 

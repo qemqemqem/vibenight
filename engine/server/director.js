@@ -9,7 +9,9 @@
 // The clock is paced by the room: it runs fast (idleRate) when no phone is doing
 // anything, at 1x with one engaged phone, and slows towards busyRate as more
 // phones join in. A self-ending game with players also ends once nobody has
-// touched a controller for idleEndSeconds.
+// touched a controller for idleEndSeconds. Skip votes (phones, and each open
+// projector) speed the clock up on top of that, × (1 + skipBoost × votes / needed),
+// and at `needed` votes the piece is skipped.
 //   outro   : a quick crossfade, or a few seconds of result overlay if the piece sent one
 //
 // The director is plain state + a tick(); the hub wires it to sockets.
@@ -280,14 +282,26 @@ export class Director {
     return s;
   }
 
+  // The clock speed: the room's pace, sped up by skip votes.
   paceRate(t = this.now()) {
+    return Math.round(this.roomRate(t) * this.skipSpeedup() * 100) / 100;
+  }
+
+  roomRate(t = this.now()) {
     // Self-ending games end themselves (and idle out on their own): their cap runs in real time.
     if (this.play?.manifest.ends === 'self') return 1;
     const { idleRate, busyRate } = this.cfg;
     const s = this.activity(t);
     const busyAt = Math.max(3, 0.3 * this.connectedPhones());   // "busy" grows with the room
     const r = s <= 1 ? idleRate + (1 - idleRate) * s : 1 - (1 - busyRate) * Math.min(1, (s - 1) / (busyAt - 1));
-    return Math.round(Math.max(busyRate, Math.min(idleRate, r)) * 100) / 100;
+    return Math.max(busyRate, Math.min(idleRate, r));
+  }
+
+  // Each skip vote speeds the piece up: one vote of three, at skipBoost 2, is 1.67×.
+  // (For a self-ending game that shortens its time cap; its own play isn't touched.)
+  skipSpeedup() {
+    const votes = this.play?.skip.size ?? 0;
+    return 1 + this.cfg.skipBoost * Math.min(1, votes / this.votesNeeded());
   }
 
   advanceClock(t) {
@@ -482,22 +496,41 @@ export class Director {
   }
 
   // ---- phone actions ------------------------------------------------------
-  vote(phoneId, kind) {
+  // voterId: a phone id, or 'host:<n>' for a projector (one vote per projector connection).
+  vote(voterId, kind) {
     const p = this.play;
     if (!p || this.phase === 'outro' || this.phase === 'idle') return;
     if (kind === 'skip') {
-      p.skip.add(phoneId);
+      p.skip.add(voterId);
       if (p.skip.size >= this.votesNeeded()) this.enterOutro('Skipped');
-      else this.changed();
+      else this.retime();
     } else if (kind === 'linger') {
-      if (p.linger.has(phoneId)) return;
-      p.linger.add(phoneId);
+      if (p.linger.has(voterId)) return;
+      p.linger.add(voterId);
       if (p.manifest.ends === 'timer' && this.phase === 'playing') {
         const add = Math.min(this.cfg.lingerStepSeconds, p.base * this.cfg.lingerMax - p.extended);
         if (add > 0) { p.total += add; p.extended += add; }
       }
       this.changed();
     }
+  }
+
+  // Take a skip vote back (a second tap on Skip, or a projector closing).
+  unvote(voterId, kind) {
+    const p = this.play;
+    if (kind !== 'skip' || !p || this.phase === 'outro' || this.phase === 'idle') return;
+    if (p.skip.delete(voterId)) this.retime();
+  }
+
+  // Skip votes changed: the clock speed follows straight away.
+  retime() {
+    const p = this.play;
+    if (this.phase === 'playing') {
+      const t = this.now();
+      this.advanceClock(t);
+      p.rate = this.paceRate(t);
+    }
+    this.changed();
   }
 
   rate(phoneId, value) {
@@ -684,7 +717,7 @@ export class Director {
         startedAt: p.startedAt,
         ...this.clockState(p),
         players: [...p.players.values()],
-        votes: { skip: p.skip.size, linger: p.linger.size, need: this.votesNeeded() },
+        votes: { skip: p.skip.size, linger: p.linger.size, need: this.votesNeeded(), speedup: Math.round(this.skipSpeedup() * 100) / 100 },
         ratings: countRatings(p.ratings),
         ready: p.ready,
         result: p.result,

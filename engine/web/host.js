@@ -28,6 +28,7 @@ let joinUrl = '';
 let piecesOrigin = '';
 let primary = false;  // the lead projector reports results and errors (every screen shows the piece)
 let started = false;
+let skipVote = { playId: 0, on: false };   // this screen's own skip vote (see toggleSkip)
 
 // The live piece:
 // { el, playId, slug, players: Set, hello, ready, lastHb, mountedAt, revealedAt, phaseSent, reported }
@@ -59,6 +60,7 @@ function onMessage(m) {
       if (started) net.send({ t: 'hostReady' });
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       pieces = m.pieces ?? [];
+      skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
       setState(m.state);
       break;
     case 'library':
@@ -308,7 +310,7 @@ function render() {
   // votes
   const v = p.votes;
   const parts = [];
-  if (v.skip) parts.push(`⏭ skip ${v.skip}/${v.need}`);
+  if (v.skip) parts.push(`⏭ skip ${v.skip}/${v.need}${v.speedup > 1 ? ' · ⏩ faster' : ''}`);
   if (v.linger) parts.push(p.ends === 'self' ? `🔁 again ${v.linger}/${v.need}` : `⏳ +${v.linger}`);
   $('#votes').textContent = s.phase === 'outro' ? '' : parts.join('   ');
   $('.timebar').classList.toggle('off', s.phase !== 'playing');
@@ -379,14 +381,20 @@ function animate() {
 requestAnimationFrame(animate);
 
 // Pace indicator by the time bar: the clock runs fast in a quiet room and slow
-// in a busy one; self-ending games warn before they end for lack of input.
+// in a busy one, and faster with skip votes; self-ending games warn before they
+// end for lack of input.
 const pace = $('#pace');
 function renderPace(p, now) {
   let text = '', cls = '';
   const idleLeft = p.idleEndsAt ? Math.ceil((p.idleEndsAt - now) / 1000) : Infinity;
+  const speedup = p.votes?.speedup ?? 1;
+  const room = p.rate / speedup;
+  const why = p.rate ? [room >= 1.15 ? 'quiet room' : room <= 0.85 ? 'busy room' : '', speedup > 1 ? 'skip votes' : ''].filter(Boolean) : [];   // rate 0 = paused
   if (idleLeft <= 8) { text = `💤 no one's playing · ending in ${Math.max(0, idleLeft)}s`; cls = 'warn'; }
-  else if (p.rate >= 1.15) { text = `⏩ ${p.rate.toFixed(1)}× · quiet room`; cls = 'fast'; }
-  else if (p.rate <= 0.85) { text = `⏳ ${p.rate.toFixed(1)}× · busy room`; cls = 'slow'; }
+  else if (why.length) {
+    cls = speedup > 1 ? 'skip' : room >= 1.15 ? 'fast' : 'slow';
+    text = `${cls === 'slow' ? '⏳' : '⏩'} ${p.rate.toFixed(1)}× · ${why.join(' + ')}`;
+  }
   if (pace.textContent !== text) pace.textContent = text;
   pace.className = text ? cls : 'hidden';
 }
@@ -419,6 +427,11 @@ function syncControls() {
   document.body.classList.toggle('pinned', pinned);
   $('#unpin').classList.toggle('hidden', !pinned);
   $('#pin').classList.toggle('hidden', pinned || !state?.play);
+  const p = state?.play;
+  const skip = $('#skip');
+  skip.classList.toggle('hidden', !canSkip());
+  skip.classList.toggle('on', canSkip() && skipVote.playId === p.playId && skipVote.on);
+  skip.textContent = canSkip() && p.votes.skip ? `⏭ Skip ${p.votes.skip}/${p.votes.need}` : '⏭ Skip';
   $('#hostlib-rotation').classList.toggle('hidden', !pinned);
   $('#toggle-qr').classList.toggle('on', qrShown());
   $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
@@ -510,6 +523,17 @@ $('#unpin').addEventListener('click', unpin);
 // its clock (and replays it if it ends) instead of moving on.
 const pinCurrent = () => { if (state?.play) net.send({ t: 'admin', a: 'pin', slug: state.play.slug }); };
 $('#pin').addEventListener('click', pinCurrent);
+// Skip: this screen's own vote, like a phone's. Each vote speeds the piece up and
+// enough of them skip it; pressing again takes it back. Hidden while pinned (unpin instead).
+function canSkip() { return !!state?.play && !state.pinned && ['intro', 'lobby', 'playing'].includes(state.phase); }
+function toggleSkip() {
+  if (!canSkip()) return;
+  const p = state.play;
+  skipVote = { playId: p.playId, on: !(skipVote.playId === p.playId && skipVote.on) };
+  net.send({ t: 'skip', on: skipVote.on });
+  syncControls();
+}
+$('#skip').addEventListener('click', toggleSkip);
 $('#hostlib-rotation').addEventListener('click', unpin);
 
 $('#open-master').addEventListener('click', toggleMaster);
@@ -533,6 +557,7 @@ window.addEventListener('keydown', e => {
   if (!started || e.target.closest?.('#master input')) return;
   if (e.key === 'ArrowRight' || e.key === 'n') net.send({ t: 'admin', a: 'next' });
   else if (e.key === 'k') (state?.pinned ? unpin() : pinCurrent());
+  else if (e.key === 'x') toggleSkip();
   else if (e.key === 'd') toggleDebug();
   else if (e.key === 'p') net.send({ t: 'admin', a: 'pause' });
   else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });

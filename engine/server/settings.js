@@ -15,6 +15,7 @@ export const SETTINGS = {
   idleEndSeconds: { default: 20, min: 0, max: 120, step: 5, group: 'Pace', label: 'End idle games after (s)', help: 'Self-ending games with players end after this long with no input. 0 = never.' },
 
   skipFraction: { default: 0.5, min: 0.05, max: 1, step: 0.05, group: 'Votes', label: 'Skip votes needed (share)', help: 'Share of connected phones that must vote skip. 0.5 = half.' },
+  skipBoost: { default: 2, min: 0, max: 6, step: 0.25, group: 'Votes', label: 'Skip votes speed up (×)', help: 'Each skip vote speeds the clock: speed × (1 + this × votes / votes needed). 2 = one vote of three makes it 1.7× faster. 0 = votes only skip.' },
   lingerStepSeconds: { default: 15, min: 0, max: 120, step: 5, group: 'Votes', label: 'Linger adds (s per vote)', help: 'Each linger vote adds this much to a timer piece.' },
   lingerMax: { default: 1, min: 0, max: 4, step: 0.25, group: 'Votes', label: 'Linger cap (× run length)', help: '1 = lingering can at most double a run.' },
 

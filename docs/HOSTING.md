@@ -14,6 +14,11 @@ npm start          # same, but serves your local ./library and never pulls
 npm run dev -- <slug>   # loop one piece, for building it
 ```
 
+With [just](https://just.systems), the [justfile](../justfile) has the
+everyday commands. `just up` runs party mode in the background, and `just down`
+stops it. `just status` shows what's playing and which commit of main is live,
+and `just urls` prints the links. Run `just` to list the rest.
+
 The server prints its URLs:
 
 | | URL | what it's for |

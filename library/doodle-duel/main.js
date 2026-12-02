@@ -29,6 +29,7 @@ const DRAW_SECONDS = 45;
 const VOTE_SECONDS = 12;
 const SCORES_SECONDS = 6;
 const BANNER_SECONDS = 2.6;
+const LATE_DRAW_MIN = 10;   // a mid-round joiner still gets a prompt if this much drawing time is left
 
 // ---- players ---------------------------------------------------------------
 const roster = new Map();   // id → { id, name, color, score, shown, present, inkAt, doneAt, joinedAt, ... }
@@ -103,6 +104,21 @@ function submit(r, d) {
     sfx.allDone();
   }
   for (const o of present()) if (G.drawings.has(o.id) || o.id === r.id) sendState(o.id);
+}
+
+// Joining mid-game never restarts anything. A newcomer draws in this round if there's
+// time (their own prompt, against a house doodle), votes on the duel that's up, and
+// otherwise warms up on their phone until the next duel or round picks them up.
+function lateArtist(r) {
+  if (G.phase !== 'draw' || G.assign.has(r.id) || G.until - now() < LATE_DRAW_MIN) return;
+  const pair = { ids: [r.id], prompt: nextPrompt() };
+  G.pairs.push(pair);
+  G.assign.set(r.id, pair);
+  vn.vibrate(r.id, 80);
+}
+function lateVoter(r) {
+  const m = G.matchups[G.mi];
+  if (G.phase === 'vote' && m && !m.sides.some(s => s.id === r.id)) m.voters.add(r.id);
 }
 
 function side(r, strokes) {
@@ -235,7 +251,7 @@ function phoneState(id) {
   }
   if (ph === 'draw' || ph === 'pencils') {
     const pair = G.assign.get(id);
-    if (!pair) return { s: 'msg', emoji: '⏳', big: 'Sit tight', text: "You'll judge the doodles in a moment" };
+    if (!pair) return { s: 'lobby', text: "You're in! Warm up here: you'll vote in a moment and draw next round" };
     if (G.drawings.has(id)) {
       const n = waitingFor();
       return { s: 'wait', round: G.round, big: 'Nice doodle!', text: n ? `Waiting for ${n} more artist${n > 1 ? 's' : ''}…` : 'Everyone is done!' };
@@ -256,6 +272,7 @@ function phoneState(id) {
       const won = m.winner === mine;
       return { s: 'msg', emoji: won ? '🎉' : m.winner === 2 ? '🤝' : '🫠', big: won ? 'You won the duel!' : m.winner === 2 ? "It's a tie!" : n ? 'So close!' : 'Ouch!', text: `${n} vote${n === 1 ? '' : 's'} · +${m.points[mine]} points${m.sweep === mine ? ' (clean sweep!)' : ''}` };
     }
+    if (!m.voters.has(id)) return { s: 'msg', emoji: '👋', big: "You're in!", text: 'Vote on the next duel' };
     const v = m.votes.get(id);
     return { s: 'msg', emoji: '🗳️', big: `A: ${m.sides[0].name} · B: ${m.sides[1].name}`, text: v == null ? "You didn't vote on this one" : `You picked ${'AB'[v]}, by ${m.sides[v].name}` };
   }
@@ -272,6 +289,7 @@ vn.onJoin(p => {
   const r = person(p);
   r.joinedAt = now();
   if (G.phase === 'lobby') sfx.pop(roster.size);
+  else { lateArtist(r); lateVoter(r); }
   sendState(p.id);
 });
 vn.onLeave(p => {

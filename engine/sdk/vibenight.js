@@ -201,6 +201,7 @@ if (!inEngine) {
   window.addEventListener('keydown', e => {
     if (e.altKey && /^Digit[1-8]$/.test(e.code)) { e.preventDefault(); fire('react', REACTS[+e.code.slice(5) - 1], 'Keyboard'); return; }
     if (e.code === 'Enter' && phase === 'lobby') { begin(); return; }
+    if (e.key === '+' || e.code === 'NumpadAdd') { addFake(); return; }   // a late joiner, to test vn.onJoin mid-game
     if (!keys.has(e.code)) { keys.add(e.code); sync(); }
   });
   window.addEventListener('keyup', e => { keys.delete(e.code); sync(); });
@@ -212,15 +213,22 @@ if (!inEngine) {
   const wake = () => { if (audioCtx?.state === 'suspended') audioCtx.resume(); };
   window.addEventListener('pointerdown', wake, true);
   window.addEventListener('keydown', wake, true);
+  const fake = i => ({ id: `fake-${i}`, name: `Player ${i + 1}`, color: vn.palette[i % 12], colorName: `p${i + 1}`, index: i });
+  const addFake = () => {
+    const used = new Set([...players.values()].map(p => p.index));
+    let i = 1;
+    while (used.has(i)) i++;
+    addPlayer(fake(i));
+  };
   queueMicrotask(() => {
     const n = params.has('players') ? Number(params.get('players')) : 1;   // ?players=0 previews the empty room
     if (n >= 1) addPlayer(me);
-    for (let i = 1; i < n; i++) addPlayer({ id: `fake-${i}`, name: `Player ${i + 1}`, color: vn.palette[i % 12], colorName: `p${i + 1}`, index: i });
+    for (let i = 1; i < n; i++) addPlayer(fake(i));
     // ?lobby=1: stay in the lobby (attract mode) until Enter, like the engine's join countdown
     if (params.has('lobby')) { phase = 'lobby'; console.log('[vibenight] lobby: press Enter to start'); }
     else begin();
   });
-  console.log('[vibenight] standalone mode: keyboard = player 1 (arrows/WASD, Z/X), mouse = touchpad, Alt+1…8 = reactions');
+  console.log('[vibenight] standalone mode: keyboard = player 1 (arrows/WASD, Z/X), mouse = touchpad, Alt+1…8 = reactions, + = a late joiner');
 }
 
 // ---- handshake + heartbeat (proves the page isn't frozen) -----------------

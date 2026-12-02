@@ -72,10 +72,55 @@ test('lobby: players join, countdown ends, game starts; vn.end finishes it', () 
   assert.equal(d.play.players.get('p1').name, 'Ada');
   step(20);
   assert.equal(d.phase, 'playing');
-  assert.equal(d.join('p2'), 'Joining is closed for this round');
   d.pieceEnded(d.play.playId, { winner: 'Ada' });
   assert.equal(d.phase, 'outro');
   assert.deepEqual(d.play.result, { winner: 'Ada' });
+});
+
+test('lobby games stay open after the lobby: late joiners drop in mid-game, up to max', () => {
+  const { d, step } = setup([piece('race', { ends: 'self', players: { min: 1, max: 3 }, controller: 'joystick' })], { only: 'race' });
+  d.phoneConnected('p1', { name: 'Ada' });
+  d.phoneConnected('p2', { name: 'Bo' });
+  d.tick(); step(5);
+  d.join('p1');
+  step(20);
+  assert.equal(d.phase, 'playing');
+  assert.equal(d.join('p2'), null, 'a late joiner gets in');
+  const bo = d.play.players.get('p2');
+  assert.deepEqual([bo.name, bo.index, bo.colorName], ['Bo', 1, 'blue']);
+  assert.equal(d.join('p3'), null);
+  assert.equal(d.join('p4'), 'Game is full');
+  d.leave('p2');
+  assert.equal(d.join('p4'), null, 'a freed slot can be taken mid-game');
+  assert.equal(d.play.players.get('p4').index, 1, 'and reuses the free colour');
+  assert.equal(d.phase, 'playing');
+  d.pieceEnded(d.play.playId, null);
+  assert.equal(d.phase, 'outro');
+  assert.equal(d.join('p5'), 'This round is over');
+});
+
+test('a mid-game join never restarts anything: same play, phase, clock and players', () => {
+  for (const extra of [
+    { ends: 'self', seconds: 100, players: { min: 1, max: 3, join: 'lobby' }, controller: 'joystick' },
+    { seconds: 60, controller: 'touchpad' },   // drop-in (join: anytime)
+  ]) {
+    const { d, step } = setup([piece('g', extra)], { only: 'g' });
+    d.tick(); step(5);
+    d.join('a');
+    if (d.phase === 'lobby') d.startNow('a');
+    assert.equal(d.phase, 'playing');
+    step(10);
+    const before = { playId: d.play.playId, startedAt: d.play.startedAt, progress: d.play.progress, total: d.play.total, a: { ...d.play.players.get('a') } };
+    assert.equal(d.join('b'), null);
+    d.startNow('b');
+    d.tick();
+    assert.equal(d.phase, 'playing');
+    assert.deepEqual(
+      { playId: d.play.playId, startedAt: d.play.startedAt, progress: d.play.progress, total: d.play.total, a: { ...d.play.players.get('a') } },
+      before,
+    );
+    assert.equal(d.play.players.size, 2);
+  }
 });
 
 test('lobby fills up → starts immediately; start-now works with enough players', () => {

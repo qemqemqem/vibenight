@@ -136,15 +136,21 @@ function setState(s) {
     $('#now-sub').textContent = `by @${p.author}` + (p.players.length ? ` · ${p.players.length} playing` : '');
   }
 
-  // join button
-  const canJoin = p && p.maxPlayers > 0 && s.phase !== 'outro' &&
-    (p.joinMode === 'anytime' || s.phase === 'intro' || s.phase === 'lobby');
+  // join button: open for the whole play (a lobby only gathers the starting set), up to max players
+  const canJoin = p && p.maxPlayers > 0 && ['intro', 'lobby', 'playing'].includes(s.phase);
   const joined = !!myPlayer();
+  const full = canJoin && !joined && p.players.length >= p.maxPlayers;
   const join = $('#join');
   const backToGame = joined && p.controller !== 'none';
   join.classList.toggle('hidden', !canJoin && !backToGame);
+  join.disabled = !backToGame && full;
   if (backToGame) join.textContent = '🎮 Back to the game';
-  else if (canJoin) join.textContent = p.joinMode === 'anytime' ? '🎮 Play along' : `🎮 Join (${p.players.length}/${p.maxPlayers})`;
+  else if (full) join.textContent = `Game full (${p.players.length}/${p.maxPlayers})`;
+  else if (canJoin) {
+    join.textContent = p.joinMode === 'anytime' ? '🎮 Play along'
+      : s.phase === 'playing' ? `🎮 Jump in (${p.players.length}/${p.maxPlayers})`
+      : `🎮 Join (${p.players.length}/${p.maxPlayers})`;
+  }
 
   // reactions: a piece can say what they do
   const hint = p?.reactions?.hint ?? '';

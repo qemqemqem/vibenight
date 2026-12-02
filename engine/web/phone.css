@@ -37,6 +37,7 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .bar { height: 6px; background: #262636; border-radius: 3px; margin-top: 0.8em; overflow: hidden; }
 .bar .fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent2), var(--accent)); }
 #join { width: 100%; margin-top: 0.9em; font-size: 1.3em; }
+#join:disabled { opacity: 0.45; cursor: default; transform: none; }
 
 .row { display: flex; gap: 0.6em; margin-bottom: 0.8em; }
 .row button { flex: 1; }

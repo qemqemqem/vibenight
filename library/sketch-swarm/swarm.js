@@ -11,6 +11,7 @@
 // each player's own { me: { steering } } says which one they hold.
 import vn from '/sdk/vibenight.js';
 import { makeDoodles } from './doodles.js';
+import { loadDrawings, saveDrawing, pickStarters } from './gallery.js';
 import { analyse, axisOf, rotateStrokes, classify, mixFeatures, ARCH } from './shape.js';
 
 const c = vn.canvas({ background: '#04101f' });
@@ -197,6 +198,8 @@ function home(k) {
 function release(p, { strokes, colors }) {
   const k = home(makeCreature({ strokes, colors, color: p.color, name: p.name, owner: p.id, ...spawnPoint() }));
   creatures.push(k);
+  // keep it for the starting pond of later plays (this projector browser only)
+  saveDrawing({ strokes, colors: k.colors.map(c => c ?? p.color), color: p.color, name: p.name, arch: k.arch, features: k.feat, kind: k.kind });
   pondDirty = true;
   fx.push({ type: 'ring', x: k.x, y: k.y, r: 10, life: 1, color: k.color });
   fx.push({ type: 'ring', x: k.x, y: k.y, r: 0, life: 1.3, color: '#ffffff' });
@@ -942,7 +945,7 @@ function merge(a, b) {
   const feat = mixFeatures(a.feat, b.feat);
   const owner = a.owner ?? b.owner;
   const name = a.owner && b.owner && a.owner !== b.owner ? `${a.name} & ${b.name}`.slice(0, 18)
-    : a.owner ? a.name : b.owner ? b.name : blendNames(a.name, b.name);
+    : a.owner ? a.name : b.owner ? b.name : a.earlier || b.earlier ? `${a.name} & ${b.name}`.slice(0, 18) : blendNames(a.name, b.name);
   const k = makeCreature({ strokes: [[0, 0, 1, 1]], color: mixColor(a.color, b.color), name, kind: a.kind, owner,
     x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   Object.assign(k, {
@@ -953,6 +956,7 @@ function merge(a, b) {
     grow: 0.55, flash: 2, vx: (a.vx + b.vx) / 2, vy: (a.vy + b.vy) / 2,
   });
   k.base = k.sizeMul;
+  k.earlier = !owner && (a.earlier || b.earlier);
   creatures.push(k);
   a.leaving = b.leaving = 1;   // gone this frame, into k
   for (const pl of pilots.values()) if (pl.target === a.id || pl.target === b.id) pl.target = k.id;
@@ -1295,7 +1299,8 @@ function drawTag(k) {
   const font = Math.round(Math.max(11, 17 * S));
   const pl = k.pilot ? pilots.get(k.pilot) : null;
   const icon = ARCH[k.arch].icon;
-  const text = !pl ? `${icon} ${k.name}` : k.pilot === k.owner ? `🎮 ${icon} ${k.name}` : `${icon} ${k.name} · 🎮 ${pl.name}`;
+  const shown = k.earlier && !k.owner ? `by ${k.name} · earlier` : k.name;
+  const text = !pl ? `${icon} ${shown}` : k.pilot === k.owner ? `🎮 ${icon} ${k.name}` : `${icon} ${k.name} · 🎮 ${pl.name}`;
   ctx.font = `${k.owner || pl ? 700 : 'italic 600'} ${font}px system-ui, sans-serif`;
   if (k.tagFont !== font || k.tagText !== text) { k.tagFont = font; k.tagText = text; k.tagW = ctx.measureText(text).width; }
   const halfH = k.h * size / 2 * (k.tagScale ?? 1);
@@ -1414,13 +1419,22 @@ function drawHud(dt) {
 // ---- wiring -------------------------------------------------------------------
 
 layout();
+// The starting pond: drawings people released in earlier plays on this projector (a mix of body
+// plans, mostly recent), topped up with the built-in doodles when there are few or none.
+const STARTERS = 9;
 {
+  const saved = pickStarters(loadDrawings(), STARTERS, r => (ARCH[r.arch] ? r.arch : 'swimmer'), rand);
   const doodles = makeDoodles(rand);
-  doodles.forEach((d, i) => {
-    const k = home(makeCreature({ strokes: d.strokes, colors: d.colors, color: vn.palette[(i * 5 + 1) % vn.palette.length], name: d.name, kind: d.kind,
-      x: W * (0.1 + (i + 0.5) / doodles.length * 0.8), y: H * (0.32 + rand() * 0.4) }));
+  const list = [
+    ...saved.map(r => ({ strokes: r.strokes, colors: r.colors, color: r.color, name: r.name, kind: KINDS[r.kind] ? r.kind : null, earlier: true })),
+    ...doodles.slice(0, Math.max(0, STARTERS - saved.length)),
+  ];
+  list.forEach((d, i) => {
+    const k = home(makeCreature({ strokes: d.strokes, colors: d.colors, color: d.color ?? vn.palette[(i * 5 + 1) % vn.palette.length], name: d.name, kind: d.kind,
+      x: W * (0.1 + (i + 0.5) / list.length * 0.8), y: H * (0.32 + rand() * 0.4) }));
     k.grow = 1;
     k.sizeMul *= 0.85;   // a touch smaller than the drawings people send
+    k.earlier = !!d.earlier;
     creatures.push(k);
   });
 }
@@ -1485,7 +1499,7 @@ vn.loop(dt => {
 // for tests (archetypes.test.mjs): a light read-out of the pond
 window.__swarm = {
   snapshot: () => creatures.filter(here).map(k => ({ id: k.id, arch: k.arch, owner: k.owner, name: k.name, x: k.x, y: k.y, W, H,
-    gone: !!k.gone, size: k.sizeMul, strokes: k.strokes.length })),
+    gone: !!k.gone, size: k.sizeMul, strokes: k.strokes.length, earlier: !!k.earlier })),
 };
 
 vn.ready();

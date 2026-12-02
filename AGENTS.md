@@ -30,6 +30,7 @@ then use arrows/WASD and Z/X.
     button 0 and X/Shift also button 1 (the same in padkit's `keyboard()`);
   - the mouse acts as a touchpad;
   - Alt+1…8 sends the eight reactions;
+  - `+` adds an idle fake player, to try a late join mid-game;
   - `?lobby=1` holds in the lobby until Enter;
   - `vn.end()` shows a result box (R restarts);
   - `?players=0` previews the empty room (attract mode); `?players=3` adds idle
@@ -110,9 +111,10 @@ buttons: [Jump, Fire]  # labels for the joystick/dpad A/B buttons, or the list f
                        # Built-in joystick/dpad pads show up to 4 buttons; the buttons pad shows all 6.
 players:               # optional; with a controller and no players block: drop-in, up to 32
   min: 1               # needs at least this many to start (0 = fine with nobody)
-  max: 8
-  join: lobby          # lobby: a join countdown runs over your piece before it starts
-                       # anytime: people drop in and out whenever
+  max: 8               # joining stays open for the whole play, up to this many
+  join: lobby          # lobby: a join countdown gathers the starting players before it starts,
+                       #        then people can still drop in mid-game
+                       # anytime: no countdown; it starts at once and people drop in and out whenever
   lobby_seconds: 20    # 5–60
 
 # How it's introduced on the big screen
@@ -147,13 +149,27 @@ reactions:
   floats: false        # hide the engine's floating emoji + names (when you draw your own)
 ```
 
-**The lobby** (`join: lobby`): people can join from the moment your piece
-appears (intro) until the countdown ends. The countdown ends early when `max`
-players have joined, or when a joined player taps "Start now" on their phone.
-Then `vn.onStart` fires. If fewer than `min` joined, the engine moves on. During
-the lobby the engine's info box stays full-size in the lower-left, showing the
-countdown and who's joined, so keep that corner free. Render the lobby as an
+**The lobby** (`join: lobby`): the countdown gathers the starting players. People
+can join from the moment your piece appears (intro), and the countdown ends early
+when `max` players have joined, or when a joined player taps "Start now" on their
+phone. Then `vn.onStart` fires. If fewer than `min` joined, the engine moves on.
+During the lobby the engine's info box stays full-size in the lower-left, showing
+the countdown and who's joined, so keep that corner free. Render the lobby as an
 attract mode: cars on the grid, a demo running.
+
+**Joining never closes mid-game.** With either `join` mode, anyone can join
+during `playing` until `max` players are in (a slot frees up when someone
+leaves). Joining closes only in the outro. A late joiner arrives through
+`vn.onJoin` while the game is running, and the rules for them are:
+- **Join in the middle.** Drop them straight into the running round, even if
+  it leaves them far behind: a racer at lap 0 mid-race, a rider spawned
+  somewhere safe mid-round, a quiz player answering the current question on 0
+  points. Joining in is fun, even when it's a big handicap.
+- **Or at the next stopping point**, only where mid-round can't work (a
+  drawing round that's nearly over, a question whose answers have closed). Give
+  them something to do or watch on their phone until then (`vn.phoneState`).
+- **A join never restarts anything:** not the game, the round, the clock, or
+  anyone else's progress.
 
 **Pacing:** the engine's clock follows the room. It runs at 1.75× when no phone
 is doing anything (no input, reactions or ratings), 1× with one engaged phone,
@@ -188,7 +204,8 @@ const c = vn.canvas();              // full-window 2D canvas: c.ctx, c.width, c.
 vn.fps;                             // smoothed frame rate of vn.loop: shed effects or resolution when it's low
 
 vn.onJoin(p => { /* p = { id, name, color, colorName, index } */ });   // also called at once for players already
-                                    // in, so define what the handler uses before registering it
+                                    // in, so define what the handler uses before registering it.
+                                    // Fires mid-game too: joining stays open while playing, up to players.max
 vn.onLeave(p => { });
 vn.onInput((p, input) => {
   // input.type === 'pad'    → { x, y, a, b, buttons }   x/y in -1..1, y positive = down
@@ -270,6 +287,12 @@ Rules of thumb:
   thumbnail, is taken about 6 s in. Slow-growing pieces should start with something on screen.
 - **No players is normal.** Look good with zero players (attract mode), and
   cope with players joining and leaving at any time.
+- **Late joiners join in the middle.** Joining stays open after the lobby, so
+  `vn.onJoin` can fire mid-round; don't assume `vn.onStart`'s players are
+  everyone. Put the newcomer straight into play (a safe spawn, the back of the
+  grid, 0 points on the current question), or at the next stopping point with
+  something on their phone meanwhile. Never restart or reset the round, the
+  clock or anyone's progress because someone joined.
 - **Draw your own scores and names**, and keep them clear of the engine's
   overlays:
   - the info box, then a faint title tag, in the **lower-left**: up to 38vw wide.

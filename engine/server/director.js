@@ -3,7 +3,8 @@
 // Phases of one play:   intro → (lobby) → playing → outro → next intro
 //   intro   : the piece loads (and, with intro.style: card, a title card shows);
 //             ends once the piece calls vn.ready(), so the clock starts when it's visible
-//   lobby   : join countdown over the running piece (players.join: lobby)
+//   lobby   : join countdown over the running piece (players.join: lobby); it gathers
+//             the starting set, and joining stays open afterwards (up to players.max)
 //   playing : runs until the clock runs out (ends: timer), vn.end() (ends: self), or a skip
 //
 // The clock is paced by the room: it runs fast (idleRate) when no phone is doing
@@ -520,11 +521,10 @@ export class Director {
     const p = this.play;
     if (!p || !p.manifest.players) return 'This piece has no players';
     if (p.players.has(phoneId)) return null;
-    const { join, max } = p.manifest.players;
-    const open = join === 'anytime'
-      ? ['intro', 'lobby', 'playing'].includes(this.phase)
-      : ['intro', 'lobby'].includes(this.phase);
-    if (!open) return 'Joining is closed for this round';
+    // Joining stays open for the whole play, lobby or not: a lobby only gathers
+    // the starting set, and people can still drop in mid-game up to max.
+    if (!['intro', 'lobby', 'playing'].includes(this.phase)) return 'This round is over';
+    const { max } = p.manifest.players;
     if (p.players.size >= max) return 'Game is full';
     const used = new Set([...p.players.values()].map(pl => pl.index));
     let index = 0;

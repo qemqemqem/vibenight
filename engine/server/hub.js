@@ -111,7 +111,8 @@ export class Hub {
       case 'alive': d.noteActivity(id, { input: true, pace: m.touch !== false }); break;
       case 'start': d.startNow(id); break;
       case 'in':
-        if (d.isPlayer(id) || (d.play && d.play.manifest.players?.join === 'anytime' && d.phase === 'playing' && !d.join(id))) {
+        // input from a phone that isn't a player yet joins it: joining stays open mid-game
+        if (d.isPlayer(id) || (d.play && d.phase === 'playing' && !d.join(id))) {
           d.noteActivity(id, { input: true });
           this.toHosts({ t: 'in', playId: d.play.playId, p: id, d: m.d, at: Date.now() });
         }

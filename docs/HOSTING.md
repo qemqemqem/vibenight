@@ -68,7 +68,7 @@ applies at once.
 | Shortest run | 30 s | Timer pieces run at least this long at 1× pace, whatever their vibe.yaml says. |
 | Longest run | 60 s | Timer pieces are capped at this. |
 | Game cap | 300 s | Self-ending games are stopped by this time. |
-| Lobby length | 0 | Join countdown for games; 0 = each game decides (usually 20 s). |
+| Lobby length | 0 | Join countdown for games; 0 = each game decides (usually 20 s). Joining stays open after it, up to the game's player limit. |
 | **Pace** | | |
 | Quiet-room speed | 1.75× | Clock speed when no phone is interacting. |
 | Busy-room speed | 0.5× | Clock speed with three or more engaged phones. |

@@ -169,11 +169,15 @@ jobs:
 
       - name: Merge
         id: merge
-        if: always() && steps.policy.outputs.automerge == 'true' && steps.smoke.outputs.ok == 'true' && env.DRAFT != 'true'
+        if: always() && steps.policy.outputs.automerge == 'true' && steps.smoke.outputs.ok == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           eval "$RETRY"
+          # Drafts merge too once they pass (people's agents often open drafts).
+          # GitHub won't merge a draft, so mark it ready first; events made with
+          # GITHUB_TOKEN don't start another run.
+          if [ "$DRAFT" = true ]; then retry gh pr ready "$PR" --repo "$REPO"; fi
           retry gh pr merge "$PR" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
 
       - name: Say so if the merge failed

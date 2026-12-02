@@ -57,7 +57,9 @@
   #srow button.down, #srow button:active { background: var(--me); color: #05060a; }
   #srow #toDraw { flex: 0.9; }
   #acts { flex: 2.2; display: flex; gap: 8px; }
-  #acts button { min-width: 0; }
+  #acts.grid { display: grid; grid-template-columns: 1fr 1fr; }
+  #acts button { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #acts.grid button { padding: 0.6em 0.3em; font-size: 1em; }
 
   /* pick */
   #pickHead { display: flex; align-items: center; gap: 8px; }
@@ -99,7 +101,7 @@
 <div class="view" id="steerView" hidden>
   <button id="who"><canvas width="108" height="108"></canvas><span class="txt"><b>Nothing yet</b><small>Tap to pick a creature</small></span><span class="chg">Pick</span></button>
   <div id="pond"><div id="stickHint">Drag anywhere to swim</div></div>
-  <div class="keys" id="steerKeys" hidden>keys: <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> swim · <kbd>Space</kbd>/<kbd>X</kbd> actions · <kbd>Tab</kbd>/<kbd>1–9</kbd> pick · <kbd>E</kbd> draw</div>
+  <div class="keys" id="steerKeys" hidden>keys: <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> swim · <kbd>Space</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> actions · <kbd>Tab</kbd>/<kbd>1–9</kbd> pick · <kbd>E</kbd> draw</div>
   <div id="srow">
     <button id="toDraw">✏️ Draw</button>
     <span id="acts"></span>
@@ -389,7 +391,7 @@
   const held = new Set();
   let usedKeys = false;
   const MOVE = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
-  const DASH = ['Space', 'KeyZ'], BUB = ['KeyX', 'ShiftLeft', 'ShiftRight'];
+  const DASH = ['Space', 'KeyZ'], BUB = ['KeyX', 'ShiftLeft', 'ShiftRight'], ACT3 = ['KeyC'], ACT4 = ['KeyV'];
   function syncKeys() {
     let x = 0, y = 0;
     for (const c of held) if (MOVE[c]) { x += MOVE[c][0]; y += MOVE[c][1]; }
@@ -397,6 +399,8 @@
     padState.x = x / len; padState.y = y / len;
     padState.a = padState.buttons[0] = DASH.some(c => held.has(c));
     padState.b = padState.buttons[1] = BUB.some(c => held.has(c));
+    padState.buttons[2] = ACT3.some(c => held.has(c));
+    padState.buttons[3] = ACT4.some(c => held.has(c));
     vnc.pad(padState);
   }
   function keysUsed() {
@@ -437,7 +441,7 @@
     }
     if (c === 'KeyE' || c === 'Escape') { e.preventDefault(); keysUsed(); show('draw'); return; }
     if (c === 'KeyP') { e.preventDefault(); keysUsed(); show('pick'); return; }
-    if (MOVE[c] || DASH.includes(c) || BUB.includes(c)) {
+    if (MOVE[c] || DASH.includes(c) || BUB.includes(c) || ACT3.includes(c) || ACT4.includes(c)) {
       e.preventDefault(); keysUsed();
       if (!held.has(c)) { held.add(c); syncKeys(); }
     }
@@ -455,6 +459,7 @@
     padState.a = padState.b = false; padState.buttons = [];
     const box = $('#acts');
     box.replaceChildren();
+    box.classList.toggle('grid', acts.length > 2);
     acts.forEach((a, i) => {
       const b = document.createElement('button');
       b.className = 'act';

@@ -18,9 +18,13 @@ Pieces are code from the party, merged automatically, so treat them as untrusted
   socket. The WebSocket also refuses connections from any other origin.
   - The pieces hostname must be first-level (`vibenight-pieces.limitcycle.ai`, not
     `pieces.vibenight.…`): Cloudflare's free certificate only covers `*.limitcycle.ai`.
-- **Engine code changes only when you deploy it.** The service keeps a separate
-  clone (in `.data/`) for the library and pulls it every 15 s; `/opt/vibenight`
-  itself is root-owned and read-only to the service.
+- **It runs whatever is on `main`, which only accepts PRs.** The service keeps
+  a live clone of `main` (in `.data/live`), pulls it every 15 s and runs the
+  server from it. New pieces and browser code go live by themselves, and
+  server-code changes restart it.
+  - `main` is protected: PRs only, CI required, and engine files can only be
+    changed by maintainers.
+  - The supervisor in `/opt/vibenight` is root-owned and read-only to the service.
 - **The process is boxed in.**
   - Node runs as an unprivileged `vibenight` user, listening on localhost only.
   - Caddy terminates HTTPS in front of it.
@@ -56,8 +60,9 @@ Pieces are code from the party, merged automatically, so treat them as untrusted
    the click-for-sound step on a dedicated projector, launch Chrome with
    `--autoplay-policy=no-user-gesture-required --kiosk`.
 
-**Deploying engine changes:** `ssh root@<server-ip> bash /opt/vibenight/deploy/update.sh`.
-Library pieces show up on their own about 15 s after they merge.
+**Updates are automatic:** anything merged to `main` is live within about 15 s
+(browsers reload themselves, and the server restarts if its own code changed).
+`deploy/update.sh` is only needed when the supervisor or the deploy files change.
 
 **Logs:** `journalctl -u vibenight -f` (and `-u caddy`).
 

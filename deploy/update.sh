@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Update the engine on the server (run as root). The library updates itself:
-# the service pulls main every 15 s into .data/library-repo. Engine code only
-# changes when you run this.
+# Update the supervisor and deploy scripts on the server (run as root). Everything
+# else updates itself: the service runs main from .data/live and pulls every 15 s.
 set -euo pipefail
 cd /opt/vibenight
 git pull --ff-only

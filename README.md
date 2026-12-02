@@ -128,4 +128,4 @@ Browse every piece in [`library/`](library).
 
 Running the projector, the admin phone, the live settings (run length, pace,
 skip and linger rules) and the server: see **[docs/HOSTING.md](docs/HOSTING.md)**.
-The short version: `npm install && npm run party`, then open the projector URL it prints.
+The short version: `npm install && npm run party`, then open the projector URL it prints. It keeps itself on the latest `main`.

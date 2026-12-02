@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node engine/server/index.js",
     "dev": "node engine/server/index.js --dev",
-    "party": "node engine/server/index.js --sync 15",
+    "party": "node engine/server/supervise.js --pull 15",
     "new": "node engine/tools/new-piece.js",
     "check": "node engine/tools/check.js",
     "test": "node --test \"engine/test/*.test.js\"",

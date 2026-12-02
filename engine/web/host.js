@@ -38,9 +38,19 @@ const net = connect({
   onStatus: up => { if (!up) toast('Reconnecting to server…'); },
 });
 
+// New engine code: reload when the server says so, or when it comes back with a new build.
+let build = null;
+function checkBuild(b) {
+  if (!b) return;
+  if (build && b !== build) location.reload();
+  build = b;
+}
+
 function onMessage(m) {
   switch (m.t) {
+    case 'reload': location.reload(); break;
     case 'welcome':
+      checkBuild(m.build);
       joinUrl = m.joinUrl;
       piecesOrigin = m.piecesOrigin || `${location.protocol}//${location.hostname}:${m.piecesPort}`;
       $('#qr img').src = `/qr.svg?u=${encodeURIComponent(joinUrl)}`;

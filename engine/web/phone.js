@@ -43,9 +43,19 @@ const net = connect({
   onStatus: up => $('#conn').classList.toggle('hidden', up),
 });
 
+// New engine code: reload when the server says so, or when it comes back with a new build.
+let build = null;
+function checkBuild(b) {
+  if (!b) return;
+  if (build && b !== build) location.reload();
+  build = b;
+}
+
 function onMessage(m) {
   switch (m.t) {
+    case 'reload': location.reload(); break;
     case 'welcome':
+      checkBuild(m.build);
       for (const [scope, v] of Object.entries(m.phoneStates ?? {})) {
         phoneStates[scope] = v;
         // after a reconnect, an open controller gets the latest state too

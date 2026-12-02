@@ -16,12 +16,12 @@ import { Renderer } from './render.js';
 import { Hud } from './hud.js';
 import { Sound } from './sound.js';
 
-const TICK = 1 / 30;
-const MATCH_SECONDS = 150;     // the engine's cap (vibe.yaml) is a little longer
-const ATTRACT_SECONDS = 100;   // an AI-only round restarts after this long
+const TICK = 1 / 40;           // sim ticks per second; a drop flows up to RULES.moves cells a tick
+const MATCH_SECONDS = 120;     // the engine's cap (vibe.yaml) is a little longer
+const ATTRACT_SECONDS = 80;    // an AI-only round restarts after this long
 const AI_FILL = 4;             // AI tides fill the pool up to this many when few people play
 const FILL = 0.30;             // share of the water that starts as ink
-const CURSOR_SPEED = 72;       // cells per second at most, for every cursor
+const CURSOR_SPEED = 180;      // cells per second at most, for every cursor (the pool is 400 wide)
 const OVERSCAN = 1.1;          // the pad's middle 1/1.1 covers the whole pool: pad edges are hard to reach
 const DOUBLE_TAP = 0.42;       // seconds between taps...
 const TAP_SLOP = 0.15;         // ...landing within this many pad heights of each other
@@ -289,7 +289,7 @@ function steerHuman(t, dt) {
     // glide toward the finger: quick when far, easing in, never faster than everyone else's cap
     const dx = t.tx - t.cx, dy = t.ty - t.cy, d = Math.hypot(dx, dy);
     if (d > 0.05) {
-      const step = Math.min(d, Math.min(CURSOR_SPEED, 6 + d * 7) * dt);
+      const step = Math.min(d, Math.min(CURSOR_SPEED, 10 + d * 10) * dt);
       t.cx += dx / d * step;
       t.cy += dy / d * step;
     }
@@ -364,10 +364,18 @@ function computeField(t) {
   t.fieldAt = clock;
 }
 
-// Recompute the fields of tides whose cursor moved to another cell, stalest first, within a time budget.
+// Recompute the fields of tides whose cursor moved, stalest first, within a time budget. Each tide's
+// field is redone at most 20 times a second: a field a few cells behind a racing cursor is invisible,
+// and recomputing every tide every frame would eat the frame.
 function updateFields(budgetMs) {
   const t0 = performance.now();
-  const dirty = alive().filter(t => world.cellAt(t.cx, t.cy) !== t.fieldCell).sort((a, b) => a.fieldAt - b.fieldAt);
+  const dirty = alive().filter(t => {
+    const c = world.cellAt(t.cx, t.cy);
+    if (c === t.fieldCell) return false;
+    const dx = Math.abs(c % W - t.fieldCell % W), dy = Math.abs(((c / W) | 0) - ((t.fieldCell / W) | 0));
+    const age = clock - t.fieldAt;
+    return age >= 0.05 && (Math.max(dx, dy) >= 2 || age > 0.12);
+  }).sort((a, b) => a.fieldAt - b.fieldAt);
   for (let i = 0; i < dirty.length; i++) {
     if (i > 0 && performance.now() - t0 > budgetMs) break;
     computeField(dirty[i]);
@@ -454,7 +462,7 @@ function phoneStatus() {
 
 // ---- the loop ---------------------------------------------------------------
 
-const perf = { sim: 0, fields: 0, draw: 0 };
+const perf = { sim: 0, fields: 0, step: 0, draw: 0 };   // ms: whole sim part of a frame, field updates, one world.step, drawing
 const ema = (k, v) => { perf[k] += (v - perf[k]) * 0.05; };
 
 function frame(dt) {
@@ -470,12 +478,17 @@ function frame(dt) {
       t.glow += ((surging ? 1 : 0) - t.glow) * Math.min(1, dt * 8);
     }
     const u0 = performance.now();
-    updateFields(lastFps < 30 ? 3 : 6);
+    updateFields(lastFps < 30 ? 2.5 : 4);
     ema('fields', performance.now() - u0);
     acc += dt;
     let steps = 0;
     const maxSteps = lastFps < 20 ? 1 : 2;
-    while (acc >= TICK && steps < maxSteps) { world.step(); acc -= TICK; steps++; }
+    while (acc >= TICK && steps < maxSteps) {
+      const s0 = performance.now();
+      world.step();
+      ema('step', performance.now() - s0);
+      acc -= TICK; steps++;
+    }
     if (acc > TICK * 2) acc = 0;   // too slow to keep up: let the tide run slower rather than stall
     ema('sim', performance.now() - f0);
     let churn = 0;
@@ -487,7 +500,7 @@ function frame(dt) {
     }
     world.gained.fill(0);
     world.lost.fill(0);
-    sound.update(world.moves / Math.max(1, world.count), churn);
+    sound.update(world.moves / Math.max(1, world.count * 3), churn);   // moves counts every cell flowed
     checkMatch();
     phoneStatus();
   }

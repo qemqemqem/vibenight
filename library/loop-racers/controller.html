@@ -102,8 +102,8 @@
     if (!s || typeof s !== 'object') return;
     document.body.classList.toggle('over', s.mode === 'done');
     $('pos').innerHTML = s.mode === 'lobby' || s.mode === 'countdown' ? '<small>on the grid</small>'
-      : `${ordinal(s.pos)}<small>/ ${s.of}</small>`;
-    $('lap').innerHTML = s.mode === 'lobby' || s.mode === 'countdown' ? (s.track ?? '') : `Lap <b>${s.lap}</b>/${s.laps}`;
+      : s.pos ? `${ordinal(s.pos)}<small>/ ${s.of}</small>` : '–';
+    $('lap').innerHTML = s.mode === 'lobby' || s.mode === 'countdown' ? (s.track ?? '') : s.lap ? `Lap <b>${s.lap}</b>/${s.laps}` : '';
     const msg = $('msg');
     msg.textContent = s.msg ?? '';
     msg.className = `pk-status ${s.tone ?? ''}`;

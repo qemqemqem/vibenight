@@ -1,6 +1,7 @@
 // Neon Trails: a grid light-trail arena for vibenight.
 // Every rider leaves a solid glowing trail. Hit a trail or the wall and you're out.
 // Last one glowing takes the round; first to 2 round wins (best of 3) takes the match.
+// Join mid-round and you drop in at the safest open spot, after a short ghostly warm-up.
 import vn from '/sdk/vibenight.js';
 
 const c = vn.canvas({ background: '#04050b' });
@@ -24,6 +25,7 @@ const FF_RATE = 3;                     // once only bots are left, play at 3×�
 const FF_MAX = 5;                      // …for at most 5 s, then the longest trail takes it
 const DISSOLVE_DELAY = 0.3;
 const DISSOLVE = 0.9;                  // a crashed trail shatters over this long
+const DROP_IN = 2;                     // a mid-round joiner warms up as a ghost this long, then rides
 const MAX_PARTICLES = 1400;
 const FONT = '"Avenir Next", "Segoe UI", system-ui, sans-serif';
 
@@ -93,7 +95,7 @@ let mode = 'attract';          // 'attract' (lobby demo) | 'match'
 let stage = 'countdown';       // 'countdown' | 'run' | 'roundEnd' | 'over'
 let stageT = 0;
 let riders = [];               // everyone in the current match (or demo)
-const pendingJoins = new Map(); // players who arrived mid-match: they ride from the next round
+const pendingJoins = new Map(); // players who arrived between rounds: they ride from the next one
 let cols = 50, rows = 28;
 let grid = new Int16Array(0);  // 0 free · -1 wall · k+1 = rider k's trail
 let stamp = new Int32Array(0), stampId = 0, fifo = new Int32Array(0);
@@ -117,6 +119,7 @@ function makeRider({ id, name, color, human, ai = null }) {
     alive: false, x: 0, y: 0, dir: RIGHT, nx: 0, ny: 0,
     trail: [], path: null, queue: [],
     place: 0, crashT: 0, removed: 0, crashLen: 0,
+    arming: 0, tagT: 0,          // arming: a drop-in still warming up (a ghost: not on the grid yet)
     phoneText: '', left: false,
     prevX: 0, prevY: 0, prevA: false, prevB: false,
   };
@@ -165,6 +168,14 @@ function layout() {
 // ---- the grid -----------------------------------------------------------------------
 const inside = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows;
 const free = (x, y) => inside(x, y) && grid[y * cols + x] === 0;
+const live = r => r.alive && !r.arming;   // riding (a drop-in warming up isn't yet)
+
+// Free cells straight ahead of (x, y) going `dir`, up to `max`.
+function runway(x, y, dir, max) {
+  let k = 0;
+  while (k < max && free(x + DX[dir] * (k + 1), y + DY[dir] * (k + 1))) k++;
+  return k;
+}
 
 // Count free cells reachable from (x0, y0), up to `limit`.
 function flood(x0, y0, limit) {
@@ -251,7 +262,7 @@ function setupRound() {
   const order = riders.map((_, i) => i).sort(() => rnd() - 0.5);
   riders.forEach((r, i) => {
     const pt = pts[order[i]];
-    Object.assign(r, { alive: true, x: pt.x, y: pt.y, dir: pt.dir, place: 0, crashT: 0, removed: 0, crashLen: 0 });
+    Object.assign(r, { alive: true, arming: 0, tagT: 0, x: pt.x, y: pt.y, dir: pt.dir, place: 0, crashT: 0, removed: 0, crashLen: 0 });
     r.trail = [{ x: pt.x, y: pt.y }];
     r.path = new Path2D();
     r.path.moveTo(pt.x + 0.5, pt.y + 0.5);
@@ -281,6 +292,82 @@ function startMatch(players) {
   setupRound();
 }
 
+// ---- dropping in mid-round ------------------------------------------------------------
+// The safest open cell for a newcomer: far from every rider's head, out of their lanes,
+// with a long clear run ahead and room around it. null if the arena is too packed.
+function safeSpot(except = null) {
+  const heads = riders.filter(r => r.alive && r !== except);   // other drop-ins too, so two don't pick one spot
+  const cands = [];
+  for (let y = 1; y < rows - 1; y++) {
+    for (let x = 1; x < cols - 1; x++) {
+      if (!free(x, y)) continue;
+      let dir = RIGHT, run = -1;
+      for (let d = 0; d < 4; d++) {
+        const k = runway(x, y, d, 15);
+        if (k > run) { run = k; dir = d; }
+      }
+      if (run < 5) continue;
+      const side = Math.min(runway(x, y, (dir + 1) % 4, 6), runway(x, y, (dir + 3) % 4, 6));   // room to turn: off the walls
+      let near = 12, lane = 0;
+      for (const h of heads) {
+        near = Math.min(near, Math.abs(h.x - x) + Math.abs(h.y - y));
+        const ahead = (x - h.x) * DX[h.dir] + (y - h.y) * DY[h.dir];      // cells in front of that head…
+        const side = Math.abs((x - h.x) * DY[h.dir] - (y - h.y) * DX[h.dir]);   // …and off its line
+        if (ahead > 0 && ahead < 16 && side <= 1) lane++;
+      }
+      if (near < 5) continue;
+      cands.push({ x, y, dir, score: near * 2 + run + side * 2 - lane * 20 + rnd() });
+    }
+  }
+  cands.sort((a, b) => b.score - a.score);
+  let best = null, bestScore = -Infinity;
+  for (const c of cands.slice(0, 12)) {   // no dead ends: check the room around the best few
+    const score = c.score + flood(c.x, c.y, 160) / 8;
+    if (score > bestScore) { bestScore = score; best = c; }
+  }
+  return best;
+}
+
+function placeAt(r, pt) {
+  Object.assign(r, { x: pt.x, y: pt.y, dir: pt.dir });
+  r.trail = [{ x: pt.x, y: pt.y }];
+  r.path = new Path2D();
+  r.path.moveTo(pt.x + 0.5, pt.y + 0.5);
+  r.queue.length = 0;
+  rings.push({ x: pt.x + 0.5, y: pt.y + 0.5, t: 0, max: 0.9, color: r.color, grow: 5 });
+}
+
+// A player who joins during a round rides in it: a ghost at the safest spot for DROP_IN
+// seconds (others pass through it), then a real rider. Returns false if there's no room.
+function dropIn(p) {
+  const pt = safeSpot();
+  if (!pt) return false;
+  const r = humanRider(p);
+  r.k = riders.length;
+  riders.push(r);
+  Object.assign(r, { alive: true, arming: DROP_IN, place: 0, crashT: 0, removed: 0, crashLen: 0 });
+  placeAt(r, pt);
+  tell(r, `You're the ${r.colorName} rider · dropping in…`);
+  blip(587, 0.18, 0.04, 0);
+  return true;
+}
+
+function goLive(r) {
+  const crowded = riders.some(o => live(o) && Math.abs(o.x - r.x) + Math.abs(o.y - r.y) <= 2);
+  if (crowded || !free(r.x, r.y) || runway(r.x, r.y, r.dir, 3) < 3) {   // someone drove through or up to the spot: find another
+    const pt = safeSpot(r);
+    if (pt) placeAt(r, pt);
+    r.arming = pt ? 1 : 0.5;
+    return;
+  }
+  r.arming = 0;
+  r.tagT = 2.5;
+  grid[r.y * cols + r.x] = r.k + 1;
+  nStart++;
+  blip(880, 0.25, 0.05, 0);
+  tell(r, stage === 'run' ? 'GO! Dodge every trail' : `You're the ${r.colorName} rider · get ready`);
+}
+
 function pushTrail(r) {
   r.trail.push({ x: r.x, y: r.y });
   const n = r.trail.length;
@@ -296,7 +383,7 @@ function applyQueue(r) {
 
 // One grid step for everyone at once.
 function step() {
-  const alive = riders.filter(r => r.alive);
+  const alive = riders.filter(live);
   for (const r of alive) {
     if (r.human) applyQueue(r);
     else r.dir = think(r);
@@ -326,6 +413,7 @@ function step() {
 // Take a rider off the board: its trail stays solid for a moment, then shatters.
 function stopRider(r) {
   r.alive = false;
+  r.arming = 0;
   r.crashT = 0;
   r.removed = 0;
   r.crashLen = r.trail.length;
@@ -356,9 +444,9 @@ function explode(x, y, color, power = 1) {
 }
 
 function checkRoundEnd() {
-  const alive = riders.filter(r => r.alive);
+  const alive = riders.filter(live);
   if (alive.length <= 1) return endRound(alive[0] ?? null);
-  if (mode === 'match' && !ff && !alive.some(r => r.human) && riders.some(r => r.human && !r.left)) {
+  if (mode === 'match' && !ff && !alive.some(r => r.human) && riders.some(r => r.human && !r.left) && !riders.some(r => r.arming)) {
     ff = true;            // only bots left: race to the finish so nobody waits around
     ffT = 0;
   }
@@ -368,6 +456,14 @@ function endRound(winner) {
   stage = 'roundEnd';
   stageT = 0;
   ff = false;
+  const waiting = new Set();
+  for (const r of riders) {
+    if (!r.arming) continue;    // a drop-in still warming up sits this one out, and rides the next
+    r.alive = false;
+    r.arming = 0;
+    r.trail = [];
+    waiting.add(r);
+  }
   const alive = riders.filter(r => r.alive);
   for (const r of alive) {
     if (r === winner) continue;
@@ -392,7 +488,8 @@ function endRound(winner) {
   }
   for (const r of riders) {
     if (!r.human) continue;
-    if (r === winner) tell(r, `You take round ${round}! ${r.wins} of ${WINS_NEEDED} wins`);
+    if (waiting.has(r)) tell(r, `Round ${round} is over · you ride in the next one`);
+    else if (r === winner) tell(r, `You take round ${round}! ${r.wins} of ${WINS_NEEDED} wins`);
     else if (winner) tell(r, `Crashed! ${ordinal(r.place || 2)} · ${winner.name} took round ${round}`);
     else tell(r, `Round ${round} is a draw`);
   }
@@ -492,7 +589,7 @@ function update(dt) {
       stageT = 0;
       if (mode === 'match') {
         blip(880, 0.35, 0.06, 0);
-        for (const r of riders) tell(r, `Round ${round} — GO`);
+        for (const r of riders) if (!r.arming) tell(r, `Round ${round} — GO`);
       }
     }
   } else if (stage === 'run') {
@@ -513,6 +610,13 @@ function update(dt) {
     }
   } else if (stage === 'roundEnd') {
     if (stageT >= ROUND_END) nextRound();
+  }
+  for (const r of riders) {
+    r.tagT = Math.max(0, r.tagT - dt);
+    if (r.arming > 0 && r.alive && (stage === 'countdown' || stage === 'run')) {
+      r.arming -= dt;
+      if (r.arming <= 0) goLive(r);
+    }
   }
 
   // crashed trails shatter from the head back, freeing the cells
@@ -785,10 +889,12 @@ function drawTrail(r) {
 function drawHead(r, t) {
   if (!r.alive || !r.trail.length) return;
   const h = headPos(r);
-  const pulse = stage === 'countdown' ? 1 + 0.35 * Math.sin(t * 9) : 1;
+  const pulse = stage === 'countdown' || r.arming ? 1 + 0.35 * Math.sin(t * 9) : 1;
   const s = 3.4 * pulse;
+  ctx.globalAlpha = r.arming ? 0.35 + 0.4 * Math.sin(t * 14) ** 2 : 1;   // a drop-in flickers until it's real
   ctx.drawImage(r.sprite, h.x - s / 2, h.y - s / 2, s, s);
-  if (stage === 'countdown' && mode === 'match') {
+  ctx.globalAlpha = 1;
+  if ((stage === 'countdown' && mode === 'match') || r.arming) {
     // an arrow showing which way you'll go
     const ax = h.x + DX[r.dir] * 1.6, ay = h.y + DY[r.dir] * 1.6;
     ctx.save();
@@ -856,12 +962,15 @@ function fitText(str, maxW) {
 }
 
 function drawNameTags(L) {
-  const show = mode === 'match' && (stage === 'countdown' || (stage === 'run' && roundT < 2.5));
-  if (!show) return;
-  const alpha = stage === 'run' ? clamp((2.5 - roundT) / 0.8, 0, 1) : 1;
+  if (mode !== 'match') return;
+  const early = stage === 'countdown' || (stage === 'run' && roundT < 2.5);
   const px = clamp(L.cell * 0.62, 12, 26);
   for (const r of riders) {
     if (!r.alive || !r.trail.length) continue;
+    // everyone's tag at the start of a round; a drop-in's while it warms up and just after
+    const alpha = r.arming ? 1
+      : Math.max(early ? (stage === 'run' ? clamp((2.5 - roundT) / 0.8, 0, 1) : 1) : 0, clamp(r.tagT / 0.8, 0, 1));
+    if (alpha <= 0) continue;
     const h = headPos(r);
     const hx = L.ox + h.x * L.cell, hy = L.oy + h.y * L.cell;
     ctx.font = `800 ${px}px ${FONT}`;
@@ -990,13 +1099,19 @@ vn.onJoin(p => {
     return;
   }
   if (riders.some(r => r.id === p.id && !r.left)) return;
+  // mid-round: drop straight in (a bots-only fast-forward finish slows back down for them)
+  if ((stage === 'countdown' || stage === 'run') && dropIn(p)) {
+    ff = false;
+    return;
+  }
+  if (stage === 'over') return;
   pendingJoins.set(p.id, p);
   vn.toPhone(p.id, { text: `You're the ${colorName(riderColor(p))} rider · you ride from the next round` });
 });
 
 vn.onLeave(p => {
   pendingJoins.delete(p.id);
-  const r = riders.find(x => x.id === p.id && x.human);
+  const r = riders.find(x => x.id === p.id && x.human && !x.left);
   if (!r) return;
   r.left = true;
   if (r.alive) {

@@ -133,6 +133,11 @@
     rendered = key;
     view.replaceChildren();
     const box = h('div', 'center');
+    if (S.wait) {   // joined after this question's answers closed: in from the next one
+      box.append(h('div', 'big', '👋'), h('div', 'mid', "You're in!"), h('div', 'small', 'Next question coming up. Answer fast to catch up.'));
+      view.append(box);
+      return;
+    }
     switch (S.s) {
       case 'lobby': {
         box.append(h('div', 'big', '🏁'), h('div', 'mid', "You're in!"),
@@ -185,6 +190,9 @@
           h('div', 'small', `${S.right} of ${S.asked} right · best streak ${S.best}`));
         break;
       }
+      case 'over':   // joined during the final standings
+        box.append(h('div', 'big', '🏁'), h('div', 'mid', 'This quiz just finished'), h('div', 'small', 'Catch the next game!'));
+        break;
       default:
         box.append(h('div', 'mid', 'Trivia Sprint'));
     }

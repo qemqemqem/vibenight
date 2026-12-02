@@ -98,6 +98,8 @@ function snapshot(id) {
     s.correct = G.q.correct;
     s.res = G.results.get(id) ?? null;
   }
+  // joined after this question closed: they play from the next one
+  if (c?.waitQ === G.qi && (G.mode === 'judging' || G.mode === 'reveal')) s.wait = true;
   if (c) {
     s.score = c.score;
     s.rank = rankOf(c);
@@ -431,7 +433,7 @@ async function reveal(how) {
   sfx.suspense();
   await wait(1100);
 
-  const act = active();
+  const act = active().filter(c => c.waitQ !== G.qi);   // not anyone who joined after the answers closed
   const leaderBefore = act.length > 1 ? ranking().find(c => !c.gone && c.score > 0)?.id : null;
   const posBefore = new Map(ranking().map((c, i) => [c.id, i]));
   for (const c of act) G.results.set(c.id, score(c));
@@ -695,16 +697,22 @@ vn.loop(dt => {
 });
 
 // ---- go ---------------------------------------------------------------------------
+// Late joiners are welcome: they start on 0 points and answer the question that's up,
+// or the next one if this one's answers have closed. Only the podium is too late.
 vn.onJoin(p => {
+  if (G.mode === 'podium') { vn.phoneState(p.id, { s: 'over' }); return; }
   let c = roster.get(p.id);
   if (c) Object.assign(c, { name: p.name, color: p.color, gone: false });
   else {
-    c = { id: p.id, name: p.name, color: p.color, score: 0, shown: 0, streak: 0, best: 0, right: 0, gone: false, seq: joinSeq++, pos: roster.size };
+    c = { id: p.id, name: p.name, color: p.color, score: 0, shown: 0, streak: 0, best: 0, right: 0, gone: false, seq: joinSeq++, pos: roster.size, waitQ: 0 };
     roster.set(p.id, c);
   }
-  if (G.mode === 'lobby') { renderLobbyPlayers(); sfx.pop(); }
+  if ((G.mode === 'judging' || G.mode === 'reveal') && !G.answers.has(p.id)) c.waitQ = G.qi;
+  if (G.mode === 'lobby') renderLobbyPlayers();
+  sfx.pop();
   board.sync();
-  send(p.id);
+  renderLockLine();
+  sendAll();   // everyone's "locked in" count includes the newcomer
 });
 
 vn.onLeave(p => {

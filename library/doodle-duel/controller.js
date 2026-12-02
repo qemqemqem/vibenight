@@ -160,12 +160,13 @@ function submit() {
 }
 
 // ---- views ------------------------------------------------------------------------
-function enterPractice() {
+function enterPractice(text = 'Doodle anything while everyone joins') {
+  $('#prompt').innerHTML = '<small>Warm-up</small>';
+  $('#prompt').append(text);
   if (S.mode === 'practice') return;
   S.mode = 'practice';
   strokes = [];
   live = null;
-  $('#prompt').innerHTML = '<small>Warm-up</small>Doodle anything while everyone joins';
   $('#timer').hidden = true;
   $('#done').hidden = true;
   show('v-draw');
@@ -297,7 +298,7 @@ setInterval(() => {
 // ---- messages from the big screen ---------------------------------------------------
 vnc.onMessage(d => {
   if (!d || typeof d !== 'object') return;
-  if (d.s === 'lobby') enterPractice();
+  if (d.s === 'lobby') enterPractice(d.text);
   else if (d.s === 'draw') enterDraw(d);
   else if (d.s === 'collect') collect(d);
   else if (d.s === 'wait') showWait(d);

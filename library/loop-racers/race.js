@@ -110,7 +110,7 @@ function makeCar(p, demo = false) {
     rearL: null, rearR: null, slot: 0, bumpT: 0, padT: 0,
     boostT: 0, boostKind: '', drift: 0, charge: 0, slipT: 0, draft: 0, rubber: 0,
     item: null, rollT: 0, useAt: 0, shieldT: 0, ghostT: 0, magnetT: 0, magnetTo: null, spinT: 0, spinDir: 1, hitT: 0,
-    snd: null, phoneKey: '', skill: 1,
+    snd: null, phoneKey: '', skill: 1, lateT: 0,
   };
 }
 
@@ -855,11 +855,29 @@ function quietEngines() {
 // ---- SDK wiring ----------------------------------------------------------------
 vn.onJoin(p => {
   if (cars.has(p.id)) return;
+  if (mode === 'podium' || mode === 'done') {   // too late for this race
+    vn.phoneState(p.id, { mode: 'done', msg: 'Race over · catch the next one!' });
+    return;
+  }
   const car = makeCar(p);
   cars.set(p.id, car);
-  if (mode === 'lobby') regrid();
-  else placeOnGrid(car, cars.size - 1);       // not expected (lobby join), but cope
   demos.length = 0;
+  if (mode === 'lobby') return regrid();
+  if (mode === 'countdown') {                  // still on the grid: take the first free box
+    const used = new Set([...cars.values()].filter(o => o !== car).map(o => o.slot));
+    let slot = 0;
+    while (used.has(slot)) slot++;
+    return placeOnGrid(car, slot);
+  }
+  // Mid-race: start from the back of the grid as a ghost for a few seconds, so
+  // nobody passing the line gets rammed, and chase the pack (the rubber band helps).
+  placeOnGrid(car, cars.size - 1);
+  car.ghostT = 3;
+  car.lateT = 4;
+  car.flash = 'JUMPED IN!';
+  car.flashColor = car.color;
+  car.flashT = 2;
+  sfx(() => vn.tone(988, 0.12, { type: 'triangle', gain: 0.05 }));
 });
 
 vn.onLeave(p => {
@@ -904,6 +922,7 @@ function tick(car, dt) {
   car.ghostT = Math.max(0, car.ghostT - dt);
   car.magnetT = Math.max(0, car.magnetT - dt);
   car.spinT = Math.max(0, car.spinT - dt);
+  car.lateT = Math.max(0, car.lateT - dt);
   if (!car.demo && car.item && car.rollT === 0 && car.readyBuzz !== car.item) {
     car.readyBuzz = car.item;
     vn.vibrate(car.id, 25);
@@ -1018,6 +1037,7 @@ function tellPhones() {
     else if (mode === 'countdown') s.msg = `Get ready… ${Math.max(1, COUNTDOWN - Math.floor(modeT))} · hold Gas on GO!`;
     else if (car.finished) { s.msg = `Finished ${ordinal(place)} · ${fmtTime(car.finishTime)}`; s.tone = 'good'; }
     else if (mode !== 'race') s.msg = `Race over · you were ${ordinal(place)}`;
+    else if (car.lateT > 0) { s.msg = "You're in! Starting from the back of the grid"; s.tone = 'hot'; }
     else if (car.spinT > 0) { s.msg = 'Spun out!'; s.tone = 'bad'; }
     else if (car.missed) { s.msg = 'Missed a checkpoint! Turn back'; s.tone = 'bad'; }
     else if (car.wrongT > 0.8) { s.msg = 'Wrong way!'; s.tone = 'bad'; }

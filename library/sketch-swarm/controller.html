@@ -19,30 +19,103 @@
   @keyframes fly { to { transform: translateY(-115%) scale(0.45) rotate(-10deg); opacity: 0; } }
   #paper.nope { animation: nope 0.35s; }
   @keyframes nope { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+  #inks { display: flex; gap: 6px; justify-content: space-between; padding: 0 2px; }
+  #inks button { flex: 1; max-width: 44px; aspect-ratio: 1; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.15);
+    background: var(--c); box-shadow: 0 0 8px var(--c); padding: 0; }
+  #inks button.on { border-color: #fff; transform: scale(1.12); box-shadow: 0 0 14px var(--c), 0 0 0 2px #05060a inset; }
+  #inks button.me { position: relative; }
+  #inks button.me::after { content: '★'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #05060a; font-size: 0.9em; font-weight: 900; }
   #row { display: flex; gap: 8px; }
   #row button { border-radius: 16px; border: 2px solid rgba(255, 255, 255, 0.2); background: #1a1d2e; font-weight: 800;
     padding: 0.8em 0.9em; font-size: 1em; }
   #row button:active { background: #2a2f48; }
   #row #release { flex: 1; background: var(--me); color: #05060a; border: none; font-size: 1.5em; }
   #row #release:disabled { opacity: 0.4; }
+  #row #toSteer { padding: 0.8em 0.7em; }
+  [hidden] { display: none !important; }
+  .view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+
+  /* steer */
+  #who { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 16px; background: #10142a;
+    border: 2px solid rgba(255, 255, 255, 0.12); text-align: left; width: 100%; }
+  #who canvas { width: 54px; height: 54px; flex: none; border-radius: 12px; background: #060a15; }
+  #who .txt { flex: 1; min-width: 0; line-height: 1.25; }
+  #who .txt b { display: block; font-size: 1.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #who .txt small { color: rgba(255, 255, 255, 0.55); }
+  #who .chg { font-weight: 800; padding: 0.45em 0.8em; border-radius: 999px; background: #222846; flex: none; }
+  #pond { position: relative; flex: 1; min-height: 0; display: flex; border: 3px solid var(--me); border-radius: 18px; overflow: hidden;
+    background: radial-gradient(circle at 50% 40%, #13223f, #060a15); }
+  #pond .pk-stick { flex: 1; }
+  #pond .pk-stick-base { width: 170px; height: 170px; }
+  #stickHint { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; color: rgba(255, 255, 255, 0.4);
+    pointer-events: none; font-size: 0.95em; }
+  #srow { display: flex; gap: 8px; }
+  #srow button { flex: 1; border-radius: 16px; border: 2px solid rgba(255, 255, 255, 0.2); background: #1a1d2e; font-weight: 800;
+    padding: 0.85em 0.5em; font-size: 1.1em; }
+  #srow button.act { border-color: var(--me); }
+  #srow button.down, #srow button:active { background: var(--me); color: #05060a; }
+  #srow #toDraw { flex: 0.9; }
+  #acts { flex: 2.2; display: flex; gap: 8px; }
+  #acts button { min-width: 0; }
+
+  /* pick */
+  #pickHead { display: flex; align-items: center; gap: 8px; }
+  #pickHead b { flex: 1; font-size: 1.1em; }
+  #pickHead button { border-radius: 999px; border: 2px solid rgba(255, 255, 255, 0.2); background: #1a1d2e; font-weight: 800; padding: 0.5em 1em; }
+  #list { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding-bottom: 8px; }
+  #list h3 { margin: 10px 2px 6px; font-size: 0.8em; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.5); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px 8px;
+    border-radius: 16px; background: #10142a; border: 2px solid rgba(255, 255, 255, 0.1); touch-action: pan-y; }
+  .card canvas { width: 100%; aspect-ratio: 1; border-radius: 12px; background: radial-gradient(circle at 50% 40%, #13223f, #060a15); }
+  .card .nm { font-weight: 800; font-size: 0.9em; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .kd { font-size: 0.72em; color: rgba(255, 255, 255, 0.5); }
+  .card.mine-steer { border-color: var(--me); box-shadow: 0 0 14px var(--me); }
+  .card .badge { position: absolute; top: 4px; right: 4px; font-size: 0.7em; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+    background: rgba(4, 10, 26, 0.85); border: 1.5px solid currentColor; max-width: 85%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card .num { position: absolute; top: 4px; left: 6px; font-size: 0.75em; font-weight: 900; color: rgba(255, 255, 255, 0.7); }
+  .keys { font-size: 0.78em; color: rgba(255, 255, 255, 0.5); text-align: center; line-height: 1.4; }
+  .keys kbd { font: inherit; font-weight: 800; color: rgba(255, 255, 255, 0.8); padding: 0 4px; border-radius: 4px; background: #222846; }
+  #empty { color: rgba(255, 255, 255, 0.5); text-align: center; padding: 2em 1em; }
 </style>
 </head>
 <body>
 <div id="top"></div>
+<div class="view" id="drawView">
 <div id="paper">
   <canvas id="ink"></canvas>
   <div id="hint"><b>✏️</b>Draw a creature here<small>a fish, a bug, a blob with eyes…</small></div>
 </div>
+<div id="inks"></div>
+<div class="keys" id="drawKeys" hidden>keys: <kbd>Enter</kbd> release · <kbd>Tab</kbd> steer · <kbd>⌫</kbd> undo · <kbd>1–9</kbd> colour</div>
 <div id="row">
   <button id="undo">Undo</button>
   <button id="clear">Clear</button>
+  <button id="toSteer" title="Steer a creature">🎮</button>
   <button id="release" disabled>Release!</button>
+</div>
+</div>
+<div class="view" id="steerView" hidden>
+  <button id="who"><canvas width="108" height="108"></canvas><span class="txt"><b>Nothing yet</b><small>Tap to pick a creature</small></span><span class="chg">Pick</span></button>
+  <div id="pond"><div id="stickHint">Drag anywhere to swim</div></div>
+  <div class="keys" id="steerKeys" hidden>keys: <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> swim · <kbd>Space</kbd>/<kbd>X</kbd> actions · <kbd>Tab</kbd>/<kbd>1–9</kbd> pick · <kbd>E</kbd> draw</div>
+  <div id="srow">
+    <button id="toDraw">✏️ Draw</button>
+    <span id="acts"></span>
+  </div>
+</div>
+<div class="view" id="pickView" hidden>
+  <div id="pickHead"><b>Who do you want to steer?</b><button id="pickBack">Back</button></div>
+  <div class="keys" id="pickKeys" hidden>keys: <kbd>1–9</kbd> pick · <kbd>Esc</kbd> back</div>
+  <div id="list"></div>
 </div>
 <script type="module">
   // Draw on the canvas; Release! sends the drawing to the big screen as
-  // { type: 'creature', strokes: [[x, y, x, y, …], …] }, points in 0..1, at most MAX_POINTS of them.
+  // { type: 'creature', strokes: [[x, y, x, y, …], …], colors: ['#rrggbb' | null, …] }, points in 0..1,
+  // at most MAX_POINTS of them; colors[i] is stroke i's ink (null = the player's own colour).
   import vnc from '/sdk/controller.js';
-  import { statusLine, playerColor } from '/sdk/padkit.js';
+  import { statusLine, playerColor, joystick, hold, padState } from '/sdk/padkit.js';
 
   const MAX_POINTS = 300;    // sent, after simplifying
   const MAX_STROKES = 40;    // sent (the longest ones win)
@@ -55,15 +128,21 @@
 
   const paper = $('#paper'), canvas = $('#ink'), hint = $('#hint'), releaseBtn = $('#release');
   const ctx = canvas.getContext('2d');
-  let strokes = [];          // arrays of [x, y] in CSS px
+  let strokes = [];          // arrays of [x, y] in CSS px, each with .ink ('#rrggbb' or null = my colour)
+  // the ink palette: my own colour (★) first, then neons
+  const INKS = [null, '#ff4d6d', '#ffb347', '#ffe14d', '#5dff8a', '#3de0ff', '#7a8bff', '#d77dff', '#ffffff'];
+  let ink = null;
+  try { const v = sessionStorage.getItem('swarm-ink'); if (v === '' || INKS.includes(v)) ink = v || null; } catch {}
   let current = null;        // { id, pts } while a finger is down
   let rawCount = 0;
   let color = '#4dabff';
   let dpr = 1;
   let lastAlive = 0;
   let coolUntil = 0;
+  let myId = null;
 
   vnc.onReady(({ player }) => { color = player?.color ?? color; redraw(); });
+  vnc.onPlayer(player => { color = player.color ?? color; myId = player.id; redraw(); renderAll(); });
 
   function fit() {
     const r = canvas.getBoundingClientRect();
@@ -86,6 +165,8 @@
   }
 
   function drawStroke(s) {
+    const c = s.ink ?? color;
+    ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = c;
     ctx.beginPath();
     if (s.length === 1) { ctx.arc(s[0][0], s[0][1], 3.5, 0, Math.PI * 2); ctx.fill(); return; }
     ctx.moveTo(s[0][0], s[0][1]);
@@ -119,6 +200,7 @@
     if (strokes.length >= 120 || rawCount >= MAX_RAW) { status.textContent = "That's plenty of ink! Release it."; return; }
     canvas.setPointerCapture(e.pointerId);
     current = { id: e.pointerId, pts: [at(e)] };
+    current.pts.ink = ink;
     strokes.push(current.pts);
     rawCount++;
     redraw();
@@ -131,6 +213,7 @@
       if (rawCount >= MAX_RAW || Math.hypot(p[0] - last[0], p[1] - last[1]) < 2.5) continue;
       current.pts.push(p);
       rawCount++;
+      ctx.strokeStyle = ctx.shadowColor = current.pts.ink ?? color;
       ctx.beginPath();
       ctx.moveTo(last[0], last[1]);
       ctx.lineTo(p[0], p[1]);
@@ -164,16 +247,229 @@
       status.textContent = 'Draw a little more first!';
       return;
     }
-    vnc.send({ type: 'creature', strokes: data });
+    vnc.send({ type: 'creature', ...data });
     vnc.vibrate(40);
     status.textContent = 'Off it goes…';
     coolUntil = performance.now() + 1500;
     current = null;
     paper.classList.add('fly');
     releaseBtn.disabled = true;
-    setTimeout(() => { paper.classList.remove('fly'); strokes = []; rawCount = 0; redraw(); }, 600);
+    setTimeout(() => { paper.classList.remove('fly'); strokes = []; rawCount = 0; redraw(); show('steer'); }, 600);
     setTimeout(redraw, 1550);
   });
+
+  // ---- modes: draw / steer / pick ---------------------------------------------
+  // The big screen sends { pond: [{ id, name, color, kind, owner, by, byName, t }] } to everyone
+  // and { me: { steering } } to each player (both via vn.phoneState, so a reload gets them back).
+
+  let pond = [], steering = null, mode = 'draw';
+  const views = { draw: $('#drawView'), steer: $('#steerView'), pick: $('#pickView') };
+
+  function show(m) {
+    if (mode === 'steer' && m !== 'steer') { held.clear(); padState.x = 0; padState.y = 0; padState.a = padState.b = false; padState.buttons = []; vnc.pad(padState); }
+    mode = m;
+    for (const [k, v] of Object.entries(views)) v.hidden = k !== m;
+    try { sessionStorage.setItem('swarm-mode', m === 'pick' ? 'steer' : m); } catch {}
+    if (m === 'draw') { status.textContent = 'Draw a creature, then tap Release!'; requestAnimationFrame(fit); }
+    if (m === 'pick') { status.textContent = 'Tap a creature to steer it'; renderList(); }
+    if (m === 'steer') { if (!pond.some(k => k.id === steering)) status.textContent = 'Drag to steer, or tap Pick to choose a creature'; renderWho(); }
+  }
+
+  vnc.onState(s => {
+    if (!s || typeof s !== 'object') return;
+    if (Array.isArray(s.pond)) { pond = s.pond; renderAll(); }
+    if (s.me && typeof s.me === 'object') { steering = s.me.steering ?? null; renderAll(); }
+  });
+  function renderAll() { if (mode === 'pick') renderList(); renderWho(); }
+
+  // a thumbnail: flat [x, y, …] strokes in 0..1, drawn in the creature's colour
+  function thumb(cv, t, col, tc = null) {
+    const g = cv.getContext('2d'), w = cv.width, h = cv.height, pad = w * 0.12, sc = w - pad * 2;
+    g.clearRect(0, 0, w, h);
+    g.lineCap = g.lineJoin = 'round';
+    g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = w * 0.05; g.lineWidth = Math.max(1.5, w * 0.025);
+    (t ?? []).forEach((s, si) => {
+      const c = tc?.[si] ?? col;
+      g.strokeStyle = g.shadowColor = c;
+      g.beginPath();
+      for (let i = 0; i + 1 < s.length; i += 2) {
+        const x = pad + s[i] * sc, y = pad + s[i + 1] * sc;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      if (s.length === 2) g.lineTo(pad + s[0] * sc + 0.5, pad + s[1] * sc);
+      g.stroke();
+    });
+  }
+
+  function renderWho() {
+    const k = pond.find(c => c.id === steering);
+    const btn = $('#who');
+    btn.querySelector('b').textContent = k ? (k.name || 'Your creature') : 'Nothing to steer yet';
+    btn.querySelector('small').textContent = k ? `${k.owner === myId ? 'yours' : k.owner ? 'borrowed' : 'a pond local'} · ${k.kind}` : 'Tap to pick one, or just drag';
+    btn.style.borderColor = k ? k.color : '';
+    renderActions(k?.actions);
+    const cv = btn.querySelector('canvas');
+    if (k) thumb(cv, k.t, k.color, k.tc); else cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+  }
+
+  function card(k) {
+    const b = document.createElement('button');
+    b.className = 'card' + (k.id === steering ? ' mine-steer' : '');
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 160;
+    thumb(cv, k.t, k.color, k.tc);
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = k.name || '???'; nm.style.color = k.color;
+    const kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = k.kind;
+    b.append(cv, nm, kd);
+    if (k.id === steering || k.by) {
+      const bd = document.createElement('span'); bd.className = 'badge';
+      bd.textContent = k.id === steering ? '🎮 you' : `🎮 ${k.byName || 'taken'}`;
+      bd.style.color = k.id === steering ? 'var(--me)' : '#c8d8f0';
+      b.append(bd);
+    }
+    b.addEventListener('click', () => pick(k.id));
+    return b;
+  }
+
+  function pick(id) {
+    vnc.send({ type: 'pick', id });
+    vnc.vibrate(20);
+    steering = id;   // optimistic; the screen confirms with phoneState
+    show('steer');
+  }
+  // the pick view's order: yours first, then everyone else's, newest first
+  const ordered = () => [...pond.filter(k => k.owner && k.owner === myId), ...pond.filter(k => !(k.owner && k.owner === myId))];
+
+  function renderList() {
+    const list = $('#list');
+    list.replaceChildren();
+    const mine = pond.filter(k => k.owner && k.owner === myId), rest = pond.filter(k => !(k.owner && k.owner === myId));
+    let n = 0;
+    const section = (title, items) => {
+      if (!items.length) return;
+      const h = document.createElement('h3'); h.textContent = title;
+      const g = document.createElement('div'); g.className = 'grid';
+      for (const k of items) {
+        const c = card(k);
+        if (usedKeys && ++n <= 9) { const num = document.createElement('span'); num.className = 'num'; num.textContent = n; c.append(num); }
+        g.append(c);
+      }
+      list.append(h, g);
+    };
+    section('Yours', mine);
+    section(mine.length ? 'Everyone else' : 'In the pond', rest);
+    if (!pond.length) { const e = document.createElement('div'); e.id = 'empty'; e.textContent = 'The pond is empty. Draw something!'; list.append(e); }
+  }
+
+  joystick($('#pond'), { radius: 80 });
+
+  // ---- ink swatches ------------------------------------------------------------
+  function renderInks() {
+    const box = $('#inks');
+    box.replaceChildren();
+    INKS.forEach((c, i) => {
+      const b = document.createElement('button');
+      b.style.setProperty('--c', c ?? color);
+      b.className = (c === null ? 'me' : '') + (c === ink ? ' on' : '');
+      b.title = c === null ? 'my colour' : c;
+      b.addEventListener('click', () => setInk(c));
+      box.append(b);
+    });
+  }
+  function setInk(c) {
+    ink = c;
+    try { sessionStorage.setItem('swarm-ink', c ?? ''); } catch {}
+    vnc.vibrate(8);
+    renderInks();
+  }
+  renderInks();
+  vnc.onPlayer(() => renderInks());   // my colour arrives late
+
+  // ---- keyboard (a laptop with the controller open) ------------------------
+  const held = new Set();
+  let usedKeys = false;
+  const MOVE = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
+  const DASH = ['Space', 'KeyZ'], BUB = ['KeyX', 'ShiftLeft', 'ShiftRight'];
+  function syncKeys() {
+    let x = 0, y = 0;
+    for (const c of held) if (MOVE[c]) { x += MOVE[c][0]; y += MOVE[c][1]; }
+    const len = Math.hypot(x, y) || 1;
+    padState.x = x / len; padState.y = y / len;
+    padState.a = padState.buttons[0] = DASH.some(c => held.has(c));
+    padState.b = padState.buttons[1] = BUB.some(c => held.has(c));
+    vnc.pad(padState);
+  }
+  function keysUsed() {
+    if (usedKeys) return;
+    usedKeys = true;
+    for (const id of ['#drawKeys', '#steerKeys', '#pickKeys']) $(id).hidden = false;
+    if (mode === 'pick') renderList();
+  }
+  window.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const c = e.code;
+    if (mode === 'draw') {
+      if (c === 'Tab') { e.preventDefault(); keysUsed(); show('steer'); }
+      else if (c === 'Enter') { e.preventDefault(); keysUsed(); releaseBtn.click(); }
+      else if (c === 'Backspace') { e.preventDefault(); keysUsed(); $('#undo').click(); }
+      else if (/^Digit[1-9]$/.test(c)) { keysUsed(); setInk(INKS[Number(c.slice(5)) - 1] ?? null); }
+      return;
+    }
+    const digit = /^(Digit|Numpad)([1-9])$/.exec(c);
+    if (digit) {
+      e.preventDefault(); keysUsed();
+      const k = ordered()[Number(digit[2]) - 1];
+      if (k) pick(k.id);
+      return;
+    }
+    if (mode === 'pick') {
+      if (c === 'Escape' || c === 'Backspace') { e.preventDefault(); show('steer'); }
+      return;
+    }
+    // steer
+    if (c === 'Tab') {
+      e.preventDefault(); keysUsed();
+      const list = ordered();
+      if (!list.length) return;
+      const i = list.findIndex(k => k.id === steering);
+      pick(list[(i + (e.shiftKey ? -1 : 1) + list.length) % list.length].id);
+      return;
+    }
+    if (c === 'KeyE' || c === 'Escape') { e.preventDefault(); keysUsed(); show('draw'); return; }
+    if (c === 'KeyP') { e.preventDefault(); keysUsed(); show('pick'); return; }
+    if (MOVE[c] || DASH.includes(c) || BUB.includes(c)) {
+      e.preventDefault(); keysUsed();
+      if (!held.has(c)) { held.add(c); syncKeys(); }
+    }
+  });
+  window.addEventListener('keyup', e => { if (held.delete(e.code) && mode === 'steer') syncKeys(); });
+  window.addEventListener('blur', () => { if (held.size) { held.clear(); if (mode === 'steer') syncKeys(); } });
+  // The steered creature's actions, as buttons (the screen sends the list; button i = action i).
+  const DEFAULT_ACTIONS = [{ id: 'dash', label: 'Dash', icon: '💨' }, { id: 'bubbles', label: 'Bubbles', icon: '🫧' }];
+  let actsKey = '';
+  function renderActions(list) {
+    const acts = (Array.isArray(list) && list.length ? list : DEFAULT_ACTIONS).slice(0, 4);
+    const key = JSON.stringify(acts);
+    if (key === actsKey) return;
+    actsKey = key;
+    padState.a = padState.b = false; padState.buttons = [];
+    const box = $('#acts');
+    box.replaceChildren();
+    acts.forEach((a, i) => {
+      const b = document.createElement('button');
+      b.className = 'act';
+      b.textContent = `${String(a.icon ?? '').slice(0, 4)} ${String(a.label ?? '').slice(0, 12)}`.trim();
+      hold(b, v => { padState.buttons[i] = v; if (i === 0) padState.a = v; if (i === 1) padState.b = v; });
+      box.append(b);
+    });
+  }
+  renderActions();
+  $('#who').addEventListener('click', () => show('pick'));
+  $('#pickBack').addEventListener('click', () => show('steer'));
+  $('#toDraw').addEventListener('click', () => show('draw'));
+  $('#toSteer').addEventListener('click', () => show('steer'));
+
+  try { if (sessionStorage.getItem('swarm-mode') === 'steer') show('steer'); } catch {}
 
   // ---- simplify + normalise -------------------------------------------------
 
@@ -188,8 +484,9 @@
     const ext = Math.max(maxX - minX, maxY - minY);
     if (ext < 12) return null;   // a speck, not a creature
     const ox = minX - (ext - (maxX - minX)) / 2, oy = minY - (ext - (maxY - minY)) / 2;
-    let list = all.map(s => s.map(([x, y]) => [(x - ox) / ext, (y - oy) / ext]));
+    let list = all.map(s => Object.assign(s.map(([x, y]) => [(x - ox) / ext, (y - oy) / ext]), { ink: s.ink ?? null }));
     if (list.length > MAX_STROKES) list = [...list].sort((a, b) => b.length - a.length).slice(0, MAX_STROKES);
+    const colors = list.map(s => s.ink);
     let eps = 0.003, out = list;
     for (let i = 0; i < 25; i++) {
       out = list.map(s => rdp(s, eps));
@@ -197,7 +494,7 @@
       eps *= 1.4;
     }
     const r3 = v => Math.round(v * 1000) / 1000;
-    return out.map(s => s.flatMap(([x, y]) => [r3(x), r3(y)]));
+    return { strokes: out.map(s => s.flatMap(([x, y]) => [r3(x), r3(y)])), colors };
   }
 
   function rdp(pts, eps) {

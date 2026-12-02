@@ -416,6 +416,7 @@ function syncControls() {
   const pinned = !!state?.pinned;
   document.body.classList.toggle('pinned', pinned);
   $('#unpin').classList.toggle('hidden', !pinned);
+  $('#pin').classList.toggle('hidden', pinned || !state?.play);
   $('#hostlib-rotation').classList.toggle('hidden', !pinned);
   $('#toggle-qr').classList.toggle('on', qrShown());
   $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
@@ -468,6 +469,10 @@ $('#hostlib-grid').addEventListener('click', e => {
 });
 const unpin = () => { net.send({ t: 'admin', a: 'unpin' }); closeHostLib(); };
 $('#unpin').addEventListener('click', unpin);
+// Pin what's playing now: the same pin as a library pick, so the director holds
+// its clock (and replays it if it ends) instead of moving on.
+const pinCurrent = () => { if (state?.play) net.send({ t: 'admin', a: 'pin', slug: state.play.slug }); };
+$('#pin').addEventListener('click', pinCurrent);
 $('#hostlib-rotation').addEventListener('click', unpin);
 
 $('#open-master').addEventListener('click', toggleMaster);
@@ -490,6 +495,7 @@ if (autostart) start();
 window.addEventListener('keydown', e => {
   if (!started || e.target.closest?.('#master input')) return;
   if (e.key === 'ArrowRight' || e.key === 'n') net.send({ t: 'admin', a: 'next' });
+  else if (e.key === 'k') (state?.pinned ? unpin() : pinCurrent());
   else if (e.key === 'p') net.send({ t: 'admin', a: 'pause' });
   else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });
   else if (e.key === 'q') toggleQr();

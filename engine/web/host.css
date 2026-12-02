@@ -132,6 +132,7 @@ body.master { cursor: default; }
 #master .set input[type=checkbox] { transform: scale(1.3); margin: 4px 2px; accent-color: var(--accent); flex: none; }
 
 /* ---- projector library (pick what plays) ---- */
+#pin { opacity: 0.85; }
 #unpin { background: rgba(255, 79, 216, 0.35) !important; }
 body.pinned #host-controls { opacity: 1; }
 body.pinned:not(.cursor):not(.master):not(.libopen) #host-controls > :not(#unpin) { display: none; }

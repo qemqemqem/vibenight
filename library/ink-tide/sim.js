@@ -3,10 +3,20 @@
 // way round the rocks.
 //
 // Each tick every drop looks for the neighbour cell closest to its cursor and
-// tries to flow there, or slightly to either side. A drop that runs into an
-// enemy drop bites it instead; a drop bitten down to nothing turns into the
-// biter's colour. A drop blocked by a friend tops that friend up, so a deep
-// army holds its front line longer than a thin one.
+// tries to flow there, or slightly to either side. That direction is the drop's
+// heading, and a drop only ever bites along it: ahead or 45° to either side. A
+// drop that runs into an enemy drop bites it; a drop bitten down to nothing
+// turns into the biter's colour and joins the biter's flow.
+//
+// Where the bite lands matters. Face to face it does normal damage. A drop
+// bitten from the side of its heading takes double, from behind four times as
+// much, and for a moment it neither heals nor takes help from friends. It can't
+// bite back either, since it is facing the other way. So a small tide that
+// catches a big one from behind or the side, or one that sits still with every
+// drop facing inward, can swallow it. Two tides that meet head-on grind each
+// other down, and there the deeper one wins: a drop blocked by a friend tops
+// that friend up, so a thick front line outlasts a thin one, and a wider tide
+// wraps round the narrower one's sides.
 
 export const W = 400;
 export const H = 212;
@@ -21,7 +31,10 @@ const TURN = [0, 1, -1, 2, -2];
 
 export const RULES = {
   maxHp: 200,
-  bite: 14,        // damage per bite (doubled while surging)
+  bite: 14,        // damage per bite face to face (doubled while surging)
+  side: 2,         // ×bite for a drop bitten from the side of its heading
+  rear: 4,         // ×bite for a drop bitten from behind
+  exposed: 8,      // ticks a drop bitten from the side or behind gets no regen or feed
   feed: 2,         // a drop blocked by a friend tops it up by this
   regen: 1,        // every drop heals this much per tick
   convertHp: 160,  // a freshly converted drop starts with this
@@ -38,6 +51,8 @@ export class World {
     this.team = new Uint8Array(open);
     this.hp = new Int16Array(open);
     this.flash = new Int32Array(open).fill(-1000);   // tick of the drop's last conversion
+    this.head = new Uint8Array(open);                 // the direction (0–7) the drop last moved or tried to
+    this.hitAt = new Int32Array(open).fill(-1000);   // tick it was last bitten from the side or behind
     this.order = new Int32Array(open);
     this.count = 0;
     this.teamCount = new Int32Array(MAX_TEAMS);
@@ -147,6 +162,7 @@ export class World {
       this.team[i] = t;
       this.hp[i] = RULES.maxHp;
       this.flash[i] = this.tick;
+      this.hitAt[i] = -1000;
     });
     this.teamCount[t] += n;
   }
@@ -214,9 +230,10 @@ export class World {
   }
 
   step() {
-    const { pos, team, hp, cellP, fields, bite, order, flash, teamCount, gained, lost } = this;
+    const { pos, team, hp, head, hitAt, cellP, fields, bite, order, flash, teamCount, gained, lost } = this;
     const n = this.count;
     const maxHp = RULES.maxHp, regen = RULES.regen, feed = RULES.feed, convertHp = RULES.convertHp;
+    const sideX = RULES.side, rearX = RULES.rear, exposed = RULES.exposed;
     const tick = ++this.tick;
     let s = this.seed;
     // a fresh random order each tick, so no direction or team gets to move first
@@ -230,8 +247,10 @@ export class World {
       const i = order[k];
       const c = pos[i];
       const t = team[i];
-      const h = hp[i] + regen;
-      hp[i] = h > maxHp ? maxHp : h;
+      if (tick - hitAt[i] > exposed) {        // a drop bitten from an open side doesn't heal for a moment
+        const h = hp[i] + regen;
+        hp[i] = h > maxHp ? maxHp : h;
+      }
       const D = fields[t];
       const d0 = D[c];
       if (d0 === 0) continue;
@@ -244,6 +263,7 @@ export class World {
         if (dn < bd) { bd = dn; best = dir; }
       }
       if (best < 0) continue;
+      head[i] = best;                         // facing where it wants to go, even when it's stuck
       const sign = (s & 8) ? 1 : -1;
       for (let r = 0; r < 5; r++) {
         const dir = (best + sign * TURN[r] + 8) & 7;
@@ -254,21 +274,29 @@ export class World {
         const o = cellP[nb];
         if (o < 0) {
           cellP[c] = -1; cellP[nb] = i; pos[i] = nb;
+          head[i] = dir;
           moves++;
           break;
         }
         const ot = team[o];
         if (ot !== t) {
           if (r > 2) continue;                // bite only ahead or at ±45°
-          const oh = hp[o] - bite[t];
+          head[i] = dir;
+          // how the bitten drop faces the biter: 4 = face to face, 2/6 = side on, 0/1/7 = turned away
+          const rel = (head[o] - dir) & 7;
+          let dmg = bite[t];
+          if (rel < 2 || rel === 7) { dmg *= rearX; hitAt[o] = tick; }
+          else if (rel === 2 || rel === 6) { dmg *= sideX; hitAt[o] = tick; }
+          const oh = hp[o] - dmg;
           if (oh <= 0) {
             team[o] = t; hp[o] = convertHp; flash[o] = tick;
+            head[o] = dir; hitAt[o] = -1000;   // it joins the biter's flow
             teamCount[ot]--; teamCount[t]++;
             gained[t]++; lost[ot]++;
           } else hp[o] = oh;
           break;
         }
-        if (r === 0) { const fh = hp[o] + feed; hp[o] = fh > maxHp ? maxHp : fh; }
+        if (r === 0 && tick - hitAt[o] > exposed) { const fh = hp[o] + feed; hp[o] = fh > maxHp ? maxHp : fh; }
       }
     }
     this.seed = s;

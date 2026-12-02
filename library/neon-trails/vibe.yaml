@@ -7,7 +7,7 @@ editors: anyone   # starter content: anyone may riff on it
 ends: self
 seconds: 180
 
-controller: dpad
+controller: controller.html   # own page: slide-able d-pad + ↺ ↻ turn buttons, keyboard as a backup
 buttons: ["↺ Turn", "Turn ↻"]
 players:
   min: 1
@@ -17,6 +17,6 @@ players:
 
 intro:
   style: overlay
-  hint: D-pad steers (↺ ↻ turn too) · dodge every trail and the walls · last one glowing wins
+  hint: D-pad or arrows/WASD steer (↺ ↻ or Q/E turn) · dodge every trail and the walls · last one glowing wins
 
 tags: [game, arcade, neon]

@@ -1,6 +1,6 @@
 title: Flock
 author: qemqemqem
-description: A murmuration of thousands of glowing birds. Touch your phone to call birds and dye them your colour; your birds follow you. Flick to scatter them like a hawk. An AI Rival roams the sky stealing herds; chase it off or crowd it to win them back.
+description: Thousands of glowing birds of four kinds — starlings murmurate, finches swarm, swifts dart, kites soar. Touch your phone to call birds and dye them your colour; flick to scatter them. An AI Rival steals herds; chase it off or crowd it to win them back.
 kind: toy
 editors: anyone   # starter content: anyone may riff on it
 
@@ -18,4 +18,4 @@ intro:
   seconds: 12
   hint: Touch & drag to call birds · double-tap or flick to scatter · crowd or flick at the Rival to free its birds
 
-tags: [boids, flocking, murmuration, webgl, particles, ai-rival]
+tags: [boids, flocking, murmuration, webgl, particles, ai-rival, species]

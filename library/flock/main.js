@@ -1,5 +1,9 @@
 // Flock: a murmuration of glowing birds that the room herds with their phones.
 //
+// Four species share the sky: starlings murmurate, finches swarm in a tight
+// fluttering ball, swifts dart about in loose packs, and a few big kites soar in
+// slow circles, the small birds parting round them (see sim.js).
+//
 // Each phone's touchpad drives a cursor on the big screen. Birds near a finger
 // are pulled in, swirl round it and take on that player's colour; birds you've
 // coloured home in on your finger from anywhere. A double-tap or a flick is a
@@ -9,15 +13,17 @@
 // through it, eddies spin knots out of it and it now and then splits in two.
 // A visible AI rival (herder.js) roams to the densest knot of coloured birds and
 // steals them; flick near it or crowd it to win them back. The bird count adapts
-// to the frame rate.
+// to the frame rate, and each projector remembers the count it last managed.
 import vn from '/sdk/vibenight.js';
-import { Flock, CAP, RIVAL } from './sim.js';
-import { Renderer, FLOATS } from './render.js';
+import { Flock, CAP, RIVAL, STARLING, FINCH, SWIFT, KITE } from './sim.js';
+import { Renderer, FLOATS, KITE_CAP } from './render.js';
 import { Herder, RIVAL_NAME, RIVAL_A, RIVAL_B } from './herder.js';
 
-const START = 2100;          // birds to aim for at first; grows while frames stay fast
-const TARGET_MAX = 4800;
-const MIN_BIRDS = 500;
+const START = 7000;          // birds to aim for at first; grows while frames stay fast
+const START_SOFT = 1200;     // … when WebGL is software-rendered (CI, no GPU driver)
+const TARGET_MAX = 22000;
+const MIN_BIRDS = 600;
+const MEMORY = 'flock.birds';   // localStorage: the count this projector last held smoothly
 const HELP = 'Touch & drag to call the birds · double-tap or flick to scatter';
 const WARN = 'The Rival is stealing your birds! Flick at it, or crowd it with friends';
 
@@ -38,14 +44,23 @@ const rand = vn.rng();
 const flock = new Flock(rand);
 const herder = new Herder(flock, () => vn.random());
 const data = new Float32Array(CAP * FLOATS);
+const kdata = new Float32Array(KITE_CAP * FLOATS);   // kites go in their own crisp pass
+let drawn = 0, kites = 0;
 
 let W = 0, H = 0, S = 1, uiScale = 1;
+function remembered() {
+  if (renderer.software) return START_SOFT;
+  try {
+    const v = Number(localStorage.getItem(MEMORY));
+    return Number.isFinite(v) && v > 0 ? Math.min(TARGET_MAX, Math.max(MIN_BIRDS, Math.round(v * 0.9))) : START;
+  } catch { return START; }
+}
 const perf = {
-  scale: Math.min(1.5, window.devicePixelRatio || 1),  // render resolution, in device px per CSS px
-  maxScale: 1, target: START, frames: 0, acc: 0, minMs: Infinity, good: 0, warm: 2,
-  ceil: TARGET_MAX, ceilUntil: 0, fps: 0, cpu: 0, last: performance.now(),
+  scale: renderer.software ? 0.6 : Math.min(1.5, window.devicePixelRatio || 1),  // render resolution, in device px per CSS px
+  maxScale: 1, target: remembered(), frames: 0, acc: 0, minMs: Infinity, good: 0, warm: 2,
+  ceil: TARGET_MAX, ceilUntil: 0, fps: 0, cpu: 0, sim: 0, last: performance.now(), shedAt: 0, savedAt: 0,
 };
-perf.maxScale = perf.scale;
+perf.maxScale = renderer.software ? 1 : perf.scale;
 
 function fitGL() {
   renderer.resize(Math.max(1, Math.round(W * perf.scale)), Math.max(1, Math.round(H * perf.scale)));
@@ -192,7 +207,8 @@ const plumes = [];   // reaction plumes still trickling out: { x, slot, left, ra
 vn.onReact((emoji, name) => {
   let pl = null;
   for (const q of players.values()) if (q.fullName === name) pl = q;
-  plumes.push({ x: pl ? pl.x : W * (0.15 + 0.7 * rand()), slot: pl ? pl.slot : -1, left: 70, rate: 100 });
+  const big = Math.min(5, Math.max(1, flock.alive / 3000));   // a plume that shows in a big flock
+  plumes.push({ x: pl ? pl.x : W * (0.15 + 0.7 * rand()), slot: pl ? pl.slot : -1, left: Math.round(70 * big), rate: 100 * big });
   if (!ending) {
     vn.tone(784, 0.35, { type: 'sine', gain: 0.045, slide: 1175 });
     vn.tone(1175, 0.4, { type: 'sine', gain: 0.03, when: 0.09 });
@@ -223,7 +239,7 @@ function whoosh() {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(0.22, t + 0.04);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
-  src.connect(bp).connect(g).connect(ac.destination);
+  src.connect(bp).connect(g).connect(vn.audioOut);
   src.start(t);
   src.stop(t + 0.65);
 }
@@ -236,6 +252,13 @@ function adapt(nowMs) {
   perf.last = nowMs;
   if (perf.warm > 0) { perf.warm -= ms / 1000; return; }
   if (ms > 250) return;                          // a hiccup (tab hidden, GC): don't count it
+  // A sharp drop (vn.fps is the SDK's smoothed frame rate): shed birds now, not in a second.
+  const t0 = nowMs / 1000;
+  if (vn.fps < 34 && t0 - perf.shedAt > 0.6 && perf.target > MIN_BIRDS) {
+    perf.shedAt = t0;
+    perf.target = Math.max(MIN_BIRDS, Math.round(perf.target * Math.max(0.55, vn.fps / 50)));
+    perf.ceil = perf.target; perf.ceilUntil = t0 + 30;
+  }
   perf.frames++; perf.acc += ms;
   if (ms < perf.minMs) perf.minMs = ms;
   if (perf.acc < 1000) return;
@@ -252,14 +275,19 @@ function adapt(nowMs) {
     perf.ceilUntil = t + 30;
     if (perf.scale > 1) setScale(Math.max(1, perf.scale - 0.25));
     else if (!cpuBound && perf.scale > 0.45) setScale(Math.max(0.45, perf.scale - 0.15));
-    else perf.target = Math.max(MIN_BIRDS, Math.round(perf.target * 0.8));
+    else perf.target = Math.max(MIN_BIRDS, Math.round(perf.target * Math.max(0.6, Math.min(0.85, fps / goal))));
   } else if (fps >= 0.93 * goal) {
     if (++perf.good < 2) return;
     const settled = t >= perf.ceilUntil;
     const ceil = settled ? TARGET_MAX : perf.ceil;
     if (perf.scale < 1 && settled) setScale(Math.min(1, perf.scale + 0.15));
-    else if (perf.target < ceil) perf.target = Math.min(ceil, Math.round(perf.target * 1.1 + 50));
+    else if (perf.target < ceil) perf.target = Math.min(ceil, Math.round(perf.target * 1.15 + 100));
     else if (perf.scale < perf.maxScale && settled) setScale(Math.min(perf.maxScale, perf.scale + 0.25));
+    // a smooth stretch: remember this count for the next time Flock plays here
+    if (t - perf.savedAt > 5 && flock.alive > 0.9 * perf.target) {
+      perf.savedAt = t;
+      try { localStorage.setItem(MEMORY, String(perf.target)); } catch { /* storage blocked: start fresh next time */ }
+    }
   } else {
     perf.good = 0;
   }
@@ -269,28 +297,50 @@ function balance() {
   const want = perf.target, alive = flock.alive;
   if (alive < want) {
     const k = Math.min(want - alive, Math.max(4, (want * 0.015) | 0), CAP - flock.n);
-    for (let i = 0; i < k; i++) flock.cloneNear();
+    for (let i = 0; i < k; i++) flock.spawn(want);
   } else if (alive > want * 1.05) {
-    flock.thin(Math.max(2, Math.ceil((alive - want) * 0.05)));
+    // far too many (the frame rate collapsed): thin hard and fade them fast
+    flock.thin(Math.max(2, Math.ceil((alive - want) * (alive > want * 1.4 ? 0.3 : 0.05))), want);
   }
+  // a crowd of fading birds is load we can't afford: let them go quickly
+  flock.fadeRate = flock.n - flock.alive > Math.max(300, flock.alive * 0.25) ? 6 : 1.4;
 }
 
 // ---- per-frame colours --------------------------------------------------------
-let sizeBoost = 1;
+// Wild colours per species: each washes between two tints as the bird banks.
+// Starlings keep the original cyan-to-lavender; the others are paler, so a
+// player's saturated colour still pops on any of them. glow: brightness.
+const WILD = [];
+WILD[STARLING] = { a: [0.42, 0.74, 0.98], b: [0.80, 0.58, 0.98], glow: 0.55 };
+WILD[FINCH] = { a: [1.0, 0.97, 0.76], b: [0.93, 1.0, 0.84], glow: 0.62 };
+WILD[SWIFT] = { a: [0.66, 1.0, 0.86], b: [0.78, 0.92, 1.0], glow: 0.7 };
+WILD[KITE] = { a: [0.86, 0.9, 1.0], b: [1.0, 0.9, 0.82], glow: 0.62 };
+const wildRGB = new Float32Array(WILD.length * 6);
+let sizeBoost = 1, dim = 1;
 function fill(t) {
-  const { n, x, y, vx, vy, owner, tint, panic, life, seed } = flock;
+  const { n, x, y, vx, vy, owner, tint, panic, life, seed, kind } = flock;
   // The wild flock is pale and iridescent: its tint follows each bird's heading,
-  // so colour washes across the flock as it banks. Two slowly drifting tints, so
-  // player colours (saturated) still pop.
+  // so colour washes across the flock as it banks. The tints drift slowly.
   const h = t * 0.05;
-  const ar = 0.42 + 0.08 * Math.sin(h), ag = 0.74 + 0.07 * Math.sin(h * 1.3 + 1), ab = 0.98;
-  const br = 0.80 + 0.08 * Math.sin(h * 0.8 + 2), bg = 0.58, bb = 0.98;
+  for (let k = 0; k < WILD.length; k++) {
+    const w = WILD[k], j = k * 6;
+    wildRGB[j] = w.a[0] + (k === STARLING ? 0.08 * Math.sin(h) : 0);
+    wildRGB[j + 1] = w.a[1] + (k === STARLING ? 0.07 * Math.sin(h * 1.3 + 1) : 0);
+    wildRGB[j + 2] = w.a[2];
+    wildRGB[j + 3] = w.b[0] + (k === STARLING ? 0.08 * Math.sin(h * 0.8 + 2) : 0);
+    wildRGB[j + 4] = w.b[1]; wildRGB[j + 5] = w.b[2];
+  }
+  const glow = WILD.map(w => w.glow * dim);
+  glow[KITE] = WILD[KITE].glow;   // drawn crisp on top, not into the trails: no dimming
+  let nb = 0, nk = 0;   // birds written to the flock pass / the kite pass
   const phase = t * 0.21, pc = Math.cos(phase), ps = Math.sin(phase);
   for (let i = 0; i < n; i++) {
-    const vxi = vx[i], vyi = vy[i], sp = Math.sqrt(vxi * vxi + vyi * vyi) + 1e-6;
+    const vxi = vx[i], vyi = vy[i], sp = Math.sqrt(vxi * vxi + vyi * vyi) + 1e-6, ki = kind[i], wc = ki * 6;
     const s = 0.5 + 0.38 * ((vxi * pc + vyi * ps) / sp) + 0.12 * (seed[i] - 0.5);
-    let r = ar + (br - ar) * s, g = ag + (bg - ag) * s, b = ab + (bb - ab) * s;
-    let k = 0.55;
+    let r = wildRGB[wc] + (wildRGB[wc + 3] - wildRGB[wc]) * s;
+    let g = wildRGB[wc + 1] + (wildRGB[wc + 4] - wildRGB[wc + 1]) * s;
+    let b = wildRGB[wc + 2] + (wildRGB[wc + 5] - wildRGB[wc + 2]) * s;
+    let k = glow[ki];
     const o = owner[i];
     if (o === RIVAL) {
       // the rival's birds shimmer from amber toward magenta, each on its own beat
@@ -299,29 +349,35 @@ function fill(t) {
       const cg = RIVAL_A[1] + (RIVAL_B[1] - RIVAL_A[1]) * w;
       const cb = RIVAL_A[2] + (RIVAL_B[2] - RIVAL_A[2]) * w;
       r += (cr - r) * m; g += (cg - g) * m; b += (cb - b) * m;
-      k += 0.5 * m;
+      k += (0.55 - k * 0.4) * m;
     } else if (o >= 0) {
+      // herded birds glow at full strength even when the wild flock is dimmed for the crowd
       const m = tint[i], c = o * 3;
       r += (slotRGB[c] - r) * m; g += (slotRGB[c + 1] - g) * m; b += (slotRGB[c + 2] - b) * m;
-      k += 0.5 * m;
+      k += (0.62 - k * 0.4) * m;
     }
     const p = panic[i];
     if (p > 0.01) { r += (1 - r) * p * 0.4; g += (1 - g) * p * 0.4; b += (1 - b) * p * 0.4; k *= 1 + p * 1.4; }
-    const j = i * FLOATS;
-    data[j] = x[i]; data[j + 1] = y[i]; data[j + 2] = vx[i]; data[j + 3] = vy[i];
-    data[j + 4] = r; data[j + 5] = g; data[j + 6] = b; data[j + 7] = k * life[i];
+    let out = data, j;
+    if (ki === KITE && nk < KITE_CAP) { out = kdata; j = nk++ * FLOATS; } else j = nb++ * FLOATS;
+    out[j] = x[i]; out[j + 1] = y[i]; out[j + 2] = vx[i]; out[j + 3] = vy[i];
+    out[j + 4] = r; out[j + 5] = g; out[j + 6] = b; out[j + 7] = k * life[i];
+    out[j + 8] = ki; out[j + 9] = seed[i];
   }
+  drawn = nb; kites = nk;
 }
 
 // ---- tally + phone feedback ------------------------------------------------------
 let ranked = [];
+let milestoneStep = 100;   // a chime per this many birds herded (more birds, bigger steps)
 function tally(t) {
+  milestoneStep = flock.alive > 12000 ? 500 : flock.alive > 6000 ? 250 : 100;
   ranked = [...players.values()];
   for (const pl of ranked) pl.count = flock.counts[pl.slot];
   ranked.sort((a, b) => b.count - a.count);
   ranked.forEach((pl, i) => { pl.rank = i + 1; });
   for (const pl of ranked) {
-    const m = Math.floor(pl.count / 100);
+    const m = Math.floor(pl.count / milestoneStep);
     if (m > pl.milestone && !ending) vn.tone(520 + 35 * Math.min(m, 20), 0.14, { type: 'triangle', gain: 0.045 });
     pl.milestone = m;
     if (t - pl.phoneAt < 2) continue;
@@ -516,8 +572,8 @@ function drawRival(t) {
 }
 
 // ---- main loop -----------------------------------------------------------------
-flock.seedRing(1500);
-for (let i = 0; i < 30; i++) flock.step(1 / 60);    // let the ring loosen into a flock
+flock.seedRing(Math.round(perf.target * 0.8));
+for (let i = 0; i < 30; i++) flock.step(1 / 60);    // let the rings loosen into flocks
 
 vn.loop((dt, t) => {
   const frameStart = performance.now();
@@ -543,17 +599,23 @@ vn.loop((dt, t) => {
   const wasMode = herder.mode;
   herder.update(dt, [...players.values()]);
   if (wasMode !== 'stunned' && herder.mode === 'stunned') rivalRouted(tt, null);   // crowded out
+  const simStart = performance.now();
   flock.step(dt, { roost: active ? 0.45 : 1, calm: active > 0 });
+  perf.sim += (performance.now() - simStart - perf.sim) * 0.1;
   tally(tt);
   fill(t);
 
-  sizeBoost += (Math.min(1.8, Math.max(1, Math.sqrt(2000 / Math.max(1, flock.alive)))) - sizeBoost) * Math.min(1, dt);
+  // a big flock is drawn finer and dimmer, so it reads as a murmuration, not a white-out
+  const crowd = 3000 / Math.max(1, flock.alive);
+  sizeBoost += (Math.min(1.8, Math.max(0.78, Math.pow(crowd, 0.3))) - sizeBoost) * Math.min(1, dt);
+  dim += (Math.min(1, Math.max(0.5, Math.pow(crowd, 0.4))) - dim) * Math.min(1, dt);
   const sky = t * 0.012;
   renderer.draw({
-    n: flock.n, data, cssW: W, cssH: H,
-    fade: Math.pow(0.76, dt * 60),
+    n: drawn, data, kn: kites, kdata, cssW: W, cssH: H,
+    fade: Math.pow(0.76 - 0.12 * (1 - dim) / 0.5, dt * 60),   // shorter trails in a dense flock
     size: 2.0 * S * sizeBoost,
-    stretch: 0.0065 / S,
+    big: S,
+    stretch: (0.0065 / S) * (0.45 + 0.55 * (dim - 0.5) / 0.5),
     exposure: 1.45,
     top: [0.008, 0.010, 0.034],
     bottom: [0.065 + 0.025 * Math.sin(sky), 0.038 + 0.015 * Math.sin(sky + 2), 0.095 + 0.015 * Math.sin(sky + 4)],

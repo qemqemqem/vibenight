@@ -17,9 +17,10 @@ Environment=PIECES_ORIGIN=https://__PIECES__
 Environment=DATA_DIR=/opt/vibenight/.data
 Environment=HOME=/opt/vibenight/.data
 Environment=SYNC_REPO=__REPO__
-# --sync: keep a separate clone of the repo in .data and pull it every 15 s.
-# Only library/ is served from it; engine code changes only via deploy/update.sh.
-ExecStart=/usr/local/bin/node engine/server/index.js --sync 15
+# The supervisor keeps a live clone of main in .data/live, pulls it every 15 s and
+# runs the server from it: library and browser-code changes go live by themselves,
+# server-code changes restart the server. (main only accepts reviewed PRs.)
+ExecStart=/usr/local/bin/node engine/server/supervise.js --pull 15
 Restart=always
 RestartSec=2
 

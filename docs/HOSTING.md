@@ -9,7 +9,7 @@ pieces, see the [README](../README.md) (humans) and [AGENTS.md](../AGENTS.md)
 
 ```bash
 npm install
-npm run party      # serves the library and pulls main every 15 s, so merged pieces appear on their own
+npm run party      # runs the latest main: pulls every 15 s; merges go live on their own (see below)
 npm start          # same, but serves your local ./library and never pulls
 npm run dev -- <slug>   # loop one piece, for building it
 ```
@@ -112,9 +112,16 @@ Set these as environment variables.
 | `DATA_DIR` | `./.data` | Admin key, settings, stats, the synced clone. |
 | `SYNC_REPO` | this repo's `origin` | What `npm run party` clones. |
 
-`npm run party` keeps a separate clone in `.data/library-repo` and pulls it
-every 15 s. Only the library changes under a running server; engine code
-changes only when you restart it yourself.
+`npm run party` runs a supervisor:
+- It keeps a live clone of `main` in `.data/live` (your working checkout is never
+  touched), pulls every 15 s and runs the server from it.
+- New and updated pieces show up on their own.
+- Changes to the projector, phone page or SDK make every connected browser reload.
+- Changes to server code restart the server, running `npm ci` first if
+  dependencies changed. Browsers reconnect and reload.
+- Settings, stats and the admin key live in `.data/` and survive restarts.
+
+`npm start` serves your own checkout instead, for testing local changes.
 
 Ratings and play counts are kept in `.data/stats.json`.
 

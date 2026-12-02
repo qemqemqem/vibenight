@@ -78,7 +78,41 @@ export function createVibeServer(opts = {}) {
     piecesOrigin: config.piecesOrigin,
     piecesPort: piecesServer.address()?.port ?? config.piecesPort,
   });
-  const hub = new Hub({ director, config, publicInfo });
+  // Browser code (projector, phone page, SDK, vendored libs): when it changes on
+  // disk, every connected browser is told to reload.
+  const webRoots = ['web', 'sdk', 'vendor'].map(d => path.join(ENGINE, d));
+  const buildOf = () => {
+    const h = crypto.createHash('sha1');
+    const walk = d => {
+      for (const ent of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+        const p = path.join(d, ent.name);
+        if (ent.isDirectory()) walk(p);
+        else { const st = fs.statSync(p); h.update(`${p}:${st.size}:${st.mtimeMs}\n`); }
+      }
+    };
+    for (const r of webRoots) if (fs.existsSync(r)) walk(r);
+    return h.digest('hex').slice(0, 10);
+  };
+  let build = buildOf();
+  const publicBuild = () => build;
+  const hub = new Hub({ director, config, publicInfo: () => ({ ...publicInfo(), build: publicBuild() }) });
+  const watchers = [];
+  let reloadTimer = null;
+  for (const r of webRoots) {
+    if (!fs.existsSync(r)) continue;
+    try {
+      watchers.push(fs.watch(r, { recursive: true }, () => {
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => {
+          const next = buildOf();
+          if (next === build) return;
+          build = next;
+          config.log(`browser code changed (${build}): telling browsers to reload`);
+          hub.broadcast({ t: 'reload', build });
+        }, 800);
+      }));
+    } catch { /* no recursive watch here: browsers still reload after a server restart */ }
+  }
 
   const web = path.join(ENGINE, 'web');
   const mainServer = http.createServer(async (req, res) => {
@@ -186,6 +220,7 @@ export function createVibeServer(opts = {}) {
   }
 
   async function stop() {
+    for (const w of watchers) w.close();
     clearInterval(scanTimer);
     clearInterval(tickTimer);
     hub.close();

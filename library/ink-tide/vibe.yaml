@@ -1,14 +1,13 @@
 title: Ink Tide
 author: qemqemqem
-description: Every player is a tide of glowing ink that flows after their cursor, the short way round the rocks. Ink that crashes into another colour swallows it drop by drop. Get surrounded and you're gone. Last tide standing wins.
+description: Every player is a tide of ink that flows after their finger, the short way round the rocks. Ink only bites the way it flows, so catch a bigger tide from behind or the side and swallow it. Last tide standing wins.
 kind: game
 editors: anyone
 
 ends: self
 seconds: 180      # the match itself runs 150 s (main.js); this is the engine's safety cap
 
-controller: joystick
-buttons: [Surge]
+controller: touchpad
 players:
   min: 0
   max: 12
@@ -17,13 +16,16 @@ players:
 intro:
   style: overlay
   seconds: 12
-  hint: Steer your cursor and your tide follows. Surround other colours to swallow them. Surge = double bite.
+  hint: Drag to steer your tide. Hit other colours from behind or the side; they can't bite back. Double-tap to Surge.
 
 tags: [game, party, liquid, strategy]
 notes: >
   Original game. Each tide flows along a distance field from its cursor (Dial's algorithm on a 400x212
-  grid, recomputed only when a cursor changes cell). Drops bite enemy drops ahead of them; bitten to
-  nothing, a drop changes colour. Friends behind a drop top it up, so deep tides hold the line. With
-  fewer than four players, AI tides fill the pool; a joiner takes over an AI tide, or pours in fresh
-  in the emptiest water with drops taken from the biggest tides. Joystick: velocity steering is
-  eyes-free (people watch the big screen, not the phone) and caps cursor speed fairly.
+  grid, recomputed only when a cursor changes cell). A drop bites only along its heading (where it's
+  flowing); bitten from the side it takes 2x, from behind 4x, and briefly can't heal, so a small tide
+  that catches a big one from behind wins, while head-on the deeper tide wins. Pools are mostly
+  procedural (caves, symmetric isles, loose channels, reef cells, sandbanks) with generated names,
+  plus a few hand-themed ones. With fewer than four players, AI tides fill the pool; a joiner takes
+  over an AI tide, or pours in fresh in the emptiest water with drops taken from the biggest tides.
+  Touchpad, as in Flock: the pad maps onto the whole pool and the cursor glides to the finger at a
+  capped speed, so a fast finger can't teleport a tide. Double-tap = Surge (double bite for 3 s).

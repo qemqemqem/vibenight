@@ -2,12 +2,16 @@
 // Ink that crashes into another colour bites it, drop by drop, and turns it.
 // Last tide standing wins, or the biggest when the clock runs out.
 //
+// Each phone is a touchpad mapped onto the whole pool: where your finger is, your
+// cursor glides (at a capped speed, so nobody's tide can teleport), and your tide
+// follows it. Double-tap to Surge.
+//
 // Late joiners never restart anything: they take over an AI tide if there is
 // one, or pour in as a fresh tide in the emptiest water, made of drops taken
 // from the biggest tides. With nobody playing, AI tides keep the pool busy.
 import vn from '/sdk/vibenight.js';
 import { World, W, H, MAX_TEAMS, RULES } from './sim.js';
-import { makeArena, ARENA_NAMES, wallHeight } from './arenas.js';
+import { makeArena, pickKind, wallHeight } from './arenas.js';
 import { Renderer } from './render.js';
 import { Hud } from './hud.js';
 import { Sound } from './sound.js';
@@ -17,7 +21,10 @@ const MATCH_SECONDS = 150;     // the engine's cap (vibe.yaml) is a little longe
 const ATTRACT_SECONDS = 100;   // an AI-only round restarts after this long
 const AI_FILL = 4;             // AI tides fill the pool up to this many when few people play
 const FILL = 0.30;             // share of the water that starts as ink
-const CURSOR_SPEED = 72;       // cells per second at full tilt
+const CURSOR_SPEED = 72;       // cells per second at most, for every cursor
+const OVERSCAN = 1.1;          // the pad's middle 1/1.1 covers the whole pool: pad edges are hard to reach
+const DOUBLE_TAP = 0.42;       // seconds between taps...
+const TAP_SLOP = 0.15;         // ...landing within this many pad heights of each other
 const SURGE_SECONDS = 3;
 const SURGE_COOLDOWN = 12;
 const DOMINANCE = 0.85;        // hold this share of all ink...
@@ -38,6 +45,7 @@ const sound = new Sound(vn);
 const aiRand = vn.rng((vn.seed ^ 0x5bd1e995) >>> 0);
 
 let world = null;
+let arenaKind = null;
 let arenaName = null;
 let teams = [];                    // by slot; null when free
 let outList = [];                  // tides that ran dry this round, for the scores
@@ -55,12 +63,12 @@ let lastFps = 60;
 // ---- rounds -----------------------------------------------------------------
 
 function newRound() {
-  const choices = ARENA_NAMES.filter(n => n !== arenaName);
-  arenaName = choices[Math.floor(vn.random() * choices.length)];
+  arenaKind = pickKind(vn.random, arenaKind);
   const shapeSeed = Math.floor(vn.random() * 2 ** 31);
-  const walls = makeArena(arenaName, vn.rng(shapeSeed));
-  world = new World(walls, shapeSeed ^ 0x6a09e667);
-  renderer.setWalls(wallHeight(walls));
+  const arena = makeArena(arenaKind, vn.rng(shapeSeed));
+  arenaName = arena.name;
+  world = new World(arena.wall, shapeSeed ^ 0x6a09e667);
+  renderer.setWalls(wallHeight(arena.wall));
   teams = new Array(MAX_TEAMS).fill(null);
   outList = [];
   byPlayer.clear();
@@ -74,7 +82,7 @@ function newRound() {
   }
   for (const t of teams) if (t) computeField(t);
   match = { attract: true, over: false, start: clock, domSlot: -1, domSince: 0, nextRoundAt: 0 };
-  banner = { title: arenaName, sub: 'Steer your tide · swallow the other colours', t: clock, hold: 2.5 };
+  banner = { title: arenaName, sub: 'Steer your tide · catch the others from behind', t: clock, hold: 2.5 };
   for (const p of vn.players) join(p);   // anyone who joined while the last AI round wound down
 }
 
@@ -84,7 +92,7 @@ function makeTeam(slot, color, player, cell) {
     slot, color, rgb: hexRgb(color),
     label: player ? player.name : `${colourName(color)} AI`,
     human: !!player, playerId: player?.id ?? null,
-    cx: x, cy: y, fieldCell: -1, fieldAt: -1,
+    cx: x, cy: y, tx: x, ty: y, fieldCell: -1, fieldAt: -1,
     out: false, outAt: 0,
     surgeUntil: -1, surgeReady: 0, glow: 0,
     contact: 0, lastText: '', textAt: -9,
@@ -166,6 +174,7 @@ function join(p) {
   }
   if (!t) { vn.toPhone(p.id, { text: 'The pool is full. Watch this one!' }); return; }
   byPlayer.set(p.id, t);
+  t.tx = t.cx; t.ty = t.cy;            // the cursor waits where it is until the first touch
   t.surgeReady = clock + 3;
   if (match.attract) {
     // the AI warm-up becomes a real match without resetting anything; just make sure there's time to play
@@ -174,7 +183,7 @@ function join(p) {
   }
   addEvent(`${p.name} ${verb}`, t.color);
   sound.pour();
-  vn.toPhone(p.id, { text: `You're the ${colourName(t.color).toLowerCase()} tide! Stick steers · Surge bites double` });
+  vn.toPhone(p.id, { text: `You're the ${colourName(t.color).toLowerCase()} tide! Drag to steer · double-tap to Surge` });
   t.lastText = '';
   t.textAt = clock + 2.5;   // let that message stay up a moment
 }
@@ -243,13 +252,47 @@ function addEvent(text, color) {
 
 // ---- steering ---------------------------------------------------------------
 
+// Touchpad: the pad maps onto the whole pool (with a little overscan). Standalone, the
+// mouse acts as the pad over the whole window, so map it onto the pool as drawn instead.
+const taps = new Map();   // player id → { at, x, y } of their last touch start, for double-taps
+vn.onInput((p, input) => {
+  if (input.type !== 'touch') return;
+  const t = byPlayer.get(p.id);
+  if (!t || t.out) return;
+  if (vn.inEngine) {
+    t.tx = W * Math.min(1, Math.max(0, (input.x - 0.5) * OVERSCAN + 0.5));
+    t.ty = H * Math.min(1, Math.max(0, (input.y - 0.5) * OVERSCAN + 0.5));
+  } else {
+    const r = hud.layout();
+    t.tx = W * Math.min(1, Math.max(0, (input.x * innerWidth - r.x) / r.w));
+    t.ty = H * Math.min(1, Math.max(0, (input.y * innerHeight - r.y) / r.h));
+  }
+  if (input.phase === 'start') {
+    // a double-tap, measured in pad heights (x unstretched by the pad's aspect), on the phone's own clock
+    const now = input.t / 1000, ux = input.x * (input.aspect ?? 0.5), uy = input.y;
+    const last = taps.get(p.id);
+    if (last && now - last.at < DOUBLE_TAP && Math.hypot(ux - last.x, uy - last.y) < TAP_SLOP) { surge(t); taps.delete(p.id); }
+    else taps.set(p.id, { at: now, x: ux, y: uy });
+  }
+});
+
 function steerHuman(t, dt) {
+  // a pad (the keyboard when testing standalone) steers by velocity and A surges
   const pad = vn.pad(t.playerId);
   const mag = Math.min(1, Math.hypot(pad.x, pad.y));
   if (mag > 0.08) {
     const sp = CURSOR_SPEED * ((mag - 0.08) / 0.92) ** 1.3;
     t.cx += (pad.x / mag) * sp * dt;
     t.cy += (pad.y / mag) * sp * dt;
+    t.tx = t.cx; t.ty = t.cy;
+  } else {
+    // glide toward the finger: quick when far, easing in, never faster than everyone else's cap
+    const dx = t.tx - t.cx, dy = t.ty - t.cy, d = Math.hypot(dx, dy);
+    if (d > 0.05) {
+      const step = Math.min(d, Math.min(CURSOR_SPEED, 6 + d * 7) * dt);
+      t.cx += dx / d * step;
+      t.cy += dy / d * step;
+    }
   }
   const pr = vn.presses(t.playerId);
   if (pr.has('a') || pr.has('0')) surge(t);
@@ -402,7 +445,7 @@ function phoneStatus() {
   for (const t of live) {
     if (!t.playerId || clock < t.textAt + 1.5 || match.over) continue;
     const n = world.teamCount[t.slot];
-    const s = clock < t.surgeUntil ? 'SURGING!' : clock >= t.surgeReady ? 'Surge ready' : `Surge in ${Math.ceil(t.surgeReady - clock)}s`;
+    const s = clock < t.surgeUntil ? 'SURGING!' : clock >= t.surgeReady ? 'Double-tap to Surge' : `Surge in ${Math.ceil(t.surgeReady - clock)}s`;
     const text = `${n.toLocaleString('en-US')} drops · #${live.indexOf(t) + 1} of ${live.length} · ${s}`;
     if (text !== t.lastText) { vn.toPhone(t.playerId, { text }); t.lastText = text; }
     t.textAt = clock;
@@ -457,7 +500,7 @@ function frame(dt) {
   const d0 = performance.now();
   const rect = hud.layout();
   const live = alive();
-  renderer.draw(world, rect, live, clock);
+  renderer.draw(world, rect, live);
   const shown = [...live, ...outList.filter(t => t.playerId && byPlayer.get(t.playerId) === t)];
   for (const t of shown) t.count = t.out ? 0 : world.teamCount[t.slot];
   const left = Math.max(0, Math.min((match.attract ? ATTRACT_SECONDS : MATCH_SECONDS) - (clock - match.start), vn.timeLeft() - 1.5));
@@ -474,11 +517,16 @@ function frame(dt) {
 // For test scripts: a snapshot of the game (read from the page with evaluate()).
 window.inkTide = () => ({
   fps: Math.round(vn.fps), quality: renderer.quality, clock: Math.round(clock * 10) / 10,
-  arena: arenaName, drops: world.count, attract: match.attract, over: match.over, matchStart: match.start,
+  arena: arenaName, kind: arenaKind, drops: world.count, attract: match.attract, over: match.over, matchStart: match.start,
   ms: Object.fromEntries(Object.entries(perf).map(([k, v]) => [k, Math.round(v * 100) / 100])),
   teams: alive().map(t => ({ label: t.label, human: t.human, count: world.teamCount[t.slot] })),
   out: outList.map(t => t.label),
 });
+// For test scripts: a tide's cursor, target and surge state, by its label.
+window.inkTideCursor = label => {
+  const t = alive().find(o => o.label === label);
+  return t && { cx: +t.cx.toFixed(1), cy: +t.cy.toFixed(1), tx: +t.tx.toFixed(1), ty: +t.ty.toFixed(1), surging: clock < t.surgeUntil };
+};
 // For test scripts: run the match clock forward (to test endings without waiting).
 window.inkTideSkip = seconds => { match.start -= seconds; };
 

@@ -118,6 +118,12 @@ function setState(s) {
   const p = s.play;
   if (p && p.playId !== mine.playId) mine = { playId: p.playId, rate: null, skip: false, linger: false };
 
+  // admin: pin / unpin what's playing (the same pin as the projector's library)
+  const pinBtn = $('#admin-pin');
+  pinBtn.dataset.admin = s.pinned ? 'unpin' : 'pin';
+  pinBtn.textContent = s.pinned ? '↩ Unpin · back to rotation' : '📌 Pin this (stop rotating)';
+  pinBtn.disabled = !s.pinned && !p;
+
   // now playing
   if (!p) {
     $('#now-label').textContent = 'vibenight';

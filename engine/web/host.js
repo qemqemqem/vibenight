@@ -12,6 +12,7 @@ const params = new URLSearchParams(location.search);
 const key = params.get('key') ?? '';
 const autostart = params.has('autostart');
 const qrParam = params.has('qr');   // ?qr=1 forces the QR code on for this screen
+let debugOn = params.has('debug');  // ?debug=1 opens the debug overlay
 let settings = null;
 let settingsSchema = null;
 let pieces = [];
@@ -89,6 +90,7 @@ function setState(s) {
   state = s;
   serverOffset = s.serverNow - Date.now();
   syncControls();
+  renderDebug();
   $('#paused').classList.toggle('hidden', !s.paused);
   const p = s.play;
 
@@ -349,7 +351,7 @@ setInterval(() => {
     return r.width && r.height ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : null;
   };
   const toasts = document.querySelector('#toasts').children.length ? rect('#toasts') : null;
-  const rects = { info: rect('#info'), votes: $('#votes').textContent ? rect('#votes') : null, pace: rect('#pace'), result: rect('#result'), toasts };
+  const rects = { debug: rect('#debug'), info: rect('#info'), votes: $('#votes').textContent ? rect('#votes') : null, pace: rect('#pace'), result: rect('#result'), toasts };
   const key = JSON.stringify(rects);
   if (key !== lastRects) { lastRects = key; postToPiece({ t: 'overlays', rects }); }
 }, 500);
@@ -416,6 +418,7 @@ function syncControls() {
   const pinned = !!state?.pinned;
   document.body.classList.toggle('pinned', pinned);
   $('#unpin').classList.toggle('hidden', !pinned);
+  $('#pin').classList.toggle('hidden', pinned || !state?.play);
   $('#hostlib-rotation').classList.toggle('hidden', !pinned);
   $('#toggle-qr').classList.toggle('on', qrShown());
   $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
@@ -434,6 +437,41 @@ function closeMaster() {
   $('#master').classList.add('hidden');
   document.body.classList.remove('master');
 }
+// ---- debug overlay: what's playing and the recent commits to it -----------------
+let debugKey = null;   // slug@version whose log is shown (or being fetched): refetched when the piece updates
+function renderDebug() {
+  const box = $('#debug');
+  $('#toggle-debug').classList.toggle('on', debugOn);
+  box.classList.toggle('hidden', !debugOn);
+  if (!debugOn) { debugKey = null; return; }
+  const p = state?.play;
+  box.querySelector('.dbg-title').textContent = p ? p.title : 'Nothing playing';
+  box.querySelector('.dbg-meta').textContent = p
+    ? `${p.slug} · @${p.author} · ${state.phase}${state.pinned ? ' · 📌 pinned' : ''}${p.rate && p.rate !== 1 ? ` · ${p.rate}×` : ''}`
+    : '';
+  if (!p) { box.querySelector('.dbg-log').innerHTML = ''; debugKey = null; return; }
+  const k = `${p.slug}@${p.version}`;
+  if (k === debugKey) return;
+  debugKey = k;
+  loadPieceLog(p.slug, k);
+}
+async function loadPieceLog(slug, k) {
+  const log = $('#debug .dbg-log');
+  log.innerHTML = '<li class="note">loading…</li>';
+  let r;
+  try { r = await (await fetch(`/api/piece-log?slug=${encodeURIComponent(slug)}`)).json(); }
+  catch { r = { error: 'could not reach the server' }; }
+  if (k !== debugKey) return;   // moved on meanwhile
+  if (r.error) { log.innerHTML = `<li class="note">${esc(r.error)}</li>`; return; }
+  if (!r.commits.length) { log.innerHTML = '<li class="note">no commits touch this piece yet</li>'; return; }
+  // link #123 to its PR (split before escaping, so entities like &#39; aren't mistaken for refs)
+  const subject = c => c.subject.split(/(#\d+\b)/).map((part, i) => (i % 2 && r.repo
+    ? `<a href="${esc(r.repo)}/pull/${part.slice(1)}" target="_blank" rel="noopener">${part}</a>` : esc(part))).join('');
+  log.innerHTML = r.commits.map(c => `<li><span class="when">${esc(c.date)}</span>${subject(c)} <small class="dbg-meta">· ${esc(c.author)} · ${esc(c.hash)}</small></li>`).join('');
+}
+function toggleDebug() { debugOn = !debugOn; renderDebug(); }
+$('#toggle-debug').addEventListener('click', toggleDebug);
+
 // ---- library: pick what plays (pinned until you pick another or go back to rotation)
 const KIND_ICON = { vibe: '👀 Vibe', toy: '🧸 Toy', game: '🎮 Game' };
 function renderHostLib() {
@@ -468,6 +506,10 @@ $('#hostlib-grid').addEventListener('click', e => {
 });
 const unpin = () => { net.send({ t: 'admin', a: 'unpin' }); closeHostLib(); };
 $('#unpin').addEventListener('click', unpin);
+// Pin what's playing now: the same pin as a library pick, so the director holds
+// its clock (and replays it if it ends) instead of moving on.
+const pinCurrent = () => { if (state?.play) net.send({ t: 'admin', a: 'pin', slug: state.play.slug }); };
+$('#pin').addEventListener('click', pinCurrent);
 $('#hostlib-rotation').addEventListener('click', unpin);
 
 $('#open-master').addEventListener('click', toggleMaster);
@@ -490,6 +532,8 @@ if (autostart) start();
 window.addEventListener('keydown', e => {
   if (!started || e.target.closest?.('#master input')) return;
   if (e.key === 'ArrowRight' || e.key === 'n') net.send({ t: 'admin', a: 'next' });
+  else if (e.key === 'k') (state?.pinned ? unpin() : pinCurrent());
+  else if (e.key === 'd') toggleDebug();
   else if (e.key === 'p') net.send({ t: 'admin', a: 'pause' });
   else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });
   else if (e.key === 'q') toggleQr();

@@ -18,6 +18,7 @@ import { Stats } from './stats.js';
 import { scanLibrary } from './library.js';
 import { serveFile } from './static.js';
 import { validateSettings, SETTINGS } from './settings.js';
+import { createPieceLog } from './piecelog.js';
 import { resolvePieceFile, needsCompile, compile, withImportMap } from './pieces.js';
 
 const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -115,6 +116,7 @@ export function createVibeServer(opts = {}) {
   }
 
   const web = path.join(ENGINE, 'web');
+  const pieceLog = createPieceLog(config.libraryDir);
   const mainServer = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
@@ -126,6 +128,12 @@ export function createVibeServer(opts = {}) {
       // Debug view of the current play, used by the smoke test.
       const pl = director.play;
       return json(res, pl && { playId: pl.playId, slug: pl.slug, phase: director.phase, ready: pl.ready, errors: pl.errors, reason: pl.reason, result: pl.result, players: pl.players.size });
+    }
+    if (p === '/api/piece-log') {
+      // Recent commits touching library/<slug>/, for the projector's debug overlay (read-only).
+      const slug = url.searchParams.get('slug') ?? '';
+      if (!director.pieces.has(slug)) return json(res, { slug, error: 'no such piece' }, 404);
+      return json(res, await pieceLog(slug));
     }
     if (p === '/qr.svg') {
       const text = (url.searchParams.get('u') ?? '').slice(0, 400);
@@ -239,8 +247,8 @@ function listen(server, port, host) {
   });
 }
 
-function json(res, obj) {
-  res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+function json(res, obj, status = 200) {
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
   res.end(JSON.stringify(obj));
 }
 

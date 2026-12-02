@@ -466,3 +466,19 @@ test('pinning a piece from the projector library holds it, loops it, and unpinni
   d.pieceEnded(d.play.playId, null); step(4);
   assert.notEqual(d.play.slug, 'g');
 });
+
+test('pinning the piece that is playing now holds it in place (no restart) and unpinning lets it move on', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b', { seconds: 30 })]);
+  d.tick(); step(4); step(0.1);
+  const { slug, playId } = d.play;
+  assert.equal(d.phase, 'playing');
+  d.admin('pin', slug);
+  assert.equal(d.play.playId, playId, 'pinning the current piece does not restart it');
+  assert.equal(d.publicState().pinned, slug);
+  step(400);
+  assert.equal(d.phase, 'playing', 'the clock is held while pinned');
+  assert.equal(d.play.playId, playId);
+  d.admin('unpin');
+  step(120); step(4); step(0.1);
+  assert.notEqual(d.play.playId, playId, 'rotation resumes after unpinning');
+});

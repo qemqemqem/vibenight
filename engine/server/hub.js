@@ -1,7 +1,8 @@
 // WebSocket hub: phones and projector hosts talk to the director through here.
 //
 // phone → server : hello, profile, rate, skip, linger, queue, join, leave, start, in, react, admin
-// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate)
+// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate), skip, admin, settings
+//                  (skip { on }: a projector's own skip vote, one per connection; on: false takes it back)
 // server → all   : welcome, state, library, toast
 // server → host  : in (player input), react
 // server → phone : msg (from the piece), vibrate, toast, joinError
@@ -20,6 +21,7 @@ export class Hub {
     this.clients = new Set();
     this.statePending = false;
     this.primary = null;   // the lead projector: the first one started (its piece talks to phones)
+    this.hostSeq = 0;      // numbers projector connections, so each casts its own skip vote
 
     // Keepalive: proxies (Cloudflare) drop idle sockets; dead ones get cleaned up.
     this.pinger = setInterval(() => {
@@ -75,7 +77,7 @@ export class Hub {
     ws.on('close', () => {
       this.clients.delete(c);
       if (c.role === 'phone') this.director.phoneDisconnected(c.phoneId);
-      if (c.role === 'host') this.updateHosts();
+      if (c.role === 'host') { this.director.unvote(c.voterId, 'skip'); this.updateHosts(); }
     });
   }
 
@@ -89,6 +91,7 @@ export class Hub {
       if (m.t === 'piece' && c === this.primaryHost()) return this.fromPiece(m);
       if (m.t === 'admin') return d.admin(m.a, m.slug);
       if (m.t === 'settings') return d.updateSettings(m.patch);
+      if (m.t === 'skip') return m.on === false ? d.unvote(c.voterId, 'skip') : d.vote(c.voterId, 'skip');
       return;
     }
 
@@ -97,7 +100,7 @@ export class Hub {
     switch (m.t) {
       case 'profile': d.setProfile(id, m); break;
       case 'rate': d.rate(id, m.v); d.noteActivity(id); break;
-      case 'skip': d.vote(id, 'skip'); break;
+      case 'skip': if (m.on === false) d.unvote(id, 'skip'); else d.vote(id, 'skip'); break;
       case 'linger': d.vote(id, 'linger'); d.noteActivity(id); break;
       case 'queue': d.enqueue(id, String(m.slug)); break;
       case 'join': {
@@ -150,6 +153,7 @@ export class Hub {
       }
       c.role = 'host';
       c.admin = true;
+      c.voterId = `host:${++this.hostSeq}`;   // can't clash with phone ids (no colons there)
     } else {
       const id = typeof m.id === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(m.id) ? m.id : null;
       if (!id) { c.ws.close(); return; }

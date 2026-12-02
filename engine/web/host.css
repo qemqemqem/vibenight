@@ -59,6 +59,7 @@ body.cursor { cursor: default; }
   background: var(--glass); color: var(--dim); transition: opacity 0.5s; }
 #pace.fast { color: var(--accent2); }
 #pace.slow { color: #ffd23f; }
+#pace.skip { color: var(--accent); }
 #pace.warn { color: #fff; background: rgba(255, 79, 216, 0.55); font-size: 1vw; }
 
 /* ---- result / notice overlay (outro) ---- */

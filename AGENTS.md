@@ -163,7 +163,15 @@ gone in about 17 s, and a 60 s piece in a busy room can run about 2 minutes. A s
 bar shows the pace. `vn.timeLeft()` follows the current pace, and `vn.pace` is
 the speed itself.
 
-**Self-ending games aren't paced:** their `seconds` cap runs in real time.
+**Skip votes:** phones, and the projector's ⏭ Skip button, vote to skip. Each
+vote speeds the clock up on top of the pace, by 1 + 2 × votes / needed (one vote
+of three makes it 1.67× faster), and the piece is skipped once half the connected
+phones have voted (the host can change both numbers). A second tap takes a vote
+back. `vn.pace` and `vn.timeLeft()` include the speed-up.
+
+**Self-ending games aren't paced:** their `seconds` cap runs in real time. Skip
+votes still speed that cap up, so a long game nobody likes ends sooner; your
+game's own timing is untouched.
 
 **Idle end:** a self-ending game with players (`ends: self` plus a `players`
 block) ends after **20 s with no controller input from any player**. Call
@@ -174,8 +182,9 @@ holding Gas counts. A custom controller that can sit idle that long should call
 
 **Picking `ends`:** use `timer` for visuals and toys. Use `self` for games with a
 natural end, and call `vn.end({ winner })` when it comes; `seconds` is only the
-fallback. Phones can vote to skip anything, or vote "linger" (timer pieces get
-more time) or "again" (self-ending pieces replay).
+fallback. Phones can vote to skip anything (each vote speeds it up, see Skip
+votes), or vote "linger" (timer pieces get more time) or "again" (self-ending
+pieces replay).
 
 ## The SDK (`/sdk/vibenight.js`)
 
@@ -217,7 +226,7 @@ vn.onReact((emoji, name, player) => { });   // audience reactions: one of 🔥 �
 vn.loop((dt, t) => { });            // rAF loop; dt in seconds (capped at 0.1)
 vn.serverNow();                     // the server's clock (ms), the same on every projector: time things with it
 vn.timeLeft();                      // real seconds until the engine moves on, at the current pace
-vn.pace;                            // clock speed: 1.75 quiet room … 1 … 0.5 busy room
+vn.pace;                            // clock speed: 1.75 quiet room … 1 … 0.5 busy room, × any skip-vote speed-up
 vn.toPhone(p.id, { text: 'Lap 2/3' });   // a one-off message: built-in pads show `text` (≤ 80 chars); your own page gets
                                     // any data ('*' = every joined player). Max 200 KB.
 vn.phoneState(p.id, { screen: 'vote', choices: [a, b] });   // what this player's controller should show NOW:

@@ -47,7 +47,13 @@ closes, the next one takes over.
 what plays from an alphabetical grid. The pick stays on screen, with no time
 limit and replaying when it ends, until you pick another or press **↩ Back to rotation**.
 
-**Projector keys:** `→` next · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `Q` QR code · `S` settings · `Esc` close. Moving the mouse shows 📚, ⚙️ and **QR** buttons in the top-left.
+**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `Q` QR code · `S` settings · `Esc` close. Moving the mouse shows 📌 Pin, ⏭ Skip, 🐞, 📚, ⚙️ and **QR** buttons in the top-left.
+
+**⏭ Skip on the projector** is that screen's own skip vote, counted like a
+phone's (see [Skip votes](#skip-votes)): it speeds the piece up, enough votes
+skip it, and pressing again takes it back. Each open projector has one vote,
+and closing it drops its vote. It's hidden while a piece is pinned. `→` is
+still the host's instant next.
 
 **Admin phone:**
 - Next now, Pause, and Hide this.
@@ -75,6 +81,7 @@ applies at once.
 | End idle games after | 20 s | Self-ending games with players end after this long without input; 0 = never. |
 | **Votes** | | |
 | Skip votes needed | 0.5 | Share of connected phones that must vote skip. |
+| Skip votes speed up | 2 | Each skip vote speeds the clock: × (1 + this × votes / votes needed). 0 = votes only skip. |
 | Linger adds | 15 s | Time each linger vote adds to a timer piece. |
 | Linger cap | 1× | How much lingering can stretch a run (1 = up to double). |
 | **What plays** | | |
@@ -108,6 +115,27 @@ piece that crashes twice is benched until someone pushes a fix.
 Each piece's clock runs faster in a quiet room and slower in a busy one.
 Controller input, reactions, ratings, linger votes and joins all count. A small
 label at the right end of the time bar shows the current speed.
+
+### Skip votes
+
+Phones vote with ⏭ Skip, and each projector has a ⏭ Skip button (or `X`) that
+counts as one more vote. A second tap takes a vote back.
+
+- **Votes needed:** N = max(1, ⌈skip share × connected phones⌉). With the
+  default 0.5 that's 1 vote for 1–2 phones, 2 for 3–4, 3 for 5–6, and 5 for 10.
+  Only phones count towards N, since they're the people in the room;
+  projector votes add to the count. At N votes the piece is skipped.
+- **Each vote speeds it up:** the clock runs at the room's pace × (1 + speed-up
+  × votes / N). With the default 2, one vote of three is 1.67×, two are 2.33×.
+  In a quiet room that's on top of the 1.75×.
+- **Self-ending games** aren't paced by the room, but skip votes speed up
+  their time cap the same way. The game's own play is untouched, so the cap
+  matters only for long games; N votes still skip it at once.
+- **On screen:** the vote pill at the bottom centre shows `⏭ skip 1/3 · ⏩ faster`,
+  the pace label shows the combined speed (`⏩ 1.7× · skip votes`), and the
+  phones' Skip button shows `1/3 · faster`.
+- Pinned pieces hold their clock, so votes don't speed them up; N phone votes
+  restart a pinned piece.
 
 ## Server config
 

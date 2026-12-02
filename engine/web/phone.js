@@ -154,7 +154,7 @@ function setState(s) {
 
   // votes
   const v = p?.votes;
-  $('#skip-count').textContent = v?.skip ? `${v.skip}/${v.need}` : '';
+  $('#skip-count').textContent = v?.skip ? `${v.skip}/${v.need}${v.speedup > 1 ? ' · faster' : ''}` : '';
   $('#linger').textContent = p?.ends === 'self' ? '🔁 Again' : '⏳ Linger';
   $('#skip').classList.toggle('on', mine.skip);
   $('#linger').classList.toggle('on', mine.linger);
@@ -203,7 +203,8 @@ for (const b of document.querySelectorAll('[data-react]')) {
     if (b.dataset.react === '🔥') noteLike(state?.play?.slug, true);
   });
 }
-$('#skip').addEventListener('click', () => { mine.skip = true; net.send({ t: 'skip' }); setState(state); });
+// each skip vote speeds the piece up, enough of them skip it; a second tap takes yours back
+$('#skip').addEventListener('click', () => { mine.skip = !mine.skip; net.send({ t: 'skip', on: mine.skip }); setState(state); });
 $('#linger').addEventListener('click', () => { mine.linger = true; net.send({ t: 'linger' }); setState(state); });
 $('#join').addEventListener('click', () => {
   if (!myPlayer()) net.send({ t: 'join' });

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { Director } from '../server/director.js';
+import { Hub } from '../server/hub.js';
 import { validateManifest } from '../server/manifest.js';
 
 function piece(slug, extra = {}) {
@@ -105,6 +107,117 @@ test('skip needs half of connected phones', () => {
   d.vote('p2', 'skip');
   assert.equal(d.phase, 'outro');
   assert.equal(d.play.reason, 'Skipped');
+});
+
+const sixPhones = d => { for (const id of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']) d.phoneConnected(id); };
+
+test('one skip vote speeds the clock up, so the piece ends sooner', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b')], { skipBoost: 2 });
+  sixPhones(d);
+  d.tick(); step(0.1);
+  assert.equal(d.phase, 'playing');
+  assert.equal(d.votesNeeded(), 3, 'half of six phones');
+  d.vote('p1', 'skip');
+  assert.equal(d.play.rate, 1.67, '1 + 2 × 1/3');
+  assert.deepEqual(d.publicState().play.votes, { skip: 1, linger: 0, need: 3, speedup: 1.67 });
+  step(3);
+  assert.ok(Math.abs(d.play.progress - 5) < 0.05, '3 s at 1.67× uses 5 s of the clock');
+  step(14.9);
+  assert.equal(d.phase, 'playing');
+  step(0.2);
+  assert.equal(d.phase, 'outro', 'a 30 s piece is over in 18 s');
+  assert.equal(d.play.reason, null, 'it ran out, it was not skipped');
+});
+
+test('skip votes stack until enough of them skip; taking them back restores the speed', () => {
+  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')], { skipBoost: 2 });
+  sixPhones(d);
+  d.tick(); step(0.1);
+  d.vote('p1', 'skip');
+  d.vote('p2', 'skip');
+  assert.equal(d.play.rate, 2.33);
+  d.unvote('p2', 'skip');
+  assert.equal(d.play.rate, 1.67);
+  d.unvote('p1', 'skip');
+  d.unvote('p1', 'skip');
+  assert.equal(d.play.rate, 1, 'back to the room pace');
+  assert.equal(d.publicState().play.votes.speedup, 1);
+  d.vote('p1', 'skip'); d.vote('p2', 'skip');
+  assert.equal(d.phase, 'playing');
+  d.vote('p3', 'skip');
+  assert.equal(d.phase, 'outro');
+  assert.equal(d.play.reason, 'Skipped');
+});
+
+test('the skip speed-up multiplies the room pace; skipBoost 0 means votes only skip', () => {
+  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')], { idleRate: 1.75, skipBoost: 2 });
+  sixPhones(d);
+  d.tick(); step(0.1);
+  assert.equal(d.play.rate, 1.75);
+  d.vote('p1', 'skip');
+  assert.equal(d.play.rate, 2.92, 'quiet room 1.75 × 1.67');
+  d.updateSettings({ skipBoost: 0 });
+  step(0.1);
+  assert.equal(d.play.rate, 1.75);
+});
+
+test("skip votes shorten a self-ending game's time cap", () => {
+  const { d, step } = setup([piece('quiz', { ends: 'self', seconds: 120 })], { only: 'quiz', skipBoost: 2 });
+  for (const id of ['p1', 'p2', 'p3', 'p4']) d.phoneConnected(id);
+  d.tick(); step(0.1);
+  assert.equal(d.play.rate, 1, 'unpaced by the room');
+  d.vote('p1', 'skip');
+  assert.equal(d.play.rate, 2, 'one vote of two: 1 + 2 × 1/2');
+  step(59.8);
+  assert.equal(d.phase, 'playing');
+  step(0.2);
+  assert.equal(d.phase, 'outro', 'the 120 s cap ran out in 60 s');
+});
+
+function fakeSocket() {
+  const ws = new EventEmitter();
+  ws.readyState = 1;
+  ws.send = () => {};
+  ws.ping = () => {};
+  ws.close = () => { ws.readyState = 3; };
+  ws.terminate = () => ws.emit('close');
+  return ws;
+}
+
+test('each projector casts one skip vote: pressing again takes it back, closing the screen drops it', () => {
+  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')], { skipBoost: 2 });
+  sixPhones(d);
+  d.tick(); step(0.1);
+  const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });
+  const say = (ws, m) => ws.emit('message', JSON.stringify(m));
+  const connect = hello => { const ws = fakeSocket(); hub.onConnection(ws); say(ws, hello); return ws; };
+  const screen = () => { const ws = connect({ t: 'hello', role: 'host', key: 'k' }); say(ws, { t: 'hostReady' }); return ws; };
+  try {
+    const a = screen(), b = screen();
+    say(a, { t: 'skip', on: true });
+    say(a, { t: 'skip', on: true });
+    assert.equal(d.play.skip.size, 1, 'the same screen counts once');
+    assert.equal(d.play.rate, 1.67);
+    say(b, { t: 'skip', on: true });
+    assert.equal(d.play.skip.size, 2, 'a second screen is a second vote');
+    say(b, { t: 'skip', on: false });
+    assert.equal(d.play.skip.size, 1, 'pressing again takes it back');
+    a.emit('close');
+    assert.equal(d.play.skip.size, 0, "a closed screen's vote goes with it");
+    assert.equal(d.play.rate, 1);
+
+    const keyless = connect({ t: 'hello', role: 'host', key: 'nope' });
+    say(keyless, { t: 'skip', on: true });
+    assert.equal(d.play.skip.size, 0, 'a page without the admin key cannot vote');
+
+    const phone = connect({ t: 'hello', role: 'phone', id: 'phone-1' });
+    say(phone, { t: 'skip' });
+    assert.equal(d.play.skip.size, 1, 'a phone page without `on` still votes');
+    say(phone, { t: 'skip', on: false });
+    assert.equal(d.play.skip.size, 0, "a phone's second tap takes it back");
+  } finally {
+    hub.close();
+  }
 });
 
 test('linger extends a timer piece, capped at double', () => {

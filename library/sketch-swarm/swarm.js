@@ -143,6 +143,8 @@ function makeCreature({ strokes, colors = null, color, name, kind = null, arch =
     grow: 0, leaving: 0, flash: owner ? 3 : 0, bubbleIn: 2 + rand() * 5,
     squash: 0, onFloor: false, spinT: null, puffT: null, giggle: 0, dead: 0, flip: 1, fire: 0,
     tagW: 0, tagFont: 0, tagText: '', born: time,
+    gone: false, reformAt: 0, eatT: 0, attackT: 0, chomp: 0, hurt: 0, bumpCd: 0, actCd: 3 + rand() * 6,
+    boost: 0, drinkCd: 0, thirst: 10 + rand() * 25, love: 0, loveWith: null, gen: 0,
     pilot: null, glow: 0, thumb: null,
   };
 }
@@ -238,10 +240,11 @@ const GRAVITY = 1100;   // for walkers on the sea bed (×S)
 const grounded = k => BODY[k.arch].ground && !(k.arch === 'amphibian' && k.swim);
 
 function update(k, dt) {
+  if (k.gone) { if (time >= k.reformAt && !k.leaving) reform(k); return; }
   const size = sizeOf(k);
   const halfW = k.w * size / 2, halfH = k.h * size / 2;
   const left = halfW + 12, right = W - halfW - 12;
-  const sp = k.speedMul * S;
+  const sp = k.speedMul * S * (k.boost > 0 ? 1.7 : 1);
   const B = BODY[k.arch];
   // each body plan keeps to its zone: flyers in the air, everyone else in the water
   const free = k.dead > 0;
@@ -250,6 +253,8 @@ function update(k, dt) {
   else if (!B.air) top = Math.min(bottom, surfaceY + halfH * 0.5);
 
   k.grow = Math.min(1, k.grow + dt / 0.7);
+  for (const t of ['eatT', 'attackT', 'chomp', 'hurt', 'bumpCd', 'actCd', 'boost', 'drinkCd', 'thirst', 'love']) if (k[t] > 0) k[t] = Math.max(0, k[t] - dt);
+  for (const p of k.parts) if (p.grow < 1 && time >= p.regrowAt) p.grow = Math.min(1, p.grow + dt / 0.8);
   if (k.leaving) k.leaving = Math.min(1, k.leaving + dt / 0.8);
   k.flash = Math.max(0, k.flash - dt);
   k.fire = Math.max(0, k.fire - dt);
@@ -303,6 +308,8 @@ function update(k, dt) {
     }
   }
 
+  drinkCheck(k);
+
   // look where you're going: the drawing flips to face its way (if we know where its head is)
   const speed = Math.hypot(k.vx, k.vy);
   if (Math.abs(k.vx) > 8 * S) k.face += (Math.sign(k.vx) - k.face) * Math.min(1, dt * 3);
@@ -331,6 +338,13 @@ function update(k, dt) {
 // On its own: each body plan moves its own way, flavoured by its personality.
 function wander(k, dt, sp) {
   const B = BODY[k.arch];
+  const spring = thirsty(k);
+  if (spring !== null) {
+    // head for a drink
+    k.dir = spring > k.x ? 1 : -1; k.pause = 0;
+    k.heading = Math.atan2(floorY - 140 * S - k.y, spring - k.x);
+    if (k.arch === 'floater') k.vx += (k.dir * 60 * sp - k.vx) * dt;
+  }
   if (grounded(k)) {
     walk(k, dt, sp, null);
     if (k.arch === 'amphibian') {
@@ -502,10 +516,14 @@ function bubbles(k, pl) {
 // them in a kind's `actions`; the phone builds its buttons from that list.
 const ACTIONS = {
   dash: { cooldown: 0.7, run: dash },
+  eat: { cooldown: 1.2, run: eatAction },
+  attack: { cooldown: 1.0, run: attackAction },
   bubbles: { cooldown: 0.6, run: bubbles },
 };
 const actionsOf = k => k.actions ??= [
   { id: 'dash', ...(BODY[k.arch].dash ?? KINDS[k.kind].dash) },
+  { id: 'eat', label: 'Eat', icon: '😋' },
+  { id: 'attack', label: 'Attack', icon: '💥' },
   { id: 'bubbles', label: 'Bubbles', icon: '🫧' },
 ];
 
@@ -566,7 +584,7 @@ function onPad(p, input) {
   pl.lastActive = time;
   if (!live(pl.target)) { const id = adopt(p.id); if (id) assign(p.id, id); }
   const k = live(pl.target);
-  if (!k) return;
+  if (!k || k.gone) return;
   k.pilot = p.id;
   actionsOf(k).forEach((a, i) => {
     const act = ACTIONS[a.id];
@@ -618,6 +636,231 @@ function thumbOf(k) {
   });
 }
 
+// ---- interactions: eat, attack, drink -----------------------------------------------
+//
+// When two creatures bump: a big one may eat a small one (it grows a little; the eaten one
+// shatters into drifting stroke fragments and re-forms somewhere else a few seconds later), or
+// one attacks (a knock-back, and a limb breaks off and grows back). Players trigger Eat and
+// Attack from the steer view; unsteered creatures do it on their own now and then. Nothing
+// decays over time: bitten-off parts regrow and eaten creatures come back.
+
+const REFORM = 6;        // seconds before an eaten creature re-forms
+const REGROW = 6;        // seconds before a bitten-off part starts growing back
+const SPRINGS = [0.52, 0.8];   // fresh-water springs on the sea bed (fractions of the width), away from the info box
+const active = k => here(k) && !k.gone;
+const mass = k => k.sizeMul * k.sizeMul;
+const reach = k => Math.max(k.w, k.h) * sizeOf(k) * 0.4;
+const baseSize = k => k.base ??= k.sizeMul;
+let lastBoop = -1;
+
+function tell(k, text) {
+  if (k.owner) vn.toPhone(k.owner, { text });
+  if (k.pilot && k.pilot !== k.owner) vn.toPhone(k.pilot, { text });
+}
+function note(text, color) {
+  notes.push({ text, color, life: 3.5 });
+  if (notes.length > 3) notes.shift();
+}
+const who = k => k.name || 'a creature';
+
+// A stroke of k as a free-floating fragment, in screen space.
+function fragment(k, si, vx, vy) {
+  const size = sizeOf(k), s = k.strokes[si], n = s.length / 2;
+  const mirror = k.headSide ? Math.sign(k.face * k.headSide) || 1 : 1;
+  let cx = 0, cy = 0;
+  for (let i = 0; i < n; i++) { cx += s[2 * i]; cy += s[2 * i + 1]; }
+  cx /= n; cy /= n;
+  const pts = new Float32Array(s.length);
+  for (let i = 0; i < n; i++) { pts[2 * i] = (s[2 * i] - cx) * size * mirror; pts[2 * i + 1] = (s[2 * i + 1] - cy) * size; }
+  fx.push({ type: 'frag', pts, x: k.x + cx * size * mirror, y: k.y + cy * size, vx, vy, rot: k.tilt, vr: (rand() - 0.5) * 4,
+    color: k.colors[si] ?? k.color, lw: Math.max(2, size * 0.022), life: 2.4 + rand() * 0.8 });
+}
+
+// Eaten: every stroke flies apart, drifts and fades; the creature re-forms later.
+function shatter(k) {
+  const size = sizeOf(k);
+  const step = Math.max(1, Math.ceil(k.strokes.length / 24));
+  for (let si = 0; si < k.strokes.length; si += step) {
+    if (fx.length > 300) break;
+    const s = k.strokes[si];
+    const dx = s[0], dy = s[1], d = Math.hypot(dx, dy) || 1;
+    const sp = (60 + rand() * 140) * S;
+    fragment(k, si, k.vx * 0.3 + dx / d * sp, k.vy * 0.3 + dy / d * sp - 30 * S);
+  }
+  for (let i = 0; i < 10 && fx.length < 320; i++) {
+    fx.push({ type: 'bubble', x: k.x + (rand() - 0.5) * size * 0.5, y: k.y + (rand() - 0.5) * size * 0.4,
+      vx: (rand() - 0.5) * 60, vy: -40 - rand() * 80, r: 2 + rand() * 5, life: 1.4 + rand(), color: k.color });
+  }
+  k.gone = true;
+  k.reformAt = time + REFORM;
+  k.vx = k.vy = 0;
+  k.love = 0; k.loveWith = null;
+}
+
+function reform(k) {
+  const p = home({ ...spawnPoint(), arch: k.arch });
+  k.x = p.x; k.y = p.y;
+  k.gone = false;
+  k.grow = 0;
+  k.dead = 0;
+  k.vx = (rand() - 0.5) * 80; k.vy = 0;
+  for (const part of k.parts) { part.grow = 1; part.regrowAt = 0; }
+  fx.push({ type: 'ring', x: k.x, y: k.y, r: 10, life: 1, color: k.color });
+  tell(k, `${who(k)} re-formed! Back in the pond.`);
+}
+
+function eat(a, b) {
+  shatter(b);
+  a.sizeMul = Math.min(baseSize(a) * 1.5, a.sizeMul * 1.08);
+  a.chomp = 0.4;
+  a.eatT = 0;
+  note(`${who(a)} ate ${who(b)}! 😋`, a.color);
+  tell(b, `${who(a)} ate your ${ARCH[b.arch].label}! It re-forms in ${REFORM} s.`);
+  vn.tone(160, 0.12, { type: 'square', gain: 0.05, slide: 90 });
+  vn.tone(120, 0.1, { type: 'square', gain: 0.05, slide: 70, when: 0.12 });
+}
+
+// Attack: knock the other back and break off one of its limbs (it grows back).
+function attack(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
+  b.vx += nx * 520 * S; b.vy += ny * 360 * S - (BODY[b.arch].ground ? 300 * S : 0);
+  a.vx -= nx * 140 * S; a.vy -= ny * 100 * S;
+  b.hurt = 0.6; b.giggle = Math.max(b.giggle, 0.3);
+  a.attackT = 0;
+  const limbs = [], whole = k => k.parts.filter(p => p.role !== 'body' && p.grow >= 1).length;
+  b.parts.forEach((p, i) => { if (p.role !== 'body' && p.grow >= 1) limbs.push(i); });
+  if (limbs.length && whole(b) > (b.parts.length - 1) / 2) {
+    const pref = limbs.filter(i => /leg|tail|fin|wing|tentacle/.test(b.parts[i].role));
+    const si = (pref.length ? pref : limbs)[Math.floor(rand() * (pref.length || limbs.length))];
+    fragment(b, si, nx * 160 * S + b.vx * 0.2, ny * 120 * S - 40 * S);
+    b.parts[si].grow = 0;
+    b.parts[si].regrowAt = time + REGROW;
+  }
+  fx.push({ type: 'ring', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, r: 6, life: 0.5, color: '#ff4d6d' });
+  vn.tone(110, 0.14, { type: 'sawtooth', gain: 0.05, slide: 60 });
+}
+
+// Two creatures touching. Returns nothing; may eat, attack, merge or just boop.
+function bump(a, b) {
+  if (a.love > 0 && b.love > 0 && canMerge(a, b)) { mergeQueue.push([a, b]); return; }
+  for (const [x, y] of [[a, b], [b, a]]) {
+    if (x.eatT > 0) { if (mass(x) >= mass(y) * 1.05) eat(x, y); else { attack(x, y); tell(x, `${who(y)} is too big to eat: you bit it instead!`); } return; }
+    if (x.attackT > 0) { attack(x, y); return; }
+  }
+  if (a.bumpCd > 0 || b.bumpCd > 0) return;
+  a.bumpCd = b.bumpCd = 0.8;
+  for (const [x, y] of rand() < 0.5 ? [[a, b], [b, a]] : [[b, a], [a, b]]) {
+    if (x.pilot || x.actCd > 0 || x.dead > 0) continue;
+    x.actCd = 7 + rand() * 9;
+    if (mass(x) >= mass(y) * 1.25 && rand() < 0.6) { eat(x, y); return; }
+    if (rand() < (x.kind === 'darter' || x.feat.legs ? 0.45 : 0.2)) { attack(x, y); return; }
+  }
+  a.squash = Math.max(a.squash, 0.3); b.squash = Math.max(b.squash, 0.3);
+  if (time - lastBoop > 0.25) { lastBoop = time; vn.tone(300 + rand() * 200, 0.06, { type: 'sine', gain: 0.04, slide: 200 }); }
+}
+
+// Once a frame: overlapping creatures push apart and interact.
+function interact() {
+  const list = creatures.filter(k => active(k) && k.grow > 0.6);
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i], ra = reach(a);
+    for (let j = i + 1; j < list.length; j++) {
+      const b = list[j], rb = reach(b);
+      const dx = b.x - a.x, dy = b.y - a.y, min = (ra + rb) * 0.85;
+      if (dx * dx + dy * dy >= min * min) continue;
+      const d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d, o = (min - d) * 0.25;
+      a.x -= nx * o; a.y -= ny * o; b.x += nx * o; b.y += ny * o;
+      const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (rel < 0) { a.vx += nx * rel * 0.5; a.vy += ny * rel * 0.5; b.vx -= nx * rel * 0.5; b.vy -= ny * rel * 0.5; }
+      bump(a, b);
+      if (a.gone) break;
+    }
+  }
+}
+
+// The nearest other creature within `range` (in multiples of both reaches), or null.
+function nearestTo(k, range = 2.2) {
+  let best = null, bd = Infinity;
+  for (const o of creatures) {
+    if (o === k || !active(o)) continue;
+    const d = Math.hypot(o.x - k.x, o.y - k.y);
+    if (d < (reach(k) + reach(o)) * range && d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+function lunge(k, pl, power) {
+  const t = nearestTo(k), st = stickOf(pl);
+  const a = t ? Math.atan2(t.y - k.y, t.x - k.x) : st.m ? Math.atan2(st.y, st.x) : (k.face >= 0 ? 0 : Math.PI);
+  k.vx += Math.cos(a) * power * S; k.vy += Math.sin(a) * power * S * (grounded(k) ? 0.6 : 1);
+  if (grounded(k) && k.onFloor) k.vy -= 200 * S;
+}
+
+function eatAction(k, pl) {
+  k.eatT = 0.5;
+  k.chomp = 0.35;
+  lunge(k, pl, 420);
+  vn.tone(260, 0.08, { type: 'square', gain: 0.035, slide: 160 });
+}
+
+function attackAction(k, pl) {
+  k.attackT = 0.5;
+  k.flash = Math.max(k.flash, 0.6);
+  lunge(k, pl, 560);
+  vn.tone(200, 0.1, { type: 'sawtooth', gain: 0.035, slide: 120 });
+}
+
+// Springs: swim (or walk) through the bubbling column for a drink: a speed boost for a while.
+const springX = f => f * W;
+function drinkCheck(k) {
+  if (k.gone || k.drinkCd > 0 || BODY[k.arch].air && k.y < surfaceY) return;
+  const size = sizeOf(k), halfH = k.h * size / 2;
+  for (const f of SPRINGS) {
+    if (Math.abs(k.x - springX(f)) < 40 * S + k.w * size * 0.3 && k.y + halfH > floorY - 300 * S) {
+      k.boost = 3; k.drinkCd = 8; k.thirst = 18 + rand() * 22; k.flash = Math.max(k.flash, 1.2);
+      fx.push({ type: 'ring', x: k.x, y: k.y, r: 8, life: 0.8, color: '#7ff0ff' });
+      if (k.pilot || k.owner) tell(k, `${who(k)} had a drink: speed boost! 💧`);
+      vn.tone(500, 0.08, { type: 'sine', gain: 0.04, slide: 300 });
+      vn.tone(420, 0.08, { type: 'sine', gain: 0.04, slide: 260, when: 0.1 });
+      return;
+    }
+  }
+}
+// A thirsty creature heads for the nearest spring.
+function thirsty(k) {
+  if (k.thirst > 0 || BODY[k.arch].air) return null;
+  let best = null;
+  for (const f of SPRINGS) if (!best || Math.abs(springX(f) - k.x) < Math.abs(best - k.x)) best = springX(f);
+  return best;
+}
+
+let springPuff = 0;
+function drawSprings(dt) {
+  springPuff -= dt;
+  const emit = springPuff <= 0 && fx.length < 280;
+  if (emit) springPuff = 0.14;
+  for (const f of SPRINGS) {
+    const x = springX(f), y = floorAt(x) + 4 * S;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 70 * S);
+    g.addColorStop(0, 'rgba(127, 240, 255, 0.35)');
+    g.addColorStop(1, 'rgba(127, 240, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 70 * S, y - 70 * S, 140 * S, 140 * S);
+    ctx.beginPath();
+    ctx.ellipse(x, y, 26 * S, 9 * S, 0, Math.PI, TAU);
+    ctx.strokeStyle = 'rgba(127, 240, 255, 0.7)';
+    ctx.lineWidth = 2.5 * S;
+    ctx.stroke();
+    if (emit) fx.push({ type: 'bubble', x: x + (rand() - 0.5) * 24 * S, y: y - 8 * S, vx: (rand() - 0.5) * 10, vy: -70 - rand() * 60,
+      r: 2 + rand() * 4, life: 3.5, color: '#7ff0ff' });
+  }
+}
+
+// merging comes next; for now nothing merges
+const mergeQueue = [];
+const canMerge = () => false;
+function applyMerges() { mergeQueue.length = 0; }
+
 // ---- reactions ----------------------------------------------------------------
 
 function react(k, emoji) {
@@ -651,7 +894,7 @@ function react(k, emoji) {
 vn.onReact(emoji => {
   if (time - lastReact < 0.12) return;
   lastReact = time;
-  for (const k of creatures) if (!k.leaving) react(k, emoji);
+  for (const k of creatures) if (!k.leaving && !k.gone) react(k, emoji);
   if (time - lastReactSound > 0.3) {
     lastReactSound = time;
     vn.tone(420 + rand() * 260, 0.12, { type: 'triangle', gain: 0.05, slide: 900 });
@@ -815,7 +1058,7 @@ function creaturePath(k, size) {
 // A soft halo and a slowly turning dashed ring in the steering player's colour.
 function drawGlow(k, dt) {
   k.glow += ((k.pilot ? 1 : 0) - k.glow) * Math.min(1, dt * 5);
-  if (k.glow < 0.02 || k.leaving) return;
+  if (k.glow < 0.02 || k.leaving || k.gone) return;
   const pl = pilots.get(k.pilot) ?? k.lastPilot;
   if (k.pilot) k.lastPilot = pilots.get(k.pilot);
   let color = pl?.color ?? k.color;
@@ -846,6 +1089,7 @@ function drawGlow(k, dt) {
 }
 
 function drawCreature(k) {
+  if (k.gone) return;
   const size = sizeOf(k);
   const alpha = (1 - k.leaving) * fadeIn(k);
   if (alpha <= 0.01) return;
@@ -858,7 +1102,7 @@ function drawCreature(k) {
   // turn round to face the way it's going (only when we know which end is its head)
   if (k.headSide) { const m = k.face * k.headSide; sx *= Math.sign(m || 1) * Math.max(0.12, Math.abs(m)); }
   const breathe = 1 + 0.025 * Math.sin(time * 2 + k.id);
-  const puff = k.puffT !== null && k.puffT > 0 ? 1 + 0.5 * Math.sin(k.puffT * Math.PI) : 1;
+  const puff = (k.puffT !== null && k.puffT > 0 ? 1 + 0.5 * Math.sin(k.puffT * Math.PI) : 1) * (k.chomp > 0 ? 1 + 0.18 * Math.sin(k.chomp / 0.4 * Math.PI) : 1);
   const scale = easeOutBack(k.grow) * breathe * puff * (1 - 0.7 * k.leaving ** 2);
   const spin = k.spinT !== null && k.spinT > 0 ? easeInOut(k.spinT) * TAU * (k.face >= 0 ? 1 : -1) : 0;
   const shake = k.giggle > 0 ? Math.sin(time * 45 + k.id) * 3 * S * Math.min(1, k.giggle) : 0;
@@ -875,10 +1119,10 @@ function drawCreature(k) {
   const lw = Math.max(2, size * 0.022);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  if (k.flash > 0 || k.fire > 0) {
-    ctx.globalAlpha = alpha * Math.min(0.35, Math.max(k.flash, k.fire) * 0.18);
+  if (k.flash > 0 || k.fire > 0 || k.hurt > 0 || k.boost > 0) {
+    ctx.globalAlpha = alpha * Math.min(0.35, Math.max(k.flash, k.fire, k.hurt, k.boost * 0.4) * 0.18 + (k.hurt > 0 ? 0.15 : 0));
     ctx.lineWidth = lw * 7;
-    for (const [ink, path] of paths) { ctx.strokeStyle = k.fire > 0 ? '#ffb347' : ink; ctx.stroke(path); }
+    for (const [ink, path] of paths) { ctx.strokeStyle = k.hurt > 0 ? '#ff4d6d' : k.fire > 0 ? '#ffb347' : k.boost > 0 ? '#7ff0ff' : ink; ctx.stroke(path); }
   }
   // neon: a wide faint halo, the ink itself, then a thin white-hot core, per colour
   for (const [ink, path] of paths) {
@@ -900,7 +1144,7 @@ function drawCreature(k) {
 const fadeIn = k => Math.min(1, k.grow * 3);
 
 function drawTag(k) {
-  if (!k.name || k.grow < 0.4 || k.leaving > 0.5) return;
+  if (k.gone || !k.name || k.grow < 0.4 || k.leaving > 0.5) return;
   const size = sizeOf(k);
   const font = Math.round(Math.max(11, 17 * S));
   const pl = k.pilot ? pilots.get(k.pilot) : null;
@@ -960,6 +1204,23 @@ function drawFx(dt) {
       ctx.beginPath();
       ctx.arc(e.x, e.y, e.r * S + 0.5, 0, TAU);
       ctx.stroke();
+    } else if (e.type === 'frag') {
+      // a broken-off stroke: drifts, spins slowly, sinks (falls, in the air) and fades
+      e.vx *= Math.exp(-1.2 * dt); e.vy = e.vy * Math.exp(-1.2 * dt) + (e.y < surfaceY ? 500 : 25) * S * dt;
+      e.x += e.vx * dt; e.y += e.vy * dt; e.rot += e.vr * dt; e.vr *= Math.exp(-dt);
+      if (e.y > floorY) { e.y = floorY; e.vy = 0; }
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(e.rot);
+      ctx.globalAlpha = Math.min(1, e.life / 1.2) * 0.9;
+      ctx.strokeStyle = e.color;
+      ctx.lineWidth = e.lw;
+      ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < e.pts.length; i += 2) i ? ctx.lineTo(e.pts[i], e.pts[i + 1]) : ctx.moveTo(e.pts[i], e.pts[i + 1]);
+      if (e.pts.length === 2) ctx.lineTo(e.pts[0] + 0.5, e.pts[1]);
+      ctx.stroke();
+      ctx.restore();
     } else if (e.type === 'heart') {
       e.x += e.vx * S * dt;
       e.y += e.vy * S * dt;
@@ -1056,8 +1317,11 @@ vn.loop(dt => {
   layout();
   drawBackground(time, dt);
   drawFloor(time);
+  drawSprings(dt);
   updatePilots();
   for (const k of creatures) update(k, dt);
+  interact();
+  applyMerges();
   creatures = creatures.filter(k => k.leaving < 1);
   for (const k of creatures) drawGlow(k, dt);
   for (const k of creatures) if (!k.pilot) drawCreature(k);

@@ -109,6 +109,15 @@ export const sfx = {
     if (!ok()) return;
     osc({ type: 'square', f0: 1100 - 500 * c, f1: 260, dur: 0.14 + 0.1 * c, gain: 0.04 + 0.03 * c });
   },
+  // rapid-fire pellets: short and quiet, since there can be ten a second
+  pew() {
+    if (!ok()) return;
+    osc({ type: 'square', f0: 1500 + Math.random() * 200, f1: 700, dur: 0.05, gain: 0.018 });
+  },
+  pellet() {
+    if (!ok()) return;
+    burst({ dur: 0.04, freq: 2600, q: 1.2, gain: 0.05 });
+  },
   charge() {
     if (!ok()) return;
     osc({ type: 'triangle', f0: 220, f1: 660, dur: 0.5, gain: 0.03 });
@@ -140,6 +149,29 @@ export const sfx = {
     if (!ok()) return;
     osc({ f0: 80, f1: 30, dur: 0.6, gain: 0.45 });
     burst({ dur: 0.6, freq: 900, q: 0.5, gain: 0.3, type: 'lowpass', sweep: 100 });
+  },
+  // a projectile bounced off a shield; perfect = a bright two-note ting
+  reflect(perfect) {
+    if (!ok()) return;
+    osc({ type: 'triangle', f0: perfect ? 1760 : 1200, f1: perfect ? 2400 : 1500, dur: perfect ? 0.16 : 0.06, gain: perfect ? 0.07 : 0.03 });
+    if (perfect) osc({ type: 'triangle', f0: 2637, dur: 0.2, gain: 0.05, when: 0.06 });
+  },
+  // head stomp: a squishy thump and a springy boing
+  stomp() {
+    if (!ok()) return;
+    osc({ f0: 160, f1: 60, dur: 0.12, gain: 0.35 });
+    burst({ dur: 0.08, freq: 500, q: 0.8, gain: 0.15, type: 'lowpass' });
+    osc({ type: 'square', f0: 220, f1: 880, dur: 0.18, gain: 0.04, when: 0.04 });
+  },
+  pickup(kind) {
+    if (!ok()) return;
+    const notes = kind === 'heal' ? [660, 880, 1175] : kind === 'power' ? [523, 784, 1047, 1568] : [440, 660];
+    notes.forEach((f, i) => osc({ type: 'triangle', f0: f, dur: 0.14, gain: 0.06, when: i * 0.06 }));
+  },
+  boom() {
+    if (!ok()) return;
+    osc({ f0: 110, f1: 35, dur: 0.5, gain: 0.45 });
+    burst({ dur: 0.45, freq: 1400, q: 0.5, gain: 0.3, type: 'lowpass', sweep: 120 });
   },
   fanfare() {
     if (!enabled || !init()) return;

@@ -33,6 +33,8 @@
     .rb span { font-size: 0.62em; font-weight: 700; opacity: 0.75; margin-top: 0.15em; letter-spacing: 0; }
     .rb.down { background: var(--me); color: #120a22; transform: translateY(4px); box-shadow: 0 2px 0 #070512, 0 0 24px var(--me); }
     #bShd { border-style: dashed; }
+    #bSht { background: radial-gradient(circle at 35% 30%, #4a3a12, #1d160a); border-color: #ffd23f; color: #ffe9a0; }
+    #bSht.down { background: #ffd23f; color: #120a22; box-shadow: 0 2px 0 #070512, 0 0 24px #ffd23f; }
   </style>
 </head>
 <body>
@@ -46,31 +48,44 @@
   </div>
   <div id="pad">
     <div id="stickZone">
-      <div id="hint">Stick ↑ jumps · ↓ drops<br>Stick + Attack aims it<br>Hold Attack to charge<br>Stick ↑ + Special = recover</div>
+      <div id="hint">Stick ↑ jumps · ↓ drops<br>Stick + Attack aims it<br>Hold Attack to charge<br>Shoot: mash it · hold = big shot<br>Shield + stick ←/→ = roll<br>Stick ↑ + Special = recover</div>
     </div>
     <div id="btnZone">
-      <button class="rb" id="bShd">SHIELD</button>
+      <button class="rb" id="bShd">SHIELD<span>+ ←/→ roll</span></button>
       <button class="rb" id="bJmp">JUMP</button>
       <button class="rb" id="bSpc">SPECIAL<span>↑ recover</span></button>
       <button class="rb" id="bAtk">ATTACK<span>hold = charge</span></button>
+      <button class="rb" id="bSht">SHOOT<span>mash!</span></button>
     </div>
   </div>
   <script type="module">
-    // Joystick on the left, four buttons on the right. Buttons map to pad.buttons:
-    // 0 Attack (also a) · 1 Special (also b) · 2 Jump · 3 Shield.
+    // Joystick on the left, five buttons on the right. Buttons map to pad.buttons:
+    // 0 Attack (also a) · 1 Special (also b) · 2 Jump · 3 Shield · 4 Shoot.
+    // Keyboard: Z/1 Attack · X/2 Special · 3 Jump · 4 Shield · 5 or C Shoot.
     import vnc from '/sdk/controller.js';
     import { padState, joystick, hold, keyboard, playerColor } from '/sdk/padkit.js';
 
     playerColor();
     joystick(document.getElementById('stickZone'), { radius: 64 });
     keyboard();
+    // C also shoots (padkit's keyboard() covers 1–6, Z and X); it runs after keyboard()'s own handler
+    let cKey = false;
+    const syncC = e => {
+      if (e.code === 'KeyC') cKey = e.type === 'keydown';
+      if (e.code === 'KeyC' || /^Digit|^Key[ZXJK]$|^Space$|^Shift/.test(e.code)) {
+        if (cKey || bShtDown) { padState.buttons[4] = true; vnc.pad(padState); }
+      }
+    };
+    let bShtDown = false;
+    addEventListener('keydown', syncC); addEventListener('keyup', syncC);
     const bind = (id, i) => hold(document.getElementById(id), v => {
       padState.buttons[i] = v;
       if (i === 0) padState.a = v;
       if (i === 1) padState.b = v;
     });
-    padState.buttons = [false, false, false, false];
+    padState.buttons = [false, false, false, false, false];
     bind('bAtk', 0); bind('bSpc', 1); bind('bJmp', 2); bind('bShd', 3);
+    hold(document.getElementById('bSht'), v => { bShtDown = v; padState.buttons[4] = v || cKey; });
 
     const $ = id => document.getElementById(id);
 
@@ -83,8 +98,8 @@
       const portrait = h > w * 1.2;
       const S = portrait ? Math.min(w * 0.24, h * 0.09) : Math.min(h * 0.2, w * 0.13);
       const spots = portrait
-        ? { bAtk: [0.62, 0.7, 1.3], bSpc: [0.3, 0.5, 1], bJmp: [0.7, 0.3, 1], bShd: [0.28, 0.18, 0.75] }
-        : { bAtk: [0.7, 0.66, 1.3], bSpc: [0.38, 0.74, 1], bJmp: [0.86, 0.26, 1], bShd: [0.5, 0.28, 0.75] };
+        ? { bAtk: [0.68, 0.7, 1.15], bSht: [0.3, 0.86, 0.9], bSpc: [0.3, 0.55, 0.9], bJmp: [0.7, 0.36, 0.95], bShd: [0.3, 0.22, 0.75] }
+        : { bAtk: [0.72, 0.66, 1.2], bSht: [0.14, 0.68, 0.85], bSpc: [0.4, 0.74, 0.9], bJmp: [0.84, 0.24, 0.95], bShd: [0.42, 0.26, 0.75] };
       for (const [id, [x, y, k]] of Object.entries(spots)) {
         const b = $(id), d = 2 * S * k;
         Object.assign(b.style, { width: `${d}px`, height: `${d}px`, left: `${x * w - d / 2}px`, top: `${y * h - d / 2}px`, fontSize: `${Math.max(11, d * 0.15)}px` });

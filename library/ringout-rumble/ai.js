@@ -2,16 +2,16 @@
 // phone sends. Reaction time and aggression scale with f.skill (0..1).
 import { MAIN, inPlay, BODY_H } from './game.js';
 
-const KEYS = ['atk', 'spc', 'jmp', 'shd'];
-const P = { atk: 'pAtk', spc: 'pSpc', jmp: 'pJmp', shd: 'pShd' };
+const KEYS = ['atk', 'spc', 'jmp', 'shd', 'sht'];
+const P = { atk: 'pAtk', spc: 'pSpc', jmp: 'pJmp', shd: 'pShd', sht: 'pSht' };
 
 const offstage = f => f.x < MAIN.x0 - 4 || f.x > MAIN.x1 + 4 || f.y > MAIN.y0 + 30;
 
 export function cpuInput(f, G, rand) {
-  const ai = f.ai ??= { cd: 0, hold: { atk: 0, spc: 0, jmp: 0, shd: 0 }, x: 0, y: 0, yHold: 0, jumpCd: 0, recCd: 0 };
+  const ai = f.ai ??= { cd: 0, hold: { atk: 0, spc: 0, jmp: 0, shd: 0, sht: 0 }, x: 0, y: 0, yHold: 0, jumpCd: 0, recCd: 0 };
   // noTap: CPUs jump with the button, so aiming up never burns their double jump
-  const inp = { x: 0, y: 0, atk: false, spc: false, jmp: false, shd: false, noTap: true, forceDown: true,
-    pAtk: false, pSpc: false, pJmp: false, pShd: false, pUp: false, pDown: false };
+  const inp = { x: 0, y: 0, atk: false, spc: false, jmp: false, shd: false, sht: false, noTap: true, forceDown: true,
+    pAtk: false, pSpc: false, pJmp: false, pShd: false, pSht: false, pUp: false, pDown: false };
   const press = (k, frames) => {
     if (ai.hold[k] <= 0) inp[P[k]] = true;
     ai.hold[k] = Math.max(ai.hold[k], frames);
@@ -95,7 +95,38 @@ export function cpuInput(f, G, rand) {
       if (near && startup && rand() < 0.6) { press('shd', 10 + Math.round(rand() * 14)); ai.x = 0; return finish(); }
     }
   }
+  // shield an incoming shot to bounce it back
+  if (f.ground && actionable && rand() < 0.4 * f.skill) {
+    for (const s of G.shots) {
+      if (s.owner === f || Math.sign(f.x - s.x) !== Math.sign(s.vx)) continue;
+      if (Math.abs(f.x - s.x) < 170 && Math.abs(f.y - BODY_H / 2 - s.y) < 60) { press('shd', 8); ai.x = 0; return finish(); }
+    }
+  }
   if (!actionable) { ai.x = f.ground ? 0 : face * 0.5; return finish(); }
+
+  // items: throw a held bomb at whoever is in range; walk over to goodies nobody is guarding
+  if (f.held) {
+    if (adx < 650 && Math.abs(dy) < 170 && rand() < 0.5 + 0.4 * f.skill) {
+      aim(face, 0, 4); press('atk', 3);
+      return finish();
+    }
+  } else if (f.ground && adx > 140) {
+    let goal = null, gd = 520;
+    for (const it of G.items) {
+      if (it.thrown || !it.ground || (it.kind === 'bomb' && f.held)) continue;
+      if (it.kind === 'heal' && f.damage < 25) continue;
+      const d = Math.abs(it.x - f.x) + Math.abs(it.y - f.y) * 1.5;
+      if (d < gd) { gd = d; goal = it; }
+    }
+    if (goal) {
+      const gx = goal.x - f.x, gy = goal.y - f.y;
+      ai.x = Math.sign(gx) * (Math.abs(gx) > 60 ? 1 : 0.5);
+      if (gy < -100 && Math.abs(gx) < 300 && ai.jumpCd <= 0) { press('jmp', 3); ai.jumpCd = 30; }
+      else if (gy > 100 && f.ground.plat && Math.abs(gx) < 200) { aim(0, 1, 6); inp.pDown = true; }
+      guardEdges();
+      return finish();
+    }
+  }
 
   // the target is off the island: guard the edge with shots
   if (offstage(t) && f.ground && !f.ground.plat) {
@@ -103,7 +134,7 @@ export function cpuInput(f, G, rand) {
     if (Math.abs(edge - f.x) > 40) ai.x = Math.sign(edge - f.x);
     else {
       ai.x = 0;
-      if (rand() < 0.35) { aim(face * 0.33, 0, 4); press('spc', 3 + Math.round(rand() * 20)); }
+      if (rand() < 0.35) { aim(face * 0.33, 0, 4); press('sht', 3 + Math.round(rand() * 20)); }
     }
     guardEdges();
     return finish();
@@ -128,7 +159,7 @@ export function cpuInput(f, G, rand) {
     ai.x = face * (adx > 220 ? 1 : 0.75);
     if (dy < -110 && adx < 340 && ai.jumpCd <= 0) { press('jmp', 3); ai.jumpCd = 30; }
     else if (dy > 110 && f.ground.plat && rand() < 0.7) { aim(0, 1, 6); inp.pDown = true; }
-    else if (adx > 420 && Math.abs(dy) < 90 && rand() < 0.22 * f.skill) { aim(face * 0.33, 0, 4); press('spc', 3 + Math.round(rand() * 30)); }
+    else if (adx > 420 && Math.abs(dy) < 90 && rand() < 0.22 * f.skill) { aim(face * 0.33, 0, 4); press('sht', 3 + Math.round(rand() * 30)); }
     else if (rand() < 0.04) { press('jmp', 3); ai.jumpCd = 30; }
   } else {
     // in the air

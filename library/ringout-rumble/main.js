@@ -3,11 +3,11 @@
 import vn from '/sdk/vibenight.js';
 import {
   WORLD_W, WORLD_H, DT, STOCKS, MAIN, NO_INPUT, BODY_H,
-  makeGame, makeFighter, placeFighter, stepGame, dropComet,
+  makeGame, makeFighter, placeFighter, stepGame, dropComet, dropItem, ITEM_KINDS, PLATS,
 } from './game.js';
 import { cpuInput, lookTarget } from './ai.js';
 import {
-  drawBackground, drawStage, drawFighter, drawShots, drawComets, drawParts, drawBeams, drawHud,
+  drawBackground, drawStage, drawFighter, drawShots, drawComets, drawItems, drawParts, drawBeams, drawHud,
   drawOffscreen, bigText, fx, stepParts, parts, beams, ordinal, roundRect, rgba,
 } from './draw.js';
 import { sfx, setSound, fadeOut, frame as soundFrame } from './sound.js';
@@ -26,7 +26,7 @@ const ctx = c.ctx;
 
 let G = makeGame({ infinite: true });
 let mode = 'lobby';          // lobby · countdown · fight · suddenIntro · sudden · finale · podium · done
-let modeT = 0, matchT = 0, suddenT = 0, cometT = 0, busyT = 0;
+let modeT = 0, matchT = 0, suddenT = 0, cometT = 0, busyT = 0, itemT = 4;
 let humansAtStart = 0;
 let decided = null;          // { order, how }
 let banner = null;           // { text, t, dur, grad }
@@ -105,13 +105,15 @@ function startMatch() {
   const n = G.fighters.length;
   G.fighters.forEach((f, i) => { f.look = i % 6; placeFighter(f, 520 + (i + 0.5) * (880 / n)); });
   humansAtStart = ps.length;
+  itemT = 5;
   mode = 'countdown'; modeT = 0; matchT = 0;
   decided = null; ended = false; lift = 0; banner = null; slow = 0;
   vn.busy();
 }
 
 // ---- input --------------------------------------------------------------------------------
-const EDGE = { a: 'pAtk', 0: 'pAtk', b: 'pSpc', 1: 'pSpc', 2: 'pJmp', 3: 'pShd', up: 'pUp', down: 'pDown' };
+// pad buttons: 0 Attack · 1 Special · 2 Jump · 3 Shield · 4 Shoot
+const EDGE = { a: 'pAtk', 0: 'pAtk', b: 'pSpc', 1: 'pSpc', 2: 'pJmp', 3: 'pShd', 4: 'pSht', up: 'pUp', down: 'pDown' };
 
 function gatherEdges() {
   for (const f of G.fighters) {
@@ -124,6 +126,21 @@ function gatherEdges() {
   }
 }
 
+// Standalone (the SDK's fake host): key 5 is Shoot like on the phone page; C also shoots
+// for the keyboard player, the first human fighter.
+let cDown = false, cPress = false;
+if (!vn.inEngine) {
+  addEventListener('keydown', e => { if (e.code === 'KeyC' && !cDown) { cDown = true; cPress = true; } });
+  addEventListener('keyup', e => { if (e.code === 'KeyC') cDown = false; });
+}
+const keyPlayer = f => !vn.inEngine && f === humans()[0];
+const keyShoot = f => keyPlayer(f) && cDown;
+function keyShootPress(f) {
+  if (!keyPlayer(f) || !cPress) return false;
+  cPress = false;
+  return true;
+}
+
 function inputFor(f) {
   if (mode === 'finale') return NO_INPUT;
   if (f.cpu || autopilot) return cpuInput(f, G, rand);
@@ -132,14 +149,26 @@ function inputFor(f) {
   const b = pad.buttons ?? [];
   return {
     x: pad.x, y: pad.y,
-    atk: !!(b[0] || pad.a), spc: !!(b[1] || pad.b), jmp: !!b[2], shd: !!b[3],
-    pAtk: !!e.pAtk, pSpc: !!e.pSpc, pJmp: !!e.pJmp, pShd: !!e.pShd,
+    atk: !!(b[0] || pad.a), spc: !!(b[1] || pad.b), jmp: !!b[2], shd: !!b[3], sht: !!b[4] || keyShoot(f),
+    pAtk: !!e.pAtk, pSpc: !!e.pSpc, pJmp: !!e.pJmp, pShd: !!e.pShd, pSht: !!e.pSht || keyShootPress(f),
     pUp: !!e.pUp, pDown: !!e.pDown,
   };
 }
 
 // ---- simulation ------------------------------------------------------------------------------
+// Items fall every 6–10 s onto a random island or platform (screen-synced random).
+function maybeDropItem() {
+  if (!['lobby', 'fight', 'sudden'].includes(mode)) return;
+  itemT -= DT;
+  if (itemT > 0) return;
+  itemT = 6 + rand() * 4;
+  const surf = [MAIN, ...PLATS][Math.floor(rand() * (1 + PLATS.length))];
+  const x = surf.x0 + 40 + rand() * (surf.x1 - surf.x0 - 80);
+  dropItem(G, ITEM_KINDS[Math.floor(rand() * ITEM_KINDS.length)], x);
+}
+
 function step() {
+  maybeDropItem();
   stepGame(G, inputFor);
   pending.clear();
   handleEvents();
@@ -159,6 +188,7 @@ function handleEvents() {
   for (const e of G.events) {
     switch (e.type) {
       case 'hit': {
+        if (e.pellet) { fx.ring(e.x, e.y, 6, e.a.color ?? '#fff', 120, 0.15, 3); sfx.pellet(); break; }
         const strong = e.L > 1500;
         fx.hit(e.x, e.y, e.dmg, e.a.color ?? '#ffb347', strong);
         sfx.hit(e.dmg, strong);
@@ -166,7 +196,7 @@ function handleEvents() {
         if (e.v.playerId) vn.vibrate(e.v.playerId, Math.min(140, 20 + e.dmg * 6));
         break;
       }
-      case 'block': fx.block(e.x, e.y, e.v.color); sfx.block(); break;
+      case 'block': if (e.pellet) fx.ring(e.x, e.y, 8, e.v.color, 120, 0.15, 3); else { fx.block(e.x, e.y, e.v.color); sfx.block(); } break;
       case 'ko': {
         const ang = Math.atan2(WORLD_H / 2 - e.y, WORLD_W / 2 - e.x);
         fx.ko(e.x, e.y, e.f.color, ang);
@@ -186,7 +216,7 @@ function handleEvents() {
       case 'ledge': fx.dust(e.f.x, e.f.y, 5, 0.7); sfx.land(); break;
       case 'swing': sfx.swing(['side', 'up', 'down', 'fair', 'dair', 'dash', 'rise'].includes(e.move)); break;
       case 'charge': sfx.charge(); break;
-      case 'shot': sfx.shot(e.c); break;
+      case 'shot': if (e.pellet) sfx.pew(); else sfx.shot(e.c); break;
       case 'quake': fx.quake(e.f.x, e.f.y, e.big); sfx.quake(e.big); shake(e.big ? 7 : 4); break;
       case 'break': fx.ring(e.f.x, e.f.y - 40, 40, '#bfe9ff', 400, 0.4, 10); sfx.shieldBreak(); shake(6); break;
       case 'dodge': fx.puff(e.f.x, e.f.y - 40, 'rgba(255,255,255,0.8)'); sfx.dodge(); break;
@@ -196,6 +226,39 @@ function handleEvents() {
       case 'comet': fx.comet(e.x, e.y); sfx.comet(); shake(14); break;
       case 'bounce': fx.dust(e.f.x, e.f.y, 8, 1); shake(8); break;
       case 'wallhit': fx.dust(e.f.x, e.f.y - 40, 6, 1); break;
+      case 'itemLand': fx.dust(e.it.x, e.it.y, 4, 0.6); sfx.land(); break;
+      case 'itemGone': fx.puff(e.it.x, e.it.y - 20, 'rgba(255,255,255,0.8)'); break;
+      case 'pickup':
+        fx.sparkle(e.x, e.y - 24, e.kind === 'heal' ? '#7dffa8' : e.kind === 'power' ? '#ffd23f' : '#ffb0a0', e.kind === 'bomb' ? 5 : 12);
+        if (e.kind === 'heal') fx.word(e.f.x, e.f.y - 130, 'HEAL!', '#7dffa8');
+        if (e.kind === 'power') fx.word(e.f.x, e.f.y - 130, 'POWER!', '#ffd23f');
+        sfx.pickup(e.kind);
+        if (e.f.playerId) vn.vibrate(e.f.playerId, 30);
+        break;
+      case 'throw': sfx.swing(true); break;
+      case 'boom': fx.comet(e.x, e.y); sfx.boom(); shake(10); break;
+      case 'headstomp':
+        fx.ring(e.x, e.y + 4, 20, '#fff1c4', 320, 0.3, 7);
+        fx.sparkle(e.x, e.y, '#ffe66b', 8);
+        fx.word(e.x, e.y - 70, 'BONK!', '#ffe66b', 46);
+        sfx.stomp();
+        shake(6);
+        if (e.v.playerId) vn.vibrate(e.v.playerId, 90);
+        if (e.a.playerId) vn.vibrate(e.a.playerId, 30);
+        break;
+      case 'shieldUp': fx.ring(e.f.x, e.f.y - 40, 50, 'rgba(255,255,255,0.8)', 90, 0.12, 4); break;
+      case 'reflect':
+        fx.ring(e.x, e.y, e.pellet ? 10 : 18, e.perfect ? '#ffffff' : e.v.color, e.perfect ? 260 : 140, 0.2, e.perfect ? 6 : 3);
+        if (e.perfect) { fx.word(e.v.x, e.v.y - 140, 'REFLECT!', '#bfe9ff', 36); fx.sparkle(e.x, e.y, '#ffffff', 5); }
+        sfx.reflect(e.perfect);
+        break;
+      case 'parry':
+        fx.hit(e.x, e.y, 6, '#ffffff', true);
+        fx.word(e.v.x, e.v.y - 140, 'PERFECT!', '#ffffff', 40);
+        sfx.reflect(true);
+        if (e.v.playerId) vn.vibrate(e.v.playerId, 50);
+        break;
+      case 'powerEnd': fx.puff(e.f.x, e.f.y - 40, 'rgba(255,230,120,0.8)'); break;
     }
   }
   G.events.length = 0;
@@ -236,7 +299,8 @@ function toSuddenDeath() {
   if (contenders.length === 1) return decide(contenders[0], 'time');
   const rest = st.filter(f => !contenders.includes(f)).sort(byStanding);
   rest.forEach((f, i) => { f.place = contenders.length + 1 + i; f.state = 'out'; f.stocks = 0; });
-  G.shots.length = 0; G.comets.length = 0;
+  G.shots.length = 0; G.comets.length = 0; G.items.length = 0;
+  for (const f of G.fighters) { f.held = null; f.powerT = 0; }
   contenders.forEach((f, i) => {
     placeFighter(f, 620 + (i + 0.5) * (680 / contenders.length));
     f.stocks = 1; f.damage = 150; f.invuln = 0; f.shield = 100;
@@ -470,8 +534,22 @@ function drawPodium(W, H, u, t) {
   }
   ctx.restore();
 
-  const k = 1 - 0.18 * easeInOut(lift);
-  const baseY = H * 0.97 + 170 * u * easeInOut(lift);
+  // Fit the podium (about 760×540 design units: blocks plus the fighters bouncing on top) into
+  // the visible area. Once the engine's result box is up ('done'), shrink it into the band
+  // below that box, so it stays on screen at any window shape (it used to sink 170 units,
+  // which pushed it off the bottom of short or non-16:9 windows).
+  const PW = 760, PH = 540, bottom = H - 14 * u;
+  const fitIn = (top, bot) => Math.min(W * 0.94 / PW, Math.max(0, bot - top) / PH);
+  const s0 = Math.min(u, fitIn(H * 0.04, bottom));
+  let s1 = s0;
+  const box = vn.overlays?.result;
+  if (box && box.h > 0) {
+    const below = fitIn(box.y + box.h + 8, bottom);
+    if (below * PH >= 110) s1 = Math.min(s0, below);
+  }
+  const e = easeInOut(lift);
+  const k = (s0 + (s1 - s0) * e) / u;   // podium scale relative to u
+  const baseY = bottom;
   const order = decided.order;
   const slots = [{ i: 1, dx: -250, h: 150 }, { i: 0, dx: 0, h: 230 }, { i: 2, dx: 250, h: 100 }];
   for (const s of slots) {
@@ -491,12 +569,12 @@ function drawPodium(W, H, u, t) {
     const jumpY = s.i === 0 ? -Math.abs(Math.sin(t * 4.2)) * 70 : -Math.abs(Math.sin(t * 2 + s.i)) * 10;
     const display = {
       ...f, x: 0, y: 0, state: s.i === 0 && jumpY < -10 ? 'attack' : 'normal', move: null, mf: 0, charge: 0,
-      hitlag: 0, invuln: 0, flash: 0, hurtT: 0, spin: 0, trail: [], ground: null,
+      hitlag: 0, invuln: 0, flash: 0, hurtT: 0, spin: 0, trail: [], ground: null, held: null, powerT: 0, smashT: 0,
       facing: s.dx < 0 ? 1 : s.dx > 0 ? -1 : 1,
       squash: s.i === 0 ? Math.max(0, 0.5 - Math.abs(Math.sin(t * 4.2)) * 4) : 0,
     };
     ctx.save();
-    ctx.translate(bx + bw / 2, by + jumpY * u);
+    ctx.translate(bx + bw / 2, by + jumpY * u * k);
     ctx.scale(1.5 * u * k, 1.5 * u * k);
     drawFighter(ctx, display, t, { frame: Math.floor(t * 60), showTag: true, noShadow: true });
     ctx.restore();
@@ -535,6 +613,7 @@ function render(dt, t) {
   ctx.setTransform(dpr * cam.s, 0, 0, dpr * cam.s, dpr * (cam.ox + sx), dpr * (cam.oy + sy));
   drawStage(ctx, cam, dpr, fightScale, t);
   drawComets(ctx, G, t);
+  drawItems(ctx, G, t);
   const frame = G.frame;
   for (const f of G.fighters) drawTrail(f);
   const order = [...G.fighters].sort((a, b) => (a.state === 'attack') - (b.state === 'attack'));

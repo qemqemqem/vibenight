@@ -1,6 +1,6 @@
 // Ringout Rumble: everything you see. A twilight sky over a cloud sea, the floating
 // island and its platforms, blobby brawlers, effects and the HUD. Plain 2D canvas.
-import { WORLD_W, WORLD_H, MAIN, SOLIDS, PLATS, HALO_Y, BODY_H, MOVES, CHARGE_MAX, surfaces } from './game.js';
+import { WORLD_W, WORLD_H, MAIN, SOLIDS, PLATS, HALO_Y, BODY_H, MOVES, CHARGE_MAX, ITEM_R, surfaces } from './game.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -457,6 +457,10 @@ export const fx = {
       add({ k: 'star', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, life: 0.5 + rnd() * 0.4, max: 0.9, r: 8 + rnd() * 8, c: color, rot: rnd() * TAU });
     }
   },
+  // a pop-up word ("HEAL!", "BONK!") that floats up and fades
+  word(x, y, text, color, size = 40) {
+    add({ k: 'word', x, y, vx: 0, vy: -140, life: 0.8, max: 0.8, text, c: color, r: size });
+  },
   comet(x, y) {
     add({ k: 'flash', x, y, life: 0.25, max: 0.25, r: 200, c: '#ffd27a' });
     add({ k: 'ring', x, y, life: 0.5, max: 0.5, r: 40, grow: 600, c: '#ff9a4a', w: 12 });
@@ -507,6 +511,17 @@ export function drawParts(ctx) {
         else ctx.arc(p.x, p.y, p.r, 0, TAU);
         ctx.stroke();
         break;
+      case 'word': {
+        const pop = a > 0.85 ? 0.6 + (1 - a) / 0.15 * 0.5 : 1.1 - (0.85 - a) * 0.15;
+        ctx.globalAlpha = Math.min(1, a * 2);
+        ctx.font = `900 ${p.r * pop}px system-ui, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.strokeStyle = INK;
+        ctx.strokeText(p.text, p.x, p.y);
+        ctx.fillStyle = p.c;
+        ctx.fillText(p.text, p.x, p.y);
+        break;
+      }
       case 'star': {
         ctx.fillStyle = p.c; ctx.globalAlpha = a;
         star(ctx, p.x, p.y, p.r * (p.vx === undefined ? 1.3 - a * 0.3 : 1), p.rot + (1 - a) * 2);
@@ -577,7 +592,7 @@ function limbPose(f) {
   const mf = f.mf;
   if (m === MOVES.shot) {
     const c = f.charge / CHARGE_MAX;
-    return { kind: 'palm', x: 40, y: -42, orb: 10 + 15 * c, active: mf >= 5 };
+    return { kind: 'palm', x: 40, y: -42, orb: 10 + 15 * c, active: mf >= 3 };
   }
   if (!b) return null;
   const pre = clamp(mf / b.f0, 0, 1);
@@ -623,11 +638,35 @@ export function drawFighter(ctx, f, t, opts = {}) {
   }
   if (blinkOn) ctx.globalAlpha = 0.45;
 
+  // power-up: a flickering golden aura (it flickers faster as it runs out)
+  if (f.powerT > 0) {
+    const ending = f.powerT < 90 && Math.floor(f.powerT / 6) % 2 === 0;
+    if (!ending) {
+      const p = 0.5 + 0.5 * Math.sin(t * 14);
+      const g = ctx.createRadialGradient(0, -40, 20, 0, -40, 78 + p * 8);
+      g.addColorStop(0, 'rgba(255,230,120,0)');
+      g.addColorStop(0.6, 'rgba(255,210,63,0.35)');
+      g.addColorStop(1, 'rgba(255,150,40,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, -40, 86, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffe36b';
+      for (let i = 0; i < 3; i++) {
+        const a = t * 3 + (i * TAU) / 3;
+        star(ctx, Math.cos(a) * 54, -40 + Math.sin(a) * 54, 7, a);
+      }
+    }
+  }
+
   // squash & stretch
   let sx = 1 + f.squash * 0.24, sy = 1 - f.squash * 0.24;
   if (f.ground && f.state === 'normal' && opts.crouch) { sx *= 1.08; sy *= 0.84; }
   if (f.state === 'squat') { sx *= 1.12; sy *= 0.82; }
   if (f.state === 'shield') { sx *= 1.04; sy *= 0.92; }
+  if (f.smashT > 0) {   // stomped flat like a pancake, then springing back
+    const k = f.smashT > 24 ? 1 : f.smashT / 24;
+    const wob = f.smashT < 24 ? Math.sin(f.smashT * 0.9) * 0.08 * k : 0;
+    sx *= 1 + 0.5 * k + wob; sy *= 1 - 0.55 * k - wob;
+  }
   const bob = f.ground && f.state === 'normal' ? Math.sin(t * 5 + f.look) * 1.5 : 0;
   const R = 38;
   const cy = -40 * sy + bob;
@@ -727,13 +766,24 @@ export function drawFighter(ctx, f, t, opts = {}) {
   // shield bubble
   if (f.state === 'shield') {
     const r = 30 + 34 * clamp(f.shield / 100, 0, 1);
-    ctx.fillStyle = rgba(f.color, 0.28);
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(0, -40, r, 0, TAU); ctx.fill(); ctx.stroke();
+    const perfect = f.st <= 10;   // the perfect-shield window glows white
+    ctx.fillStyle = rgba(perfect ? '#ffffff' : f.color, perfect ? 0.38 : 0.28);
+    ctx.strokeStyle = perfect ? '#ffffff' : 'rgba(255,255,255,0.75)'; ctx.lineWidth = perfect ? 7 : 4;
+    ctx.beginPath(); ctx.arc(0, -40, r * (perfect && f.st < 3 ? 1.12 : 1), 0, TAU); ctx.fill(); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.beginPath(); ctx.ellipse(-r * 0.35, -40 - r * 0.45, r * 0.25, r * 0.12, -0.6, 0, TAU); ctx.fill();
   }
+  // a bomb held overhead
+  if (f.held) drawItem(ctx, f.held, 0, -104 + Math.sin(t * 8) * 2, t);
   // dizzy stars
+  if (f.smashT > 0) {
+    ctx.fillStyle = '#ffe66b';
+    const top = -40 * 2 * (1 - 0.55 * Math.min(1, f.smashT / 24)) - 18;
+    for (let i = 0; i < 3; i++) {
+      const a = t * 9 + (i * TAU) / 3;
+      star(ctx, Math.cos(a) * 40, top + Math.sin(a) * 8, 9, a);
+    }
+  }
   if (f.state === 'stunned') {
     ctx.fillStyle = '#ffe66b';
     for (let i = 0; i < 3; i++) {
@@ -895,6 +945,15 @@ function drawAccessory(ctx, f, ry, t, fc) {
 // ---- shots & comets ---------------------------------------------------------------------------
 export function drawShots(ctx, G, t) {
   for (const s of G.shots) {
+    if (s.pellet) {   // a small bright bolt with a streak
+      ctx.strokeStyle = rgba(s.owner.color, 0.6); ctx.lineWidth = 8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - Math.sign(s.vx) * 34, s.y); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.8, 0, TAU); ctx.fill();
+      ctx.strokeStyle = s.owner.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.stroke();
+      continue;
+    }
     const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 2.2);
     g.addColorStop(0, 'rgba(255,255,255,1)');
     g.addColorStop(0.35, rgba(s.owner.color, 0.95));
@@ -905,6 +964,72 @@ export function drawShots(ctx, G, t) {
     for (let i = 1; i <= 3; i++) {
       ctx.beginPath(); ctx.arc(s.x - Math.sign(s.vx) * i * s.r * 0.9, s.y + Math.sin(t * 20 + i) * 3, s.r * (1 - i * 0.22), 0, TAU); ctx.fill();
     }
+  }
+}
+
+// Items: a heart (heal), a gold star (power) and a fizzing bomb, in the fighters' ink style.
+function drawItem(ctx, it, x, y, t) {
+  const r = ITEM_R;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.lineJoin = 'round';
+  if (it.kind === 'heal') {
+    const k = 1 + Math.sin(t * 6) * 0.06;
+    ctx.scale(k, k);
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.85);
+    ctx.bezierCurveTo(-r * 1.5, -r * 0.1, -r * 0.7, -r * 1.2, 0, -r * 0.45);
+    ctx.bezierCurveTo(r * 0.7, -r * 1.2, r * 1.5, -r * 0.1, 0, r * 0.85);
+    ctx.closePath();
+    ctx.fillStyle = '#ff5f8f'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.ellipse(-r * 0.45, -r * 0.35, r * 0.2, r * 0.12, -0.6, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(-3, -r * 0.2, 6, r * 0.6); ctx.fillRect(-r * 0.3, 0, r * 0.6, 6);
+  } else if (it.kind === 'power') {
+    ctx.rotate(Math.sin(t * 3) * 0.25);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.8);
+    g.addColorStop(0, 'rgba(255,240,150,0.6)'); g.addColorStop(1, 'rgba(255,200,60,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, r * 1.8, 0, TAU); ctx.fill();
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 ? r * 0.48 : r * 1.1, a = -Math.PI / 2 + (i * Math.PI) / 5;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#ffd23f'; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = INK;
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 6, -2, 2.5, 4.5, 0, 0, TAU); ctx.fill(); }
+  } else {
+    ctx.fillStyle = '#3a3150';
+    ctx.beginPath(); ctx.arc(0, 2, r * 0.95, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.beginPath(); ctx.ellipse(-r * 0.35, -r * 0.3, r * 0.25, r * 0.15, -0.6, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#8a7fa8';
+    ctx.fillRect(-7, -r - 4, 14, 9); ctx.strokeRect(-7, -r - 4, 14, 9);
+    ctx.strokeStyle = '#c9b98a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, -r - 4); ctx.quadraticCurveTo(8, -r - 16, 14, -r - 14); ctx.stroke();
+    const sp = 0.6 + 0.4 * Math.sin(t * 40);
+    ctx.fillStyle = '#ffe36b';
+    star(ctx, 14, -r - 14, 7 * sp + 3, t * 10);
+  }
+  ctx.restore();
+}
+
+export function drawItems(ctx, G, t) {
+  for (const it of G.items) {
+    if (it.ground && it.life < 120 && Math.floor(it.life / 6) % 2 === 0) continue;   // blinks before vanishing
+    // falling: a little parachute of streaks so it reads as "incoming"
+    if (!it.ground && !it.thrown) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 3;
+      for (const s of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(it.x + s * 12, it.y - ITEM_R * 2 - 10); ctx.lineTo(it.x + s * 12, it.y - ITEM_R * 2 - 50); ctx.stroke(); }
+    }
+    const bob = it.ground ? Math.sin(t * 4 + it.x) * 3 - 4 : 0;
+    ctx.save();
+    if (it.thrown) { ctx.translate(it.x, it.y); ctx.rotate(it.t * 0.3 * Math.sign(it.vx || 1)); ctx.translate(-it.x, -it.y); }
+    drawItem(ctx, it, it.x, it.y - ITEM_R + bob, t);
+    ctx.restore();
   }
 }
 

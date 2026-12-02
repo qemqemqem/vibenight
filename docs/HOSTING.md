@@ -19,6 +19,13 @@ everyday commands. `just up` runs party mode in the background, and `just down`
 stops it. `just status` shows what's playing and which commit of main is live,
 and `just urls` prints the links. Run `just` to list the rest.
 
+**Friends who aren't on your wifi:** `just funnel` puts the server on the
+internet with [Tailscale Funnel](https://tailscale.com/kb/1223/funnel). Port 443
+goes to the main server and 8443 to the pieces. It prints the main page and
+phone page links to share. `just funnel-off` takes it off again. While the
+funnel is on, `just up` and `just restart` keep giving out the public links.
+Without them, a remote screen can't load any piece.
+
 The server prints its URLs:
 
 | | URL | what it's for |

@@ -1,5 +1,5 @@
 // Built-in doodle creatures, drawn in code, so the pond is alive with nobody playing.
-// Each doodle is { name, kind, strokes, colors? }, with strokes as flat [x, y, x, y, …] arrays
+// Each doodle is { name, kind, strokes, colors? } (kind = personality; the body plan comes from the shape), with strokes as flat [x, y, x, y, …] arrays
 // in a 0..1 box: the same shape a phone sends. colors[i] inks stroke i (null = the doodle's colour).
 
 const TAU = Math.PI * 2;
@@ -117,6 +117,20 @@ export function makeDoodles(rand) {
       line(0.08, 0.7, 0.14, 0.77, 0.88, 0.77, 0.8, 0.7),
       line(0.1, 0.71, 0.04, 0.55), dot(0.04, 0.53, 0.015),
       line(0.13, 0.72, 0.17, 0.56), dot(0.17, 0.54, 0.015),
+    ] },
+    { name: 'Flutter', kind: 'swimmer', colors: [null, '#ffe14d', '#ffe14d', '#ffffff', '#ffb347'], strokes: [
+      ellipse(0.5, 0.62, 0.17, 0.09),
+      line(0.43, 0.56, 0.3, 0.3, 0.06, 0.36, 0.3, 0.45, 0.38, 0.55),
+      line(0.57, 0.56, 0.7, 0.3, 0.94, 0.36, 0.7, 0.45, 0.62, 0.55),
+      dot(0.6, 0.6, 0.015),
+      line(0.67, 0.6, 0.75, 0.63, 0.67, 0.66),
+    ] },
+    { name: 'Newt', kind: 'hopper', colors: [null, '#5dff8a', null, null, '#ffffff'], strokes: [
+      ellipse(0.48, 0.5, 0.24, 0.1),
+      line(0.25, 0.5, 0.06, 0.38, 0.09, 0.5, 0.06, 0.62, 0.25, 0.52),
+      line(0.4, 0.59, 0.36, 0.72, 0.31, 0.76),
+      line(0.6, 0.59, 0.64, 0.72, 0.69, 0.76),
+      dot(0.64, 0.46, 0.016),
     ] },
   ];
 }

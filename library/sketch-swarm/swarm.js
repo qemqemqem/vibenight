@@ -11,7 +11,7 @@
 // each player's own { me: { steering } } says which one they hold.
 import vn from '/sdk/vibenight.js';
 import { makeDoodles } from './doodles.js';
-import { analyse, axisOf, rotateStrokes, ARCH } from './shape.js';
+import { analyse, axisOf, rotateStrokes, classify, mixFeatures, ARCH } from './shape.js';
 
 const c = vn.canvas({ background: '#04101f' });
 const ctx = c.ctx;
@@ -247,7 +247,7 @@ function update(k, dt) {
   const sp = k.speedMul * S * (k.boost > 0 ? 1.7 : 1);
   const B = BODY[k.arch];
   // each body plan keeps to its zone: flyers in the air, everyone else in the water
-  const free = k.dead > 0;
+  const free = k.dead > 0 || k.love > 0 && k.loveWith !== null;
   let top = halfH + 64 * S, bottom = floorY - halfH;
   if (B.air && !free) bottom = Math.max(top, surfaceY - halfH * 0.2);
   else if (!B.air) top = Math.min(bottom, surfaceY + halfH * 0.5);
@@ -287,6 +287,7 @@ function update(k, dt) {
   } else {
     wander(k, dt, sp);
   }
+  if (k.dead <= 0) seekLove(k, dt);
 
   k.x += k.vx * dt;
   k.y += k.vy * dt;
@@ -856,10 +857,153 @@ function drawSprings(dt) {
   }
 }
 
-// merging comes next; for now nothing merges
+// ---- love and merging ---------------------------------------------------------------
+//
+// A ❤️ from a creature's owner (or whoever is steering a pond local) makes that creature fall
+// for its nearest neighbour: they swim to each other and merge into one when they touch. A ❤️
+// from anyone else gives everyone a moment of love: any two lovers who bump merge. The merged
+// creature has both drawings side by side, both sets of colours, and both sets of features
+// (legs + fins = amphibian). It always means one creature fewer, so the caps hold.
+
+const MERGE_GAP = 2.5;   // seconds between merges anywhere in the pond
+const MAX_GEN = 3;       // a creature made of more than 2³ drawings doesn't merge again
+let lastMerge = -99;
 const mergeQueue = [];
-const canMerge = () => false;
-function applyMerges() { mergeQueue.length = 0; }
+
+const canMerge = (a, b) => a !== b && active(a) && active(b) && a.gen < MAX_GEN && b.gen < MAX_GEN &&
+  time - lastMerge > MERGE_GAP && creatures.filter(active).length > 3;
+
+function applyMerges() {
+  for (const [a, b] of mergeQueue) if (canMerge(a, b)) merge(a, b);
+  mergeQueue.length = 0;
+}
+
+const HEX6 = /^#[0-9a-f]{6}$/i;
+function mixColor(a, b) {
+  if (!HEX6.test(a) || !HEX6.test(b)) return a;
+  const ch = (c, i) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return '#' + [0, 1, 2].map(i => Math.round((ch(a, i) + ch(b, i)) / 2).toString(16).padStart(2, '0')).join('');
+}
+// "Bloop" + "Noodle" → "Bloodle"
+const blendNames = (a, b) => (a.slice(0, Math.ceil(a.length / 2)) + b.slice(Math.floor(b.length / 2))).slice(0, 18) || a || b;
+
+function merge(a, b) {
+  lastMerge = time;
+  const sa = sizeOf(a), sb = sizeOf(b);
+  const side = b.x >= a.x ? 1 : -1;
+  const hs = a.headSide || b.headSide;
+  const flip = k => (k.headSide && hs ? k.headSide * hs : 1);
+  // both drawings in screen units, side by side with a little overlap
+  const raw = [];
+  const add = (k, scale, ox) => {
+    const m = flip(k);
+    k.strokes.forEach((s, i) => {
+      const o = new Float32Array(s.length);
+      for (let j = 0; j < s.length; j += 2) { o[j] = s[j] * scale * m + ox; o[j + 1] = s[j + 1] * scale; }
+      const p = k.parts[i];
+      raw.push({ s: o, ink: k.colors[i] ?? k.color, len: s.length,
+        part: { ...p, px: p.px * scale * m + ox, py: p.py * scale, side: p.side * m, span: p.span * scale, grow: 1, regrowAt: 0 } });
+    });
+  };
+  add(a, sa, 0);
+  add(b, sb, side * (a.w * sa + b.w * sb) / 2 * 0.8);
+  // keep it within the stroke and point budgets: bodies first, then the longest strokes
+  let keep = raw;
+  if (keep.length > MAX_STROKES) {
+    const order = [...keep].sort((x, y) => (y.part.role === 'body') - (x.part.role === 'body') || y.len - x.len).slice(0, MAX_STROKES);
+    keep = keep.filter(r => order.includes(r));
+  }
+  let total = keep.reduce((n, r) => n + r.s.length / 2, 0);
+  while (total > MAX_POINTS) {
+    total = 0;
+    for (const r of keep) {
+      const n = r.s.length / 2;
+      if (n > 4) {
+        const out = [];
+        for (let i = 0; i < n; i += 2) out.push(r.s[2 * i], r.s[2 * i + 1]);
+        if ((n - 1) % 2) out.push(r.s[2 * n - 2], r.s[2 * n - 1]);
+        r.s = Float32Array.from(out);
+      }
+      total += r.s.length / 2;
+    }
+  }
+  // re-centre into a box of size 1
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const { s } of keep) for (let i = 0; i < s.length; i += 2) {
+    minX = Math.min(minX, s[i]); maxX = Math.max(maxX, s[i]); minY = Math.min(minY, s[i + 1]); maxY = Math.max(maxY, s[i + 1]);
+  }
+  const ext = Math.max(maxX - minX, maxY - minY, 1), cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  for (const r of keep) {
+    for (let i = 0; i < r.s.length; i += 2) { r.s[i] = (r.s[i] - cx) / ext; r.s[i + 1] = (r.s[i + 1] - cy) / ext; }
+    r.part.px = (r.part.px - cx) / ext; r.part.py = (r.part.py - cy) / ext; r.part.span /= ext;
+  }
+
+  const feat = mixFeatures(a.feat, b.feat);
+  const owner = a.owner ?? b.owner;
+  const name = a.owner && b.owner && a.owner !== b.owner ? `${a.name} & ${b.name}`.slice(0, 18)
+    : a.owner ? a.name : b.owner ? b.name : blendNames(a.name, b.name);
+  const k = makeCreature({ strokes: [[0, 0, 1, 1]], color: mixColor(a.color, b.color), name, kind: a.kind, owner,
+    x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  Object.assign(k, {
+    strokes: keep.map(r => r.s), colors: keep.map(r => r.ink), parts: keep.map(r => r.part),
+    w: (maxX - minX) / ext, h: (maxY - minY) / ext,
+    arch: classify(feat), feat, headSide: hs, face: a.face,
+    sizeMul: Math.min(1.7, ext / (165 * S * crowd)), gen: Math.max(a.gen, b.gen) + 1,
+    grow: 0.55, flash: 2, vx: (a.vx + b.vx) / 2, vy: (a.vy + b.vy) / 2,
+  });
+  k.base = k.sizeMul;
+  creatures.push(k);
+  a.leaving = b.leaving = 1;   // gone this frame, into k
+  for (const pl of pilots.values()) if (pl.target === a.id || pl.target === b.id) pl.target = k.id;
+  pondDirty = true;
+
+  for (let i = 0; i < 8 && fx.length < 300; i++) {
+    const an2 = rand() * TAU;
+    fx.push({ type: 'heart', x: k.x + Math.cos(an2) * 30 * S, y: k.y + Math.sin(an2) * 20 * S, vx: Math.cos(an2) * 60, vy: -60 - rand() * 50, r: 8 * S, life: 1.6, color: '#ff6b9a' });
+  }
+  fx.push({ type: 'ring', x: k.x, y: k.y, r: 10, life: 1.2, color: '#ff6b9a' });
+  const L = ARCH[k.arch].label;
+  note(`${who(a)} + ${who(b)} merged: ${an(L)} ${L}! ${ARCH[k.arch].icon}`, '#ff8fb3');
+  for (const id of new Set([a.owner, b.owner, ...[...pilots].filter(([, pl]) => pl.target === k.id).map(([pid]) => pid)])) {
+    if (id) vn.toPhone(id, { text: `❤️ ${who(a)} + ${who(b)} merged into ${an(L)} ${L}! ${ARCH[k.arch].icon}` });
+  }
+  vn.tone(520, 0.18, { type: 'sine', gain: 0.06, slide: 780 });
+  vn.tone(660, 0.22, { type: 'sine', gain: 0.05, slide: 990, when: 0.12 });
+}
+
+// A ❤️ reaction. `player` is the sender (or null).
+function fallInLove(player) {
+  const pool = creatures.filter(k => active(k) && k.gen < MAX_GEN);
+  if (pool.length < 4) return;
+  let a = null;
+  if (player) {
+    const pl = pilots.get(player.id), t = pl ? live(pl.target) : null;
+    if (t && active(t) && t.gen < MAX_GEN && (t.owner === player.id || !t.owner)) a = t;
+    a ??= [...pool].reverse().find(k => k.owner === player.id && k.gen < MAX_GEN) ?? null;
+  }
+  if (!a) { for (const k of pool) k.love = Math.max(k.love, 2.5); return; }
+  let b = null, bd = Infinity;
+  for (const o of pool) {
+    const d = Math.hypot(o.x - a.x, o.y - a.y);
+    if (o !== a && d < bd) { bd = d; b = o; }
+  }
+  if (!b) return;
+  a.love = b.love = 9; a.loveWith = b.id; b.loveWith = a.id;
+  note(`${who(a)} ❤️ ${who(b)}`, '#ff8fb3');
+  vn.toPhone(player.id, { text: `${who(a)} fell for ${who(b)}: they merge when they touch!` });
+}
+
+// Lovers swim (or walk, or fly down) to each other.
+function seekLove(k, dt) {
+  if (!(k.love > 0) || k.loveWith === null) return false;
+  const o = live(k.loveWith);
+  if (!o || !active(o)) { k.loveWith = null; return false; }
+  const dx = o.x - k.x, dy = o.y - k.y, d = Math.hypot(dx, dy) || 1, v = 260 * S;
+  k.vx += (dx / d * v - k.vx) * Math.min(1, 3 * dt);
+  k.vy += (dy / d * v - k.vy) * Math.min(1, 3 * dt);
+  if (rand() < dt * 3 && fx.length < 300) fx.push({ type: 'heart', x: k.x, y: k.y - reach(k), vx: (rand() - 0.5) * 30, vy: -50, r: 6 * S, life: 1.2, color: '#ff6b9a' });
+  return true;
+}
 
 // ---- reactions ----------------------------------------------------------------
 
@@ -891,7 +1035,8 @@ function react(k, emoji) {
   }
 }
 
-vn.onReact(emoji => {
+vn.onReact((emoji, name, player) => {
+  if (emoji === '❤️') fallInLove(player);
   if (time - lastReact < 0.12) return;
   lastReact = time;
   for (const k of creatures) if (!k.leaving && !k.gone) react(k, emoji);

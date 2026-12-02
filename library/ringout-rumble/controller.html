@@ -21,6 +21,10 @@
     .stock.lost { background: transparent; box-shadow: none; opacity: 0.4; }
     body.won #hud { background: linear-gradient(90deg, rgba(255,210,63,0.25), transparent); }
     body.won #title { color: #ffd23f; }
+    #start { display: none; border: 3px solid #ffd23f; border-radius: 0.7em; background: #ffd23f; color: #120a22; font-weight: 900;
+      font-size: 1.05em; padding: 0.45em 0.9em; letter-spacing: 0.05em; box-shadow: 0 4px 0 #6a4f08; touch-action: manipulation; }
+    #start.on { display: block; }
+    #start:active { transform: translateY(3px); box-shadow: 0 1px 0 #6a4f08; }
 
     #pad { flex: 1; display: flex; position: relative; overflow: hidden; }
     #stickZone { flex: 0.9; position: relative; display: flex; }
@@ -45,6 +49,7 @@
       <div id="text">Waiting for the match…</div>
       <div id="stocks"></div>
     </div>
+    <button id="start">START</button>
   </div>
   <div id="pad">
     <div id="stickZone">
@@ -88,6 +93,8 @@
     hold(document.getElementById('bSht'), v => { bShtDown = v; padState.buttons[4] = v || cKey; });
 
     const $ = id => document.getElementById(id);
+    // Warm-up only: start the match now (like the engine lobby's "Start now", which 'anytime' pieces don't get)
+    $('start').addEventListener('click', () => vnc.send({ start: true }));
 
     // Lay the buttons out in an arc that fits the zone: portrait phones get a tall arc,
     // landscape ones a wide one. [x, y, size] as fractions of the zone.
@@ -131,7 +138,9 @@
       $('text').textContent = s.text || (s.mode === 'fight' ? 'Knock them off the screen!' : '');
       const st = $('stocks');
       st.innerHTML = '';
+      $('start').classList.toggle('on', !!s.canStart);
       if (s.stocks === -1) st.textContent = '∞ lives while warming up';
+      else if (s.stocks === -2) st.textContent = '';
       else for (let i = 0; i < (s.maxStocks ?? 3); i++) {
         const dot = document.createElement('div');
         dot.className = 'stock' + (i < s.stocks ? '' : ' lost');

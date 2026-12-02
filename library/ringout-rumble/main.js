@@ -1,5 +1,7 @@
-// Ringout Rumble: a party platform fighter. Lobby (CPUs spar, joined players warm up) →
+// Ringout Rumble: a party platform fighter. Warm-up (CPUs spar, joined players practise) →
 // countdown → 3-stock brawl → sudden death if time runs out → podium → vn.end.
+// players.join is 'anytime', so the engine has no lobby of its own: the warm-up countdown runs
+// here, and people who join mid-match drop in from the respawn halo (see lateJoin).
 import vn from '/sdk/vibenight.js';
 import {
   WORLD_W, WORLD_H, DT, STOCKS, MAIN, NO_INPUT, BODY_H,
@@ -19,6 +21,8 @@ const rand = () => (vn.random ? vn.random() : Math.random());
 const FIGHT_SECONDS = 140;
 const SUDDEN_SECONDS = 20;
 const COUNTDOWN = 3;
+const WARMUP = 15;           // seconds of warm-up once someone has joined (the engine lobby used to be 20)
+const CPU_PAD = 3;           // mid-match, CPUs only pad the field up to this many fighters
 const CPU_NAMES = ['Bramble', 'Nimbus', 'Pebble', 'Gusto', 'Mochi', 'Rumpus', 'Taffy', 'Ziggy'];
 
 const c = vn.canvas({ background: '#07081f' });
@@ -27,7 +31,11 @@ const ctx = c.ctx;
 let G = makeGame({ infinite: true });
 let mode = 'lobby';          // lobby · countdown · fight · suddenIntro · sudden · finale · podium · done
 let modeT = 0, matchT = 0, suddenT = 0, cometT = 0, busyT = 0, itemT = 4;
-let humansAtStart = 0;
+let humansAtStart = 0;       // humans who fought this match (late joiners count too)
+let started = false;         // vn.onStart has fired: the warm-up clock may run
+let warmT = 0;               // seconds of warm-up so far (only counts while someone has joined)
+let startVotes = new Set();  // player ids who tapped Start on their phone during the warm-up
+const notes = [];            // "<name> joined!" pop-ups: { text, color, t }
 let decided = null;          // { order, how }
 let banner = null;           // { text, t, dur, grad }
 let slow = 0;
@@ -108,7 +116,58 @@ function startMatch() {
   itemT = 5;
   mode = 'countdown'; modeT = 0; matchT = 0;
   decided = null; ended = false; lift = 0; banner = null; slow = 0;
+  startVotes.clear();
   vn.busy();
+}
+
+// ---- joining and leaving mid-match ------------------------------------------------------------
+const note = (text, color) => notes.push({ text, color, t: 0 });
+// Modes where a newcomer gets a fighter straight away. In sudden death, the finale and the
+// podium they watch and play in the next match (a replay or the next time Rumble comes round).
+const OPEN_MODES = ['countdown', 'fight'];
+
+function lateJoin(p) {
+  if (!OPEN_MODES.includes(mode) || decided) return;
+  let f = G.fighters.find(o => o.playerId === p.id);
+  if (f && !f.left) return;                     // already fighting (or knocked out fair and square)
+  // A fair start: as many lives as the worst-off fighter still standing (at least 1, at most 3).
+  const living = standingNow().filter(o => o !== f);
+  const stocks = Math.max(1, Math.min(STOCKS, ...living.map(o => o.stocks)));
+  if (f) {                                      // back after their phone dropped: reuse the card
+    f.left = false; f.place = 0; f.damage = 0;
+  } else {
+    f = humanFighter(p, humans().length);
+    f.look = freeLook();
+    G.fighters.push(f);
+  }
+  f.stocks = mode === 'countdown' ? STOCKS : stocks;
+  if (mode === 'countdown') {
+    placeFighter(f, 520 + rand() * 880);
+  } else {
+    f.state = 'ko'; f.st = 78;                  // onto the respawn halo next step: drops in, invulnerable
+  }
+  humansAtStart++;
+  note(`${f.name} joined!`, f.color);
+  sfx.respawn();
+  trimCpus(f.color);
+  vn.busy();
+}
+
+// Solo players get CPU rivals. When more people join mid-match, CPUs bow out one by one so the
+// field stays at about CPU_PAD fighters. A CPU wearing the newcomer's colour goes first, then
+// the one that matters least to the standings.
+function trimCpus(color) {
+  const living = standingNow();
+  let extra = living.length - CPU_PAD;
+  const cpus = living.filter(f => f.cpu)
+    .sort((a, b) => ((b.color === color) - (a.color === color)) || (a.stocks - b.stocks) || (b.damage - a.damage));
+  while (extra-- > 0 && cpus.length) {
+    const f = cpus.shift();
+    fx.sparkle(f.x, f.y - BODY_H / 2, f.color, 14);
+    fx.puff(f.x, f.y - BODY_H / 2, 'rgba(255,255,255,0.8)');
+    G.fighters.splice(G.fighters.indexOf(f), 1);
+    note(`${f.name} (CPU) makes room`, f.color);
+  }
 }
 
 // ---- input --------------------------------------------------------------------------------
@@ -334,7 +393,18 @@ function updateMode(dt) {
   if (banner) banner.t += dt;
   busyT -= dt;
   const keepBusy = () => { if (busyT <= 0) { vn.busy(); busyT = 2; } };
+  for (const n of notes) n.t += dt;
+  while (notes.length && notes[0].t > 2.6) notes.shift();
   switch (mode) {
+    case 'lobby': {
+      // The warm-up clock only runs once someone has joined. With nobody in, the engine's idle
+      // end moves the room on after 20 s, as the old engine lobby did.
+      if (!started) break;
+      const n = humans().length;
+      if (n) warmT += dt;
+      if (n && (warmT >= WARMUP || n >= 6 || startVotes.size)) startMatch();
+      break;
+    }
     case 'countdown': {
       keepBusy();
       const n = Math.ceil(COUNTDOWN - modeT);
@@ -390,7 +460,10 @@ function clockNow() {
 
 // ---- phones ---------------------------------------------------------------------------------
 function phoneStatus(f) {
-  if (mode === 'lobby') return { title: 'Warm-up', text: 'Practise! The match starts soon.' };
+  if (mode === 'lobby') {
+    const left = Math.max(1, Math.ceil(WARMUP - warmT));
+    return { title: 'Warm-up', text: started ? `Match in ${left}s · tap START to begin now` : 'Practise! The match starts soon.', canStart: started };
+  }
   if (mode === 'countdown') return { title: 'Get ready', text: `${Math.max(1, Math.ceil(COUNTDOWN - modeT))}…` };
   if (['finale', 'podium', 'done'].includes(mode) && decided) {
     const p = f.place || decided.order.indexOf(f) + 1;
@@ -411,29 +484,48 @@ function updatePhones(now) {
     const state = {
       mode, color: f.color, damage: Math.floor(f.damage),
       stocks: G.infinite ? -1 : Math.max(0, f.stocks), maxStocks: STOCKS,
-      title: s.title, text: s.text,
+      title: s.title, text: s.text, canStart: !!s.canStart,
     };
-    const json = JSON.stringify(state);
-    const last = phoneSent.get(f.playerId);
-    if (last?.json === json) continue;
-    if (last && now - last.at < 120 && last.mode === mode) continue;
-    phoneSent.set(f.playerId, { json, at: now, mode });
-    vn.phoneState(f.playerId, state);
+    send(f.playerId, state, now);
+  }
+  // Joined, but no fighter: they came in during sudden death, the finale or the podium.
+  for (const p of vn.players) {
+    if (G.fighters.some(f => f.playerId === p.id)) continue;
+    const text = ['finale', 'podium', 'done'].includes(mode) ? "You're in for the next match" : 'Watch this one · you play the next match';
+    send(p.id, { mode, color: p.color, damage: 0, stocks: -2, maxStocks: STOCKS, title: 'Next match', text, canStart: false }, now);
   }
 }
 
+function send(id, state, now) {
+  const json = JSON.stringify(state);
+  const last = phoneSent.get(id);
+  if (last?.json === json) return;
+  if (last && now - last.at < 120 && last.mode === mode) return;
+  phoneSent.set(id, { json, at: now, mode });
+  vn.phoneState(id, state);
+}
+
 // ---- SDK wiring -------------------------------------------------------------------------------
-vn.onJoin(() => syncLobby());
+vn.onJoin(p => { if (mode === 'lobby') syncLobby(); else lateJoin(p); });
+// Leaving mid-match (the phone has been gone 20 s, or they tapped Leave): the fighter is taken out
+// of play, keeps its greyed-out card and its place, and can come back via lateJoin.
 vn.onLeave(p => {
+  startVotes.delete(p.id);
+  phoneSent.delete(p.id);
   if (mode === 'lobby') { syncLobby(); return; }
   const f = G.fighters.find(o => o.playerId === p.id);
   if (!f || f.state === 'out' || decided) return;
+  if (f.state !== 'ko') fx.sparkle(f.x, f.y - BODY_H / 2, f.color, 12);
+  note(`${f.name} left`, f.color);
   f.place = standingNow().filter(o => o !== f).length + 1;
-  f.state = 'out'; f.stocks = 0;
+  f.state = 'out'; f.stocks = 0; f.left = true; f.held = null;
   if (!vn.players.length) { decided = null; decide([...standingNow()].sort(byStanding)[0] ?? null, 'cpu'); return; }
   checkMatch();
 });
-vn.onStart(() => startMatch());
+vn.onInput((p, input) => {
+  if (input.type === 'custom' && input.data?.start && mode === 'lobby' && started) startVotes.add(p.id);
+});
+vn.onStart(() => { started = true; warmT = 0; });
 vn.onEnd(() => fadeOut());
 
 window.__rr = {
@@ -442,6 +534,7 @@ window.__rr = {
   set speed(v) { speed = v; }, get speed() { return speed; },
   set matchT(v) { matchT = v; }, get matchT() { return matchT; },
   get fps() { return vn.fps; },
+  get warmT() { return warmT; }, set warmT(v) { warmT = v; },
 };
 
 // ---- camera ---------------------------------------------------------------------------------
@@ -506,13 +599,38 @@ function drawLobbyTitle(W, H, u, t) {
   bigText(ctx, 'RINGOUT RUMBLE', 0, 0, 78 * u, { grad: ['#fff7c2', '#ffb347', '#ff5a8a'] });
   ctx.restore();
   const n = humans().length;
-  const sub = n ? `${n} brawler${n === 1 ? '' : 's'} warming up · tap Start on your phone when ready` : 'CPUs sparring · join on your phone to brawl';
+  const secs = Math.max(1, Math.ceil(WARMUP - warmT));
+  const sub = !n ? 'CPUs sparring · join on your phone to brawl'
+    : started ? `${n} brawler${n === 1 ? '' : 's'} warming up · match in ${secs}s · tap START on your phone`
+    : `${n} brawler${n === 1 ? '' : 's'} warming up · the match starts soon`;
   ctx.font = `700 ${24 * u}px system-ui, sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineWidth = 5 * u; ctx.strokeStyle = 'rgba(10,4,24,0.8)';
   ctx.strokeText(sub, cx, 140 * u);
   ctx.fillStyle = '#f2ecff';
   ctx.fillText(sub, cx, 140 * u);
+}
+
+// "<name> joined!" pop-ups, stacked under the HUD in the top centre (ours; the engine's toasts are top right).
+function drawNotes(W, H, u) {
+  notes.forEach((n, i) => {
+    const pop = n.t < 0.15 ? 0.5 + (n.t / 0.15) * 0.6 : n.t < 0.25 ? 1.1 - (n.t - 0.15) : 1;
+    const alpha = Math.min(1, (2.6 - n.t) / 0.4);
+    const y = 168 * u + i * 62 * u - Math.min(n.t, 0.25) * 30 * u;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = `900 ${40 * u}px system-ui, sans-serif`;
+    const w = ctx.measureText(n.text).width + 48 * u;
+    ctx.translate(W / 2, y);
+    ctx.scale(pop, pop);
+    ctx.fillStyle = 'rgba(12,8,28,0.82)';
+    roundRect(ctx, -w / 2, -30 * u, w, 60 * u, 30 * u); ctx.fill();
+    ctx.strokeStyle = n.color; ctx.lineWidth = 4 * u; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = n.color;
+    ctx.fillText(n.text, 0, 2 * u);
+    ctx.restore();
+  });
 }
 
 function drawPodium(W, H, u, t) {
@@ -638,6 +756,7 @@ function render(dt, t) {
     drawHud(ctx, W, H, { fighters: G.fighters, clock, sudden, infinite: false, maxStocks: STOCKS });
   }
   if (mode === 'countdown') drawCountdown(W, H, u);
+  drawNotes(W, H, u);
   if (mode === 'podium' || mode === 'done') drawPodium(W, H, u, t);
   drawBanner(W, H, u);
   if (whiteout > 0) {
@@ -652,7 +771,8 @@ let acc = 0;
 let soundMode = '';
 vn.loop((dt, t) => {
   const ph = vn.phase;
-  const want = ph === 'playing' ? 'on' : ph === 'intro' || ph === 'lobby' ? 'quiet' : 'off';
+  // the warm-up stays quiet, as it was in the engine's lobby
+  const want = ph === 'playing' ? (mode === 'lobby' ? 'quiet' : 'on') : ph === 'intro' || ph === 'lobby' ? 'quiet' : 'off';
   if (want !== soundMode && ph !== 'outro') {
     soundMode = want;
     if (want === 'off') setSound(false); else setSound(true, want === 'on' ? 1 : 0.45);

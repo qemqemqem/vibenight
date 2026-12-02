@@ -1,0 +1,29 @@
+title: Ink Tide
+author: qemqemqem
+description: Every player is a tide of glowing ink that flows after their cursor, the short way round the rocks. Ink that crashes into another colour swallows it drop by drop. Get surrounded and you're gone. Last tide standing wins.
+kind: game
+editors: anyone
+
+ends: self
+seconds: 180      # the match itself runs 150 s (main.js); this is the engine's safety cap
+
+controller: joystick
+buttons: [Surge]
+players:
+  min: 0
+  max: 12
+  join: anytime   # late joiners take over an AI tide or pour in fresh; nothing restarts
+
+intro:
+  style: overlay
+  seconds: 12
+  hint: Steer your cursor and your tide follows. Surround other colours to swallow them. Surge = double bite.
+
+tags: [game, party, liquid, strategy]
+notes: >
+  Original game. Each tide flows along a distance field from its cursor (Dial's algorithm on a 400x212
+  grid, recomputed only when a cursor changes cell). Drops bite enemy drops ahead of them; bitten to
+  nothing, a drop changes colour. Friends behind a drop top it up, so deep tides hold the line. With
+  fewer than four players, AI tides fill the pool; a joiner takes over an AI tide, or pours in fresh
+  in the emptiest water with drops taken from the biggest tides. Joystick: velocity steering is
+  eyes-free (people watch the big screen, not the phone) and caps cursor speed fairly.

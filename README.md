@@ -30,24 +30,27 @@ a piece around longer.
 
 ## Make something
 
-You'll need GitHub, Node 20+, and a coding agent (Claude Code, Cursor, whatever you like).
+You'll need a GitHub account, Node 20+, and a coding agent (Claude Code, Cursor,
+whatever you like). You don't need anyone's permission: you work on your own
+copy of the repo (a fork) and send your piece back as a pull request.
 
-**1. Get in.** You need edit access to the repo. At the bottom of the phone
-page, tap **✍️ Want to make pieces? Ask for edit access on GitHub**: it opens a
-short request form with your name filled in (or open
-[the form](https://github.com/qemqemqem/vibenight/issues/new?template=access-request.yml)
-yourself). Once Andrew adds you, GitHub emails you an invitation: accept it there
-or at https://github.com/qemqemqem/vibenight/invitations.
+Write it in whatever you like, as long as it runs in a browser: JavaScript or
+TypeScript, React or Svelte, Python, Rust or C via WebAssembly, even a Godot or
+Unity export ([the full list](AGENTS.md#languages-and-libraries)).
 
-**2. Set up.**
+**1. Get your own copy.** With the [GitHub CLI](https://cli.github.com) (run
+`gh auth login` once):
 
 ```bash
-git clone https://github.com/qemqemqem/vibenight && cd vibenight
+gh repo fork qemqemqem/vibenight --clone && cd vibenight   # your fork, cloned
 npm install
 npx playwright install chromium     # for the checks
 ```
 
-**3. Start a piece.**
+No `gh`? Press **Fork** on [the repo's page](https://github.com/qemqemqem/vibenight),
+then `git clone` your fork. You can open the pull request on github.com at the end.
+
+**2. Start a piece.**
 
 ```bash
 npm run new -- my-thing             # a joystick game starter (or --watch for a visual, --custom for your own phone page)
@@ -58,7 +61,7 @@ The dev view shows the projector with fake phones next to it. Click a phone,
 then use the arrow keys and Z/X. `npm run try -- my-thing` runs a quick
 session with phones and bots and saves screenshots.
 
-**4. Vibe.** Tell your agent something like:
+**3. Vibe.** Tell your agent something like:
 
 > Read AGENTS.md, then turn library/my-thing into a game where everyone's phone
 > is a joystick and they herd glowing jellyfish into a net.
@@ -70,30 +73,49 @@ but your agent does.
 Use whatever you like:
 - plain JS, or TypeScript/JSX with no build step;
 - React, p5, Phaser, PixiJS, three.js or Tone, imported by name;
-- Python via Pyodide;
-- Rust or C compiled to WebAssembly;
-- a Godot or Unity web export.
+- Svelte, Vue or anything else with a build step, if you commit the built output;
+- Python via Pyodide, or Lua via fengari;
+- Rust, C, C++, Go or Zig compiled to WebAssembly;
+- a Godot, Unity or PICO-8 web export.
 
 If it runs in a browser, it can go on the big screen.
 
-**5. Check it and ship it.**
+**4. Check it and ship it.**
 
 ```bash
 npm run check -- my-thing           # the same checks CI runs; also makes a thumbnail
 git checkout -b my-thing
 git add library/my-thing && git commit -m "Add my-thing"
-git push -u origin my-thing
-gh pr create --fill
+git push -u origin my-thing         # to your fork
+gh pr create --fill                 # a pull request into qemqemqem/vibenight
 ```
 
 Within about five minutes the PR merges itself. New pieces jump the queue, so
 yours plays next. If a check fails, the bot comments on your PR with the
-reason; fix it and push again. Draft PRs merge too once they pass. If it isn't
-ready yet, push the branch without opening a PR, or set `enabled: false`.
+reason and how to fix it; fix it and push again to the same branch. Draft PRs
+merge too once they pass. If it isn't ready yet, push the branch without opening
+a PR, or set `enabled: false`.
+
+**No terminal?** You can do it all on github.com. Have your AI write the
+piece's files from AGENTS.md, with `author:` set to your GitHub login. Fork the
+repo, open the `library` folder in your fork, and use **Add file → Upload
+files** to drop in your piece's folder (or **Add file → Create new file** and
+type `my-thing/vibe.yaml` as the name: the slash makes the folder). Commit, then
+press **Contribute → Open pull request**. The checks run on GitHub instead of
+`npm run check`, so you won't see it on a projector until it merges.
+
+**Coming back often?** Ask for edit access and you can push branches straight
+to this repo, no fork needed. At the bottom of the phone page, tap **✍️ Want to
+make pieces? Ask for edit access on GitHub** (or open
+[the form](https://github.com/qemqemqem/vibenight/issues/new?template=access-request.yml)).
+Once Andrew adds you, accept GitHub's emailed invitation. From then on, step 1
+can be a plain `git clone https://github.com/qemqemqem/vibenight`.
 
 ### The rules
 
 - **Stay in your folder.** Only touch `library/<your-thing>/`. Everything else is the engine.
+- **Sign it.** `author:` in your `vibe.yaml` is your GitHub login, the account
+  that opens the PR. `npm run new` fills it in.
 - **Your piece is yours.** Only you can change it, unless you list friends under
   `editors:` in its `vibe.yaml`, or write `editors: anyone` to make it free for
   anyone to edit. Want to riff on someone else's piece? Copy it into a new

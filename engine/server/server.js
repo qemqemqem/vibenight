@@ -43,8 +43,8 @@ export function loadAdminKey(dataDir) {
   return key;
 }
 
-// The GitHub repo behind this server, for the edit-access links (the phone's
-// "ask for edit access" and the projector's 🔑). `configured` is REPO_URL: it wins,
+// The GitHub repo behind this server, for the phone's "ask for edit access" link and
+// the projector's 🔑 and "Contribute on GitHub!". `configured` is REPO_URL: it wins,
 // and empty turns them off. Otherwise it's the checkout's origin (ssh or https form).
 // null (not on GitHub) hides them.
 export function repoUrlOf(configured, dir) {
@@ -73,7 +73,7 @@ export function createVibeServer(opts = {}) {
   };
   config.adminKey ??= loadAdminKey(config.dataDir);
   const repoUrl = repoUrlOf(config.repoUrl, path.join(ENGINE, '..'));
-  if (config.repoUrl && !repoUrl) config.log(`REPO_URL isn't a GitHub repo (${config.repoUrl}): no edit-access link or 🔑 button`);
+  if (config.repoUrl && !repoUrl) config.log(`REPO_URL isn't a GitHub repo (${config.repoUrl}): no edit-access or "Contribute on GitHub!" link, no 🔑 button`);
 
   const stats = new Stats(config.statsFile === null ? null : path.join(config.dataDir, 'stats.json'));
   // Saved live settings, then command-line/dev overrides on top.

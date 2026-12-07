@@ -146,7 +146,7 @@ export async function screenshot(h) {
 // What to do about each kind of failure, in plain words (the PR comment shows these).
 const FIXES = [
   [/never loaded the vibenight SDK/, 'Your entry page has to load the SDK: `import vn from \'/sdk/vibenight.js\'` in a module script.'],
-  [/never called vn\.ready|never started playing/, 'Call `vn.ready()` once your piece has set itself up. The engine gives up after 20 s, so load heavy things quickly or after it.'],
+  [/never called vn\.ready|never started playing/, 'Call `vn.ready()` once your piece has set itself up. The engine gives up after 45 s, so keep the setup before it short.'],
   [/stopped responding|frozen/, 'Something blocked the page for 8 s (a long loop, or loading everything synchronously). Split the work up, or move it to a worker.'],
   [/looks blank/, 'The screenshot about 6 s in was one flat colour. Draw something from the start. CI\'s browser has no GPU, so WebGL runs slowly in software there: make sure it still draws.'],
   [/uncaught error|crashed|projector:|phone |controller \(/, 'Your code threw an error; the message above says what. Run it with `npm run dev -- <slug>` and watch the browser console.'],

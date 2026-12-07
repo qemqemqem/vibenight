@@ -12,10 +12,14 @@ name: vibe-gate
 # Results are commit statuses on the PR head, which branch protection requires:
 #   vibenight/policy   ownership, vibe.yaml, folder rules, safety checks (engine/ci/policy-core.js, scan-core.js)
 #   vibenight/smoke    loads in a real projector page without crashing (engine/ci/smoke.js)
+#
+# A maintainer adding the `safety-ok` label (or taking it off) reruns the gate, so
+# that a safety-check false positive can merge (engine/ci/policy-core.js). Other
+# labels, and labels on closed PRs, start a run that skips straight away.
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
 
 permissions:
   contents: write
@@ -23,11 +27,16 @@ permissions:
   statuses: write
 
 concurrency:
-  group: vibe-gate-${{ github.event.pull_request.number }}
+  # One gate run per PR: a newer one cancels the older. A run that skips (see the
+  # job's `if`) gets a group of its own, so it never cancels a real one.
+  group: ${{ format('vibe-gate-{0}{1}', github.event.pull_request.number, (github.event.pull_request.state != 'open' || ((github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'safety-ok')) && format('-skip-{0}', github.run_id) || '') }}
   cancel-in-progress: true
 
 jobs:
   gate:
+    if: >-
+      github.event.pull_request.state == 'open' &&
+      ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'safety-ok')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -68,6 +77,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_LABEL: ${{ github.event.label.name }}
+          EVENT_SENDER: ${{ github.event.sender.login }}
         run: |
           eval "$RETRY"
           # The PR's commit as git objects only (nothing checked out): policy.js reads
@@ -80,7 +92,7 @@ jobs:
             echo "automerge=$(jq -r .autoMerge policy.json)"
             echo "slugs=$(jq -r '.slugs | join(" ")' policy.json)"
           } >> "$GITHUB_OUTPUT"
-          if [ "$(jq -r .ok policy.json)" = true ]; then state=success; desc="Follows the rules"; else state=failure; desc="$(jq -r '.errors[0]' policy.json | cut -c1-130)"; fi
+          if [ "$(jq -r .ok policy.json)" = true ]; then state=success; desc="Follows the rules"; else state=failure; desc="$(jq -r .summary policy.json | cut -c1-130)"; fi
           retry gh api "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context=vibenight/policy \
             -f description="$desc" -f target_url="$RUN_URL" > /dev/null
 
@@ -179,6 +191,8 @@ jobs:
             fi
             echo
             echo "[Run details and screenshots]($RUN_URL)"
+            # the safety check's warnings: one collapsed section, last
+            if [ -s safety-notes.md ]; then echo; cat safety-notes.md; fi
           } > comment.md
           eval "$RETRY"
           gh pr comment "$PR" --repo "$REPO" --body-file comment.md --edit-last 2>/dev/null \

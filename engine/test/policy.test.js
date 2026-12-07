@@ -125,18 +125,78 @@ test('MAINTAINERS parsing ignores comments and @', () => {
   assert.deepEqual(parseMaintainers('# who\n@QemQemQem\nfriend # deputy\n\n'), ['qemqemqem', 'friend']);
 });
 
-test('safety checks: a miner in a changed file fails, with where, what and how to appeal', () => {
+test('safety checks: a miner in a changed file fails, with where and what', () => {
   const r = run({ contents: { 'library/ants/index.html': '<script>\nconst pool = "stratum+tcp://pool.example:3333";\n</script>' } });
   assert.ok(!r.ok && !r.autoMerge);
-  assert.ok(r.errors.some(e => e.startsWith('`library/ants/index.html:2` looks like a cryptocurrency miner')));
-  assert.ok(r.notes.some(n => n.includes('a maintainer can merge it by hand')));
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.blocks.map(f => [f.rule, f.path, f.line, f.excerpt]), [['miner', 'library/ants/index.html', 2, 'const pool = "stratum+tcp://pool.example:3333";']]);
 });
 
-test('safety checks: warnings are notes and do not block', () => {
-  const r = run({ contents: { 'library/ants/index.html': '<script>navigator.serviceWorker.register("sw.js")</script>' } });
+test('safety checks: warnings never block', () => {
+  const r = run({ contents: { 'library/ants/index.html': '<script>navigator.serviceWorker.register("sw.js")</script><input type="password">' } });
   assert.ok(r.ok && r.autoMerge);
-  assert.ok(r.notes.some(n => n.includes('service worker')));
-  assert.ok(!r.notes.some(n => n.includes('merge it by hand')));
+  assert.deepEqual(r.blocks, []);
+  assert.deepEqual(r.warns.map(f => f.rule).sort(), ['password-field', 'service-worker']);
+  assert.deepEqual(r.notes, []);
+});
+
+const MINER = { 'library/ants/index.html': '<script>const pool = "stratum+tcp://pool.example:3333";</script>' };
+
+test('safety-ok from a maintainer turns blocks into warnings, so the PR merges', () => {
+  const r = run({ contents: MINER, safetyLabel: { by: 'Boss' } });
+  assert.ok(r.ok && r.autoMerge, r.errors.join('\n'));
+  assert.deepEqual(r.blocks, []);
+  assert.deepEqual(r.warns.map(f => [f.rule, f.level, f.approved]), [['miner', 'warn', true]]);
+  assert.equal(r.approvedBy, 'Boss');
+  assert.ok(r.notes.some(n => n.includes('approved by Boss, a maintainer')));
+});
+
+test('safety-ok added by someone who is not a maintainer approves nothing', () => {
+  const r = run({ contents: MINER, safetyLabel: { by: 'alice' } });
+  assert.ok(!r.ok && !r.autoMerge);
+  assert.equal(r.blocks.length, 1);
+  assert.equal(r.approvedBy, null);
+  assert.ok(r.notes.some(n => n.includes("added by alice, who isn't in .github/MAINTAINERS")));
+  assert.ok(!run({ contents: MINER, safetyLabel: { by: null } }).ok);
+});
+
+test('safety-ok waives the safety check and nothing else', () => {
+  const label = { contents: MINER, safetyLabel: { by: 'boss' } };
+  const cases = {
+    'engine files': { files: [{ filename: 'engine/server/hub.js', status: 'modified' }, { filename: 'library/ants/index.html', status: 'added' }, { filename: 'library/ants/vibe.yaml', status: 'added' }] },
+    'author': { head: { ants: yaml('bob') } },
+    'ownership': { author: 'mallory', base: { ants: yaml('alice') } },
+    'size': { tree: [blob('library/ants/index.html'), blob('library/ants/vibe.yaml'), blob('library/ants/huge.bin', 26 * 1024 * 1024)] },
+    'symlinks': { tree: [blob('library/ants/index.html'), blob('library/ants/vibe.yaml'), { path: 'library/ants/link', mode: '120000', type: 'blob', size: 10 }] },
+    'file count': { totalFiles: 3001 },
+    'vibe.yaml size': { head: { ants: yaml('alice', `notes: "${'x'.repeat(70 * 1024)}"\n`) } },
+    'control characters': {
+      files: [{ filename: 'library/ants/index.html', status: 'added' }, { filename: 'library/ants/vibe.yaml', status: 'added' }, { filename: 'library/ants/a\nb.js', status: 'added' }],
+      tree: [blob('library/ants/index.html'), blob('library/ants/vibe.yaml'), blob('library/ants/a\nb.js')],
+    },
+  };
+  for (const [what, over] of Object.entries(cases)) {
+    const r = run({ ...label, ...over });
+    assert.ok(!r.ok && !r.autoMerge, what);
+    assert.ok(r.errors.length > 0, what);
+    assert.deepEqual(r.blocks, [], `${what}: the label still approves the safety findings`);
+  }
+});
+
+test('safety-ok on a PR with nothing flagged changes nothing', () => {
+  const r = run({ safetyLabel: { by: 'boss' } });
+  assert.ok(r.ok && r.autoMerge);
+  assert.deepEqual(r.notes, []);
+  assert.deepEqual(r.warns, []);
+});
+
+test('a control character in a file name is a policy error', () => {
+  const r = run({
+    files: [{ filename: 'library/ants/index.html', status: 'added' }, { filename: 'library/ants/vibe.yaml', status: 'added' }, { filename: 'library/ants/a\nb.js', status: 'added' }],
+    tree: [blob('library/ants/index.html'), blob('library/ants/vibe.yaml'), blob('library/ants/a\nb.js')],
+  });
+  assert.ok(!r.ok);
+  assert.ok(r.errors.some(e => e.startsWith('"library/ants/a\\nb.js": file names can\'t contain control characters')), r.errors.join('\n'));
 });
 
 test('safety checks: removed files and engine files are not scanned', () => {

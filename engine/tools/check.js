@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { evaluatePolicy, parseMaintainers } from '../ci/policy-core.js';
-import { isScannable } from '../ci/scan-core.js';
+import { isScannable, formatBlocksText, describe } from '../ci/scan-core.js';
 import { smoke } from '../ci/smoke.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -69,8 +69,14 @@ for (const slug of slugs) {
     contents,
   });
   if (r.ok) console.log(`✅ library/${slug}: folder, vibe.yaml and safety checks look good${login ? ` (as @${login})` : ''}`);
-  else { ok = false; console.log(`❌ library/${slug}:\n${r.errors.map(e => `   - ${e}`).join('\n')}`); }
+  else {
+    ok = false;
+    console.log(`❌ library/${slug}:`);
+    if (r.blocks.length) console.log(formatBlocksText(r.blocks));
+    for (const e of r.errors) console.log(`   - ${e}`);
+  }
   for (const n of r.notes) console.log(`   ⚠ ${n}`);
+  for (const w of r.warns) console.log(`   ℹ ${describe(w, { plain: true })} (A note: it doesn't block anything.)`);
 }
 
 const shots = path.join(ROOT, '.data', 'shots');

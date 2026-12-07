@@ -17,7 +17,7 @@ import { Director } from './director.js';
 import { Hub } from './hub.js';
 import { Stats } from './stats.js';
 import { scanLibrary } from './library.js';
-import { serveFile } from './static.js';
+import { serveFile, streamFile } from './static.js';
 import { validateSettings, SETTINGS } from './settings.js';
 import { createPieceLog, githubUrl } from './piecelog.js';
 import { resolvePieceFile, needsCompile, compile, withImportMap } from './pieces.js';
@@ -180,10 +180,24 @@ export function createVibeServer(opts = {}) {
     else socket.destroy();
   });
 
+  // All pieces share this origin, so nothing one piece does here may outlive it or
+  // reach the others. Browsers mark service worker script fetches with
+  // `Service-Worker: script`; refusing them means no piece can install a worker
+  // that intercepts its folder after it's fixed or removed.
+  const piecesHeaders = {
+    'Access-Control-Allow-Origin': '*',
+    'Cross-Origin-Resource-Policy': 'cross-origin',
+    // No passkeys, sign-in or payment prompts from piece pages, even opened directly:
+    // a page on a limitcycle.ai subdomain could otherwise ask for a limitcycle.ai passkey.
+    'Permissions-Policy': 'publickey-credentials-get=(), publickey-credentials-create=(), identity-credentials-get=(), otp-credentials=(), payment=()',
+  };
   const piecesServer = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
-    const headers = { 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' };
+    if (req.headers['service-worker']) {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      return res.end('service workers are not allowed on the pieces origin');
+    }
     // Piece pages get the import map; .ts/.tsx/.jsx are compiled; extensionless imports resolve.
     if (p.startsWith('/library/')) {
       const rel = p.slice('/library/'.length) + (p.endsWith('/') ? 'index.html' : '');
@@ -192,7 +206,7 @@ export function createVibeServer(opts = {}) {
         try {
           const html = file.endsWith('.html');
           const body = html ? withImportMap(fs.readFileSync(file, 'utf8')) : await compile(file);
-          res.writeHead(200, { ...headers, 'Content-Type': html ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+          res.writeHead(200, { ...piecesHeaders, 'Content-Type': html ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
           return res.end(req.method === 'HEAD' ? undefined : body);
         } catch (e) {
           res.writeHead(500, { 'Content-Type': 'text/plain' });
@@ -201,8 +215,8 @@ export function createVibeServer(opts = {}) {
       }
       if (file && !path.extname(p)) {
         // an extensionless import that resolved to a .js/.mjs file
-        res.writeHead(200, { ...headers, 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
-        return fs.createReadStream(file).pipe(res);
+        res.writeHead(200, { ...piecesHeaders, 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return streamFile(file, res);
       }
     }
     const mounts = [
@@ -211,7 +225,7 @@ export function createVibeServer(opts = {}) {
       ['/vendor/', path.join(ENGINE, 'vendor')],
     ];
     for (const [prefix, root] of mounts) {
-      if (p.startsWith(prefix) && serveFile(req, res, root, p.slice(prefix.length), headers)) return;
+      if (p.startsWith(prefix) && serveFile(req, res, root, p.slice(prefix.length), piecesHeaders)) return;
     }
     if (p === '/' || p === '/library/' || p === '/library') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });

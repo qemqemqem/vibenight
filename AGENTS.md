@@ -493,6 +493,17 @@ Your controller page lives for the whole play: "← Remote" only hides it, and
 - A new piece's `author` is the PR author.
 - An existing piece is changed only by its author or `editors`, and only the author changes `author`/`editors`.
 - `vibe.yaml` is valid, the entry file (and controller page) exist, and the size limits hold.
+- The changed pages and scripts pass a few safety checks (engine/ci/scan-core.js), which refuse
+  the openly malicious:
+  - crypto-miners;
+  - password or card fields, passkey or crypto-wallet requests, and forms that post to other sites;
+  - cookies set with `domain=`;
+  - navigating the page around the piece (`top.location = …`);
+  - running encoded strings (`eval(atob(…))`).
+
+  Service workers, obfuscated code and links that send the frame to another site
+  only get a note: the pieces server refuses service workers anyway. If a check
+  is wrong about your piece, say so on the PR: a maintainer can merge it by hand.
 
 `vibenight/smoke` (engine/ci/smoke.js): loads the piece in a headless projector
 page with fake phones mashing buttons (and sending the odd reaction) for about

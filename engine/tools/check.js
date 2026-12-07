@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { evaluatePolicy, parseMaintainers } from '../ci/policy-core.js';
+import { isScannable } from '../ci/scan-core.js';
 import { smoke } from '../ci/smoke.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -56,6 +57,8 @@ for (const slug of slugs) {
   const yamlPath = path.join(dir, 'vibe.yaml');
   const head = { [slug]: fs.existsSync(yamlPath) ? fs.readFileSync(yamlPath, 'utf8') : null };
   const author = login ?? (head[slug]?.match(/^author:\s*(\S+)/m)?.[1] ?? 'unknown');
+  const contents = {};
+  for (const t of tree) if (t.mode !== '120000' && isScannable(t.path)) contents[t.path] = fs.readFileSync(path.join(ROOT, t.path));
   const r = evaluatePolicy({
     author,
     maintainers: parseMaintainers(fs.existsSync(path.join(ROOT, '.github/MAINTAINERS')) ? fs.readFileSync(path.join(ROOT, '.github/MAINTAINERS'), 'utf8') : ''),
@@ -63,9 +66,11 @@ for (const slug of slugs) {
     base: { [slug]: onMain(slug) },
     head,
     tree,
+    contents,
   });
-  if (r.ok) console.log(`✅ library/${slug}: folder and vibe.yaml look good${login ? ` (as @${login})` : ''}`);
+  if (r.ok) console.log(`✅ library/${slug}: folder, vibe.yaml and safety checks look good${login ? ` (as @${login})` : ''}`);
   else { ok = false; console.log(`❌ library/${slug}:\n${r.errors.map(e => `   - ${e}`).join('\n')}`); }
+  for (const n of r.notes) console.log(`   ⚠ ${n}`);
 }
 
 const shots = path.join(ROOT, '.data', 'shots');

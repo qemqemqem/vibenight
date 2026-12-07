@@ -7,9 +7,12 @@
 //  4. An existing piece may be changed only by its author, its editors, or anyone if editors has "*".
 //     Only the author may change `author` or `editors`.
 //  5. Size limits; no symlinks or submodules.
+//  6. Safety checks on the changed files (engine/ci/scan-core.js): no miners,
+//     phishing, parent-domain cookies, frame escapes or eval'd encoded code.
 //
 // Maintainers may do anything, but their engine PRs are not auto-merged.
 import { parseManifest, canEdit, SLUG_RE } from '../server/manifest.js';
+import { scanFiles, describe, APPEAL } from './scan-core.js';
 
 export const LIMITS = {
   fileBytes: 25 * 1024 * 1024,     // a wasm build or game-engine export fits
@@ -34,10 +37,16 @@ export function parseMaintainers(text) {
  * @param {Record<string,string|null>} a.base  vibe.yaml text per slug on the base branch (null = absent)
  * @param {Record<string,string|null>} a.head  vibe.yaml text per slug on the PR head (null = absent)
  * @param {{path:string,mode:string,type:string,size?:number}[]} a.tree  PR head tree (recursive)
+ * @param {Record<string,string|Buffer>} [a.contents]  changed pages and scripts at the PR head, for the safety checks
+ * @param {number} [a.totalFiles]  how many files the PR changes (GitHub lists at most 3000)
  */
-export function evaluatePolicy({ author, maintainers, files, base, head, tree }) {
+export function evaluatePolicy({ author, maintainers, files, base, head, tree, contents = {}, totalFiles }) {
   const errors = [];
   const notes = [];
+  if (totalFiles != null && totalFiles > files.length) {
+    // files GitHub didn't list can't be checked, so they could be anything
+    errors.push(`This PR changes ${totalFiles} files, but only ${files.length} could be listed to check. Split it into smaller PRs.`);
+  }
   const who = author.toLowerCase();
   const maintainer = maintainers.includes(who);
   const slugs = new Set();
@@ -126,6 +135,13 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree })
 
   if (slugs.size === 0 && !engine) errors.push('This PR changes no files.');
 
+  // safety checks on what the PR adds or changes inside pieces
+  const changed = files.filter(f => f.status !== 'removed' && SLUG_RE.test(slugOf(f.filename) ?? ''));
+  const scan = scanFiles(changed.map(f => ({ path: f.filename, data: contents[f.filename] })));
+  errors.push(...capped(scan.blocks.map(describe)));
+  notes.push(...capped(scan.warns.map(describe)));
+  if (scan.blocks.length) notes.push(APPEAL);
+
   return {
     ok: errors.length === 0,
     errors,
@@ -138,3 +154,4 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree })
 }
 
 const mb = n => `${(n / 1024 / 1024).toFixed(1)} MB`;
+const capped = (xs, n = 10) => (xs.length > n ? [...xs.slice(0, n), `…and ${xs.length - n} more like these.`] : xs);

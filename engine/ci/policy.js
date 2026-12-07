@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 // CI: decide whether a PR follows the rules. Runs from the BASE branch checkout
-// (pull_request_target), reads the PR only through the GitHub API, and never
-// executes anything from it.
+// (pull_request_target), reads the PR through the GitHub API and, for the safety
+// checks, reads its changed pages and scripts as data from the fetched PR commit
+// (git cat-file). It never checks the PR out here or executes anything from it.
 //
 // env: GITHUB_REPOSITORY, PR_NUMBER, GH_TOKEN
+// in:  the PR head fetched to refs/remotes/pr/head (the workflow does this first)
 // out: policy.json (machine-readable) and policy.md (report)
 import fs from 'node:fs';
-import { evaluatePolicy, parseMaintainers } from './policy-core.js';
+import { execFileSync } from 'node:child_process';
+import { evaluatePolicy, parseMaintainers, slugOf, LIMITS } from './policy-core.js';
+import { isScannable } from './scan-core.js';
+import { SLUG_RE } from '../server/manifest.js';
 
 const repo = process.env.GITHUB_REPOSITORY;
 const prNumber = process.env.PR_NUMBER;
@@ -72,8 +77,41 @@ for (const slug of slugs) {
   tree.push(...await pieceTree(slug));
 }
 
+// The changed pages and scripts, for the safety checks: plain files only, within
+// the size limit (bigger ones fail the policy anyway), read in one git call.
+function readChanged() {
+  const blobs = new Map(tree.filter(e => e.type === 'blob' && e.mode !== '120000').map(e => [e.path, e]));
+  const paths = files
+    .filter(f => f.status !== 'removed' && SLUG_RE.test(slugOf(f.filename) ?? '') && isScannable(f.filename))
+    .map(f => f.filename)
+    .filter(p => blobs.has(p) && blobs.get(p).size <= LIMITS.fileBytes && !/[\x00-\x1f\x7f]/.test(p));
+  if (!paths.length) return {};
+  const fetched = execFileSync('git', ['rev-parse', 'refs/remotes/pr/head'], { encoding: 'utf8' }).trim();
+  if (fetched !== headSha) throw new Error(`the fetched PR head ${fetched} isn't the PR's head ${headSha} (pushed again? the newer run checks it)`);
+  const out = execFileSync('git', ['cat-file', '--batch'], {
+    input: paths.map(p => `${headSha}:${p}`).join('\n') + '\n',
+    maxBuffer: 1024 * 1024 * 1024,
+  });
+  const contents = {};
+  let at = 0;
+  for (const p of paths) {
+    const nl = out.indexOf(10, at);
+    const header = out.toString('utf8', at, nl);
+    const m = /^[0-9a-f]+ blob (\d+)$/.exec(header);
+    if (!m) throw new Error(`git cat-file: ${header} (${p})`);
+    const size = Number(m[1]);
+    contents[p] = out.subarray(nl + 1, nl + 1 + size);
+    at = nl + 1 + size + 1;
+  }
+  return contents;
+}
+
 const maintainers = parseMaintainers(fs.existsSync('.github/MAINTAINERS') ? fs.readFileSync('.github/MAINTAINERS', 'utf8') : '');
-const result = evaluatePolicy({ author, maintainers, files, base, head, tree });
+const t0 = performance.now();
+const contents = readChanged();
+const result = evaluatePolicy({ author, maintainers, files, base, head, tree, contents, totalFiles: pr.changed_files });
+const scanned = Object.values(contents);
+console.error(`safety checks: ${scanned.length} file(s), ${(scanned.reduce((n, b) => n + b.length, 0) / 1024).toFixed(0)} KB, read and checked in ${(performance.now() - t0).toFixed(0)} ms`);
 
 fs.writeFileSync('policy.json', JSON.stringify({ ...result, author, headSha, baseSha, draft: pr.draft }, null, 2));
 

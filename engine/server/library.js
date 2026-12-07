@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { parseManifest, SLUG_RE } from './manifest.js';
+import { parseManifest, SLUG_RE, MAX_MANIFEST_BYTES } from './manifest.js';
 
 const MAX_FILES = 3000;
+
+const lstat = p => { try { return fs.lstatSync(p); } catch { return null; } };
 
 const builtCache = new Map(); // `${root}@${version}` → ms
 
@@ -47,8 +49,13 @@ export function scanLibrary(dir) {
     let manifest = null;
     if (!SLUG_RE.test(slug)) errors.push(`folder name "${slug}" must be lowercase letters, digits and dashes`);
     const yamlPath = path.join(root, 'vibe.yaml');
-    if (!fs.existsSync(yamlPath)) {
+    const yamlStat = lstat(yamlPath);
+    if (!yamlStat) {
       errors.push('missing vibe.yaml');
+    } else if (!yamlStat.isFile()) {
+      errors.push('vibe.yaml must be a plain file (not a symlink or folder)');
+    } else if (yamlStat.size > MAX_MANIFEST_BYTES) {
+      errors.push(`vibe.yaml is over ${MAX_MANIFEST_BYTES / 1024} KB`);
     } else {
       const parsed = parseManifest(fs.readFileSync(yamlPath, 'utf8'));
       errors.push(...parsed.errors);

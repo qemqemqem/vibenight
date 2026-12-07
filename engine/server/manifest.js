@@ -29,10 +29,16 @@ const LIMITS = {
   self: { min: 20, max: 600, default: 300 },
 };
 
+// vibe.yaml is a few lines; the server re-reads every one each scan, so a huge one is refused.
+export const MAX_MANIFEST_BYTES = 64 * 1024;
+
 export function parseManifest(text) {
+  if (text.length > MAX_MANIFEST_BYTES) {
+    return { manifest: null, errors: [`vibe.yaml is over ${MAX_MANIFEST_BYTES / 1024} KB; it only needs a few lines`] };
+  }
   let raw;
   try {
-    raw = YAML.parse(text);
+    raw = YAML.parse(text);   // the yaml package refuses alias bombs (maxAliasCount)
   } catch (e) {
     return { manifest: null, errors: [yamlError(text, e)] };
   }

@@ -50,7 +50,10 @@ export const IMPORT_MAP = {
 const LOADERS = { '.ts': 'ts', '.mts': 'ts', '.tsx': 'tsx', '.jsx': 'jsx' };
 const RESOLVE_EXTS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '/index.js'];
 const MAX_COMPILE_BYTES = 5 * 1024 * 1024;
+const COMPILE_TIMEOUT_MS = 10_000;
+const CACHE_BYTES = 64 * 1024 * 1024;   // compiled output kept in memory, all files together
 const cache = new Map(); // file → { key, code }
+let cachedBytes = 0;
 
 // Map a URL path under the library to a file, resolving extensionless imports.
 // Returns null when nothing matches (the caller falls back to plain static serving).
@@ -86,44 +89,84 @@ export async function compile(file) {
   if (st.size > MAX_COMPILE_BYTES) {
     code = `throw new Error(${JSON.stringify(`${path.basename(file)} is too big to compile on the fly (${Math.round(st.size / 1024)} KB); commit built JavaScript instead`)});`;
   } else {
+    let timer;
     try {
-      const out = await transform(fs.readFileSync(file, 'utf8'), {
-        loader: LOADERS[path.extname(file).toLowerCase()],
-        format: 'esm',
-        target: 'es2022',
-        jsx: 'automatic',
-        jsxImportSource: 'react',   // `/** @jsxImportSource preact */` in a file switches it
-        sourcemap: 'inline',
-        sourcefile: path.basename(file),
-      });
+      const out = await Promise.race([
+        transform(fs.readFileSync(file, 'utf8'), {
+          loader: LOADERS[path.extname(file).toLowerCase()],
+          format: 'esm',
+          target: 'es2022',
+          jsx: 'automatic',
+          jsxImportSource: 'react',   // `/** @jsxImportSource preact */` in a file switches it
+          sourcemap: 'inline',
+          sourcefile: path.basename(file),
+        }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`took over ${COMPILE_TIMEOUT_MS / 1000} s to compile; commit built JavaScript instead`)), COMPILE_TIMEOUT_MS); }),
+      ]);
       code = out.code;
     } catch (e) {
       const msg = (e.errors ?? []).map(x => `${x.location ? `${path.basename(file)}:${x.location.line}:${x.location.column} ` : ''}${x.text}`).join('\n') || e.message;
       code = `throw new Error(${JSON.stringify(`TypeScript/JSX error:\n${msg}`)});`;
+    } finally {
+      clearTimeout(timer);
     }
   }
+  // Cached even when it failed or timed out, so a hostile file costs one compile per change.
+  const old = cache.get(file);
+  if (old) { cachedBytes -= old.code.length; cache.delete(file); }
   cache.set(file, { key, code });
-  if (cache.size > 500) cache.delete(cache.keys().next().value);
+  cachedBytes += code.length;
+  while (cache.size > 500 || cachedBytes > CACHE_BYTES) {
+    const [oldest, entry] = cache.entries().next().value;
+    if (oldest === file) break;
+    cache.delete(oldest);
+    cachedBytes -= entry.code.length;
+  }
   return code;
 }
 
 // Add our import map to a piece's HTML page, merging with one it already has
 // (the piece's entries win).
+//
+// This runs on the server's only thread for every page request, so it finds tags
+// in linear time: a regex like /<head[^>]*>/ goes quadratic on a page full of
+// unclosed `<head` and would freeze the whole party.
 export function withImportMap(html) {
   const ours = IMPORT_MAP.imports;
-  const re = /<script\s+type=["']importmap["'][^>]*>([\s\S]*?)<\/script>/i;
-  const m = re.exec(html);
-  if (m) {
+  const map = findImportMap(html);
+  if (map) {
     try {
-      const theirs = JSON.parse(m[1]);
+      const theirs = JSON.parse(map.body);
       const merged = { ...theirs, imports: { ...ours, ...(theirs.imports ?? {}) } };
-      return html.replace(re, `<script type="importmap">${JSON.stringify(merged)}</script>`);
+      return `${html.slice(0, map.start)}<script type="importmap">${JSON.stringify(merged)}</script>${html.slice(map.end)}`;
     } catch {
       return html;   // their map doesn't parse: leave the page alone
     }
   }
   const tag = `<script type="importmap">${JSON.stringify(IMPORT_MAP)}</script>`;
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, h => `${h}\n${tag}`);
-  if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, h => `${h}\n${tag}`);
+  const head = endOfTag(html, 'head');
+  const at = head >= 0 ? head : endOfTag(html, 'html');
+  if (at >= 0) return `${html.slice(0, at)}\n${tag}${html.slice(at)}`;
   return `${tag}\n${html}`;
+}
+
+// The first `<script type="importmap" …>…</script>`: where it starts and ends, and its JSON.
+function findImportMap(html) {
+  const open = /<script\s+type=["']importmap["']/i.exec(html);
+  if (!open) return null;
+  const tagEnd = html.indexOf('>', open.index + open[0].length);
+  if (tagEnd < 0) return null;
+  const close = /<\/script>/gi;
+  close.lastIndex = tagEnd + 1;
+  const c = close.exec(html);
+  if (!c) return null;
+  return { start: open.index, end: c.index + c[0].length, body: html.slice(tagEnd + 1, c.index) };
+}
+
+// Just past the first `<name …>` tag, or -1. If that tag never closes, no later one can.
+function endOfTag(html, name) {
+  const m = new RegExp(`<${name}(?=[\\s>/])`, 'i').exec(html);
+  if (!m) return -1;
+  const end = html.indexOf('>', m.index);
+  return end < 0 ? -1 : end + 1;
 }

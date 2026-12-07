@@ -915,7 +915,14 @@ function sanitizeResult(result) {
   if (Array.isArray(result.scores)) {
     out.scores = result.scores.slice(0, 16)
       .filter(s => s && typeof s.name === 'string')
-      .map(s => ({ name: s.name.slice(0, 20), score: typeof s.score === 'number' ? s.score : String(s.score ?? '').slice(0, 20), color: typeof s.color === 'string' ? s.color.slice(0, 20) : undefined }));
+      .map(s => ({ name: s.name.slice(0, 20), score: typeof s.score === 'number' ? s.score : String(s.score ?? '').slice(0, 20), color: cssColor(s.color) }));
   }
   return Object.keys(out).length ? out : null;
+}
+
+// A score's colour goes into a style attribute on the projector page, so only
+// plain colours pass: #rgb(a), a colour name, or rgb()/hsl() with numbers.
+export function cssColor(c) {
+  if (typeof c !== 'string' || c.length > 40) return undefined;
+  return /^(?:#[0-9a-f]{3,8}|[a-z]{3,20}|(?:rgb|hsl)a?\([\d\s.,%/+-]{1,30}\))$/i.test(c.trim()) ? c.trim() : undefined;
 }

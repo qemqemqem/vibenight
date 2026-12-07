@@ -32,10 +32,11 @@
       <button id="join" class="primary hidden">Join</button>
     </div>
 
+    <!-- ratings are reactions too: each tap floats on the big screen, and the latest one is your rating -->
     <div class="row rate">
-      <button data-rate="fire">😍 <small>Love</small></button>
-      <button data-rate="up">👍 <small>Like</small></button>
-      <button data-rate="down">👎 <small>Meh</small></button>
+      <button data-react="😍" data-rate="fire">😍 <small>Love</small></button>
+      <button data-react="👍" data-rate="up">👍 <small>Like</small></button>
+      <button data-react="👎" data-rate="down">👎 <small>Meh</small></button>
     </div>
     <div class="row">
       <button id="skip">⏭ Skip <span class="count" id="skip-count"></span></button>

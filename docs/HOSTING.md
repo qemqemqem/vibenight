@@ -180,8 +180,14 @@ of time, so what they see is what plays.
 1. Someone's **Play next** request, in order, one slot per phone.
 2. **Fresh** pieces: merged or updated since they last played.
 3. A weighted **shuffle** that avoids the last three pieces. The weight goes up
-   with 🔥/👍 ratings and lingers, down with 👎 and skips, and up for recently
+   with 😍/👍 ratings and lingers, down with 👎 and skips, and up for recently
    built pieces.
+
+A phone's **rating** of a play is the last of 😍 Love, 👍 Like or 👎 Meh it
+tapped during that play: one per phone per play. Those buttons are reactions
+too, so every tap floats on the screen with the sender's name, reaches the piece
+through `vn.onReact` and counts towards the piece's emoji tally, like the other
+eight emoji (each phone can send at most 4 reactions a second).
 
 Pieces needing more players than there are phones connected are skipped. A
 piece that crashes twice is benched until someone pushes a fix.
@@ -259,7 +265,11 @@ Set these as environment variables.
 
 `npm start` serves your own checkout instead, for testing local changes.
 
-Ratings and play counts are kept in `.data/stats.json`.
+Ratings, play counts and every emoji each piece has ever had are kept in
+`.data/stats.json`. The intro box shows a piece's top emoji counts
+(`🔥 212 · 😂 40 · 😍 31`), and the phones' library cards its top three. A
+stats file from before emoji were counted gets each piece's 😍 / 👍 / 👎 seeded
+from its stored ratings.
 
 ## On a real server
 

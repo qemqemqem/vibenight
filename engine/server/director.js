@@ -570,10 +570,18 @@ export class Director {
     this.changed();
   }
 
+  // A phone's rating of this play (😍 fire / 👍 up / 👎 down): one per phone, the latest wins.
   rate(phoneId, value) {
-    if (!this.play || !['fire', 'up', 'down'].includes(value)) return;
+    if (!this.play || !['fire', 'up', 'down'].includes(value) || this.play.ratings.get(phoneId) === value) return;
     this.play.ratings.set(phoneId, value);
     this.changed();
+  }
+
+  // An emoji reaction (the hub has already rate-limited it): it counts towards
+  // the pace, and towards the all-time tally of the piece on screen.
+  react(phoneId, emoji) {
+    this.noteActivity(phoneId);
+    if (this.play) this.stats?.react(this.play.slug, emoji);
   }
 
   enqueue(phoneId, slug) {
@@ -813,6 +821,7 @@ export class Director {
         },
         skippedBy: p.skippedBy,
         ratings: countRatings(p.ratings),
+        emoji: this.stats?.get(p.slug)?.emoji ?? {},   // every reaction this piece has ever had
         ready: p.ready,
         result: p.result,
         reason: p.reason,

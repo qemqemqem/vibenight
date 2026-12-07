@@ -106,7 +106,7 @@ vn.onEnd(() => {
 
 vn.onReact(emoji => {
   confettiRain(REACT_COLORS[emoji] ?? vn.palette, 24);
-  for (const k of SIDES) teams[k].cheer = Math.min(1, teams[k].cheer + 0.25);
+  if (emoji !== '👎') for (const k of SIDES) teams[k].cheer = Math.min(1, teams[k].cheer + 0.25);   // a Meh gets no cheer
   if (emoji === '🔥' || emoji === '🤯') surgeT = SURGE_TIME;
 });
 
@@ -375,7 +375,8 @@ const REACT_COLORS = {
   '🔥': ['#ff6a00', '#ffd23f', '#ff3b3b'], '😂': ['#ffd23f', '#fff3a0', '#ffffff'],
   '🤯': ['#c77dff', '#ff6bcb', '#ffd23f'], '❤️': ['#ff4f8b', '#ff9fb8', '#ffffff'],
   '👏': ['#ffd23f', '#ffffff', '#ffb347'], '😱': ['#38bdf8', '#e0f2fe', '#a5b4fc'],
-  '💀': ['#f8fafc', '#94a3b8', '#cbd5e1'],
+  '💀': ['#f8fafc', '#94a3b8', '#cbd5e1'], '😍': ['#ff4f8b', '#ffd23f', '#ff9fb8'],
+  '👍': ['#4ce08a', '#ffd23f', '#ffffff'], '👎': ['#64748b', '#94a3b8', '#475569'],
 };
 const confetti = [];   // screen pixels
 function addConfetti(x, y, vx, vy, color) {

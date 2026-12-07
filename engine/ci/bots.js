@@ -2,8 +2,7 @@
 // and engine/tools/harness.js. Each bot joins whatever is playing and behaves
 // in one of a few styles, so pieces see a realistic mix.
 import WebSocket from 'ws';
-
-export const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];
+import { REACTIONS } from '../server/hub.js';   // every emoji a phone can send, 😍 👍 👎 included
 // wiggle: smooth stick / steady d-pad turns · hold: holds a direction and A ·
 // mash: quick taps · idle: joins and does nothing · react: audience, only reactions
 export const BEHAVIOURS = ['wiggle', 'mash', 'hold', 'wiggle', 'idle'];

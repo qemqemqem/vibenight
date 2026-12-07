@@ -283,6 +283,7 @@ export function createVibeServer(opts = {}) {
     clearInterval(tickTimer);
     clearInterval(commitTimer);
     hub.close();
+    stats.flush();
     await Promise.all([mainServer, piecesServer].map(s => new Promise(r => s.close(() => r()))));
     mainServer.closeAllConnections?.();
     piecesServer.closeAllConnections?.();

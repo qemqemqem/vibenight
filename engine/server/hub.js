@@ -1,6 +1,7 @@
 // WebSocket hub: phones and projector hosts talk to the director through here.
 //
-// phone → server : hello, profile, rate, skip, linger, queue, join, leave, start, in, react, admin, rejoin
+// phone → server : hello, profile, skip, linger, queue, join, leave, start, in, react, admin, rejoin
+//                  (react 😍 / 👍 / 👎 is also the phone's rating of the piece)
 //                  (a phone the host booted is ignored until it sends rejoin)
 // host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate), skip, admin, settings,
 //                  roster { on } (the player list: pushed while it's open), boot { p }
@@ -12,7 +13,10 @@
 import { WebSocketServer } from 'ws';
 import { SETTINGS } from './settings.js';
 
-export const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];
+// The emoji a phone can send. The last three are also its rating of the piece
+// (Love / Like / Meh): they float and reach the piece like the rest.
+export const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀', '😍', '👍', '👎'];
+export const RATINGS = { '😍': 'fire', '👍': 'up', '👎': 'down' };
 const REACTS_PER_SECOND = 4;
 
 export class Hub {
@@ -112,7 +116,6 @@ export class Hub {
     if (m.t !== 'alive' || m.touch !== false) d.phoneActive(id);
     switch (m.t) {
       case 'profile': d.setProfile(id, m); break;
-      case 'rate': d.rate(id, m.v); d.noteActivity(id); break;
       case 'skip': if (m.on === false) d.unvote(id, 'skip'); else d.vote(id, 'skip'); break;
       case 'linger': d.vote(id, 'linger'); d.noteActivity(id); break;
       case 'queue': d.enqueue(id, String(m.slug)); break;
@@ -139,17 +142,19 @@ export class Hub {
           this.toHosts({ t: 'in', playId: d.play.playId, p: id, d: m.d, at: Date.now() });
         }
         break;
-      case 'react':
-        if (REACTIONS.includes(m.e)) {
-          const now = Date.now();
-          c.reacts = (c.reacts ?? []).filter(t => now - t < 1000);
-          if (c.reacts.length >= REACTS_PER_SECOND) break;
-          c.reacts.push(now);
-          d.noteActivity(id);
-          const ph = d.phones.get(id);
-          this.toHosts({ t: 'react', e: m.e, name: ph?.name ?? '', p: d.isPlayer(id) ? id : null });
-        }
+      case 'react': {
+        if (!REACTIONS.includes(m.e)) break;
+        // a rating counts even when the tap is over the rate limit: the latest one wins
+        if (RATINGS[m.e]) d.rate(id, RATINGS[m.e]);
+        const now = Date.now();
+        c.reacts = (c.reacts ?? []).filter(t => now - t < 1000);
+        if (c.reacts.length >= REACTS_PER_SECOND) break;
+        c.reacts.push(now);
+        d.react(id, m.e);
+        const ph = d.phones.get(id);
+        this.toHosts({ t: 'react', e: m.e, name: ph?.name ?? '', p: d.isPlayer(id) ? id : null });
         break;
+      }
       case 'admin':
         if (c.admin) d.admin(m.a, m.slug);
         break;

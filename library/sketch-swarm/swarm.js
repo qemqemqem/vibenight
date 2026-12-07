@@ -1030,18 +1030,22 @@ function react(k, emoji) {
       k.fire = 1.6; k.heading = a;
       break;
     }
-    case '❤️':
+    case '❤️': case '😍':   // hearts float up
       if (fx.length < 260) fx.push({ type: 'heart', x: k.x, y: k.y - k.h * sizeOf(k) / 2, vx: (rand() - 0.5) * 30, vy: -70, r: 9 * S, life: 1.6, color: '#ff6b9a' });
       k.vy -= 140 * S;
       break;
-    default:   // 👏 and anything else: a happy jump
+    case '👎':   // a phone's "Meh": everyone deflates and slumps for a moment
+      k.vx *= 0.25; k.vy = Math.max(k.vy, 0) + 160 * S;
+      k.squash = Math.max(k.squash, 0.5);
+      break;
+    default:   // 👏, 👍 and anything else: a happy jump
       k.vy = Math.min(k.vy, 0) - (300 + rand() * 160) * S;
       if (grounded(k)) k.squash = 0.4;
   }
 }
 
 vn.onReact((emoji, name, player) => {
-  if (emoji === '❤️') fallInLove(player);
+  if (emoji === '❤️') fallInLove(player);   // 😍 (the phones' Love rating) only shows hearts: no merging by accident
   if (time - lastReact < 0.12) return;
   lastReact = time;
   for (const k of creatures) if (!k.leaving && !k.gone) react(k, emoji);

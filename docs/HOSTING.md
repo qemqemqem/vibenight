@@ -39,7 +39,8 @@ The server prints its URLs:
 
 The key lives in `.data/admin-key` (or set `ADMIN_KEY`). Without it, `/host` still
 plays the show but only watches: no Pin, Skip, library, player list, settings or admin keys
-(`D` debug, `Q` QR code and `R` reload still work).
+(`D` debug, `Q` QR code and `R` reload still work; there `Q` and the **QR** button
+show or hide the code on that screen only).
 
 **Several projectors** can run at once (a second room, a TV by the bar). Each
 runs the piece with the same player input and the same random seed, so games

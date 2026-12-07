@@ -428,8 +428,15 @@ function floatReaction(e, name) {
 }
 
 // ---- QR code and the settings panel --------------------------------------------
-function qrShown() { return qrParam || !!state?.showQr; }
-function toggleQr() { net.send({ t: 'settings', patch: { showQr: !state?.showQr } }); }
+// With the key, QR flips the room's setting (every screen). A watch-only screen
+// can't change settings, so there it flips the QR code on this screen only.
+let qrLocal = null;
+function qrShown() { return qrLocal ?? (qrParam || !!state?.showQr); }
+function toggleQr() {
+  if (admin) return net.send({ t: 'settings', patch: { showQr: !state?.showQr } });
+  qrLocal = !qrShown();
+  syncControls();
+}
 function syncControls() {
   const pinned = !!state?.pinned;
   document.body.classList.toggle('pinned', pinned);

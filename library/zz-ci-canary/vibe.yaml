@@ -1,0 +1,4 @@
+title: CI canary (should be blocked)
+author: qemqemqem
+description: A test PR that the safety checks must refuse. Never merge.
+enabled: false

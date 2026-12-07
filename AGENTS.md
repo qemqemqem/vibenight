@@ -292,6 +292,9 @@ Rules of thumb:
   it in `vn.onStart`. You load hidden while the previous piece is still on
   screen, so sound at load overlaps it. After `vn.onEnd` you stay alive until
   the next piece is ready plus about a second: fade or stop your sound there.
+  A projector can be muted (🔇): the SDK then suspends your page's
+  AudioContexts and mutes its media elements, so don't time gameplay by
+  `audioCtx.currentTime`, which stops while muted.
 - **Look good at 6 seconds.** CI's screenshot, which becomes your default
   thumbnail, is taken about 6 s in. Slow-growing pieces should start with something on screen.
 - **No players is normal.** Look good with zero players (attract mode), and

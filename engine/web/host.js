@@ -28,6 +28,7 @@ let joinUrl = '';
 let piecesOrigin = '';
 let primary = false;  // the lead projector reports results and errors (every screen shows the piece)
 let admin = false;    // opened with the admin key: host controls. Without it the screen only watches.
+let muted = localStorage.getItem('vn-muted') === '1';   // this screen's 🔇 (any screen, kept across reloads)
 let started = false;
 let skipVote = { playId: 0, on: false };   // this screen's own skip vote (see toggleSkip)
 let roster = null;    // the player list, sent only to admin projectors while it's open
@@ -186,7 +187,7 @@ window.addEventListener('message', ev => {
     case 'hello': {
       frame.hello = true;
       const p = state.play;
-      frame.el.contentWindow.postMessage({ vn: 1, t: 'init', phase: state.phase, players: p.players, info: pieceInfo(p) }, piecesOrigin);
+      frame.el.contentWindow.postMessage({ vn: 1, t: 'init', phase: state.phase, players: p.players, info: pieceInfo(p), muted }, piecesOrigin);
       frame.phaseSent = state.phase;
       break;
     }
@@ -403,6 +404,8 @@ function renderPace(p, now) {
     cls = speedup > 1 ? 'skip' : room >= 1.15 ? 'fast' : 'slow';
     text = `${cls === 'slow' ? '⏳' : '⏩'} ${p.rate.toFixed(1)}× · ${why.join(' + ')}`;
   }
+  // a muted screen says so here, in the engine's corner, so nobody wonders where the sound went
+  if (muted) text = text ? `🔇 · ${text}` : '🔇 muted';
   if (pace.textContent !== text) pace.textContent = text;
   pace.className = text ? cls : 'hidden';
 }
@@ -643,8 +646,27 @@ $('#hostlib-rotation').addEventListener('click', unpin);
 $('#open-master').addEventListener('click', toggleMaster);
 $('#master-close').addEventListener('click', closeMaster);
 $('#toggle-qr').addEventListener('click', toggleQr);
+$('#toggle-mute').addEventListener('click', toggleMute);
 $('#master-reset').addEventListener('click', () => net.send({ t: 'settings', patch: defaultsPatch(settingsSchema) }));
 bindSettingsForm($('#master-form'), patch => net.send({ t: 'settings', patch }));
+
+// ---- mute: this screen only --------------------------------------------------
+// Pieces play their sound inside their frame, so the SDK there does the muting:
+// every frame on screen hears about it now, and a new piece gets it in 'init'.
+function toggleMute() {
+  muted = !muted;
+  localStorage.setItem('vn-muted', muted ? '1' : '0');
+  for (const f of document.querySelectorAll('#stage iframe')) f.contentWindow?.postMessage({ vn: 1, t: 'mute', on: muted }, piecesOrigin);
+  syncMute();
+}
+function syncMute() {
+  const b = $('#toggle-mute');
+  b.textContent = muted ? '🔇' : '🔊';
+  b.title = muted ? 'This screen is muted: press to unmute (M)' : 'Mute this screen (M)';
+  b.classList.toggle('on', muted);
+  document.body.classList.toggle('muted', muted);
+}
+syncMute();
 
 // ---- start gate & keys ------------------------------------------------------
 function start() {
@@ -659,7 +681,7 @@ if (autostart) start();
 
 window.addEventListener('keydown', e => {
   if (!started || e.target.closest?.('#master input')) return;
-  if (!admin && !['d', 'q', 'r', 'Escape'].includes(e.key)) return;   // a watcher: no host controls
+  if (!admin && !['d', 'q', 'm', 'r', 'Escape'].includes(e.key)) return;   // a watcher: no host controls
   if (e.key === 'ArrowRight' || e.key === 'n') net.send({ t: 'admin', a: 'next' });
   else if (e.key === 'k') (state?.pinned ? unpin() : pinCurrent());
   else if (e.key === 'x') toggleSkip();
@@ -667,6 +689,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'p') net.send({ t: 'admin', a: 'pause' });
   else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });
   else if (e.key === 'q') toggleQr();
+  else if (e.key === 'm') toggleMute();
   else if (e.key === 's') toggleMaster();
   else if (e.key === 'l') ($('#hostlib').classList.contains('hidden') ? openHostLib() : closeHostLib());
   else if (e.key === 'u') toggleRoster();

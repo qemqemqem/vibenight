@@ -25,6 +25,56 @@ const inEngine = window.parent !== window;
 const params = new URLSearchParams(location.search);
 const playId = Number(params.get('play') ?? 0);
 
+// ---- mute: a projector's 🔇 button (that screen only) -----------------------
+// The sound plays in this frame, out of the projector's reach, so when it says
+// "mute" the SDK suspends every AudioContext the page makes (yours, Tone's,
+// Howler's) and mutes its audio/video elements. This runs before your code does,
+// so it sees the contexts you create.
+let muted = false;
+const audioContexts = new Set();
+const mutedMedia = new Set();
+function trackContext(ac) {
+  if (audioContexts.has(ac)) return;
+  audioContexts.add(ac);
+  ac.addEventListener('statechange', () => { if (muted && ac.state === 'running') ac.suspend(); });
+  if (muted) ac.suspend();
+}
+for (const name of ['AudioContext', 'webkitAudioContext']) {
+  const Orig = window[name];
+  if (typeof Orig !== 'function') continue;
+  window[name] = new Proxy(Orig, {
+    construct(target, args, newTarget) {
+      const ac = Reflect.construct(target, args, newTarget);
+      trackContext(ac);
+      return ac;
+    },
+  });
+}
+if (typeof HTMLMediaElement === 'function') {
+  const mediaPlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function (...args) {
+    if (muted && !this.muted) { this.muted = true; mutedMedia.add(this); }
+    return mediaPlay.apply(this, args);
+  };
+}
+function setMuted(on) {
+  if (on === muted) return;
+  muted = on;
+  for (const ac of audioContexts) {
+    if (ac.state === 'closed') audioContexts.delete(ac);
+    else if (on) ac.suspend();
+    else ac.resume();
+  }
+  if (on) {
+    for (const m of document.querySelectorAll('audio, video')) {
+      if (!m.muted) { m.muted = true; mutedMedia.add(m); }
+    }
+  } else {
+    for (const m of mutedMedia) m.muted = false;
+    mutedMedia.clear();
+  }
+}
+
 // Every screen projecting this play gets the same seed, so their random choices
 // match: Math.random is seeded per play, and vn.random() is a separate stream
 // for game decisions that animation code can't disturb.
@@ -102,6 +152,7 @@ window.addEventListener('message', ev => {
   switch (m.t) {
     case 'init':
       info = { ...info, ...m.info };
+      setMuted(!!m.muted);
       for (const p of m.players ?? []) addPlayer(p);
       if (m.phase === 'playing') begin();
       else phase = m.phase;
@@ -113,6 +164,7 @@ window.addEventListener('message', ev => {
       else phase = m.phase;
       break;
     case 'clock': info = { ...info, ...m.info }; break;
+    case 'mute': setMuted(!!m.on); break;
     case 'overlays':
       overlays = m.rects;
       for (const fn of overlayHandlers) { try { fn(overlays); } catch (e) { reportError(e, false); } }
@@ -241,7 +293,7 @@ let fps = 60;
 let audioOut = null;
 function audio() {
   audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  if (audioCtx.state === 'suspended' && !muted) audioCtx.resume();
   return audioCtx;
 }
 // Master bus: master gain → limiter → speakers. Connect your sounds to vn.audioOut

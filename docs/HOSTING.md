@@ -93,8 +93,8 @@ restart of the server forgets boots.
 
 **⏭ Skip on the projector** is that screen's own skip vote, counted like a
 phone's (see [Skip votes](#skip-votes)): it speeds the piece up, enough votes
-skip it, and pressing again takes it back. Each open projector has one vote,
-and closing it drops its vote. It's hidden while a piece is pinned. `→` is
+skip it, and pressing again takes it back. Each open projector has one vote
+(it shows as 📺 in the vote pill), and closing it drops its vote. It's hidden while a piece is pinned. `→` is
 still the host's instant next.
 
 **Admin phone:**
@@ -177,11 +177,30 @@ counts as one more vote. A second tap takes a vote back.
 - **Self-ending games** aren't paced by the room, but skip votes speed up
   their time cap the same way. The game's own play is untouched, so the cap
   matters only for long games; N votes still skip it at once.
-- **On screen:** the vote pill at the bottom centre shows `⏭ skip 1/3 · ⏩ faster`,
-  the pace label shows the combined speed (`⏩ 1.7× · skip votes`), and the
-  phones' Skip button shows `1/3 · faster`.
-- Pinned pieces hold their clock, so votes don't speed them up; N phone votes
-  restart a pinned piece.
+- **On screen:** the vote pill at the bottom centre says who's voting, in
+  vote order: `⏭ Skip 2/3 · Ada · Bo   ⏩ faster`.
+  - A name is in the player's colour if they're playing the current piece, and
+    white otherwise. A projector's vote shows as 📺. After three names it's `+N`.
+  - Linger votes get a pill of their own below it: `⏳ +30s · Cy` (the time
+    they've added) on a timer piece, `🔁 Again 1/3 · Cy` on a self-ending one.
+  - A taken-back vote quietly drops out.
+  - The pace label shows the combined speed (`⏩ 1.7× · skip votes`), and the
+    phones' Skip button shows `1/3 · faster`.
+- **Each new vote pops up** for about 3 s just above the pill: "Ada wants to
+  skip ⏭", "Bo wants more time ⏳", "Cy wants it again 🔁".
+  - At most three show at once, and a newer one pushes the oldest out.
+  - Taking a vote back doesn't pop, and neither does the same person voting
+    again within 10 s.
+  - Nothing pops once the piece is ending.
+- **When the votes skip a piece,** the screen says who for 5 s, over the
+  switch to the next piece: `⏭ Skipped by Ada, Bo` (after three names,
+  `+2 more`). The host's `→` isn't a vote, so it says nothing.
+- While the full-size info box (intro, lobby) is wide enough to reach the
+  pill, the pill and its pops slide right to clear it. Pieces see the pill as
+  `vn.overlays.votes`. The pops may briefly cover the piece, like reaction floats.
+- Pinned pieces hold their clock, so votes don't speed them up (the pill
+  doesn't say faster); N phone votes restart a pinned piece, and the screen
+  says `⏭ Restarted by Ada, Bo`.
 
 ## Server config
 

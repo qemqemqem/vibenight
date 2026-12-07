@@ -24,7 +24,7 @@ import { bot } from '../ci/bots.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-export const OVERLAYS_CSS = '#info,#votes,.timebar,#pace,#result,#card,#qr,#toasts,#reactions,#paused{display:none!important}';
+export const OVERLAYS_CSS = '#info,#votebox,.timebar,#pace,#result,#card,#qr,#toasts,#reactions,#paused{display:none!important}';
 export const CHROMIUM_ARGS = ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader'];
 
 export async function startHarness({

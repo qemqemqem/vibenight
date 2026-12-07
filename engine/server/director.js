@@ -312,6 +312,7 @@ export class Director {
   // Each skip vote speeds the piece up: one vote of three, at skipBoost 2, is 1.67×.
   // (For a self-ending game that shortens its time cap; its own play isn't touched.)
   skipSpeedup() {
+    if (this.pinned) return 1;   // a pinned piece holds its clock: enough votes restart it, but none speed it up
     const votes = this.play?.skip.size ?? 0;
     return 1 + this.cfg.skipBoost * Math.min(1, votes / this.votesNeeded());
   }
@@ -442,8 +443,11 @@ export class Director {
       lastInput: 0,          // last controller input from a player
       extended: 0,
       players: new Map(),
-      skip: new Set(),
+      skip: new Set(),       // voter ids (phones, or host:<n> for projectors), in vote order
       linger: new Set(),
+      voteKeys: new Map(),   // voter id → an opaque number for the screen (see voters())
+      voteSeq: 0,
+      skippedBy: null,       // who voted it off, once the skip vote passes
       ratings: new Map(),
       ready: false,
       errors: [],
@@ -512,11 +516,14 @@ export class Director {
   vote(voterId, kind) {
     const p = this.play;
     if (!p || this.phase === 'outro' || this.phase === 'idle' || this.isBooted(voterId)) return;
+    if (kind !== 'skip' && kind !== 'linger') return;
+    // the screen tells voters apart by this key: a counter for this play, never the phone id
+    if (!p.voteKeys.has(voterId)) p.voteKeys.set(voterId, ++p.voteSeq);
     if (kind === 'skip') {
       p.skip.add(voterId);
-      if (p.skip.size >= this.votesNeeded()) this.enterOutro('Skipped');
+      if (p.skip.size >= this.votesNeeded()) this.skipByVote();
       else this.retime();
-    } else if (kind === 'linger') {
+    } else {
       if (p.linger.has(voterId)) return;
       p.linger.add(voterId);
       if (p.manifest.ends === 'timer' && this.phase === 'playing') {
@@ -525,6 +532,24 @@ export class Director {
       }
       this.changed();
     }
+  }
+
+  // Enough skip votes: the piece goes, and the screen says who voted it off.
+  skipByVote() {
+    this.play.skippedBy = this.voters(this.play.skip);
+    this.enterOutro('Skipped');
+  }
+
+  // Who's voting, in vote order, for the screen: each voter's current name, their
+  // player colour if they're playing this piece (else null), and their per-play
+  // key. Never the phone id: that's what a phone logs in with.
+  voters(ids) {
+    const p = this.play;
+    return [...ids].map(id => ({
+      key: p.voteKeys.get(id),
+      name: id.startsWith('host:') ? '📺' : this.phones.get(id)?.name ?? 'Guest',
+      color: p.players.get(id)?.color ?? null,
+    }));
   }
 
   // Take a skip vote back (a second tap on Skip, or a projector closing).
@@ -621,7 +646,7 @@ export class Director {
       p.skip.delete(phoneId);
       // one phone fewer lowers the votes needed: the votes already in may now be enough
       if (['intro', 'lobby', 'playing'].includes(this.phase) && p.skip.size && p.skip.size >= this.votesNeeded()) {
-        this.enterOutro('Skipped');
+        this.skipByVote();
         return true;
       }
       this.retime();
@@ -777,7 +802,16 @@ export class Director {
         startedAt: p.startedAt,
         ...this.clockState(p),
         players: [...p.players.values()],
-        votes: { skip: p.skip.size, linger: p.linger.size, need: this.votesNeeded(), speedup: Math.round(this.skipSpeedup() * 100) / 100 },
+        votes: {
+          skip: p.skip.size,
+          linger: p.linger.size,
+          need: this.votesNeeded(),
+          speedup: Math.round(this.skipSpeedup() * 100) / 100,
+          skippers: this.voters(p.skip),
+          lingerers: this.voters(p.linger),
+          lingered: Math.round(p.extended),   // seconds the linger votes added (timer pieces)
+        },
+        skippedBy: p.skippedBy,
         ratings: countRatings(p.ratings),
         ready: p.ready,
         result: p.result,

@@ -312,7 +312,8 @@ Rules of thumb:
     lobby is about 45% of the screen), so keep descriptions short or check
     `vn.overlays.info`;
   - toasts at the **top right**;
-  - a vote count at the **bottom centre**;
+  - who's voting to skip or linger at the **bottom centre** (`vn.overlays.votes`),
+    with a short pop above it for each new vote;
   - a thin time bar along the **bottom edge**, with a small pace label at its right end;
   - an optional QR code at the **bottom right**;
   - a result box in the **centre** after `vn.end()`.

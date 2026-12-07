@@ -69,6 +69,7 @@ function onMessage(m) {
       commit = m.commit ?? null;
       pieces = m.pieces ?? [];
       skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
+      voteSeen = null;                       // the votes already in are old news: no pops for them
       setState(m.state);
       if (rosterOpen()) { if (admin) net.send({ t: 'roster', on: true }); else closeRoster(); }
       break;
@@ -125,6 +126,7 @@ function setState(s) {
   // Reveal once the piece is ready (or the server gave up waiting).
   if (!frame.revealedAt && (p.ready || s.phase !== 'intro')) reveal();
   render();
+  noteVotes(s);
 }
 
 function pieceInfo(p) {
@@ -319,12 +321,15 @@ function render() {
     res.dataset.key = '';
   }
 
-  // votes
+  // votes: who's voting, pinned at the bottom centre
   const v = p.votes;
-  const parts = [];
-  if (v.skip) parts.push(`⏭ skip ${v.skip}/${v.need}${v.speedup > 1 ? ' · ⏩ faster' : ''}`);
-  if (v.linger) parts.push(p.ends === 'self' ? `🔁 again ${v.linger}/${v.need}` : `⏳ +${v.linger}`);
-  $('#votes').textContent = s.phase === 'outro' ? '' : parts.join('   ');
+  const rows = [];
+  if (s.phase !== 'outro') {
+    if (v.skip) rows.push(voteRow(`⏭ Skip ${v.skip}/${v.need}`, v.skippers, v.speedup > 1 ? '⏩ faster' : ''));
+    const linger = p.ends === 'self' ? `🔁 Again ${v.linger}/${v.need}` : v.lingered ? `⏳ +${v.lingered}s` : '⏳ Linger';
+    if (v.linger) rows.push(voteRow(linger, v.lingerers, ''));
+  }
+  setVotes(rows.join(''));
   $('.timebar').classList.toggle('off', s.phase !== 'playing');
   $('#qr').classList.toggle('hidden', !qrShown());
 }
@@ -342,7 +347,7 @@ function hideCard() {
 function renderIdle() {
   info.classList.add('hidden');
   $('#result').classList.add('hidden');
-  $('#votes').textContent = '';
+  setVotes('');
   $('.timebar').classList.add('off');
   $('#qr').classList.toggle('hidden', !qrShown());
   const why = {
@@ -373,6 +378,7 @@ setInterval(() => {
 // Per-frame: lobby countdown, time bar, collapsing the info panel.
 function animate() {
   requestAnimationFrame(animate);
+  placeVotes();
   const s = state;
   if (!s?.play) return;
   const p = s.play;
@@ -411,6 +417,99 @@ function renderPace(p, now) {
   if (muted) text = text ? `🔇 · ${text}` : '🔇 muted';
   if (pace.textContent !== text) pace.textContent = text;
   pace.className = text ? cls : 'hidden';
+}
+
+// ---- who's voting: the pill, a pop for each new vote, and who skipped it -----------
+// The server lists each kind's voters in vote order as { key, name, color }: color
+// is their player colour if they're playing this piece, and a projector's vote is
+// named 📺. The key is a per-play number (never the phone id) that tells us which
+// votes are new.
+const VOTE_NAMES = 3;          // names in the pill (and the skip verdict) before "+N"
+const POP_MS = 3000;           // how long a pop stays up
+const POP_MAX = 3;             // pops on screen at once: a newer one pushes the oldest out
+const POP_AGAIN_MS = 10_000;   // the same person voting again this soon (a toggle) doesn't pop again
+const VERDICT_MS = 5000;       // "Skipped by …" outlasts the switch to the next piece
+let voteSeen = null;           // { playId, keys } the votes standing at the last state; null = don't pop what's there
+const lastCast = new Map();    // `${kind}:${key}` → when that vote was last cast, this play
+let verdictFor = 0;            // the play whose "Skipped by …" has been shown
+
+const voterHtml = v => `<b class="vname"${v.color ? ` style="color:${esc(v.color)}"` : ''}>${esc(v.name)}</b>`;
+
+function voteRow(label, voters = [], tag) {
+  const names = voters.slice(0, VOTE_NAMES).map(voterHtml).join('<i>·</i>');
+  const more = voters.length > VOTE_NAMES ? `<span class="more">+${voters.length - VOTE_NAMES}</span>` : '';
+  return `<div class="vrow"><span class="lbl">${label}</span><span class="who">${names}${more}</span>${tag ? `<span class="tag">${tag}</span>` : ''}</div>`;
+}
+
+function setVotes(html) {
+  const el = $('#votes');
+  if (el.dataset.html === html) return;
+  el.dataset.html = html;
+  el.innerHTML = html;
+}
+
+// Pop each vote that's new since the last state; when a skip vote passes, say who skipped it.
+function noteVotes(s) {
+  const p = s.play;
+  const now = Date.now();
+  if (voteSeen && voteSeen.playId !== p.playId) lastCast.clear();
+  const before = voteSeen?.playId === p.playId ? voteSeen.keys : voteSeen ? new Set() : null;
+  const keys = new Set();
+  for (const [kind, list] of [['skip', p.votes.skippers], ['linger', p.votes.lingerers]]) {
+    for (const v of list ?? []) {
+      const k = `${kind}:${v.key}`;
+      keys.add(k);
+      if (!before || before.has(k) || s.phase === 'outro') continue;   // a take-back just drops from the pill
+      const last = lastCast.get(k);
+      lastCast.set(k, now);
+      if (last && now - last < POP_AGAIN_MS) continue;
+      const verb = kind === 'skip' ? 'wants to skip ⏭' : p.ends === 'self' ? 'wants it again 🔁' : 'wants more time ⏳';
+      showPop(`${voterHtml(v)} ${verb}`);
+    }
+  }
+  voteSeen = { playId: p.playId, keys };
+
+  if (s.phase === 'outro' && p.skippedBy?.length && verdictFor !== p.playId) {
+    verdictFor = p.playId;
+    for (const el of $('#votepops').children) dismissPop(el);
+    const by = p.skippedBy;
+    const names = by.slice(0, VOTE_NAMES).map(voterHtml).join(', ') + (by.length > VOTE_NAMES ? ` +${by.length - VOTE_NAMES} more` : '');
+    // a pinned piece starts over instead of moving on
+    showPop(`⏭ ${s.pinned === p.slug ? 'Restarted' : 'Skipped'} by ${names}`, 'verdict', VERDICT_MS);
+  }
+}
+
+// The vote box sits at the bottom centre. While the info box is full-size (intro,
+// lobby) and wide enough to reach it, it slides right just enough to clear it
+// (but not into the QR code's corner), and back as the info box shrinks to a tag.
+function placeVotes() {
+  const box = $('#votebox');
+  let shift = 0;
+  if (box.offsetWidth && !info.classList.contains('hidden')) {
+    const gap = innerWidth * 0.012;
+    const left = (innerWidth - box.offsetWidth) / 2;
+    const room = innerWidth * 0.88 - (left + box.offsetWidth);
+    shift = Math.max(0, Math.min(info.getBoundingClientRect().right + gap - left, room));
+  }
+  const v = `${Math.round(shift)}px`;
+  if (box.style.getPropertyValue('--shift') !== v) box.style.setProperty('--shift', v);
+}
+
+function showPop(html, cls = '', ms = POP_MS) {
+  const box = $('#votepops');
+  const el = document.createElement('div');
+  if (cls) el.className = cls;
+  el.innerHTML = html;
+  box.appendChild(el);
+  const live = [...box.children].filter(x => !x.classList.contains('out'));
+  while (live.length > POP_MAX) dismissPop(live.shift());
+  setTimeout(() => dismissPop(el), ms);
+}
+
+function dismissPop(el) {
+  if (el.classList.contains('out')) return;
+  el.classList.add('out');
+  setTimeout(() => el.remove(), 600);
 }
 
 // ---- toasts & reactions ---------------------------------------------------------

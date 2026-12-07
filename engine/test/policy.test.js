@@ -24,15 +24,30 @@ test('a new piece by its author passes and auto-merges', () => {
   assert.deepEqual(r.slugs, ['ants']);
 });
 
-test('a new piece must name the PR author', () => {
+test('a new piece must name the PR author, and the error says what to write', () => {
   const r = run({ head: { ants: yaml('bob') } });
-  assert.ok(r.errors.some(e => e.includes('must be you')));
+  assert.ok(!r.ok);
+  assert.match(r.errors[0], /^library\/ants\/vibe\.yaml: set `author: alice`/);
+  assert.match(r.errors[0], /not @bob/);
+  const placeholder = run({ head: { ants: yaml('your-github-login') } });
+  assert.match(placeholder.errors[0], /set `author: alice`.*not the starter's placeholder/);
+});
+
+test('the author check ignores case', () => {
+  assert.ok(run({ author: 'Alice' }).ok);
 });
 
 test('engine changes are refused for non-maintainers', () => {
   const r = run({ files: [{ filename: 'engine/server/hub.js', status: 'modified' }] });
   assert.ok(!r.ok);
   assert.match(r.errors[0], /engine files/);
+  assert.match(r.errors[0], /git checkout upstream\/main -- <file>/);
+});
+
+test('a file loose in library/ is told to move into a folder', () => {
+  const r = run({ files: [{ filename: 'library/ants.html', status: 'added' }], base: {}, head: {}, tree: [] });
+  assert.ok(!r.ok);
+  assert.match(r.errors[0], /move library\/ants\.html into library\/<your-piece>\//);
 });
 
 test('maintainers may change the engine, but it does not auto-merge', () => {
@@ -85,7 +100,7 @@ test('big files, symlinks and submodules fail', () => {
 
 test('bad folder names fail', () => {
   const r = run({ files: [{ filename: 'library/My_Piece/index.html', status: 'added' }], head: {}, tree: [] });
-  assert.ok(r.errors.some(e => e.includes('folder names')));
+  assert.ok(r.errors.some(e => e.includes('folder names') && e.includes('try library/my-piece/')));
 });
 
 test('owner can delete their piece; others cannot', () => {

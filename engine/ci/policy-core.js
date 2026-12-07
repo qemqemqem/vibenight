@@ -52,13 +52,19 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree })
   }
   const engine = engineFiles.length > 0;
   if (engine && !maintainer) {
-    errors.push(`This PR changes engine files, which only maintainers can change: ${engineFiles.slice(0, 5).join(', ')}${engineFiles.length > 5 ? ', …' : ''}. Keep your changes inside library/<your-piece>/.`);
+    const loose = engineFiles.find(p => /^library\/[^/]+$/.test(p));
+    errors.push(`This PR changes engine files (anything outside library/<your-piece>/), which only maintainers can change: ${engineFiles.slice(0, 5).join(', ')}${engineFiles.length > 5 ? ', …' : ''}. ` +
+      (loose ? `Each piece lives in its own folder: move ${loose} into library/<your-piece>/. ` : '') +
+      'Take the other changes out of your branch and push again: `git rm --cached <file>` for a file you added, ' +
+      '`git checkout upstream/main -- <file>` for one you changed or deleted (`origin/main` if you cloned this repo rather than a fork). ' +
+      'Ideas for the engine are welcome as an issue.');
   }
 
   for (const slug of slugs) {
     const where = `library/${slug}/`;
     if (!SLUG_RE.test(slug)) {
-      errors.push(`${where}: folder names must be 2–41 lowercase letters, digits or dashes.`);
+      const fix = slug.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 41);
+      errors.push(`${where}: folder names must be 2–41 lowercase letters, digits or dashes${SLUG_RE.test(fix) ? `: try library/${fix}/` : ''}.`);
       continue;
     }
     const before = base[slug] != null ? parseManifest(base[slug]).manifest : null;
@@ -70,7 +76,7 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree })
     // ownership
     if (before) {
       if (!maintainer && !canEdit(before, who)) {
-        errors.push(`${where} belongs to @${before.author}. Only they${before.editors.length ? ' and its editors' : ''} can change it. To remix it, copy it to a new folder with yourself as author.`);
+        errors.push(`${where} belongs to @${before.author}. Only they${before.editors.length ? ' and its editors' : ''} can change it. To remix it, copy it to a new folder with yourself as author, or ask @${before.author} to add you under \`editors:\` in its vibe.yaml.`);
       }
     }
 
@@ -81,7 +87,7 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree })
 
     // manifest
     if (head[slug] == null) {
-      errors.push(`${where}: missing vibe.yaml.`);
+      errors.push(`${where}: missing vibe.yaml. Every piece needs one: \`npm run new -- ${slug}\` makes a starter, and AGENTS.md lists the fields.`);
       continue;
     }
     const parsed = parseManifest(head[slug]);
@@ -89,15 +95,17 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree })
     const after = parsed.manifest;
     if (after) {
       if (!before && !maintainer && after.author.toLowerCase() !== who) {
-        errors.push(`${where}: a new piece's author must be you (@${author}), not @${after.author}.`);
+        const was = after.author === 'your-github-login' ? "the starter's placeholder" : `@${after.author}`;
+        errors.push(`${where}vibe.yaml: set \`author: ${author}\`. A new piece's author must be you, the GitHub account opening this PR (@${author}), not ${was}. ` +
+          'Change that line, commit and push again. Making it with a friend? Put yourself as author and them under `editors:`.');
       }
       if (before && !maintainer && before.author.toLowerCase() !== who) {
         if (after.author.toLowerCase() !== before.author.toLowerCase()) errors.push(`${where}: only @${before.author} can change the author.`);
         if (JSON.stringify(after.editors) !== JSON.stringify(before.editors)) errors.push(`${where}: only @${before.author} can change editors.`);
       }
-      if (!entries.some(e => e.path === where + after.entry)) errors.push(`${where}: entry file ${after.entry} not found.`);
+      if (!entries.some(e => e.path === where + after.entry)) errors.push(`${where}: entry file ${after.entry} not found. Add it, or point \`entry:\` in vibe.yaml at your page.`);
       if (after.controller.endsWith('.html') && !entries.some(e => e.path === where + after.controller)) {
-        errors.push(`${where}: controller page ${after.controller} not found.`);
+        errors.push(`${where}: controller page ${after.controller} not found. Add it, or fix \`controller:\` in vibe.yaml.`);
       }
     }
 

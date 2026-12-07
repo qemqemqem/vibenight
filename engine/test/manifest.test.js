@@ -61,6 +61,22 @@ test('bad YAML is a clear error', () => {
   assert.match(errors[0], /not valid YAML/);
 });
 
+test('YAML slips a first-timer makes say how to fix them', () => {
+  // `author: @me` isn't YAML at all (@ can't start a plain value)
+  const at = parseManifest('title: T\nauthor: @octocat\ndescription: D\n').errors[0];
+  assert.match(at, /not valid YAML/);
+  assert.match(at, /`author: @octocat`/);
+  assert.match(at, /without the @/);
+  // a quoted "@me" parses, but isn't a login
+  assert.match(parseManifest('title: T\nauthor: "@octocat"\ndescription: D\n').errors[0], /without the @; got "@octocat"/);
+  // a second ": " in a value needs quotes
+  const colon = parseManifest('title: T\nauthor: octocat\ndescription: Snakes: they eat light\n').errors[0];
+  assert.match(colon, /`description: Snakes: they eat light`/);
+  assert.match(colon, /needs quotes/);
+  // a display name instead of a login
+  assert.match(parseManifest('title: T\nauthor: Octo Cat\ndescription: D\n').errors[0], /github\.com\/<login>/);
+});
+
 test('canEdit: author, editors, wildcard', () => {
   const m = parseManifest(base + 'editors: [friend]\n').manifest;
   assert.ok(canEdit(m, 'octocat'));

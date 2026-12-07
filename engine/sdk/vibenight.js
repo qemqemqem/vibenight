@@ -249,9 +249,10 @@ if (!inEngine) {
     if (b) buttons[1] = true;
     handleInput(me, { type: 'pad', x, y, a, b, buttons });
   };
-  const REACTS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀'];
+  // Alt+1…8: the eight emoji reactions; Alt+9, 0 and -: 😍 Love, 👍 Like, 👎 Meh
+  const REACT_KEYS = { Digit1: '🔥', Digit2: '😂', Digit3: '🤯', Digit4: '❤️', Digit5: '👏', Digit6: '😱', Digit7: '🎉', Digit8: '💀', Digit9: '😍', Digit0: '👍', Minus: '👎' };
   window.addEventListener('keydown', e => {
-    if (e.altKey && /^Digit[1-8]$/.test(e.code)) { e.preventDefault(); fire('react', REACTS[+e.code.slice(5) - 1], 'Keyboard'); return; }
+    if (e.altKey && REACT_KEYS[e.code]) { e.preventDefault(); fire('react', REACT_KEYS[e.code], 'Keyboard'); return; }
     if (e.code === 'Enter' && phase === 'lobby') { begin(); return; }
     if (e.key === '+' || e.code === 'NumpadAdd') { addFake(); return; }   // a late joiner, to test vn.onJoin mid-game
     if (!keys.has(e.code)) { keys.add(e.code); sync(); }
@@ -280,7 +281,7 @@ if (!inEngine) {
     if (params.has('lobby')) { phase = 'lobby'; console.log('[vibenight] lobby: press Enter to start'); }
     else begin();
   });
-  console.log('[vibenight] standalone mode: keyboard = player 1 (arrows/WASD, Z/X), mouse = touchpad, Alt+1…8 = reactions, + = a late joiner');
+  console.log('[vibenight] standalone mode: keyboard = player 1 (arrows/WASD, Z/X), mouse = touchpad, Alt+1…9/0/- = reactions, + = a late joiner');
 }
 
 // ---- handshake + heartbeat (proves the page isn't frozen) -----------------
@@ -412,7 +413,11 @@ const vn = {
   onInput(fn) { handlers.input.push(fn); },
   /** Called ~1 s before the piece is removed. Fade out, stop sounds. */
   onEnd(fn) { handlers.end.push(fn); },
-  /** Emoji reactions from the audience: fn(emoji, name, player) — player is null unless the sender has joined. */
+  /**
+   * Emoji reactions from the audience: fn(emoji, name, player), player is null unless the sender has joined.
+   * emoji is one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀 😍 👍 👎 (the last three are also the phone's Love / Like / Meh
+   * rating). More may come: give any emoji you don't know a default.
+   */
   onReact(fn) { handlers.react.push(fn); },
 
   /** Send a one-off message to a player's phone ('*' = every joined player). Built-in pads show d.text. Max 200 KB. */

@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 import { Director } from '../server/director.js';
 import { Hub } from '../server/hub.js';
 import { validateManifest } from '../server/manifest.js';
+import { Stats } from '../server/stats.js';
 
 function piece(slug, extra = {}) {
   const { manifest, errors } = validateManifest({ title: slug, author: 'octocat', description: 'd', ...extra });
@@ -1046,4 +1047,69 @@ test('the player list and Boot are for the keyed projector only; a booted phone 
       hub.close();
     }
   })();
+});
+
+// A hub with a keyed projector and one phone, for the reaction tests.
+function reactRoom() {
+  const { d, step } = setup([piece('show', { seconds: 30 })], { only: 'show' });
+  d.stats = new Stats(null);
+  d.setHostsReady(0);
+  const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });
+  const say = (ws, m) => ws.emit('message', JSON.stringify(m));
+  const connect = hello => { const ws = fakeSocket(); ws.sent = []; ws.send = x => ws.sent.push(JSON.parse(x)); hub.onConnection(ws); say(ws, hello); return ws; };
+  const host = connect({ t: 'hello', role: 'host', key: 'k' });
+  say(host, { t: 'hostReady' });
+  d.tick(); step(0.1);
+  const ada = connect({ t: 'hello', role: 'phone', id: 'phone-ada', name: 'Ada' });
+  const floats = () => host.sent.filter(m => m.t === 'react').map(m => m.e);
+  return { d, step, hub, host, ada, say, floats };
+}
+
+test('😍 👍 👎 float and reach the piece like every reaction, and are also the phone\'s rating', () => {
+  const { d, step, hub, ada, say, floats } = reactRoom();
+  try {
+    assert.equal(d.phase, 'playing');
+    say(ada, { t: 'react', e: '😍' });
+    assert.deepEqual(floats(), ['😍'], 'floats on the projector (which hands it to the piece)');
+    assert.deepEqual([...d.play.ratings], [['phone-ada', 'fire']], 'and is their rating');
+    say(ada, { t: 'react', e: '🔥' });
+    say(ada, { t: 'react', e: '👎' });
+    assert.deepEqual(floats(), ['😍', '🔥', '👎']);
+    assert.equal(d.play.ratings.get('phone-ada'), 'down', 'the latest rating wins');
+    assert.deepEqual(d.publicState().play.ratings, { fire: 0, up: 0, down: 1 }, 'one rating per phone');
+    assert.deepEqual(d.publicState().play.emoji, { '😍': 1, '🔥': 1, '👎': 1 }, 'every tap counts towards the piece');
+    say(ada, { t: 'react', e: '🙃' });
+    say(ada, { t: 'rate', v: 'up' });
+    assert.equal(floats().length, 3, 'only the known emoji');
+    assert.equal(d.play.ratings.get('phone-ada'), 'down', 'there is no separate rate message any more');
+    step(31); step(5);   // the play ends: its ratings go to the stats, one per phone
+    const st = d.stats.get('show');
+    assert.deepEqual([st.plays, st.fire, st.up, st.down], [1, 0, 0, 1]);
+    assert.deepEqual(st.emoji, { '😍': 1, '🔥': 1, '👎': 1 });
+  } finally {
+    hub.close();
+  }
+});
+
+test('reactions are rate-limited per phone (4 a second), ratings included; a rating over the limit still counts', () => {
+  const { d, hub, ada, say, floats } = reactRoom();
+  const realNow = Date.now;
+  let t = realNow();
+  Date.now = () => t;
+  try {
+    for (let i = 0; i < 6; i++) say(ada, { t: 'react', e: '🔥' });
+    assert.equal(floats().length, 4, 'four a second float');
+    assert.equal(d.stats.get('show').emoji['🔥'], 4, 'and only those count');
+    say(ada, { t: 'react', e: '👍' });
+    assert.equal(floats().length, 4, 'a fifth, a rating, does not float or count…');
+    assert.equal(d.stats.get('show').emoji['👍'], undefined);
+    assert.equal(d.play.ratings.get('phone-ada'), 'up', '…but it is still their rating');
+    t += 1001;
+    say(ada, { t: 'react', e: '👍' });
+    assert.deepEqual(floats().slice(4), ['👍'], 'a second later it floats again');
+    assert.equal(d.stats.get('show').emoji['👍'], 1);
+  } finally {
+    Date.now = realNow;
+    hub.close();
+  }
 });

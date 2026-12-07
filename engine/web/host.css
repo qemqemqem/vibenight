@@ -29,9 +29,10 @@ body.cursor { cursor: default; }
 #info .by { font-size: 1.1vw; color: var(--dim); }
 #info .by b { color: var(--fg); }
 #info .more { overflow: hidden; max-height: 20vw; transition: max-height 0.8s ease, opacity 0.8s ease; }
+#info .emoji { font-size: 0.95vw; margin-top: 0.3vw; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #info .desc { font-size: 1.15vw; margin-top: 0.7vw; color: #dedeec; }
 #info .how { font-size: 1.1vw; margin-top: 0.7vw; font-weight: 700; }
-#info .how:empty, #info .desc:empty { display: none; }
+#info .how:empty, #info .desc:empty, #info .emoji:empty { display: none; }
 #info .lobby { display: none; margin-top: 0.9vw; padding-top: 0.8vw; border-top: 1px solid rgba(255, 255, 255, 0.12); }
 #info.in-lobby .lobby { display: block; }
 .lobby-row { display: flex; align-items: center; gap: 1vw; }
@@ -100,6 +101,8 @@ body.cursor { cursor: default; }
 #card .big { font-size: 7vw; font-weight: 900; line-height: 1.02; margin: 0.15em 0; letter-spacing: -0.02em; }
 #card .by { font-size: 2vw; color: var(--dim); }
 #card .by b { color: var(--fg); }
+#card .emoji { font-size: 1.4vw; margin-top: 0.7vw; color: var(--dim); }
+#card .emoji:empty { display: none; }
 #card .desc { font-size: 1.7vw; margin: 1.2vw auto 0; max-width: 60vw; color: #dedeec; }
 #card .how { font-size: 1.5vw; margin-top: 1.4vw; font-weight: 700; }
 .logo { font-size: 8vw; font-weight: 900; letter-spacing: -0.04em; }

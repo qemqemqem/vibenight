@@ -55,7 +55,7 @@ then use arrows/WASD and Z/X.
   - the keyboard is player 1: arrows/WASD; 1–6 = buttons 0–5, with Z/Space also
     button 0 and X/Shift also button 1 (the same in padkit's `keyboard()`);
   - the mouse acts as a touchpad;
-  - Alt+1…8 sends the eight reactions;
+  - Alt+1…8 sends the eight emoji reactions, and Alt+9, 0 and - send 😍 👍 👎;
   - `+` adds an idle fake player, to try a late join mid-game;
   - `?lobby=1` holds in the lobby until Enter;
   - `vn.end()` shows a result box (R restarts);
@@ -162,7 +162,9 @@ notes: anything        # free text for humans; ignored by the engine
 Unknown keys are errors, so typos surface.
 
 **The intro:** the overlay and the card show your `title`, `@author`,
-`description`, and a how-to-play line (how to join, plus your `hint`).
+`description`, and a how-to-play line (how to join, plus your `hint`). Once your
+piece has had reactions, a small line under `@author` shows its all-time
+emoji counts, most-sent first (`🔥 212 · 😂 40 · 😍 31`).
 - **overlay:** your piece is already `playing` (`onStart` has fired) while the
   box sits in the lower-left, up to 38% of the width. Its time counts against
   `seconds`, and afterwards it shrinks to a faint title tag.
@@ -172,6 +174,7 @@ Unknown keys are errors, so typos surface.
 ```yaml
 reactions:
   hint: Each emoji launches its own firework   # shown above the phone's reaction buttons, which light up
+                                                #   (Love / Like / Meh too: they're reactions as well)
   floats: false        # hide the engine's floating emoji + names (when you draw your own)
 ```
 
@@ -262,7 +265,9 @@ vn.onEnd(() => { });                // the engine is moving on (time up, skipped
                                     // stop or fade your sounds, but KEEP DRAWING. Don't fade to black: you stay
                                     // on screen until the next piece is ready and the engine crossfades
                                     // (~6 s under the result box if you sent a result)
-vn.onReact((emoji, name, player) => { });   // audience reactions: one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀
+vn.onReact((emoji, name, player) => { });   // audience reactions: one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀 😍 👍 👎
+                                    // (😍 👍 👎 are the phones' Love / Like / Meh buttons, which also rate you).
+                                    // Give emoji you don't know a default: the set may grow.
                                     // player is the sender if they've joined, else null
                                     // (the engine already floats each one, with the sender's name, over your piece)
 
@@ -334,9 +339,9 @@ Rules of thumb:
 - **Draw your own scores and names**, and keep them clear of the engine's
   overlays:
   - the info box, then a faint title tag, in the **lower-left**: up to 38vw wide.
-    Its height grows with your description and hint (a 3-line description in a
-    lobby is about 45% of the screen), so keep descriptions short or check
-    `vn.overlays.info`;
+    Its height grows with your description and hint, plus a small line of emoji
+    counts (a 3-line description in a lobby is about 45% of the screen), so keep
+    descriptions short or check `vn.overlays.info`;
   - toasts at the **top right**;
   - who's voting to skip or linger at the **bottom centre** (`vn.overlays.votes`),
     with a short pop above it for each new vote;

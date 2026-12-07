@@ -2,6 +2,7 @@
 import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 import { accessRequestUrl } from './access.js';
+import { emojiLine } from './emoji.js';
 
 const $ = sel => document.querySelector(sel);
 const params = new URLSearchParams(location.search);
@@ -175,6 +176,7 @@ function setState(s) {
   $('#react-hint').textContent = hint ? `✨ ${hint}` : '';
   $('#react-hint').classList.toggle('hidden', !hint);
   $('#reacts').classList.toggle('live', !!hint && s.phase !== 'outro');
+  $('.row.rate').classList.toggle('live', !!hint && s.phase !== 'outro');   // the ratings are reactions too
 
   // votes
   const v = p?.votes;
@@ -213,18 +215,16 @@ function noteLike(slug, liked) {
   if (liked) likes[slug] = true; else delete likes[slug];
   store.set('vn.likes', JSON.stringify(likes));
 }
-for (const b of document.querySelectorAll('[data-rate]')) {
-  b.addEventListener('click', () => {
-    mine.rate = b.dataset.rate;
-    net.send({ t: 'rate', v: mine.rate });
-    noteLike(state?.play?.slug, mine.rate !== 'down');
-    setState(state);
-  });
-}
+// Every emoji is a reaction. 😍 Love / 👍 Like / 👎 Meh are also this phone's
+// rating of the piece: the server keeps the latest, and the button stays lit.
 for (const b of document.querySelectorAll('[data-react]')) {
   b.addEventListener('click', () => {
     net.send({ t: 'react', e: b.dataset.react });
-    if (b.dataset.react === '🔥') noteLike(state?.play?.slug, true);
+    if (b.dataset.rate) {
+      mine.rate = b.dataset.rate;
+      noteLike(state?.play?.slug, mine.rate !== 'down');
+      if (state) setState(state);
+    } else if (b.dataset.react === '🔥') noteLike(state?.play?.slug, true);
   });
 }
 // each skip vote speeds the piece up, enough of them skip it; a second tap takes yours back
@@ -304,7 +304,9 @@ function renderLibrary() {
     if (p.hidden) tags.push('<span class="tag bad">hidden</span>');
     if (p.broken) tags.push('<span class="tag bad">crashing</span>');
     if (!p.valid) tags.push('<span class="tag bad">⚠️ invalid</span>');
-    const st = p.stats?.plays ? `<span class="stats">🔥${p.stats.fire} 👍${p.stats.up} · ${p.stats.plays}×</span>` : '';
+    // its top three emoji of all time, and how often it has played
+    const bits = [emojiLine(p.stats?.emoji, 3), p.stats?.plays ? `${p.stats.plays}×` : ''].filter(Boolean);
+    const st = bits.length ? `<span class="stats">${esc(bits.join(' · '))}</span>` : '';
     const art = p.thumb
       ? `<img src="${esc(piecesOrigin)}/library/${esc(p.slug)}/${esc(p.thumb)}?v=${esc(p.version)}" alt="" loading="lazy">`
       : `<div class="ph" style="background:${gradientFor(p.slug)}">${esc(initials(p.title))}</div>`;

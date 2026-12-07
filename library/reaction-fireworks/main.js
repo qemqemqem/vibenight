@@ -4,7 +4,7 @@
 import vn from '/sdk/vibenight.js';
 import { createSound } from './sound.js';
 
-const EMOJI = ['❤️', '💀', '🎉', '🔥', '😂', '🤯', '👏', '😱'];
+const EMOJI = ['❤️', '💀', '🎉', '🔥', '😂', '🤯', '👏', '😱', '😍', '👍', '👎'];
 const FINALE_ON = 9;      // heat (reactions, decaying with a 5 s time constant) that starts the finale
 const FINALE_OFF = 5;
 const MAX_SPARKS = 2600;  // at full quality
@@ -83,6 +83,10 @@ const HEART = norm([Array.from({ length: 201 }, (_, i) => {
   const t = i / 200 * TAU;
   return [16 * Math.sin(t) ** 3, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))];
 })]);
+
+// 😍: two little hearts for eyes over a smile, in the same frame as HEART
+const EYES = [-1, 1].map(s => HEART[0].map(([x, y]) => [s * 0.5 + x * 0.36, -0.28 + y * 0.36]));
+const SMILE = [arc(0, 0.05, 0.62, 0.2 * Math.PI, 0.8 * Math.PI, 40)];
 
 const SKULL = (() => {
   const d = Math.PI / 180;
@@ -359,6 +363,16 @@ function heart(x, y, sc) {
   sound.chime(pan(x));
 }
 
+// 😍 heart eyes: two hearts over a golden smile
+function heartEyes(x, y, sc) {
+  const rot = R(-0.2, 0.2), r = 160 * S * sc;
+  shapeBurst(x, y, sampleShape(EYES, count(120 * sc)), r, rot, { g: 40 * S, life: [1.8, 2.1], size: 3 * S, cols: ['#ff2e8a', '#ff6fb0', '#ffc2df'] });
+  shapeBurst(x, y, sampleShape(SMILE, count(36 * sc)), r, rot, { g: 40 * S, life: [1.6, 1.9], size: 2.8 * S, cols: ['#fff1a8', '#ffd23f'], flick: 1 });
+  flash(x, y, '#ff5fa8', 280 * S * sc);
+  sound.boom(pan(x), 0.75 * sc);
+  sound.chime(pan(x), [784, 1047, 1319]);
+}
+
 // 💀 a ghostly skull that dissolves into smoke
 function skull(x, y, sc) {
   const r = 140 * S * sc;
@@ -479,6 +493,10 @@ const KINDS = {
   '🤯': { burst: chain, color: '#d49bff', swell: true },
   '👏': { burst: salvo, color: '#ffffff' },
   '😱': { burst: screamer, color: '#9fdcff', screamer: true, trail: ['#ffffff', '#bfefff', '#7fd4ff'] },
+  // the phones' Love / Like / Meh ratings are reactions too
+  '😍': { burst: heartEyes, color: '#ff6fb0', trail: ['#ffd1e6', '#ff6fb0', '#c2185b'] },
+  '👍': { burst: (x, y, sc) => ring(x, y, sc, ['#ffd23f', '#fff1a8']), color: '#ffd23f' },   // a golden halo
+  '👎': { burst: willow, color: '#c9a46a' },                                                // a drooping willow
 };
 
 // ---- launching ---------------------------------------------------------------
@@ -947,15 +965,15 @@ vn.loop((dt, t) => {
   render(dt, t);
 });
 
-// Standalone there are no phones: keys 1–8 send the reactions, F sends a flood.
+// Standalone there are no phones: keys 1–9, 0 and - send the reactions, F sends a flood.
 if (!vn.inEngine) {
   const names = ['Ada', 'Grace', 'Linus', 'Alan', 'Barbara', 'Katherine', 'Dennis', 'Margaret'];
   addEventListener('keydown', e => {
-    const i = '12345678'.indexOf(e.key);
+    const i = '1234567890-'.indexOf(e.key);
     if (i >= 0) onReaction(EMOJI[i], 'You');
     if (e.key === 'f' || e.key === 'F') for (let k = 0; k < 16; k++) later(k * 0.12, () => onReaction(pick(EMOJI), pick(names)));
   });
-  console.log('[reaction-fireworks] keys 1-8 send', EMOJI.join(' '), '· F sends a flood');
+  console.log('[reaction-fireworks] keys 1-9, 0, - send', EMOJI.join(' '), '· F sends a flood');
 }
 
 // for poking at from the devtools console

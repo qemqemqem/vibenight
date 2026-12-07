@@ -8,6 +8,7 @@
 import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 import { accessListUrl, accessCountUrl } from './access.js';
+import { emojiLine } from './emoji.js';
 
 const params = new URLSearchParams(location.search);
 const key = params.get('key') ?? '';
@@ -101,6 +102,7 @@ function onMessage(m) {
     case 'react':
       if (state?.play?.reactions?.floats !== false) floatReaction(m.e, m.name);
       postToPiece({ t: 'react', e: m.e, name: m.name, p: m.p });
+      countReaction(m.e);
       break;
   }
 }
@@ -276,11 +278,13 @@ function render() {
       <div class="kicker ${cls}">${esc(k || 'Up next')}</div>
       <div class="big">${esc(p.title)}</div>
       <div class="by">by <b>@${esc(p.author)}</b></div>
+      <div class="emoji"></div>
       <div class="desc">${esc(p.description)}</div>
       <div class="how">${esc(howToPlay(p))}</div></div>`);
   } else {
     hideCard();
   }
+  renderEmoji();
 
   // info panel
   const infoKey = `${p.playId}|${s.phase}|${p.players.map(x => x.id + x.name).join(',')}`;
@@ -337,6 +341,20 @@ function render() {
   setVotes(rows.join(''));
   $('.timebar').classList.toggle('off', s.phase !== 'playing');
   $('#qr').classList.toggle('hidden', !qrShown());
+}
+
+// The piece's all-time emoji counts, on the intro box and the title card. They
+// tick up live: the server counted each reaction before passing it on, and the
+// next state brings its own count.
+function renderEmoji() {
+  const line = emojiLine(state?.play?.emoji);
+  for (const el of document.querySelectorAll('#info .emoji, #card .emoji')) if (el.textContent !== line) el.textContent = line;
+}
+function countReaction(e) {
+  const counts = state?.play?.emoji;
+  if (!counts) return;
+  counts[e] = (counts[e] ?? 0) + 1;
+  renderEmoji();
 }
 
 function setCard(cardKey, html) {

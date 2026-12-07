@@ -6,7 +6,7 @@
 // Sample 0 is the start/finish line, and the grid sits on the straight behind it.
 //
 // Per track:
-//   laps    race length (a lap is ~10–14 s flat out)
+//   laps    race length (a lap is ~13–19 s flat out)
 //   tip     one line shown before the race
 //   panel   { x, y, w }: the standings panel, in a patch of infield with no track
 //   lobbyY  optional higher top for it in the lobby, when the engine's info box covers the lower infield
@@ -15,10 +15,18 @@
 //   boxes   rows of pickup boxes across the track: fraction along the lap
 //   cut     optional shortcut through a gravel trap: polyline of [x, y], as wide as the track
 //   cross   optional [x, y] of a flat crossing (figure 8), painted with a hatch
+//   gates   optional checkpoint gates shown on the track: the sectors they open (default 4, 8, 12).
+//           The finish line is the last gate. Keep them off the cut's bypassed bend and the crossing.
+//
+// Barriers: everything within WALL of the centre line (and within HALF of a cut's
+// polyline) is drivable. The barriers are drawn as the outline of exactly that
+// region, and T.wall() measures the same region, so what you see is what you hit.
 
 export const W = 1920, H = 1080;
 export const TW = 150, HALF = TW / 2, KERB = 12;
-export const NSEC = 16;   // checkpoint sectors per lap
+export const WALL = HALF + KERB;   // the barriers stand this far from the centre line
+export const BARRIER = 14;         // how thick they're drawn (outside WALL)
+export const NSEC = 16;            // checkpoint sectors per lap
 
 export const TRACKS = [
   {
@@ -45,17 +53,17 @@ export const TRACKS = [
     // A figure 8: the right lobe runs clockwise, the left one anticlockwise,
     // and the two diagonals meet flat in the middle. Watch for side-swipes.
     points: [
-      [1180, 175], [1480, 135], [1750, 205], [1840, 420], [1770, 640], [1820, 850],
-      [1600, 960], [1300, 930], [1130, 760],
+      [1172, 175], [1462, 135], [1722, 205], [1809, 420], [1742, 640], [1790, 850],
+      [1578, 960], [1288, 930], [1124, 760],
       [960, 540],
-      [790, 320], [600, 175], [330, 160], [110, 300], [90, 560], [160, 820],
-      [400, 955], [680, 905], [800, 740],
+      [796, 320], [613, 175], [352, 160], [140, 300], [120, 560], [188, 820],
+      [420, 955], [690, 905], [806, 740],
       [960, 540],
     ],
     start: 1,
     smooth: [8, 5],
-    panel: { x: 1290, y: 330, w: 380 },
-    mid: [500, 380],
+    panel: { x: 1278, y: 330, w: 380 },
+    mid: [516, 380],
     cross: [960, 540],
     pads: [[0.12, 0.35], [0.47, -0.4], [0.62, 0.4], [0.97, -0.35]],
     boxes: [0.22, 0.72],
@@ -80,6 +88,7 @@ export const TRACKS = [
     mid: [510, 262],
     pads: [[0.05, 0.4], [0.40, -0.4], [0.66, 0], [0.845, 0.4]],
     boxes: [0.21, 0.56, 0.80],
+    gates: [4, 7, 10, 13],   // on the straights, not in the hairpins
   },
   {
     id: 'gravel',
@@ -102,6 +111,7 @@ export const TRACKS = [
     lobbyY: 262,
     mid: [540, 305],
     cut: [[1470, 930], [1180, 935], [900, 930]],
+    gates: [4, 11, 13],   // none in the U-bend, so the cut skips no gate
     pads: [[0.05, 0.4], [0.27, -0.35], [0.51, -0.3], [0.80, -0.4]],
     boxes: [0.17, 0.70],
   },
@@ -249,5 +259,63 @@ export function buildTrack(def) {
       return Math.hypot(x - ax - dx * f, y - ay - dy * f) < HALF;
     });
   }
+  T.wall = wallField(T, def);
+  // Gates: the sector a car opens by passing each one, where it stands, and its number.
+  T.gates = [...(def.gates ?? [4, 8, 12]), 0].map((sec, k) => {
+    const i = Math.ceil(sec * M / NSEC) % M;
+    return { sec, i, n: k + 1, finish: sec === 0, x: X[i], y: Y[i], tx: TX[i], ty: TY[i] };
+  });
   return T;
+}
+
+// ---- barriers ------------------------------------------------------------------
+// The drivable region is the union of "capsule bands": within WALL of each
+// centre-line segment, and within HALF of each segment of the cut. wall(x, y)
+// returns how deep the point is inside that region (negative: outside, behind a
+// barrier) and the unit normal pointing deeper in. A coarse grid keeps the lookup
+// to the few segments near the point.
+function segDist(x, y, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const f = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+  const qx = ax + dx * f, qy = ay + dy * f;
+  return [Math.hypot(qx - x, qy - y), qx, qy];
+}
+
+function wallField(T, def) {
+  const segs = [];   // [ax, ay, bx, by, limit]
+  for (let i = 0; i < T.M; i++) {
+    const j = (i + 1) % T.M;
+    segs.push([T.X[i], T.Y[i], T.X[j], T.Y[j], WALL]);
+  }
+  if (def.cut) for (let k = 1; k < def.cut.length; k++) segs.push([...def.cut[k - 1], ...def.cut[k], HALF]);
+  // A point up to REACH behind a barrier still finds that barrier's segments.
+  const CELL = 40, REACH = 80, PAD = 2;
+  const cols = Math.ceil(W / CELL) + 2 * PAD, rows = Math.ceil(H / CELL) + 2 * PAD;
+  const grid = Array.from({ length: cols * rows }, () => []);
+  segs.forEach(([ax, ay, bx, by, lim], s) => {
+    const r = lim + REACH + CELL;
+    const c0 = Math.max(0, Math.floor((Math.min(ax, bx) - r) / CELL) + PAD), c1 = Math.min(cols - 1, Math.floor((Math.max(ax, bx) + r) / CELL) + PAD);
+    const r0 = Math.max(0, Math.floor((Math.min(ay, by) - r) / CELL) + PAD), r1 = Math.min(rows - 1, Math.floor((Math.max(ay, by) + r) / CELL) + PAD);
+    for (let cy = r0; cy <= r1; cy++) {
+      for (let cx = c0; cx <= c1; cx++) {
+        const mx = (cx - PAD + 0.5) * CELL, my = (cy - PAD + 0.5) * CELL;
+        if (segDist(mx, my, ax, ay, bx, by)[0] <= lim + REACH + CELL * 0.71) grid[cy * cols + cx].push(s);
+      }
+    }
+  });
+  return (x, y) => {
+    const cx = Math.min(cols - 1, Math.max(0, Math.floor(x / CELL) + PAD));
+    const cy = Math.min(rows - 1, Math.max(0, Math.floor(y / CELL) + PAD));
+    let depth = -Infinity, nx = 0, ny = 0;
+    for (const s of grid[cy * cols + cx]) {
+      const [ax, ay, bx, by, lim] = segs[s];
+      const [d, qx, qy] = segDist(x, y, ax, ay, bx, by);
+      if (lim - d > depth) {
+        depth = lim - d;
+        nx = d > 1e-6 ? (qx - x) / d : 0;
+        ny = d > 1e-6 ? (qy - y) / d : 0;
+      }
+    }
+    return { depth, nx, ny };
+  };
 }

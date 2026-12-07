@@ -52,7 +52,13 @@ no keyed projector is up.
 what plays from an alphabetical grid. The pick stays on screen, with no time
 limit and replaying when it ends, until you pick another or press **↩ Back to rotation**.
 
-**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `Q` QR code · `S` settings · `Esc` close. Moving the mouse shows 📌 Pin, ⏭ Skip, 🐞, 📚, 👥, ⚙️ and **QR** buttons in the top-left.
+**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `Q` QR code · `M` mute · `S` settings · `Esc` close. Moving the mouse shows 📌 Pin, ⏭ Skip, 🐞, 📚, 👥, ⚙️, **QR** and 🔊 buttons in the top-left.
+
+**🔊 Mute** (or `M`) silences that screen only, and any screen can use it,
+watch-only ones too. It's remembered in that browser across reloads, and while
+muted the pace label at the bottom right shows 🔇. Pieces make their sound in their own frame,
+so the SDK there does the muting: it suspends the piece's AudioContexts and
+mutes its audio and video elements.
 
 **The player list on the projector:** move the mouse and press 👥 (or `U`). The
 button shows how many phones are connected. The list drops down from the

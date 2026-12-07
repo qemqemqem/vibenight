@@ -3,6 +3,7 @@
 // phone → server : hello, profile, rate, skip, linger, queue, join, leave, start, in, react, admin
 // host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate), skip, admin, settings
 //                  (skip { on }: a projector's own skip vote, one per connection; on: false takes it back)
+//                  A projector opened without the admin key only watches: hello, hostReady and piece.
 // server → all   : welcome, state, library, toast
 // server → host  : in (player input), react
 // server → phone : msg (from the piece), vibrate, toast, joinError
@@ -89,6 +90,7 @@ export class Hub {
     if (c.role === 'host') {
       if (m.t === 'hostReady') { c.hostReady = true; this.updateHosts(); return; }
       if (m.t === 'piece' && c === this.primaryHost()) return this.fromPiece(m);
+      if (!c.admin) return;
       if (m.t === 'admin') return d.admin(m.a, m.slug);
       if (m.t === 'settings') return d.updateSettings(m.patch);
       if (m.t === 'skip') return m.on === false ? d.unvote(c.voterId, 'skip') : d.vote(c.voterId, 'skip');
@@ -147,13 +149,9 @@ export class Hub {
     if (c.role) return;
     const key = this.config.adminKey;
     if (m.role === 'host') {
-      if (m.key !== key) {
-        this.send(c, { t: 'denied', text: 'The projector page needs the admin key: open the URL printed by the server.' });
-        c.ws.close();
-        return;
-      }
+      // Anyone may open the projector page and watch; the admin key adds the host controls.
       c.role = 'host';
-      c.admin = true;
+      c.admin = !!key && m.key === key;
       c.voterId = `host:${++this.hostSeq}`;   // can't clash with phone ids (no colons there)
     } else {
       const id = typeof m.id === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(m.id) ? m.id : null;
@@ -225,12 +223,20 @@ export class Hub {
     return out;
   }
 
-  // Every projector shows the piece; the lead (first started, then the next oldest)
-  // is the one whose piece talks to phones and reports results and errors.
+  // Every projector shows the piece; the lead is the one whose piece talks to phones
+  // and reports results and errors. The first started keyed projector leads (then the
+  // next oldest keyed one); a keyless watcher leads only while no keyed projector is up.
   primaryHost() {
-    if (this.primary && this.clients.has(this.primary) && this.primary.hostReady) return this.primary;
-    this.primary = null;
-    for (const c of this.clients) if (c.role === 'host' && c.hostReady) { this.primary = c; break; }
+    const p = this.primary;
+    const live = p && this.clients.has(p) && p.hostReady;
+    if (live && p.admin) return p;
+    let firstReady = null;
+    for (const c of this.clients) {
+      if (c.role !== 'host' || !c.hostReady) continue;
+      if (c.admin) return (this.primary = c);
+      firstReady ??= c;
+    }
+    this.primary = live ? p : firstReady;
     return this.primary;
   }
 

@@ -118,6 +118,11 @@ body.watcher :is(#pin, #skip, #open-library, #open-players, #open-master, #unpin
 #host-controls button { font: 700 1.1vw system-ui; color: #fff; background: var(--glass); border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 0.6vw; padding: 0.4em 0.7em; cursor: pointer; backdrop-filter: blur(8px); }
 #host-controls button.on { background: rgba(77, 216, 255, 0.35); }
+/* buttons that don't apply right now grey out rather than vanish, and labels that
+   change (skip votes, the phone count) get fixed widths, so nothing shifts */
+#host-controls button:disabled { opacity: 0.35; cursor: default; }
+#skip { min-width: 7.6em; }
+#open-players .n { display: inline-block; min-width: 1.3em; text-align: left; }
 body.master { cursor: default; }
 #master { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 92vw); overflow-y: auto; z-index: 60; padding: 16px;
   background: rgba(10, 10, 18, 0.96); border-left: 1px solid rgba(255, 255, 255, 0.12); font-size: 15px; }

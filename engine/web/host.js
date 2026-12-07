@@ -447,10 +447,11 @@ function syncControls() {
   const pinned = !!state?.pinned;
   document.body.classList.toggle('pinned', pinned);
   $('#unpin').classList.toggle('hidden', !pinned);
-  $('#pin').classList.toggle('hidden', pinned || !state?.play);
+  // Pin and Skip stay in place and grey out when they don't apply, so the buttons never shift
+  $('#pin').disabled = pinned || !state?.play;
   const p = state?.play;
   const skip = $('#skip');
-  skip.classList.toggle('hidden', !canSkip());
+  skip.disabled = !canSkip();
   skip.classList.toggle('on', canSkip() && skipVote.playId === p.playId && skipVote.on);
   skip.textContent = canSkip() && p.votes.skip ? `⏭ Skip ${p.votes.skip}/${p.votes.need}` : '⏭ Skip';
   $('#hostlib-rotation').classList.toggle('hidden', !pinned);
@@ -636,7 +637,7 @@ $('#unpin').addEventListener('click', unpin);
 const pinCurrent = () => { if (state?.play) net.send({ t: 'admin', a: 'pin', slug: state.play.slug }); };
 $('#pin').addEventListener('click', pinCurrent);
 // Skip: this screen's own vote, like a phone's. Each vote speeds the piece up and
-// enough of them skip it; pressing again takes it back. Hidden while pinned (unpin instead).
+// enough of them skip it; pressing again takes it back. Greyed out while pinned (unpin instead).
 function canSkip() { return !!state?.play && !state.pinned && ['intro', 'lobby', 'playing'].includes(state.phase); }
 function toggleSkip() {
   if (!canSkip()) return;

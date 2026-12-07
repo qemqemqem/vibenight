@@ -41,6 +41,8 @@
   .bad { color: var(--coral); }
   .pulse { animation: pulse 1.4s ease-in-out infinite; }
   .score { font-size: 17px; font-weight: 800; }
+  .fact { font-size: 14px; line-height: 1.35; color: var(--ink); font-weight: 600; max-width: 34em; padding: 8px 12px;
+    background: rgba(255, 255, 255, 0.07); border-left: 3px solid var(--c, var(--lime)); text-align: left; }
   @keyframes pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   @keyframes pulse { 50% { opacity: 0.5; } }
   @keyframes slam { from { transform: scale(1.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
@@ -180,6 +182,11 @@
           box.append(h('div', 'small', 'The answer was'), optionSlab(S.correct));
         }
         if (S.rank) box.append(h('div', 'score', `${fmt(S.score)} pts · ${ord(S.rank)} of ${S.of}`));
+        if (S.fact) {
+          const fact = h('div', 'fact', `💡 ${S.fact}`);
+          fact.style.setProperty('--c', S.cat?.color ?? '#c8ff3d');
+          box.append(fact);
+        }
         break;
       }
       case 'podium': {
@@ -244,7 +251,7 @@
     requestAnimationFrame(tick);
     if (!bar || !bar.isConnected) return;
     const left = Math.max(0, deadline - performance.now());
-    bar.firstChild.style.transform = `scaleX(${(left / (S.win || 12000)).toFixed(4)})`;
+    bar.firstChild.style.transform = `scaleX(${(left / (S.win || 18000)).toFixed(4)})`;
     bar.classList.toggle('hurry', left < 3500);
   })();
 
@@ -252,9 +259,10 @@
 
   // Opened directly in a browser: show a sample question so the page can be styled.
   if (!vnc.inPhone) {
-    S = { s: 'question', qi: 3, n: 9, final: false, cat: { name: 'Animals', emoji: '🐾', color: '#ffd23f' },
-      text: 'How many hearts does an octopus have?', answers: ['2', '3', '8', '1'], ends: 12000, win: 12000, locked: [{ n: 'Ada', c: '#ff5d5d' }], total: 3, score: 1650, rank: 2, of: 3 };
-    deadline = performance.now() + 12000;
+    S = { s: 'question', qi: 3, n: 9, final: false, cat: { name: 'Money & Units', emoji: '⚖️', color: '#e0dac8' },
+      text: 'The word “dollar” comes from the thaler, named after Joachimsthal, the valley where it was minted. Which country is that in today?',
+      answers: ['Spain', 'Czech Republic', 'Netherlands', 'Austria'], ends: 18000, win: 18000, locked: [{ n: 'Ada', c: '#ff5d5d' }], total: 3, score: 1650, rank: 2, of: 3 };
+    deadline = performance.now() + 18000;
     render(true);
   }
 </script>

@@ -4,9 +4,9 @@ import vn from '/sdk/vibenight.js';
 import { BANK, CATEGORIES } from './questions.js';
 import * as sfx from './sound.js';
 
-const Q_SECONDS = 12;        // answer window (keeps any answering player under the engine's 20 s idle limit)
+const Q_SECONDS = 18;        // answer window: the questions are hard and long, so people need time to read and think
 const PLANNED = 9;           // questions per game; fewer if the engine's clock runs short
-const CYCLE = 21;            // rough real seconds one question takes, for that check
+const CYCLE = 27;            // rough real seconds one question takes, for that check
 const PODIUM_MS = 5500;
 const LETTERS = ['A', 'B', 'C', 'D'];
 const COLORS = ['#ff6b57', '#22c8b4', '#ffbe2e', '#9d7bff'];
@@ -97,6 +97,7 @@ function snapshot(id) {
   if (G.mode === 'reveal') {
     s.correct = G.q.correct;
     s.res = G.results.get(id) ?? null;
+    if (G.q.fact) s.fact = G.q.fact;
   }
   // joined after this question closed: they play from the next one
   if (c?.waitQ === G.qi && (G.mode === 'judging' || G.mode === 'reveal')) s.wait = true;
@@ -143,7 +144,7 @@ function chooseQuestions(n, r) {
 
 function prepare(raw, r = rand) {
   const order = shuffle([0, 1, 2, 3], r);
-  return { text: raw.q, answers: order.map(i => raw.a[i]), correct: order.indexOf(0), cat: CATEGORIES[raw.c] };
+  return { text: raw.q, answers: order.map(i => raw.a[i]), correct: order.indexOf(0), cat: CATEGORIES[raw.c], fact: raw.f ?? '' };
 }
 
 // The whole quiz, answer order included, is decided here at load, so every projector's copy asks the same one.
@@ -370,6 +371,7 @@ async function ask() {
   $('#qtext').textContent = q.text;
   const card = $('#qcard');
   card.classList.remove('hush');
+  $('#fact').classList.remove('show');
   const list = tiles($('#answers'), q);
   $('#game').classList.remove('between');
   restart(card, 'pop');
@@ -382,12 +384,18 @@ async function ask() {
   G.endsAt = G.openAt + Q_SECONDS * 1000;
   renderLockLine();
   sendAll();
+  // People read and think in silence for a while, which the engine would count towards its 20 s idle end (and warn
+  // about at 12 s). The quiz ends itself after a question nobody answers, so hold the engine's idle clock off while
+  // the question is up: once now and once halfway.
+  vn.busy();
+  let busyAgain = true;
   let lastSec = Q_SECONDS + 1;
   let allAt = 0;
   for (;;) {
     await wait(50);
     const now = performance.now();
     const left = (G.endsAt - now) / 1000;
+    if (busyAgain && left < Q_SECONDS / 2) { busyAgain = false; vn.busy(); }
     const sec = Math.ceil(left);
     if (sec < lastSec && sec > 0) { lastSec = sec; sfx.tick(sec <= 3); }
     const act = active();
@@ -453,6 +461,12 @@ async function reveal(how) {
   });
   $('#qcard').classList.add('hush');
   $('#lockline').replaceChildren();
+  const fact = $('#fact');
+  fact.textContent = q.fact ? `💡 ${q.fact}` : '';
+  if (q.fact) {
+    fact.classList.add('show');
+    fit(fact, fact, 1.45, 1.1, 1);
+  }
   const right = byTime.filter(c => G.results.get(c.id).ok);
   if (right.length) {
     sfx.correct();
@@ -475,7 +489,7 @@ async function reveal(how) {
   });
   await wait(1000);
   board.place(true);
-  await wait(Math.max(2600, 900 + kudos.length * 500));
+  await wait(Math.max(q.fact ? 3800 : 2600, 900 + kudos.length * 500));   // a little longer when there's a fact to read
   for (const el of $('#kudos').children) el.classList.add('bye');
   await wait(350);
   return true;
@@ -528,6 +542,7 @@ async function podium({ quiet = false } = {}) {
   G.mode = 'podium';
   $('#podium .p-title').textContent = quiet ? 'The room went quiet · final standings' : 'Final standings';
   sendAll();
+  vn.busy();   // a scoreboard nobody presses anything on: show it before the engine's idle end can cut in
   $('#game').classList.add('hidden');
   const ranked = ranking().filter(c => !c.gone);
   const steps = $('#podium .steps');

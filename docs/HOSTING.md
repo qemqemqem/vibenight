@@ -38,7 +38,7 @@ The server prints its URLs:
 | Pieces | `http://localhost:7071/` | Open any piece on its own. |
 
 The key lives in `.data/admin-key` (or set `ADMIN_KEY`). Without it, `/host` still
-plays the show but only watches: no Pin, Skip, library, settings or admin keys
+plays the show but only watches: no Pin, Skip, library, player list, settings or admin keys
 (`D` debug, `Q` QR code and `R` reload still work).
 
 **Several projectors** can run at once (a second room, a TV by the bar). Each
@@ -51,7 +51,38 @@ no keyed projector is up.
 what plays from an alphabetical grid. The pick stays on screen, with no time
 limit and replaying when it ends, until you pick another or press **↩ Back to rotation**.
 
-**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `Q` QR code · `S` settings · `Esc` close. Moving the mouse shows 📌 Pin, ⏭ Skip, 🐞, 📚, ⚙️ and **QR** buttons in the top-left.
+**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `Q` QR code · `S` settings · `Esc` close. Moving the mouse shows 📌 Pin, ⏭ Skip, 🐞, 📚, 👥, ⚙️ and **QR** buttons in the top-left.
+
+**The player list on the projector:** move the mouse and press 👥 (or `U`). The
+button shows how many phones are connected. The list drops down from the
+top-left and shows every connected phone:
+- **Playing** in the current piece, each with their player colour; a player
+  whose phone has dropped out shows 📴 offline while they keep their slot (20 s).
+- **Not playing:** phones on the remote, dimmed.
+- **Booted** (see below).
+
+Each row shows when that phone last did something (`now`, `12s`, `5m`, `2h`,
+ticking live): controller input, reactions, ratings, votes, requests, joins.
+Merely being connected doesn't count. It also shows their ⏭ skip and ⏳ linger
+(🔁 again) votes on the current piece, their rating, a pending 🙋 Play next
+request, their GitHub login and 🔑 for an admin phone. Only keyed projectors
+get the list; watchers and phones never do.
+
+**Boot** takes a phone out:
+- it leaves the current piece, so the piece sees it leave and its slot frees up;
+- its skip and linger votes and its Play next request are dropped;
+- until its owner taps Rejoin it doesn't count as a phone in the room: not for
+  the skip votes needed, the pace, or a game's minimum players. Booting a ghost
+  phone (left open in someone's pocket) can therefore complete a skip vote
+  that's already in;
+- the phone shows "The host took this phone out" with a **Tap to rejoin**
+  button. Until then the server ignores everything it sends, so its controller
+  can't drop it back in, and a reload or reconnect keeps it booted.
+
+It isn't a ban. Rejoin brings them straight back: if they were playing and the
+same piece is still on, they drop back into it mid-round (nothing restarts);
+otherwise they're back on the remote and can join the next piece as usual. A
+restart of the server forgets boots.
 
 **⏭ Skip on the projector** is that screen's own skip vote, counted like a
 phone's (see [Skip votes](#skip-votes)): it speeds the piece up, enough votes

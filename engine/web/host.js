@@ -30,6 +30,8 @@ let primary = false;  // the lead projector reports results and errors (every sc
 let admin = false;    // opened with the admin key: host controls. Without it the screen only watches.
 let started = false;
 let skipVote = { playId: 0, on: false };   // this screen's own skip vote (see toggleSkip)
+let roster = null;    // the player list, sent only to admin projectors while it's open
+let rosterOffset = 0; // its server clock - Date.now() (state's serverNow stands still while paused)
 
 // The live piece:
 // { el, playId, slug, players: Set, hello, ready, lastHb, mountedAt, revealedAt, phaseSent, reported }
@@ -65,6 +67,12 @@ function onMessage(m) {
       pieces = m.pieces ?? [];
       skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
       setState(m.state);
+      if (rosterOpen()) { if (admin) net.send({ t: 'roster', on: true }); else closeRoster(); }
+      break;
+    case 'roster':
+      roster = m;
+      rosterOffset = m.serverNow - Date.now();
+      if (rosterOpen()) renderRoster();
       break;
     case 'library':
       pieces = m.pieces;
@@ -435,6 +443,7 @@ function syncControls() {
   $('#hostlib-rotation').classList.toggle('hidden', !pinned);
   $('#toggle-qr').classList.toggle('on', qrShown());
   $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
+  $('#open-players .n').textContent = state?.phones ? state.phones : '';
 }
 function renderMaster() {
   if (settings) $('#master-form').innerHTML = settingsFormHtml(settingsSchema, settings);
@@ -484,6 +493,94 @@ async function loadPieceLog(slug, k) {
 }
 function toggleDebug() { debugOn = !debugOn; renderDebug(); }
 $('#toggle-debug').addEventListener('click', toggleDebug);
+
+// ---- player list: who's on a phone, when they last did something, and Boot -------
+// Playing in the current piece first (in their colour), then the other phones
+// (dimmed), then booted ones. The server sends it only while it's open here.
+const RATING = { fire: '😍', up: '👍', down: '👎' };
+function rosterOpen() { return !$('#players').classList.contains('hidden'); }
+function openRoster() {
+  if (!admin) return;
+  $('#players').classList.remove('hidden');
+  document.body.classList.add('roster');
+  renderRoster();
+  net.send({ t: 'roster', on: true });
+}
+function closeRoster() {
+  $('#players').classList.add('hidden');
+  document.body.classList.remove('roster');
+  net.send({ t: 'roster', on: false });
+}
+function toggleRoster() { rosterOpen() ? closeRoster() : openRoster(); }
+
+// Compact ages: now, 12s, 5m, 2h, 3d.
+function ago(ms) {
+  const s = Math.max(0, Math.floor((Date.now() + rosterOffset - ms) / 1000));
+  if (s < 5) return 'now';
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 172800) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+
+let rosterHtml = '';
+function renderRoster() {
+  const r = roster;
+  const list = $('#players-list');
+  if (!r) { list.innerHTML = '<li class="none">Loading…</li>'; return; }
+  const playing = r.phones.filter(x => x.player).sort((a, b) => a.player.index - b.player.index);
+  // a steady order (players by slot, the rest by name), so rows don't jump about under the mouse
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id);
+  const others = r.phones.filter(x => !x.player && !x.booted).sort(byName);
+  const booted = r.phones.filter(x => x.booted).sort(byName);
+  const bits = [`${r.connected} phone${r.connected === 1 ? '' : 's'}`];
+  if (r.maxPlayers) bits.push(`${playing.length}/${r.maxPlayers} playing`);
+  if (r.votes) bits.push(`skip ${r.votes.skip}/${r.votes.need}`);
+  $('#players-sub').textContent = bits.join(' · ');
+
+  const row = x => {
+    const cls = x.booted ? 'booted' : x.player ? 'playing' : 'watching';
+    const meta = [];
+    if (x.player) meta.push(`🎮 ${esc(x.player.colorName)}`);
+    if (!x.online) meta.push(`<span class="off" data-gone="${x.goneAt}">📴 offline</span>`);
+    if (x.skip) meta.push('<span class="skip">⏭ skip</span>');
+    if (x.linger) meta.push(`<span class="linger">${r.ends === 'self' ? '🔁 again' : '⏳ linger'}</span>`);
+    if (x.rating) meta.push(RATING[x.rating] ?? '');
+    if (x.request) meta.push(`<span class="req">🙋 next: ${esc(x.request)}</span>`);
+    if (x.booted) meta.push('👢 booted · back when they tap Rejoin');
+    const tags = [x.github ? `@${esc(x.github)}` : '', x.admin ? '🔑 admin' : ''].filter(Boolean).join(' · ');
+    return `<li class="prow ${cls}" ${x.player ? `style="--c:${esc(x.player.color)}"` : ''}>
+      <span class="dot"></span>
+      <div class="who"><div class="name">${esc(x.name)}${tags ? `<small>${tags}</small>` : ''}</div>
+        ${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div>
+      <span class="age" data-at="${x.lastActive}" title="Last active"></span>
+      ${x.booted ? '<span class="gone">—</span>' : `<button data-boot="${esc(x.id)}" title="Take ${esc(x.name)} out of the game and the vote count; they can tap Rejoin">Boot</button>`}
+    </li>`;
+  };
+  const group = (label, xs) => (xs.length ? `<li class="grp">${label} · ${xs.length}</li>${xs.map(row).join('')}` : '');
+  const html = (r.maxPlayers ? group('Playing', playing) + group('Not playing', others) : group('Phones', others))
+    + group('Booted', booted)
+    || '<li class="none">No phones connected. Scan the QR code to join.</li>';
+  // rebuild only on a real change, so a Boot click isn't lost to a redraw; ages tick in place
+  if (html !== rosterHtml) { rosterHtml = html; list.innerHTML = html; }
+  tickRoster();
+}
+function tickRoster() {
+  for (const el of document.querySelectorAll('#players-list .age')) {
+    const t = ago(Number(el.dataset.at));
+    if (el.textContent !== t) { el.textContent = t; el.classList.toggle('now', t === 'now'); }
+  }
+  for (const el of document.querySelectorAll('#players-list [data-gone]')) el.textContent = `📴 offline ${ago(Number(el.dataset.gone))}`;
+}
+setInterval(() => { if (rosterOpen()) tickRoster(); }, 1000);
+$('#players-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-boot]');
+  if (!b) return;
+  b.disabled = true;
+  net.send({ t: 'boot', p: b.dataset.boot });
+});
+$('#open-players').addEventListener('click', toggleRoster);
+$('#players-close').addEventListener('click', closeRoster);
 
 // ---- library: pick what plays (pinned until you pick another or go back to rotation)
 const KIND_ICON = { vibe: '👀 Vibe', toy: '🧸 Toy', game: '🎮 Game' };
@@ -565,7 +662,8 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'q') toggleQr();
   else if (e.key === 's') toggleMaster();
   else if (e.key === 'l') ($('#hostlib').classList.contains('hidden') ? openHostLib() : closeHostLib());
-  else if (e.key === 'Escape') { closeMaster(); closeHostLib(); }
+  else if (e.key === 'u') toggleRoster();
+  else if (e.key === 'Escape') { closeMaster(); closeHostLib(); if (rosterOpen()) closeRoster(); }
   else if (e.key === 'r' && frame) {
     const src = frame.el.src;
     frame.el.src = 'about:blank';

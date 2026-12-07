@@ -101,6 +101,16 @@
     <div id="pad-body"></div>
   </section>
 
+  <!-- the host booted this phone from the projector's player list: it counts for nothing until Rejoin -->
+  <section id="booted" class="hidden">
+    <div class="booted-inner">
+      <div class="big">👋</div>
+      <div class="title">The host took this phone out</div>
+      <p>It's out of the game and doesn't count towards votes. Nobody's banned: come back whenever you like.</p>
+      <button id="rejoin" class="primary">Tap to rejoin</button>
+    </div>
+  </section>
+
   <div id="toasts"></div>
   <script type="module" src="/phone.js"></script>
 </body>

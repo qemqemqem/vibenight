@@ -7,8 +7,8 @@ up all the time: it keeps itself on the latest `main`.
 
 **Open to everyone.** Anyone can open the phone page, and anyone can open the
 projector page (`/host`) to watch the show. The admin key only adds the host
-controls (Pin, Skip, the library, settings, next/pause/hide), on the projector
-(`/host?key=…`) or on a phone (`/?key=…`).
+controls (Pin, Skip, the library, the player list and Boot, settings,
+next/pause/hide), on the projector (`/host?key=…`) or on a phone (`/?key=…`).
 
 **Merging happens on GitHub, not here.** The `vibe-gate` workflow checks every PR
 on GitHub's own runners and merges library PRs that pass. The server takes no

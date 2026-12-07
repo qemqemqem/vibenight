@@ -40,6 +40,7 @@
     <button id="skip" class="hidden" title="This screen's skip vote: each vote speeds the piece up, enough votes skip it. Press again to take it back (X)">⏭ Skip</button>
     <button id="toggle-debug" title="Debug overlay: recent changes to this piece (D)">🐞</button>
     <button id="open-library" title="Library: pick what plays (L)">📚</button>
+    <button id="open-players" title="Players: who's on a phone, when they were last active, and Boot (U)">👥 <span class="n"></span></button>
     <button id="open-master" title="Settings (S)">⚙️</button>
     <button id="toggle-qr" title="Join QR code (Q)">QR</button>
     <button id="unpin" class="hidden" title="Unpin and go back to rotation (K)">📌 Unpin · back to rotation</button>
@@ -51,6 +52,15 @@
     <div class="dbg-meta"></div>
     <div class="label">Recent changes</div>
     <ol class="dbg-log"></ol>
+  </aside>
+  <!-- the player list (U, or 👥): admin projectors only -->
+  <aside id="players" class="hidden">
+    <header>
+      <div><div class="label">Players</div><div class="sub" id="players-sub"></div></div>
+      <button id="players-close" title="Close (Esc)">✕</button>
+    </header>
+    <ul id="players-list"></ul>
+    <div class="foot">Times are when each phone last did something. <b>Boot</b> takes a phone out of the game and the vote count until its owner taps Rejoin.</div>
   </aside>
   <section id="hostlib" class="hidden">
     <header>
@@ -69,7 +79,7 @@
     <div class="gate-inner">
       <div class="logo">vibe<span>night</span></div>
       <button id="go">Click to start (turns on sound)</button>
-      <div class="gate-help">Keys: → next · K pin/unpin · X vote skip · D debug · P pause · H hide current · R reload · L library · Q QR code · S settings</div>
+      <div class="gate-help">Keys: → next · K pin/unpin · X vote skip · D debug · P pause · H hide current · R reload · L library · U players · Q QR code · S settings</div>
     </div>
   </div>
 

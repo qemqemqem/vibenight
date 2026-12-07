@@ -67,7 +67,9 @@ function onMessage(m) {
       $('#admin').classList.toggle('hidden', !admin);
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       setState(m.state);
+      showBooted(!!m.booted);
       break;
+    case 'booted': showBooted(true); break;
     case 'state': setState(m.state); break;
     case 'library': pieces = m.pieces; if (!$('#library').classList.contains('hidden')) renderLibrary(); break;
     case 'toast': toast(m.text); break;
@@ -226,6 +228,18 @@ for (const b of document.querySelectorAll('[data-admin]')) {
     net.send({ t: 'admin', a, slug: state?.play?.slug });
   });
 }
+
+// ---- booted by the host ----------------------------------------------------------
+// The server ignores this phone until it rejoins; a reload or reconnect stays booted.
+function showBooted(on) {
+  $('#booted').classList.toggle('hidden', !on);
+  if (!on) return;
+  closePad();
+  padFor = 0;   // after Rejoin puts us back in the game, the controller opens again
+  mine = { playId: state?.play?.playId ?? 0, rate: mine.rate, skip: false, linger: false };   // the votes went
+  if (state) setState(state);
+}
+$('#rejoin').addEventListener('click', () => { net.send({ t: 'rejoin' }); showBooted(false); });
 
 // ---- live settings (admin) ------------------------------------------------------
 $('#open-settings').addEventListener('click', () => { renderSettings(); $('#settings').classList.remove('hidden'); });

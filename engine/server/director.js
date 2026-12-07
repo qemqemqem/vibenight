@@ -146,7 +146,8 @@ export class Director {
 
   // ---- phones & hosts -----------------------------------------------------
   phoneConnected(id, profile) {
-    const ph = this.phones.get(id) ?? { id, name: 'Guest', github: '', sockets: 0 };
+    // a phone opening the page for the first time counts as active; a reconnect doesn't
+    const ph = this.phones.get(id) ?? { id, name: 'Guest', github: '', sockets: 0, lastActive: this.now(), booted: null };
     ph.sockets += 1;
     ph.goneAt = 0;
     if (profile) this.setProfile(id, profile, ph);
@@ -178,10 +179,20 @@ export class Director {
     if (pl) pl.name = ph.name;
     this.changed();
   }
+  // Phones in the room: connected, and not booted by the host (a booted phone
+  // counts again once its owner taps Rejoin).
   connectedPhones() {
     let n = 0;
-    for (const ph of this.phones.values()) if (ph.sockets > 0) n++;
+    for (const ph of this.phones.values()) if (ph.sockets > 0 && !ph.booted) n++;
     return n;
+  }
+  // Someone did something on this phone (the hub calls this for each message it sends).
+  phoneActive(id) {
+    const ph = this.phones.get(id);
+    if (ph) ph.lastActive = this.now();
+  }
+  isBooted(id) {
+    return !!this.phones.get(id)?.booted;
   }
   setHostsReady(n) {
     this.hostsReady = n;
@@ -500,7 +511,7 @@ export class Director {
   // voterId: a phone id, or 'host:<n>' for a projector (one vote per projector connection).
   vote(voterId, kind) {
     const p = this.play;
-    if (!p || this.phase === 'outro' || this.phase === 'idle') return;
+    if (!p || this.phase === 'outro' || this.phase === 'idle' || this.isBooted(voterId)) return;
     if (kind === 'skip') {
       p.skip.add(voterId);
       if (p.skip.size >= this.votesNeeded()) this.enterOutro('Skipped');
@@ -542,7 +553,7 @@ export class Director {
 
   enqueue(phoneId, slug) {
     const piece = this.pieces.get(slug);
-    if (!piece?.manifest || this.hidden.has(slug) || piece.manifest.enabled === false) return false;
+    if (!piece?.manifest || this.hidden.has(slug) || piece.manifest.enabled === false || this.isBooted(phoneId)) return false;
     const ph = this.phones.get(phoneId);
     this.queue = this.queue.filter(q => q.by !== phoneId);
     this.queue.push({ slug, by: phoneId, byName: ph?.name ?? 'someone' });
@@ -554,6 +565,7 @@ export class Director {
     const p = this.play;
     if (!p || !p.manifest.players) return 'This piece has no players';
     if (p.players.has(phoneId)) return null;
+    if (this.isBooted(phoneId)) return 'The host removed you: tap Rejoin first';
     // Joining stays open for the whole play, lobby or not: a lobby only gathers
     // the starting set, and people can still drop in mid-game up to max.
     if (!['intro', 'lobby', 'playing'].includes(this.phase)) return 'This round is over';
@@ -587,6 +599,54 @@ export class Director {
 
   isPlayer(phoneId) {
     return !!this.play?.players.has(phoneId);
+  }
+
+  // ---- boot (from the projector's player list) ----------------------------
+  // The host takes a phone out: it leaves the current play, its skip and linger
+  // votes and its "Play next" request go, and it stops counting as a phone in the
+  // room (votes needed, pace, minimum players) until its owner taps Rejoin. That
+  // stops a ghost phone (left open in a pocket) holding a player slot or raising
+  // the skip votes needed. It isn't a ban: Rejoin puts them straight back.
+  boot(phoneId) {
+    const ph = this.phones.get(phoneId);
+    if (!ph || ph.booted) return false;
+    const p = this.play;
+    ph.booted = { playId: p?.playId ?? 0, wasPlayer: !!p?.players.has(phoneId) };
+    ph.recent = [];
+    this.queue = this.queue.filter(q => q.by !== phoneId);
+    this.tellPhone(phoneId, { t: 'booted' });
+    if (p) {
+      p.players.delete(phoneId);
+      p.linger.delete(phoneId);
+      p.skip.delete(phoneId);
+      // one phone fewer lowers the votes needed: the votes already in may now be enough
+      if (['intro', 'lobby', 'playing'].includes(this.phase) && p.skip.size && p.skip.size >= this.votesNeeded()) {
+        this.enterOutro('Skipped');
+        return true;
+      }
+      this.retime();
+      return true;
+    }
+    this.changed();
+    return true;
+  }
+
+  // The booted phone's owner taps Rejoin: it counts again, and if it was playing
+  // the game that's still on, it drops back in mid-round (nothing restarts).
+  // Returns a join error, or null.
+  rejoin(phoneId) {
+    const ph = this.phones.get(phoneId);
+    if (!ph?.booted) return null;
+    const { playId, wasPlayer } = ph.booted;
+    ph.booted = null;
+    if (wasPlayer && this.play?.playId === playId) {
+      const err = this.join(phoneId);
+      if (!err) return null;   // join() announced the change
+      this.changed();
+      return err;
+    }
+    this.changed();
+    return null;
   }
 
   // ---- events from the piece (via the primary host) -----------------------
@@ -728,6 +788,42 @@ export class Director {
       idleReason: this.phase === 'idle' ? this.idleReason() : null,
       kinds: { vibe: this.kindOn('vibe'), toy: this.kindOn('toy'), game: this.kindOn('game') },
       showQr: !!this.cfg.showQr,
+    };
+  }
+
+  // The projector's player list (admin hosts only: it never goes in publicState).
+  // Every connected phone, plus players of the current play whose phone has
+  // dropped out but who still hold their slot. Times are server-clock ms.
+  roster(adminPhones = new Set()) {
+    const p = this.play;
+    const requests = new Map();
+    for (const q of this.queue) if (this.phones.has(q.by)) requests.set(q.by, this.pieces.get(q.slug)?.manifest?.title ?? q.slug);
+    const phones = [];
+    for (const ph of this.phones.values()) {
+      const pl = p?.players.get(ph.id);
+      if (ph.sockets === 0 && !pl) continue;
+      phones.push({
+        id: ph.id,
+        name: ph.name,
+        github: ph.github || null,
+        online: ph.sockets > 0,
+        goneAt: ph.sockets > 0 ? 0 : ph.goneAt,
+        lastActive: ph.lastActive ?? 0,
+        booted: !!ph.booted,
+        admin: adminPhones.has(ph.id),
+        player: pl ? { index: pl.index, color: pl.color, colorName: pl.colorName } : null,
+        skip: !!p?.skip.has(ph.id),
+        linger: !!p?.linger.has(ph.id),
+        rating: p?.ratings.get(ph.id) ?? null,
+        request: requests.get(ph.id) ?? null,
+      });
+    }
+    return {
+      phones,
+      connected: this.connectedPhones(),
+      votes: p ? { skip: p.skip.size, linger: p.linger.size, need: this.votesNeeded() } : null,
+      ends: p?.manifest.ends ?? null,
+      maxPlayers: p?.manifest.players?.max ?? 0,
     };
   }
 

@@ -1,12 +1,14 @@
 // WebSocket hub: phones and projector hosts talk to the director through here.
 //
-// phone → server : hello, profile, rate, skip, linger, queue, join, leave, start, in, react, admin
-// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate), skip, admin, settings
+// phone → server : hello, profile, rate, skip, linger, queue, join, leave, start, in, react, admin, rejoin
+//                  (a phone the host booted is ignored until it sends rejoin)
+// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate), skip, admin, settings,
+//                  roster { on } (the player list: pushed while it's open), boot { p }
 //                  (skip { on }: a projector's own skip vote, one per connection; on: false takes it back)
 //                  A projector opened without the admin key only watches: hello, hostReady and piece.
 // server → all   : welcome, state, library, toast
-// server → host  : in (player input), react
-// server → phone : msg (from the piece), vibrate, toast, joinError
+// server → host  : in (player input), react, roster (admin hosts that asked for it)
+// server → phone : msg (from the piece), vibrate, toast, joinError, booted
 import { WebSocketServer } from 'ws';
 import { SETTINGS } from './settings.js';
 
@@ -23,6 +25,9 @@ export class Hub {
     this.statePending = false;
     this.primary = null;   // the lead projector: the first one started (its piece talks to phones)
     this.hostSeq = 0;      // numbers projector connections, so each casts its own skip vote
+    // The player list, for admin projectors that have it open: ages tick on the
+    // projector, and this keeps each phone's last activity fresh.
+    this.rosterTimer = setInterval(() => this.sendRosters(), 1000);
 
     // Keepalive: proxies (Cloudflare) drop idle sockets; dead ones get cleaned up.
     this.pinger = setInterval(() => {
@@ -94,11 +99,17 @@ export class Hub {
       if (m.t === 'admin') return d.admin(m.a, m.slug);
       if (m.t === 'settings') return d.updateSettings(m.patch);
       if (m.t === 'skip') return m.on === false ? d.unvote(c.voterId, 'skip') : d.vote(c.voterId, 'skip');
+      if (m.t === 'roster') { c.rosterOn = m.on !== false; c.lastRoster = ''; return this.sendRosters(); }
+      if (m.t === 'boot' && typeof m.p === 'string') return d.boot(m.p);
       return;
     }
 
     // phones
     const id = c.phoneId;
+    // A booted phone counts for nothing until its owner taps Rejoin.
+    if (d.isBooted(id) && m.t !== 'rejoin') return;
+    // anything a person does here counts as activity; a controller's own vnc.alive() pings don't
+    if (m.t !== 'alive' || m.touch !== false) d.phoneActive(id);
     switch (m.t) {
       case 'profile': d.setProfile(id, m); break;
       case 'rate': d.rate(id, m.v); d.noteActivity(id); break;
@@ -112,6 +123,12 @@ export class Hub {
         break;
       }
       case 'leave': d.leave(id); break;
+      case 'rejoin': {
+        const err = d.rejoin(id);
+        if (err) this.send(c, { t: 'joinError', text: err });
+        else if (d.isPlayer(id)) this.pushPhoneStates(id);
+        break;
+      }
       // touches on a controller count for the pace; explicit vnc.alive() pings only keep a game from idling out
       case 'alive': d.noteActivity(id, { input: true, pace: m.touch !== false }); break;
       case 'start': d.startNow(id); break;
@@ -169,7 +186,7 @@ export class Hub {
       state: this.director.publicState(),
       pieces: this.director.librarySummary(),
       ...(c.admin ? { settings: this.director.settings(), settingsSchema: SETTINGS } : {}),
-      ...(c.role === 'phone' ? { phoneStates: this.phoneStatesFor(c.phoneId) } : {}),
+      ...(c.role === 'phone' ? { phoneStates: this.phoneStatesFor(c.phoneId), booted: this.director.isBooted(c.phoneId) } : {}),
     });
     if (c.role === 'host') this.updateHosts();
   }
@@ -256,7 +273,28 @@ export class Hub {
     queueMicrotask(() => {
       this.statePending = false;
       this.broadcast({ t: 'state', state: this.director.publicState() });
+      this.sendRosters();
     });
+  }
+
+  // The player list goes only to admin projectors that have it open: never to
+  // watchers or phones. Sent when it changes (checked each second and on every state change).
+  // It carries the server's clock: state's serverNow stands still while paused.
+  sendRosters() {
+    let body = null;
+    for (const c of this.clients) {
+      if (c.role !== 'host' || !c.admin || !c.rosterOn || c.ws.readyState !== 1) continue;
+      body ??= this.director.roster(this.adminPhones());
+      const key = JSON.stringify(body);
+      if (key === c.lastRoster) continue;
+      c.lastRoster = key;
+      c.ws.send(JSON.stringify({ t: 'roster', serverNow: this.director.now(), ...body }));
+    }
+  }
+  adminPhones() {
+    const ids = new Set();
+    for (const c of this.clients) if (c.role === 'phone' && c.admin) ids.add(c.phoneId);
+    return ids;
   }
 
   send(c, msg) {
@@ -282,6 +320,7 @@ export class Hub {
 
   close() {
     clearInterval(this.pinger);
+    clearInterval(this.rosterTimer);
     for (const c of this.clients) c.ws.terminate();
     this.wss.close();
   }

@@ -705,3 +705,220 @@ test('pinning the piece that is playing now holds it in place (no restart) and u
   step(120); step(4); step(0.1);
   assert.notEqual(d.play.playId, playId, 'rotation resumes after unpinning');
 });
+
+// ---- the projector's player list and Boot --------------------------------------
+test('boot: the phone leaves the play, its votes and request go, and it stops counting as a phone', () => {
+  const g = { controller: 'joystick', players: { min: 0, max: 4, join: 'anytime' }, seconds: 120 };
+  const { d, step } = setup([piece('race', g), piece('b')], { only: 'race' });
+  sixPhones(d);
+  d.tick(); step(0.1);
+  d.join('p1'); d.join('p2');
+  d.vote('p1', 'skip');
+  d.vote('p1', 'linger');
+  d.enqueue('p1', 'b');
+  assert.equal(d.votesNeeded(), 3);
+  const told = [];
+  d.on(ev => { if (ev.type === 'toPhone') told.push(ev); });
+
+  assert.equal(d.boot('p1'), true);
+  assert.ok(!d.isPlayer('p1'), 'out of the game: the slot is free');
+  assert.ok(d.isPlayer('p2'), 'nobody else is touched');
+  assert.equal(d.play.skip.size, 0, 'skip vote dropped');
+  assert.equal(d.play.linger.size, 0, 'linger vote dropped');
+  assert.deepEqual(d.queue, [], 'play-next request dropped');
+  assert.equal(d.connectedPhones(), 5, 'no longer counts as a phone in the room');
+  assert.equal(d.publicState().phones, 5);
+  assert.deepEqual(told, [{ type: 'toPhone', phoneId: 'p1', msg: { t: 'booted' } }], 'the phone is told');
+  assert.equal(d.boot('p1'), false, 'booting twice does nothing');
+
+  // until they tap Rejoin, the phone counts for nothing
+  d.vote('p1', 'skip');
+  assert.equal(d.play.skip.size, 0, 'cannot vote');
+  assert.ok(d.join('p1'), 'cannot join');
+  assert.equal(d.enqueue('p1', 'b'), false, 'cannot queue');
+  // a reconnect (lock screen, reload) doesn't undo it
+  d.phoneDisconnected('p1'); d.phoneConnected('p1');
+  assert.ok(d.isBooted('p1'));
+  assert.equal(d.connectedPhones(), 5);
+});
+
+test('rejoin after a boot drops a player straight back into the same game, mid-round', () => {
+  const g = { controller: 'joystick', players: { min: 1, max: 4 }, ends: 'self', seconds: 300 };
+  const { d, step } = setup([piece('race', g)], { only: 'race', lobbySeconds: 5 });
+  d.phoneConnected('p1', { name: 'Ada' });
+  d.phoneConnected('p2', { name: 'Bo' });
+  d.phoneConnected('p3', { name: 'Cy' });
+  d.tick(); step(0.1);
+  d.join('p1'); d.join('p2');
+  step(5);
+  assert.equal(d.phase, 'playing');
+  step(30);
+  d.boot('p1');
+  const { playId, progress } = d.play;
+  assert.equal(d.rejoin('p1'), null);
+  assert.ok(!d.isBooted('p1'));
+  assert.ok(d.isPlayer('p1'), 'back in the game');
+  assert.equal(d.play.playId, playId, 'same play: nothing restarted');
+  assert.equal(d.phase, 'playing');
+  assert.equal(d.play.progress, progress, 'the clock carries on');
+  assert.equal(d.connectedPhones(), 3, 'counts again');
+
+  // a phone that wasn't playing just comes back to the remote
+  d.boot('p3');
+  assert.equal(d.rejoin('p3'), null);
+  assert.ok(!d.isPlayer('p3'));
+  assert.equal(d.connectedPhones(), 3);
+  assert.equal(d.rejoin('p3'), null, 'rejoin when not booted is harmless');
+});
+
+test('a player booted in one game rejoins as a phone once that game is over', () => {
+  const g = { controller: 'joystick', players: { min: 0, max: 4, join: 'anytime' }, seconds: 30 };
+  const { d, step } = setup([piece('a', g), piece('b', g)]);
+  d.phoneConnected('p1');
+  d.tick(); step(0.1);
+  d.join('p1');
+  d.boot('p1');
+  d.admin('next'); step(4); step(0.1);
+  d.rejoin('p1');
+  assert.ok(!d.isPlayer('p1'), 'not pushed into the next piece: they join it themselves');
+  assert.equal(d.join('p1'), null, 'and can');
+});
+
+test('booting a ghost phone lowers the votes needed, so the votes already in can skip', () => {
+  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')], { skipBoost: 2 });
+  for (const id of ['p1', 'p2', 'ghost']) d.phoneConnected(id);
+  d.tick(); step(0.1);
+  d.vote('p1', 'skip');
+  assert.equal(d.votesNeeded(), 2);
+  assert.equal(d.play.rate, 2, 'one vote of two');
+  d.boot('ghost');
+  assert.equal(d.phase, 'outro', 'one vote of one: skipped');
+  assert.equal(d.play.reason, 'Skipped');
+});
+
+test('booting someone else re-times the clock to the new votes needed', () => {
+  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')], { skipBoost: 2 });
+  sixPhones(d);
+  d.tick(); step(0.1);
+  d.vote('p1', 'skip');
+  assert.equal(d.play.rate, 1.67, 'one vote of three');
+  d.boot('p6'); d.boot('p5');
+  assert.equal(d.votesNeeded(), 2);
+  assert.equal(d.play.rate, 2, 'one vote of two');
+  assert.equal(d.phase, 'playing');
+});
+
+test('roster: connected phones and offline players, with votes, ratings, requests and boots', () => {
+  const g = { controller: 'joystick', players: { min: 0, max: 4, join: 'anytime' }, seconds: 120 };
+  const { d, step, clock } = setup([piece('race', g), piece('b')], { only: 'race' });
+  d.phoneConnected('p1', { name: 'Ada', github: '@ada' });
+  d.phoneConnected('p2', { name: 'Bo' });
+  d.phoneConnected('p3', { name: 'Cy' });
+  d.phoneConnected('p4', { name: 'Dee' });
+  const t0 = clock.now();
+  d.tick(); step(0.1);
+  d.join('p1'); d.join('p2');
+  d.vote('p1', 'skip'); d.vote('p3', 'linger'); d.rate('p3', 'fire');
+  d.enqueue('p3', 'b');
+  step(5);
+  d.phoneActive('p3');
+  d.phoneDisconnected('p2');          // still holds a slot for 20 s
+  d.phoneDisconnected('p4');          // not playing: off the list
+  d.phoneConnected('p5', { name: 'Eli' });
+  d.boot('p5');
+  const r = d.roster(new Set(['p1']));
+  const by = Object.fromEntries(r.phones.map(x => [x.id, x]));
+  assert.deepEqual(Object.keys(by).sort(), ['p1', 'p2', 'p3', 'p5']);
+  assert.deepEqual(by.p1, {
+    id: 'p1', name: 'Ada', github: 'ada', online: true, goneAt: 0, lastActive: t0, booted: false, admin: true,
+    player: { index: 0, color: by.p1.player.color, colorName: 'red' }, skip: true, linger: false, rating: null, request: null,
+  });
+  assert.equal(by.p2.online, false);
+  assert.equal(by.p2.goneAt, clock.now());
+  assert.equal(by.p2.player.colorName, 'blue');
+  assert.equal(by.p3.player, null);
+  assert.equal(by.p3.linger, true);
+  assert.equal(by.p3.rating, 'fire');
+  assert.equal(by.p3.request, 'b', 'their pending Play next (by title)');
+  assert.equal(by.p3.lastActive, clock.now());
+  assert.equal(by.p5.booted, true);
+  assert.equal(r.connected, 2, 'p1 and p3: p2 and p4 are gone, p5 is booted');
+  assert.deepEqual(r.votes, { skip: 1, linger: 1, need: 1 });
+  assert.equal(r.maxPlayers, 4);
+  assert.ok(!('roster' in d.publicState()) && !JSON.stringify(d.publicState()).includes('"lastActive"'), 'the list is not public');
+});
+
+test('the player list and Boot are for the keyed projector only; a booted phone is ignored until it rejoins', () => {
+  const g = { controller: 'joystick', players: { min: 0, max: 4, join: 'anytime' }, seconds: 120 };
+  const { d, step, clock } = setup([piece('race', g)], { only: 'race' });
+  d.setHostsReady(0);
+  const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });
+  const say = (ws, m) => ws.emit('message', JSON.stringify(m));
+  const got = (ws, t) => ws.sent.map(s => JSON.parse(s)).filter(m => m.t === t);
+  const connect = hello => { const ws = fakeSocket(); ws.sent = []; ws.send = s => ws.sent.push(s); hub.onConnection(ws); say(ws, hello); return ws; };
+  const flush = () => new Promise(r => setImmediate(r));
+  return (async () => {
+    try {
+      const keyed = connect({ t: 'hello', role: 'host', key: 'k' });
+      const watcher = connect({ t: 'hello', role: 'host' });
+      say(keyed, { t: 'hostReady' });
+      d.tick(); step(0.1);
+      const ada = connect({ t: 'hello', role: 'phone', id: 'phone-ada', name: 'Ada' });
+      const bo = connect({ t: 'hello', role: 'phone', id: 'phone-bo', name: 'Bo', key: 'k' });
+      say(ada, { t: 'join' });
+      say(bo, { t: 'join' });
+
+      // the list: only to an admin projector that asked for it
+      say(watcher, { t: 'roster', on: true });
+      say(keyed, { t: 'roster', on: true });
+      say(ada, { t: 'roster', on: true });
+      await flush();
+      assert.equal(got(watcher, 'roster').length, 0, 'never to a watcher');
+      assert.equal(got(ada, 'roster').length, 0, 'never to a phone');
+      const list = got(keyed, 'roster').at(-1);
+      assert.equal(list.serverNow, clock.now(), 'with the server clock, for the ages');
+      assert.deepEqual(list.phones.map(x => [x.name, !!x.player, x.admin]), [['Ada', true, false], ['Bo', true, true]]);
+
+      // last active: what a person does counts; reconnects and a controller's own keepalive pings don't
+      const before = d.phones.get('phone-ada').lastActive;
+      clock.advance(10);
+      say(ada, { t: 'alive', touch: false });
+      ada.emit('close');
+      const ada2 = connect({ t: 'hello', role: 'phone', id: 'phone-ada', name: 'Ada' });
+      assert.equal(d.phones.get('phone-ada').lastActive, before);
+      say(ada2, { t: 'react', e: '🔥' });
+      assert.equal(d.phones.get('phone-ada').lastActive, clock.now());
+
+      // a watcher can't boot; the keyed projector can
+      say(watcher, { t: 'boot', p: 'phone-ada' });
+      assert.ok(d.isPlayer('phone-ada'), 'a watcher cannot boot');
+      say(ada2, { t: 'boot', p: 'phone-bo' });
+      assert.ok(d.isPlayer('phone-bo'), 'a phone cannot boot');
+      say(keyed, { t: 'boot', p: 'phone-ada' });
+      assert.ok(!d.isPlayer('phone-ada'));
+      assert.equal(got(ada2, 'booted').length, 1, 'the phone is told');
+      await flush();
+      assert.equal(got(keyed, 'roster').at(-1).phones.find(x => x.name === 'Ada').booted, true);
+
+      // booted: input doesn't drop it back in, votes don't count, a reconnect stays booted
+      say(ada2, { t: 'in', d: { type: 'pad', x: 1, y: 0 } });
+      say(ada2, { t: 'skip', on: true });
+      say(ada2, { t: 'join' });
+      assert.ok(!d.isPlayer('phone-ada'), 'input from a booted phone does not join it');
+      assert.equal(d.play.skip.size, 0);
+      ada2.emit('close');
+      const ada3 = connect({ t: 'hello', role: 'phone', id: 'phone-ada', name: 'Ada' });
+      assert.equal(got(ada3, 'welcome')[0].booted, true, 'still booted after a reconnect');
+
+      // Rejoin: straight back into the running game
+      const playId = d.play.playId;
+      say(ada3, { t: 'rejoin' });
+      assert.ok(d.isPlayer('phone-ada'));
+      assert.equal(d.play.playId, playId);
+      const ada4 = connect({ t: 'hello', role: 'phone', id: 'phone-ada', name: 'Ada' });
+      assert.equal(got(ada4, 'welcome')[0].booted, false);
+    } finally {
+      hub.close();
+    }
+  })();
+});

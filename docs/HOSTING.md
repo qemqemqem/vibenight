@@ -276,7 +276,9 @@ statuses that branch protection requires:
 - **`vibenight/policy`** (`engine/ci/policy-core.js`):
   - every file is under `library/<slug>/`;
   - a new piece's author is the PR author;
-  - existing pieces are changed only by their author or `editors`;
+  - existing pieces are changed only by their author or `editors`, even when
+    main's vibe.yaml is broken (the owner is read from its `author:` line; with
+    none, only maintainers can change the folder);
   - `vibe.yaml` is valid;
   - size limits hold;
   - the changed pages and scripts pass cheap safety checks

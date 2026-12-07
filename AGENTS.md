@@ -492,6 +492,8 @@ Your controller page lives for the whole play: "← Remote" only hides it, and
 - Every changed file is under `library/<slug>/`.
 - A new piece's `author` is the PR author.
 - An existing piece is changed only by its author or `editors`, and only the author changes `author`/`editors`.
+  That holds even if its vibe.yaml on main is broken: the owner is read from its `author:` line,
+  and a folder with no readable owner is left to maintainers.
 - `vibe.yaml` is valid, the entry file (and controller page) exist, and the size limits hold.
 - The changed pages and scripts pass a few safety checks (engine/ci/scan-core.js), which refuse
   the openly malicious:

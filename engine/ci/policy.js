@@ -8,6 +8,7 @@
 // in:  the PR head fetched to refs/remotes/pr/head (the workflow does this first)
 // out: policy.json (machine-readable) and policy.md (report)
 import fs from 'node:fs';
+import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { evaluatePolicy, parseMaintainers, slugOf, LIMITS } from './policy-core.js';
 import { isScannable } from './scan-core.js';
@@ -109,7 +110,9 @@ function readChanged() {
 const maintainers = parseMaintainers(fs.existsSync('.github/MAINTAINERS') ? fs.readFileSync('.github/MAINTAINERS', 'utf8') : '');
 const t0 = performance.now();
 const contents = readChanged();
-const result = evaluatePolicy({ author, maintainers, files, base, head, tree, contents, totalFiles: pr.changed_files });
+// Folders already on main, vibe.yaml or not: this checkout is the base branch.
+const baseFolders = [...slugs].filter(s => SLUG_RE.test(s) && fs.existsSync(path.join('library', s)));
+const result = evaluatePolicy({ author, maintainers, files, base, head, tree, contents, totalFiles: pr.changed_files, baseFolders });
 const scanned = Object.values(contents);
 console.error(`safety checks: ${scanned.length} file(s), ${(scanned.reduce((n, b) => n + b.length, 0) / 1024).toFixed(0)} KB, read and checked in ${(performance.now() - t0).toFixed(0)} ms`);
 

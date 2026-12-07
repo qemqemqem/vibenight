@@ -5,13 +5,15 @@
 //  2. Each library/<slug>/ folder needs a valid vibe.yaml.
 //  3. A new piece's author must be the PR author.
 //  4. An existing piece may be changed only by its author, its editors, or anyone if editors has "*".
-//     Only the author may change `author` or `editors`.
+//     Only the author may change `author` or `editors`. A folder already on main stays
+//     its owner's even when its vibe.yaml is invalid or missing (see ownersOf).
 //  5. Size limits; no symlinks or submodules.
 //  6. Safety checks on the changed files (engine/ci/scan-core.js): no miners,
 //     phishing, parent-domain cookies, frame escapes or eval'd encoded code.
 //
 // Maintainers may do anything, but their engine PRs are not auto-merged.
-import { parseManifest, canEdit, SLUG_RE } from '../server/manifest.js';
+import YAML from 'yaml';
+import { parseManifest, canEdit, SLUG_RE, LOGIN_RE } from '../server/manifest.js';
 import { scanFiles, describe, APPEAL } from './scan-core.js';
 
 export const LIMITS = {
@@ -25,6 +27,28 @@ export function slugOf(path) {
   return m ? m[1] : null;
 }
 
+// Who owns a piece on the base branch: { author, editors }, or null if nobody can be
+// read. A valid vibe.yaml says. An invalid one is read leniently (just the author
+// and editors lines), so a broken vibe.yaml never puts a piece up for grabs.
+export function ownersOf(text) {
+  if (text == null) return null;
+  const strict = parseManifest(text).manifest;
+  if (strict) return { author: strict.author, editors: strict.editors };
+  let raw = null;
+  try { raw = YAML.parse(text); } catch { /* not YAML at all: try the lines below */ }
+  if (!raw || typeof raw !== 'object') {
+    raw = {
+      author: /^author:\s*["']?([^\s"'#]+)/m.exec(text)?.[1],
+      editors: /^editors:\s*\[([^\]\n]*)\]/m.exec(text)?.[1].split(',').map(e => e.trim().replace(/^["']|["']$/g, '')).filter(Boolean),
+    };
+  }
+  const author = typeof raw.author === 'string' && LOGIN_RE.test(raw.author) ? raw.author : null;
+  if (!author) return null;
+  const editors = raw.editors === 'anyone' || raw.editors === '*' ? ['*']
+    : Array.isArray(raw.editors) ? raw.editors.filter(e => e === '*' || (typeof e === 'string' && LOGIN_RE.test(e))) : [];
+  return { author, editors };
+}
+
 export function parseMaintainers(text) {
   return text.split('\n').map(l => l.replace(/#.*/, '').trim().replace(/^@/, '').toLowerCase()).filter(Boolean);
 }
@@ -35,12 +59,13 @@ export function parseMaintainers(text) {
  * @param {string[]} a.maintainers   lowercased logins
  * @param {{filename:string,status:string,previous_filename?:string}[]} a.files  changed files
  * @param {Record<string,string|null>} a.base  vibe.yaml text per slug on the base branch (null = absent)
+ * @param {string[]} [a.baseFolders]  slugs whose folder exists on the base branch, vibe.yaml or not
  * @param {Record<string,string|null>} a.head  vibe.yaml text per slug on the PR head (null = absent)
  * @param {{path:string,mode:string,type:string,size?:number}[]} a.tree  PR head tree (recursive)
  * @param {Record<string,string|Buffer>} [a.contents]  changed pages and scripts at the PR head, for the safety checks
  * @param {number} [a.totalFiles]  how many files the PR changes (GitHub lists at most 3000)
  */
-export function evaluatePolicy({ author, maintainers, files, base, head, tree, contents = {}, totalFiles }) {
+export function evaluatePolicy({ author, maintainers, files, base, head, tree, contents = {}, totalFiles, baseFolders = [] }) {
   const errors = [];
   const notes = [];
   if (totalFiles != null && totalFiles > files.length) {
@@ -76,21 +101,24 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree, c
       errors.push(`${where}: folder names must be 2–41 lowercase letters, digits or dashes${SLUG_RE.test(fix) ? `: try library/${fix}/` : ''}.`);
       continue;
     }
-    const before = base[slug] != null ? parseManifest(base[slug]).manifest : null;
+    const existed = base[slug] != null || baseFolders.includes(slug);
+    const before = ownersOf(base[slug]);
     const entries = tree.filter(e => e.path.startsWith(where));
     const deleted = entries.length === 0;
 
-    if (base[slug] != null && !before) notes.push(`${where}: the base branch's vibe.yaml was invalid, so ownership is checked against the new one.`);
+    if (before && !parseManifest(base[slug]).manifest) notes.push(`${where}: main's vibe.yaml is invalid, so its owner is read from its author and editors lines (@${before.author}).`);
 
     // ownership
-    if (before) {
-      if (!maintainer && !canEdit(before, who)) {
+    if (existed && !maintainer) {
+      if (!before) {
+        errors.push(`${where} is already on main, but its vibe.yaml doesn't say who owns it, so only a maintainer can change it. Put your piece in a new folder, or ask a maintainer in a comment.`);
+      } else if (!canEdit(before, who)) {
         errors.push(`${where} belongs to @${before.author}. Only they${before.editors.length ? ' and its editors' : ''} can change it. To remix it, copy it to a new folder with yourself as author, or ask @${before.author} to add you under \`editors:\` in its vibe.yaml.`);
       }
     }
 
     if (deleted) {
-      if (!before && !maintainer) errors.push(`${where}: nothing left in the folder.`);
+      if (!existed && !maintainer) errors.push(`${where}: nothing left in the folder.`);
       continue;
     }
 
@@ -103,7 +131,7 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree, c
     for (const e of parsed.errors) errors.push(`${where}vibe.yaml: ${e}`);
     const after = parsed.manifest;
     if (after) {
-      if (!before && !maintainer && after.author.toLowerCase() !== who) {
+      if (!existed && !maintainer && after.author.toLowerCase() !== who) {
         const was = after.author === 'your-github-login' ? "the starter's placeholder" : `@${after.author}`;
         errors.push(`${where}vibe.yaml: set \`author: ${author}\`. A new piece's author must be you, the GitHub account opening this PR (@${author}), not ${was}. ` +
           'Change that line, commit and push again. Making it with a friend? Put yourself as author and them under `editors:`.');

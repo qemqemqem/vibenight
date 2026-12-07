@@ -276,9 +276,20 @@ statuses that branch protection requires:
 - **`vibenight/policy`** (`engine/ci/policy-core.js`):
   - every file is under `library/<slug>/`;
   - a new piece's author is the PR author;
-  - existing pieces are changed only by their author or `editors`;
+  - existing pieces are changed only by their author or `editors`, even when
+    main's vibe.yaml is broken (the owner is read from its `author:` line; with
+    none, only maintainers can change the folder);
   - `vibe.yaml` is valid;
-  - size limits hold.
+  - size limits hold;
+  - the changed pages and scripts pass cheap safety checks
+    (`engine/ci/scan-core.js`, a few milliseconds). These refuse:
+    - crypto-miners;
+    - password, card, passkey and wallet prompts, and forms that post elsewhere;
+    - `domain=` cookies, which other limitcycle.ai sites would receive;
+    - `top.location` navigation;
+    - `eval` of encoded strings.
+
+    Service workers, obfuscation and off-site navigation only get a note.
 - **`vibenight/smoke`** (`engine/ci/smoke.js`): the piece loads in a headless
   projector with fake phones and doesn't crash, freeze or stay blank.
 
@@ -304,10 +315,26 @@ repositories by default") and no PR gets checked or merged. Fix it in the repo's
 rule that allows `pull_request_target`. The workflow is built for that event: it
 runs the base branch's code, and only reads the PR's files.
 
-These checks guard against accidents and keep the engine safe. They aren't a
-fortress against a determined collaborator with push access. The real boundary
-is that the server never runs library code: pieces run only in browsers, on
-their own origin, sandboxed away from the engine's page and socket.
+These checks guard against accidents and the openly malicious, and keep the
+engine safe. They aren't a fortress: anyone determined can write around a
+pattern check. The real boundary is that the server never runs library code:
+pieces run only in browsers, on their own origin, sandboxed away from the
+engine's page and socket.
+
+The pieces origin adds a few backstops, since every piece shares it:
+- It refuses service worker scripts (browsers mark them `Service-Worker: script`),
+  so no piece can install a worker that outlives it.
+- It sends a `Permissions-Policy` that turns off passkeys, sign-in and payment
+  prompts. Otherwise a page on a limitcycle.ai subdomain could ask for a
+  limitcycle.ai passkey.
+- Static serving never follows a symlink out of the library and never
+  redirects off-site.
+- It refuses a vibe.yaml over 64 KB.
+- Compiling TypeScript is capped at 5 MB and 10 s per file.
+
+What no check stops: a piece can still read and write the localStorage that all
+pieces share, and set cookies by less obvious code. A separate registrable
+domain for pieces (not a limitcycle.ai subdomain) would close both.
 
 ## Tests
 

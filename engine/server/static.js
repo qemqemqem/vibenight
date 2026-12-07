@@ -45,26 +45,35 @@ export function serveFile(req, res, root, rel, headers = {}) {
   if (decoded.includes('\0')) return false;
   const parts = decoded.split('/').filter(Boolean);
   if (parts.some(p => p === '..' || (p.startsWith('.') && p !== '.well-known'))) return false;
-  let file = path.join(root, ...parts);
   let real;
+  let st;
   try {
-    real = fs.realpathSync(file);
     const realRoot = fs.realpathSync(root);
-    if (real !== realRoot && !real.startsWith(realRoot + path.sep)) return false;
-    if (fs.statSync(real).isDirectory()) {
+    // Never follow a symlink out of the root (CI refuses symlinks; this is the backstop).
+    const inside = f => {
+      const r = fs.realpathSync(f);
+      if (r !== realRoot && !r.startsWith(realRoot + path.sep)) throw new Error('outside the root');
+      return r;
+    };
+    real = inside(path.join(root, ...parts));
+    st = fs.statSync(real);
+    if (st.isDirectory()) {
       if (!decoded.endsWith('/') && decoded !== '') {
-        res.writeHead(301, { Location: req.url.split('?')[0] + '/' + (req.url.includes('?') ? '?' + req.url.split('?')[1] : '') });
+        // Relative, so a request for `//evil.example/x` can't turn into an off-site redirect.
+        const [rawPath, query] = req.url.split(/\?(.*)/s);
+        const last = rawPath.slice(rawPath.lastIndexOf('/') + 1);
+        res.writeHead(301, { Location: `./${last}/${query ? `?${query}` : ''}` });
         res.end();
         return true;
       }
-      real = path.join(real, 'index.html');
-      if (!fs.existsSync(real)) return false;
+      real = inside(path.join(real, 'index.html'));
+      st = fs.statSync(real);
     }
+    if (!st.isFile()) return false;
   } catch {
     return false;
   }
   const type = TYPES[path.extname(real).toLowerCase()] ?? 'application/octet-stream';
-  const st = fs.statSync(real);
   res.writeHead(200, {
     'Content-Type': type,
     'Content-Length': st.size,
@@ -72,6 +81,12 @@ export function serveFile(req, res, root, rel, headers = {}) {
     ...headers,
   });
   if (req.method === 'HEAD') return res.end(), true;
-  fs.createReadStream(real).pipe(res);
+  streamFile(real, res);
   return true;
+}
+
+// Pipe a file to the response. A read error (the file vanished mid-pull) ends
+// the response instead of crashing the server with an unhandled 'error'.
+export function streamFile(file, res) {
+  fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }

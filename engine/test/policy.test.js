@@ -124,3 +124,63 @@ test('renames out of someone else\'s piece count against it', () => {
 test('MAINTAINERS parsing ignores comments and @', () => {
   assert.deepEqual(parseMaintainers('# who\n@QemQemQem\nfriend # deputy\n\n'), ['qemqemqem', 'friend']);
 });
+
+test('safety checks: a miner in a changed file fails, with where, what and how to appeal', () => {
+  const r = run({ contents: { 'library/ants/index.html': '<script>\nconst pool = "stratum+tcp://pool.example:3333";\n</script>' } });
+  assert.ok(!r.ok && !r.autoMerge);
+  assert.ok(r.errors.some(e => e.startsWith('`library/ants/index.html:2` looks like a cryptocurrency miner')));
+  assert.ok(r.notes.some(n => n.includes('a maintainer can merge it by hand')));
+});
+
+test('safety checks: warnings are notes and do not block', () => {
+  const r = run({ contents: { 'library/ants/index.html': '<script>navigator.serviceWorker.register("sw.js")</script>' } });
+  assert.ok(r.ok && r.autoMerge);
+  assert.ok(r.notes.some(n => n.includes('service worker')));
+  assert.ok(!r.notes.some(n => n.includes('merge it by hand')));
+});
+
+test('safety checks: removed files and engine files are not scanned', () => {
+  const bad = 'eval(atob("YWxlcnQoMSk="))';
+  const removed = run({
+    files: [{ filename: 'library/ants/old.js', status: 'removed' }, { filename: 'library/ants/vibe.yaml', status: 'modified' }],
+    base: { ants: yaml('alice') },
+    contents: { 'library/ants/old.js': bad },
+  });
+  assert.ok(removed.ok, removed.errors.join('\n'));
+  const engine = run({ author: 'boss', files: [{ filename: 'engine/x.js', status: 'added' }], base: {}, head: {}, contents: { 'engine/x.js': bad } });
+  assert.ok(engine.ok, engine.errors.join('\n'));
+});
+
+test('a PR with more files than GitHub lists fails', () => {
+  const r = run({ totalFiles: 3001 });
+  assert.ok(r.errors.some(e => e.includes('3001 files')));
+  assert.ok(run({ totalFiles: 2 }).ok);
+});
+
+test('a huge vibe.yaml fails', () => {
+  const r = run({ head: { ants: yaml('alice', `notes: "${'x'.repeat(70 * 1024)}"\n`) } });
+  assert.ok(r.errors.some(e => e.includes('over 64 KB')));
+});
+
+test('a piece with an invalid vibe.yaml on main still belongs to its author', () => {
+  const broken = { ants: 'title: T\nauthor: alice\ndescription: D\nsecondz: 30\n' };   // unknown key
+  const takeover = run({ author: 'mallory', base: broken, head: { ants: yaml('mallory') } });
+  assert.ok(takeover.errors.some(e => e.includes('belongs to @alice')), takeover.errors.join('\n'));
+  assert.ok(takeover.notes.some(n => n.includes('invalid') && n.includes('@alice')));
+  const fix = run({ author: 'alice', base: broken, head: { ants: yaml('alice') } });
+  assert.ok(fix.ok, fix.errors.join('\n'));
+});
+
+test('a vibe.yaml on main that is not even YAML is read line by line for its owner', () => {
+  const broken = { ants: 'title: [oops\nauthor: alice\neditors: [bob]\n' };
+  assert.ok(!run({ author: 'mallory', base: broken, head: { ants: yaml('mallory') } }).ok);
+  assert.ok(run({ author: 'bob', base: broken, head: { ants: yaml('alice', 'editors: [bob]\n') } }).ok);
+});
+
+test('a folder on main with no readable owner is for maintainers only', () => {
+  for (const base of [{ ants: null }, { ants: 'title: no author here\n' }, { ants: ':::' }]) {
+    const takeover = run({ author: 'mallory', base, baseFolders: ['ants'], head: { ants: yaml('mallory') } });
+    assert.ok(takeover.errors.some(e => e.includes('only a maintainer can change it')), JSON.stringify(base));
+    assert.ok(run({ author: 'boss', base, baseFolders: ['ants'], head: { ants: yaml('mallory') } }).ok);
+  }
+});

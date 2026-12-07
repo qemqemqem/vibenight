@@ -4,12 +4,13 @@ name: vibe-gate
 #
 # Runs on pull_request_target, so the workflow and engine code that run are the
 # BASE branch's copies: a PR can't edit its own checks. The PR's files are only
-# read. The policy step reads them through the GitHub API, and the smoke test
-# serves them to a headless browser. Node never imports anything from the PR,
-# except for maintainers' engine PRs (trusted, and never auto-merged).
+# read. The policy step reads them through the GitHub API and, for its safety
+# checks, as data from the fetched PR commit; the smoke test serves them to a
+# headless browser. Node never imports anything from the PR, except for
+# maintainers' engine PRs (trusted, and never auto-merged).
 #
 # Results are commit statuses on the PR head, which branch protection requires:
-#   vibenight/policy   ownership, vibe.yaml, folder rules (engine/ci/policy-core.js)
+#   vibenight/policy   ownership, vibe.yaml, folder rules, safety checks (engine/ci/policy-core.js, scan-core.js)
 #   vibenight/smoke    loads in a real projector page without crashing (engine/ci/smoke.js)
 
 on:
@@ -69,6 +70,9 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           eval "$RETRY"
+          # The PR's commit as git objects only (nothing checked out): policy.js reads
+          # its changed pages and scripts with git cat-file, and the smoke step reuses it.
+          retry git fetch --no-tags --depth=1 origin "+refs/pull/$PR/head:refs/remotes/pr/head"
           node engine/ci/policy.js || node engine/ci/policy.js
           {
             echo "ok=$(jq -r .ok policy.json)"
@@ -86,7 +90,7 @@ jobs:
           ENGINE: ${{ steps.policy.outputs.engine }}
           SLUGS: ${{ steps.policy.outputs.slugs }}
         run: |
-          git fetch --no-tags --depth=1 origin "+refs/pull/$PR/head:refs/remotes/pr/head"
+          # pr/head was fetched in the policy step
           if [ "$ENGINE" = true ]; then
             # A maintainer's engine PR: test the PR's engine itself.
             git checkout --force --detach pr/head

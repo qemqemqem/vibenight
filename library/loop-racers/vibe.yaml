@@ -16,6 +16,6 @@ players:
 
 intro:
   style: overlay
-  hint: Brake while steering to drift, let go to boost · Item fires your pickup
+  hint: Brake while steering to drift, let go to boost · Item fires your pickup · try 📱 Tilt to steer
 
 tags: [racing, game]

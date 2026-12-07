@@ -194,6 +194,14 @@ Library-only PRs that pass are squash-merged by the workflow. Engine changes
 need a login in `.github/MAINTAINERS` (deputize someone by adding theirs) and
 are merged by hand.
 
+**The repo must allow `pull_request_target`.** Since December 2, 2026, GitHub
+blocks that event in public repositories by default. Without an allowing policy,
+every run fails at startup ("GitHub restricts `pull_request_target` on public
+repositories by default") and no PR gets checked or merged. Fix it in the repo's
+**Settings → Actions → Policies** (workflow execution protections): add an event
+rule that allows `pull_request_target`. The workflow is built for that event: it
+runs the base branch's code, and only reads the PR's files.
+
 These checks guard against accidents and keep the engine safe. They aren't a
 fortress against a determined collaborator with push access. The real boundary
 is that the server never runs library code: pieces run only in browsers, on

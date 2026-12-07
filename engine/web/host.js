@@ -30,7 +30,7 @@ let piecesOrigin = '';
 let primary = false;  // the lead projector reports results and errors (every screen shows the piece)
 let commit = null;    // the commit the server runs: { hash, at, subject }, shown at the top of ⚙️ Settings
 let admin = false;    // opened with the admin key: host controls. Without it the screen only watches.
-let repoUrl = null;   // the GitHub repo, for 🔑 edit-access requests (null: no button)
+let repoUrl = null;   // the GitHub repo, for "Contribute on GitHub!" and 🔑 edit-access requests (null: neither)
 let muted = localStorage.getItem('vn-muted') === '1';   // this screen's 🔇 (any screen, kept across reloads)
 let started = false;
 let skipVote = { playId: 0, on: false };   // this screen's own skip vote (see toggleSkip)
@@ -71,6 +71,7 @@ function onMessage(m) {
       commit = m.commit ?? null;
       repoUrl = m.repoUrl ?? null;
       syncAccess();
+      syncContribute();
       pieces = m.pieces ?? [];
       skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
       voteSeen = null;                       // the votes already in are old news: no pops for them
@@ -758,6 +759,14 @@ $('#toggle-qr').addEventListener('click', toggleQr);
 $('#toggle-mute').addEventListener('click', toggleMute);
 $('#master-reset').addEventListener('click', () => net.send({ t: 'settings', patch: defaultsPatch(settingsSchema) }));
 bindSettingsForm($('#master-form'), patch => net.send({ t: 'settings', patch }));
+
+// ---- "Contribute on GitHub!" under the controls, on every screen (watchers too) ----
+// Anyone can add a piece by pull request from a fork. Hidden when the server has no GitHub repo.
+function syncContribute() {
+  const c = $('#contribute');
+  c.classList.toggle('hidden', !repoUrl);
+  if (repoUrl) Object.assign(c.querySelector('a'), { href: repoUrl, textContent: repoUrl });
+}
 
 // ---- 🔑 edit-access requests: guests ask with a GitHub issue form (the phone links to it) --
 // The button opens the open requests on GitHub; admin projectors only. Its badge

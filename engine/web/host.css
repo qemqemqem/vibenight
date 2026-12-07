@@ -145,6 +145,14 @@ body.watcher :is(#pin, #skip, #open-library, #open-players, #open-master, #open-
 #open-players .n { display: inline-block; min-width: 1.3em; text-align: left; }
 #open-access .n { display: inline-block; min-width: 1.3em; text-align: left; color: var(--dim); }
 #open-access .n.some { color: #ffe04d; }
+/* "Contribute on GitHub!" hangs just under the buttons: absolutely positioned, so the
+   buttons never move, and it fades with them. It steps aside for the player list, library
+   and settings, and while hidden it takes no clicks. */
+#contribute { position: absolute; top: 100%; left: 0; margin-top: 0.35vw; white-space: nowrap;
+  font: 700 1vw system-ui; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.7);
+  opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s; }
+body.cursor:not(.master):not(.libopen):not(.roster) #contribute { opacity: 1; visibility: visible; }
+#contribute a { color: #fff; text-decoration: underline; text-underline-offset: 0.15em; }
 body.master { cursor: default; }
 #master { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 92vw); overflow-y: auto; z-index: 60; padding: 16px;
   background: rgba(10, 10, 18, 0.96); border-left: 1px solid rgba(255, 255, 255, 0.12); font-size: 15px; }

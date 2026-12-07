@@ -155,11 +155,24 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          POLICY_OK: ${{ steps.policy.outputs.ok }}
+          SMOKE_OK: ${{ steps.smoke.outputs.ok }}
+          AUTOMERGE: ${{ steps.policy.outputs.automerge }}
         run: |
           {
-            cat policy.md 2>/dev/null || echo "### ❌ Policy check did not run"
+            if [ -f policy.md ]; then cat policy.md; else
+              echo "### ❌ Policy check did not run"
+              echo
+              echo "That's a problem with the checks, not with your piece. To try again, push an empty commit: \`git commit --allow-empty -m retry && git push\`."
+            fi
             echo
             cat smoke.md 2>/dev/null || true
+            echo
+            if [ "$POLICY_OK" = true ] && [ "$SMOKE_OK" = true ]; then
+              if [ "$AUTOMERGE" = true ]; then echo "🎉 Both checks passed, so this merges now and shows up on the big screen within a minute."; fi
+            elif [ -f policy.md ]; then
+              echo "**Next:** fix it on the same branch and push again (on GitHub, edit the file on your PR's branch). Every push re-runs the checks, so there's no need for a new PR. Stuck? Ask in a comment here."
+            fi
             echo
             echo "[Run details and screenshots]($RUN_URL)"
           } > comment.md

@@ -52,7 +52,12 @@ no keyed projector is up.
 what plays from an alphabetical grid. The pick stays on screen, with no time
 limit and replaying when it ends, until you pick another or press **↩ Back to rotation**.
 
-**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `A` edit-access requests · `Q` QR code · `M` mute · `S` settings · `Esc` close. Moving the mouse shows 📌 Pin, ⏭ Skip, 🐞, 📚, 👥, ⚙️, 🔑, **QR** and 🔊 buttons in the top-left.
+**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `A` edit-access requests · `Q` QR code · `M` mute · `S` settings · `Esc` close. Moving the mouse over the top-left shows 📌 Pin, ⏭ Skip, 🐞, 📚, 👥, ⚙️, 🔑, **QR** and 🔊 buttons there.
+
+**"Contribute on GitHub!"** shows in white just under those buttons, with a link
+to the repo (it opens in a new tab), on watch-only screens too. It comes and goes
+with the buttons, moves aside while the player list, library or settings are
+open, and doesn't show when the server has no GitHub repo (see `REPO_URL`).
 
 **🔊 Mute** (or `M`) silences that screen only, and any screen can use it,
 watch-only ones too. It's remembered in that browser across reloads, and while
@@ -91,8 +96,12 @@ same piece is still on, they drop back into it mid-round (nothing restarts);
 otherwise they're back on the remote and can join the next piece as usual. A
 restart of the server forgets boots.
 
-**🔑 Edit-access requests:** to make pieces, guests need push access to the repo.
-They ask for it with a GitHub issue form,
+**🔑 Edit-access requests:** guests don't need push access to make pieces.
+Anyone with a GitHub account can fork the repo and open a pull request from the
+fork, and it's checked and merged just like a branch (see
+[How merging stays safe](#how-merging-stays-safe)). Push access is a shortcut
+for regulars: they can push branches here without a fork. They ask for it with
+a GitHub issue form,
 [`.github/ISSUE_TEMPLATE/access-request.yml`](../.github/ISSUE_TEMPLATE/access-request.yml):
 - **Asking:** the bottom of the phone page has "✍️ Want to make pieces? Ask for
   edit access on GitHub", for everyone. It opens the form in a new tab with their
@@ -237,7 +246,7 @@ Set these as environment variables.
 | `LIBRARY_DIR` | `./library` | |
 | `DATA_DIR` | `./.data` | Admin key, settings, stats, the synced clone. |
 | `SYNC_REPO` | this repo's `origin` | What `npm run party` clones. |
-| `REPO_URL` | the server checkout's `origin`, if it's on GitHub | The GitHub repo behind the phones' edit-access link and the projector's 🔑 (`https://github.com/owner/repo`, or the ssh form). Empty turns both off. |
+| `REPO_URL` | the server checkout's `origin`, if it's on GitHub | The GitHub repo behind the phones' edit-access link, the projector's 🔑 and its "Contribute on GitHub!" link (`https://github.com/owner/repo`, or the ssh form). Empty turns them off. |
 
 `npm run party` runs a supervisor:
 - It keeps a live clone of `main` in `.data/live` (your working checkout is never
@@ -276,6 +285,16 @@ statuses that branch protection requires:
 Library-only PRs that pass are squash-merged by the workflow. Engine changes
 need a login in `.github/MAINTAINERS` (deputize someone by adding theirs) and
 are merged by hand.
+
+**PRs from forks** go through the same gate. Anyone with a GitHub account can
+fork the repo and open one, no push access needed. GitHub's "approve workflows
+from first-time contributors" setting applies to the `pull_request` event, not
+`pull_request_target`, so their PRs are checked and merged without waiting for
+anyone. The `pull_request_target` allow rule below has to cover fork PRs too.
+(As of December 2026 every PR has come from a collaborator, so the first
+stranger's PR is the real test.) The PR template
+(`.github/pull_request_template.md`) and `CONTRIBUTING.md` point contributors
+at the README and AGENTS.md.
 
 **The repo must allow `pull_request_target`.** Since December 2, 2026, GitHub
 blocks that event in public repositories by default. Without an allowing policy,

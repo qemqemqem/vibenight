@@ -34,9 +34,19 @@ export function parseManifest(text) {
   try {
     raw = YAML.parse(text);
   } catch (e) {
-    return { manifest: null, errors: [`vibe.yaml is not valid YAML: ${e.message.split('\n')[0]}`] };
+    return { manifest: null, errors: [yamlError(text, e)] };
   }
   return validateManifest(raw);
+}
+
+// YAML's own messages are terse: quote the line it points at, and say how to fix the usual slips.
+function yamlError(text, e) {
+  const n = e.linePos?.[0]?.line;
+  const line = n ? (text.split('\n')[n - 1] ?? '').trim() : '';
+  let msg = `vibe.yaml is not valid YAML: ${e.message.split('\n')[0].replace(/:$/, '')}${line ? `: \`${line}\`` : ''}`;
+  if (e.code === 'BAD_SCALAR_START' && /:\s*\[?\s*@/.test(line)) msg += '. Write GitHub logins without the @ (`author: octocat`, `editors: [a-friend]`)';
+  else if ((line.match(/: /g) ?? []).length > 1) msg += '. Text with ": " in it needs quotes (`description: "Snakes: they eat light"`)';
+  return msg;
 }
 
 export function validateManifest(raw) {
@@ -217,7 +227,8 @@ function text(v, key, max, errors, required) {
 
 function login(v, key, errors) {
   if (typeof v !== 'string' || !LOGIN_RE.test(v)) {
-    errors.push(`${key} is required and must be a GitHub login (e.g. "octocat"), got ${JSON.stringify(v)}`);
+    const hint = typeof v === 'string' && v.startsWith('@') ? ', without the @' : ', the name in your github.com/<login> URL';
+    errors.push(`${key} is required and must be a GitHub login (e.g. "octocat")${hint}; got ${JSON.stringify(v)}`);
     return '';
   }
   return v;

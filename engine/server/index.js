@@ -65,7 +65,7 @@ const server = createVibeServer({
   piecesPort: Number(env.PIECES_PORT ?? 7071),
   publicUrl: env.PUBLIC_URL ?? null,
   piecesOrigin: env.PIECES_ORIGIN ?? null,
-  repoUrl: env.REPO_URL,   // GitHub repo for the edit-access links; default: this checkout's origin
+  repoUrl: env.REPO_URL,   // GitHub repo for the edit-access and contribute links; default: this checkout's origin
   libraryDir,
   dataDir,
   // dev: loop one piece and hold its clock (→ on the projector or "Next now" restarts it)

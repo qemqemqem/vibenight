@@ -25,7 +25,18 @@ function me() {
   return null;
 }
 
-// Local approximation of the CI policy: treat the folder as a new piece by you.
+// The piece's vibe.yaml on main, if it's already there (null for a new piece), so that
+// changing a piece you're an editor of checks the way CI does. A fork's main is `upstream`.
+function onMain(slug) {
+  for (const ref of ['upstream/main', 'origin/main']) {
+    try {
+      return execFileSync('git', ['-C', ROOT, 'show', `${ref}:library/${slug}/vibe.yaml`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch { /* not there */ }
+  }
+  return null;
+}
+
+// Local approximation of the CI policy: the whole folder, by you, against main's copy of it.
 const login = me();
 let ok = true;
 for (const slug of slugs) {
@@ -49,7 +60,7 @@ for (const slug of slugs) {
     author,
     maintainers: parseMaintainers(fs.existsSync(path.join(ROOT, '.github/MAINTAINERS')) ? fs.readFileSync(path.join(ROOT, '.github/MAINTAINERS'), 'utf8') : ''),
     files: tree.map(t => ({ filename: t.path, status: 'added' })),
-    base: { [slug]: null },
+    base: { [slug]: onMain(slug) },
     head,
     tree,
   });

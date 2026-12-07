@@ -58,4 +58,5 @@ Next:
   npm run check -- ${slug}    # the same checks CI runs
   git checkout -b ${slug} && git add library/${slug} && git commit -m "Add ${slug}" && git push -u origin ${slug}
   gh pr create --fill         # merges on its own when the checks pass
+  (push refused? you're in a clone without push access: run \`gh repo fork --remote\` and push again)
 `);

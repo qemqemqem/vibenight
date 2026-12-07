@@ -9,9 +9,19 @@ on its own and shows up on the screen within a minute.
 Everything else (the engine) belongs to the maintainers listed in
 `.github/MAINTAINERS`. CI refuses PRs that touch it.
 
+A piece can be written in anything that runs in a browser: JavaScript,
+TypeScript or JSX with no build step; any framework (React, Svelte, Vue…) or
+game-engine web export (Godot, Unity, PICO-8…) if you commit the built output;
+Rust, C, C++, Go or Zig via WebAssembly; Python via Pyodide, or Lua via
+fengari. See [Languages and libraries](#languages-and-libraries).
+
 ## Quick start
 
+No push access needed: you work in a fork and open the PR from it. Skip the
+first line if you're already in a clone.
+
 ```bash
+gh repo fork qemqemqem/vibenight --clone && cd vibenight   # origin = your fork, upstream = qemqemqem/vibenight
 npm install
 npm run new -- my-piece        # starter: a joystick game · add --watch (visual) or --custom (own phone page)
 npm run dev -- my-piece        # loops your piece; open the printed "Dev view" URL (add --bots 6 for fake players)
@@ -22,6 +32,22 @@ git push -u origin my-piece && gh pr create --fill
 
 The dev view shows the projector with virtual phones beside it. Click a phone,
 then use arrows/WASD and Z/X.
+
+**Opening the PR** (none of this needs an interactive prompt):
+- **Already in a clone of qemqemqem/vibenight** and `git push` is refused? Run
+  `gh repo fork --remote`: it makes your fork `origin` and renames this repo to
+  `upstream`. Then push again. (With push access, which the phone's "Ask for
+  edit access" link requests, you can push branches here directly instead.)
+- **Push first.** `gh pr create` on an unpushed branch, with no terminal to ask
+  you where to push, stops with "you must first push the current branch".
+- **`gh pr create --fill`** opens the PR on qemqemqem/vibenight: gh picks
+  `upstream` as the base. To be explicit from a fork:
+  `gh pr create --repo qemqemqem/vibenight --base main --head <your-login>:my-piece --fill`.
+- **Commit only your folder:** `git add library/my-piece`, not `git add -A`.
+  A PR that changes anything else, even a `package-lock.json` that npm
+  rewrote, is refused.
+- **`author:` in vibe.yaml is the login of the account opening the PR**
+  (`gh api user -q .login`). `npm run new` fills it in when `gh` is logged in.
 
 ## Testing your piece
 
@@ -81,13 +107,13 @@ A folder `library/<slug>/` (slug: lowercase letters, digits, dashes) with:
   have none; swap in a better frame if you like, and commit it.
 - Optional: your own phone controller page (see Phone controllers).
 
-Limits: 10 MB per file, 30 MB per piece, 500 files, no symlinks or submodules.
+Limits: 25 MB per file, 60 MB per piece, 2000 files, no symlinks or submodules.
 
 ## vibe.yaml
 
 ```yaml
 title: Neon Snake                  # required, ≤ 60 chars, shown on screen
-author: your-github-login          # required; must be the PR author for a new piece
+author: your-github-login          # required: your GitHub login, no @; a new piece's must be the PR's author
 description: Snakes eat light.     # required, ≤ 280 chars
 kind: game         # vibe | toy | game, for the projector's Vibes / Toys / Games filter:
                    #   vibe = just watch (no phone controls; emoji reactions are fine)
@@ -278,7 +304,7 @@ vn.ready();                         // REQUIRED, once you're loaded
 Rules of thumb:
 
 - **Call `vn.ready()`** once you're set up. The engine waits for it before fading
-  you in and starting your clock. Without it, you're skipped after 20 s.
+  you in and starting your clock. Without it, you're skipped after 45 s.
 - **Don't block the main thread.** The SDK sends a heartbeat every second; 8 s
   of silence and you're skipped.
 - **Uncaught errors get reported** to the engine, and to your phone if you
@@ -329,9 +355,11 @@ Rules of thumb:
 
 ## Languages and libraries
 
-Anything that runs in a browser works. From easiest to most involved:
+Anything that runs in a browser works, in three tiers from easiest to most
+involved. One rule covers all of them: the page the engine loads (`entry:`)
+must load the SDK and call `vn.ready()`.
 
-**JavaScript, TypeScript, JSX: no build step.**
+**1. No build step: JavaScript, TypeScript, JSX.**
 - `.ts`, `.tsx` and `.jsx` files are compiled to JavaScript on the fly (esbuild:
   types are stripped, not checked). Load them from your page with
   `<script type="module" src="./main.ts">`, or import them from each other.
@@ -356,7 +384,7 @@ entries win.
 global mode works), `/vendor/phaser.min.js`, `/vendor/pixi.min.js`,
 `/vendor/Tone.js`, `/vendor/matter.min.js`.
 
-**Anything with a build step** works if you commit the build output to your folder:
+**2. Commit your build.** Anything with a build step works if you commit the build output to your folder:
 - web frameworks: Vite, React, Svelte, Vue, Solid;
 - Rust, C, C++, Go or Zig compiled to WebAssembly (`.wasm` is served with the right type);
 - game-engine web exports: Godot, Unity, Defold, PICO-8.
@@ -367,7 +395,7 @@ must still load the SDK and call `vn.ready()`. For an engine export you can't
 edit, write a small `index.html` that imports `vibenight`, embeds the export in
 an iframe, and calls `vn.ready()` once it's up.
 
-**Python** via Pyodide (needs internet; about 10 MB and a few seconds to start):
+**3. An interpreter in the browser: Python, Lua.** Python runs via Pyodide (needs internet; about 10 MB and a few seconds to start):
 
 ```html
 <script src="https://cdn.jsdelivr.net/pyodide/v0.28.3/full/pyodide.js"></script>
@@ -468,7 +496,7 @@ Your controller page lives for the whole play: "← Remote" only hides it, and
 
 `vibenight/smoke` (engine/ci/smoke.js): loads the piece in a headless projector
 page with fake phones mashing buttons (and sending the odd reaction) for about
-10 s. It fails on: not calling `vn.ready()` within 20 s, uncaught errors,
+10 s. It fails on: not calling `vn.ready()` within 45 s, uncaught errors,
 freezing (no SDK heartbeat for 8 s), or a blank screen (screenshot about 6 s in,
 with the engine's overlays hidden).
 
@@ -478,12 +506,27 @@ thread for seconds at a time or do heavy setup before `vn.ready()`. Drop costly
 effects if the frame rate is low.
 
 If both pass, the PR merges itself, usually 2–5 minutes after you push.
-Draft PRs merge too once they pass. If the piece isn't ready, push the branch
-without opening a PR, or merge it with `enabled: false`. A
-bot comment on the PR explains any failure. To watch it, use `gh run watch` (or
-`gh pr view <n> --json state,statusCheckRollup`); `gh pr checks --watch` right
-after opening can exit before the run registers. If both checks pass but the
-merge itself fails, the bot says so: push an empty commit to retry.
+PRs from forks are checked and merged exactly like branches pushed here: the
+gate runs on `pull_request_target`, so a first-time contributor's PR doesn't
+wait for anyone's approval. Draft PRs merge too once they pass. If the piece
+isn't ready, push the branch without opening a PR, or merge it with
+`enabled: false`.
+
+A bot comment on the PR explains any failure and how to fix it. Fix it on the
+same branch and push: every push re-runs the checks. To watch, use the PR
+number `gh pr create` printed, and name this repo (from a fork, `--repo`
+matters):
+
+```bash
+gh pr checks <n> --repo qemqemqem/vibenight --watch    # vibenight/policy + vibenight/smoke; wait ~30 s after opening,
+                                                       # or it can exit before the run registers
+gh pr view <n> --repo qemqemqem/vibenight --json state,statusCheckRollup
+gh pr view <n> --repo qemqemqem/vibenight --json comments -q '.comments[-1].body'   # the bot's report
+gh run list --repo qemqemqem/vibenight --workflow vibe-gate --limit 5              # then: gh run watch <id> --repo qemqemqem/vibenight
+```
+
+If both checks pass but the merge itself fails, the bot says so: push an empty
+commit to retry.
 
 ## Engine layout (for maintainers)
 

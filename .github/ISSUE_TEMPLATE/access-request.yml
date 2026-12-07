@@ -1,17 +1,20 @@
-# Asking to be added to the repo, so you can push pieces. The phone page links
+# Asking to be added to the repo, so you can push branches without a fork
+# (optional: anyone can open a PR from a fork). The phone page links
 # here with the fields prefilled (?github=…&name=…, by the ids below), and the
 # projector's 🔑 button opens the open requests (label: access-request).
 name: Edit access
-description: Ask to be added to vibenight, so you can push branches and open pull requests with your pieces.
+description: Ask to be added to vibenight, so you can push branches here without a fork. Optional, since anyone can open a pull request from a fork.
 title: "Edit access: "
 labels: [access-request]
 body:
   - type: markdown
     attributes:
       value: |
-        👋 **Want to make pieces for the big screen?** Ask here and Andrew will add you to the repo.
+        👋 **Want to make pieces for the big screen?** You can start right now, without asking: fork the repo and open a pull request from your fork. The [README](https://github.com/qemqemqem/vibenight#make-something) shows how.
 
-        With edit access you can push branches and open pull requests. A pull request that only changes your own `library/<your-piece>/` folder merges itself once its checks pass, and a minute later it's on the projector. The [README](https://github.com/qemqemqem/vibenight#make-something) shows how to start.
+        A pull request that only changes your own `library/<your-piece>/` folder merges itself once its checks pass, and a minute later it's on the projector.
+
+        Coming back often? Ask here and Andrew will add you to the repo, so you can push branches straight to it instead of a fork.
   - type: input
     id: github
     attributes:

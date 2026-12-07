@@ -19,7 +19,7 @@ export class Hub {
   constructor({ director, config, publicInfo }) {
     this.director = director;
     this.config = config;
-    this.publicInfo = publicInfo;   // () => { joinUrl, piecesOrigin, piecesPort }
+    this.publicInfo = publicInfo;   // () => { joinUrl, piecesOrigin, piecesPort, repoUrl }
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
     this.clients = new Set();
     this.statePending = false;

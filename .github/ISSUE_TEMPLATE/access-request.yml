@@ -1,0 +1,38 @@
+# Asking to be added to the repo, so you can push pieces. The phone page links
+# here with the fields prefilled (?github=…&name=…, by the ids below), and the
+# projector's 🔑 button opens the open requests (label: access-request).
+name: Edit access
+description: Ask to be added to vibenight, so you can push branches and open pull requests with your pieces.
+title: "Edit access: "
+labels: [access-request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        👋 **Want to make pieces for the big screen?** Ask here and Andrew will add you to the repo.
+
+        With edit access you can push branches and open pull requests. A pull request that only changes your own `library/<your-piece>/` folder merges itself once its checks pass, and a minute later it's on the projector. The [README](https://github.com/qemqemqem/vibenight#make-something) shows how to start.
+  - type: input
+    id: github
+    attributes:
+      label: GitHub username
+      description: The account to add. If you leave it empty, it's the account opening this issue.
+      placeholder: octocat
+  - type: input
+    id: name
+    attributes:
+      label: Your name at the party
+      description: Optional, so Andrew knows who you are.
+      placeholder: Sam
+  - type: textarea
+    id: idea
+    attributes:
+      label: What do you want to make?
+      description: Optional. A game, a toy, a visual, or just a half-formed idea.
+      placeholder: Everyone's phone is a joystick and we herd glowing jellyfish into a net.
+  - type: markdown
+    attributes:
+      value: |
+        **What happens next:** once you're added, GitHub emails you an invitation. Accept it from the email or at https://github.com/qemqemqem/vibenight/invitations, and you're in.
+
+        <sub>For the host: add them at https://github.com/qemqemqem/vibenight/settings/access (**Add people**, then their login), then close this issue.</sub>

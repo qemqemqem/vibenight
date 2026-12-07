@@ -1,6 +1,7 @@
 // Phone page: the remote (rate / skip / linger / queue / react) and the controller.
 import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
+import { accessRequestUrl } from './access.js';
 
 const $ = sel => document.querySelector(sel);
 const params = new URLSearchParams(location.search);
@@ -34,6 +35,7 @@ let commit = null;          // the commit the server runs, shown at the top of S
 let serverOffset = 0;
 let admin = false;
 let piecesOrigin = '';
+let repoUrl = null;           // the GitHub repo, for the edit-access link (null: no link)
 let mine = { playId: 0, rate: null, skip: false, linger: false };
 let padOpen = false;          // controller view visible
 let padFor = 0;               // playId the controller was built for
@@ -65,6 +67,8 @@ function onMessage(m) {
       admin = m.admin;
       piecesOrigin = m.piecesOrigin || `${location.protocol}//${location.hostname}:${m.piecesPort}`;
       pieces = m.pieces;
+      repoUrl = m.repoUrl ?? null;
+      renderAccess();
       $('#admin').classList.toggle('hidden', !admin);
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       commit = m.commit ?? null;
@@ -100,6 +104,7 @@ $('#save').addEventListener('click', () => {
   store.set('vn.name', me.name);
   store.set('vn.gh', me.github);
   net.send({ t: 'profile', name: me.name, github: me.github });
+  renderAccess();
   showRemote();
 });
 $('#me').addEventListener('click', showSetup);
@@ -111,6 +116,14 @@ function showRemote() {
 }
 
 if (me.name) showRemote(); else showSetup();
+
+// The link at the bottom: ask on GitHub for edit access, with the issue form
+// prefilled from this phone's name and GitHub login.
+function renderAccess() {
+  const a = $('#access');
+  a.classList.toggle('hidden', !repoUrl);
+  if (repoUrl) a.href = accessRequestUrl(repoUrl, me);
+}
 
 // ---- state -------------------------------------------------------------------
 function myPlayer() {

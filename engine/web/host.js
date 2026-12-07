@@ -7,6 +7,7 @@
 // full-screen title card instead; intro.style: none shows only the tag.
 import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
+import { accessListUrl, accessCountUrl } from './access.js';
 
 const params = new URLSearchParams(location.search);
 const key = params.get('key') ?? '';
@@ -29,6 +30,7 @@ let piecesOrigin = '';
 let primary = false;  // the lead projector reports results and errors (every screen shows the piece)
 let commit = null;    // the commit the server runs: { hash, at, subject }, shown at the top of ⚙️ Settings
 let admin = false;    // opened with the admin key: host controls. Without it the screen only watches.
+let repoUrl = null;   // the GitHub repo, for 🔑 edit-access requests (null: no button)
 let muted = localStorage.getItem('vn-muted') === '1';   // this screen's 🔇 (any screen, kept across reloads)
 let started = false;
 let skipVote = { playId: 0, on: false };   // this screen's own skip vote (see toggleSkip)
@@ -67,6 +69,8 @@ function onMessage(m) {
       if (started) net.send({ t: 'hostReady' });
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       commit = m.commit ?? null;
+      repoUrl = m.repoUrl ?? null;
+      syncAccess();
       pieces = m.pieces ?? [];
       skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
       voteSeen = null;                       // the votes already in are old news: no pops for them
@@ -755,6 +759,36 @@ $('#toggle-mute').addEventListener('click', toggleMute);
 $('#master-reset').addEventListener('click', () => net.send({ t: 'settings', patch: defaultsPatch(settingsSchema) }));
 bindSettingsForm($('#master-form'), patch => net.send({ t: 'settings', patch }));
 
+// ---- 🔑 edit-access requests: guests ask with a GitHub issue form (the phone links to it) --
+// The button opens the open requests on GitHub; admin projectors only. Its badge
+// counts them from GitHub's public search API, at most every 5 minutes.
+const ACCESS_EVERY = 5 * 60_000;
+let accessCountedAt = 0;
+function syncAccess() {
+  $('#open-access').classList.toggle('hidden', !repoUrl);
+  if (admin && repoUrl && Date.now() - accessCountedAt >= ACCESS_EVERY) countAccess();
+}
+setInterval(syncAccess, 60_000);
+async function countAccess() {
+  accessCountedAt = Date.now();
+  const b = $('#open-access');
+  try {
+    const r = await fetch(accessCountUrl(repoUrl));
+    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+    const n = (await r.json()).total_count;
+    b.querySelector('.n').textContent = n;
+    b.querySelector('.n').classList.toggle('some', n > 0);
+    b.title = `Edit-access requests on GitHub: ${n} open (A)`;
+  } catch (e) {
+    console.warn('🔑 could not count the edit-access requests:', e.message);
+    b.title = `Edit-access requests on GitHub (A). Couldn't count them: ${e.message}`;
+  }
+}
+function openAccess() {
+  if (admin && repoUrl) window.open(accessListUrl(repoUrl), '_blank', 'noopener');
+}
+$('#open-access').addEventListener('click', openAccess);
+
 // ---- mute: this screen only --------------------------------------------------
 // Pieces play their sound inside their frame, so the SDK there does the muting:
 // every frame on screen hears about it now, and a new piece gets it in 'init'.
@@ -798,6 +832,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 's') toggleMaster();
   else if (e.key === 'l') ($('#hostlib').classList.contains('hidden') ? openHostLib() : closeHostLib());
   else if (e.key === 'u') toggleRoster();
+  else if (e.key === 'a') openAccess();
   else if (e.key === 'Escape') { closeMaster(); closeHostLib(); if (rosterOpen()) closeRoster(); }
   else if (e.key === 'r' && frame) {
     const src = frame.el.src;

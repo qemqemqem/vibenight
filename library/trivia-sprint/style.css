@@ -103,7 +103,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night)
 #qcard.pop { animation: slidein 0.45s cubic-bezier(.2,1.2,.4,1); }
 #qcard.hush { opacity: 0.12; }
 
-#answers { left: calc(var(--u) * 2.5); top: calc(var(--u) * 25); width: calc(var(--u) * 64); height: calc(var(--u) * 21.5); }
+#answers { left: calc(var(--u) * 2.5); top: calc(var(--u) * 25); width: calc(var(--u) * 64); height: calc(var(--u) * 19.2); }
+/* the reveal's one-line "why": under the answers, clear of the engine's title tag in the lower-left */
+#fact { left: calc(var(--u) * 2.5); top: calc(var(--u) * 45.1); width: calc(var(--u) * 64); height: calc(var(--u) * 4.3);
+  display: flex; align-items: center; padding: 0 calc(var(--u) * 1.2); font-size: calc(var(--u) * 1.45); font-weight: 700; line-height: 1.2;
+  color: var(--ink); background: rgba(13, 10, 36, 0.78); border-left: calc(var(--u) * 0.4) solid var(--cat); overflow: hidden;
+  opacity: 0; transform: translateY(calc(var(--u) * 1)); transition: opacity 0.45s ease 0.5s, transform 0.45s ease 0.5s; }
+#fact.show { opacity: 1; transform: none; }
 #answers.pop .ans { animation: tilein 0.45s cubic-bezier(.2,1.3,.4,1) both; }
 #answers.pop .ans:nth-child(2) { animation-delay: 0.07s; }
 #answers.pop .ans:nth-child(3) { animation-delay: 0.14s; }
@@ -150,7 +156,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night)
 #flash .stripes { position: absolute; inset: -20%; background: repeating-linear-gradient(-62deg, var(--cat) 0 calc(var(--u) * 3), transparent calc(var(--u) * 3) calc(var(--u) * 7));
   opacity: 0; }
 #flash.go .stripes { animation: stripes 1.9s linear both; }
-#game.between #qcard, #game.between #answers, #game.between #kudos, #game.between #lockline { opacity: 0; transition: opacity 0.25s; }
+#game.between #qcard, #game.between #answers, #game.between #kudos, #game.between #lockline, #game.between #fact { opacity: 0; transition: opacity 0.25s; }
 #game.between #stamp { visibility: hidden; }
 #flash .f-inner { position: relative; text-align: center; transform: skewX(-8deg); }
 #flash .f-num { font-size: calc(var(--u) * 1.6); letter-spacing: 0.4em; font-weight: 800; color: var(--dim); text-transform: uppercase; }

@@ -2,12 +2,12 @@
 
 title: Trivia Sprint
 author: qemqemqem
-description: A fast, showy multiple-choice quiz. Answer on your phone; correct answers score, quick ones score more, and streaks pay extra. Up to nine questions on science, food, geography, pop culture, animals, weird facts and the internet.
+description: A fast, showy quiz for curious minds. Answer on your phone; correct answers score, quick ones score more, streaks pay extra. Nine hard questions on odd history, strange life, words, maths, science, space, art, music, books, myths, maps, food, money, codes and computing lore.
 kind: game
 editors: anyone   # starter content: anyone may riff on it
 
 ends: self
-seconds: 240
+seconds: 290       # 9 questions at up to ~27 s each, plus the countdown and the podium
 
 controller: controller.html
 players:

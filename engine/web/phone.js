@@ -1,6 +1,6 @@
 // Phone page: the remote (rate / skip / linger / queue / react) and the controller.
 import { connect, esc } from './net.js';
-import { settingsFormHtml, bindSettingsForm, defaultsPatch } from './settings-ui.js';
+import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 
 const $ = sel => document.querySelector(sel);
 const params = new URLSearchParams(location.search);
@@ -30,6 +30,7 @@ let pieces = [];
 const phoneStates = {};      // { me: {playId, d}, all: {playId, d} } from vn.phoneState
 let settings = null;        // admin only
 let settingsSchema = null;
+let commit = null;          // the commit the server runs, shown at the top of Settings
 let serverOffset = 0;
 let admin = false;
 let piecesOrigin = '';
@@ -66,6 +67,7 @@ function onMessage(m) {
       pieces = m.pieces;
       $('#admin').classList.toggle('hidden', !admin);
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
+      commit = m.commit ?? null;
       setState(m.state);
       showBooted(!!m.booted);
       break;
@@ -77,6 +79,7 @@ function onMessage(m) {
     case 'msg': fromPiece(m.d); break;
     case 'pstate': phoneStates[m.scope] = { playId: m.playId, d: m.d }; toPad({ t: 'state', d: m.d }); break;
     case 'settings': settings = m.settings; if (!$('#settings').classList.contains('hidden')) renderSettings(); break;
+    case 'commit': commit = m.commit; showCommit($('#settings-commit'), commit); break;
     case 'vibrate': navigator.vibrate?.(m.ms); break;
   }
 }
@@ -247,8 +250,10 @@ $('#settings-close').addEventListener('click', () => $('#settings').classList.ad
 $('#settings-reset').addEventListener('click', () => net.send({ t: 'settings', patch: defaultsPatch(settingsSchema) }));
 
 function renderSettings() {
+  showCommit($('#settings-commit'), commit);
   if (settings) $('#settings-form').innerHTML = settingsFormHtml(settingsSchema, settings);
 }
+setInterval(() => { if (!$('#settings').classList.contains('hidden')) showCommit($('#settings-commit'), commit); }, 15_000);
 bindSettingsForm($('#settings-form'), patch => net.send({ t: 'settings', patch }));
 
 // ---- library sheet -----------------------------------------------------------

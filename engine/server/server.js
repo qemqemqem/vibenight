@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { Director } from './director.js';
@@ -96,7 +97,19 @@ export function createVibeServer(opts = {}) {
   };
   let build = buildOf();
   const publicBuild = () => build;
-  const hub = new Hub({ director, config, publicInfo: () => ({ ...publicInfo(), build: publicBuild() }) });
+  // The commit this server runs (in party mode, the live clone of main), shown at
+  // the top of ⚙️ Settings so the host can see at a glance how fresh it is.
+  // Library and browser changes don't restart the server, so it's re-read every 10 s.
+  const commitOf = () => {
+    try {
+      const out = execFileSync('git', ['-C', path.join(ENGINE, '..'), 'log', '-1', '--format=%h%n%ct%n%s'],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 });
+      const [hash, ct, ...subject] = out.trim().split('\n');
+      return { hash, at: Number(ct) * 1000, subject: subject.join(' ') };
+    } catch { return null; }   // not a git checkout: Settings leaves the line out
+  };
+  let commit = commitOf();
+  const hub = new Hub({ director, config, publicInfo: () => ({ ...publicInfo(), build: publicBuild(), commit }) });
   const watchers = [];
   let reloadTimer = null;
   for (const r of webRoots) {
@@ -197,6 +210,7 @@ export function createVibeServer(opts = {}) {
 
   let scanTimer = null;
   let tickTimer = null;
+  let commitTimer = null;
 
   function rescan(initial = false) {
     director.setPieces(scanLibrary(config.libraryDir), { initial });
@@ -210,6 +224,12 @@ export function createVibeServer(opts = {}) {
       try { rescan(); } catch (e) { config.log('library scan failed:', e.message); }
     }, config.scanMs);
     tickTimer = setInterval(() => director.tick(), 200);
+    commitTimer = setInterval(() => {
+      const next = commitOf();
+      if (next?.hash === commit?.hash) return;
+      commit = next;
+      hub.broadcast({ t: 'commit', commit });
+    }, 10_000);
     return urls();
   }
 
@@ -231,6 +251,7 @@ export function createVibeServer(opts = {}) {
     for (const w of watchers) w.close();
     clearInterval(scanTimer);
     clearInterval(tickTimer);
+    clearInterval(commitTimer);
     hub.close();
     await Promise.all([mainServer, piecesServer].map(s => new Promise(r => s.close(() => r()))));
     mainServer.closeAllConnections?.();

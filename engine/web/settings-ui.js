@@ -30,6 +30,16 @@ export function bindSettingsForm(container, send) {
   });
 }
 
+// The grey line at the top of Settings: the commit the server runs and how old it
+// is ("fe29640 · 10m ago"), so the host can see at a glance how fresh the server is.
+export function showCommit(el, commit, now = Date.now()) {
+  if (!commit) { el.textContent = ''; el.title = ''; return; }
+  const s = Math.max(0, Math.round((now - commit.at) / 1000));
+  const age = s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
+  el.textContent = `${commit.hash} · ${age} ago`;
+  el.title = `Running ${commit.hash}: ${commit.subject}`;
+}
+
 export function defaultsPatch(schema) {
   return Object.fromEntries(Object.entries(schema).map(([k, s]) => [k, s.default]));
 }

@@ -32,8 +32,12 @@ a piece around longer.
 
 You'll need GitHub, Node 20+, and a coding agent (Claude Code, Cursor, whatever you like).
 
-**1. Get in.** Ask Andrew to add you as a collaborator, then accept the invite
-from GitHub (check your email or https://github.com/qemqemqem/vibenight/invitations).
+**1. Get in.** You need edit access to the repo. At the bottom of the phone
+page, tap **✍️ Want to make pieces? Ask for edit access on GitHub**: it opens a
+short request form with your name filled in (or open
+[the form](https://github.com/qemqemqem/vibenight/issues/new?template=access-request.yml)
+yourself). Once Andrew adds you, GitHub emails you an invitation: accept it there
+or at https://github.com/qemqemqem/vibenight/invitations.
 
 **2. Set up.**
 

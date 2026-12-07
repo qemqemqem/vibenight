@@ -38,7 +38,7 @@ The server prints its URLs:
 | Pieces | `http://localhost:7071/` | Open any piece on its own. |
 
 The key lives in `.data/admin-key` (or set `ADMIN_KEY`). Without it, `/host` still
-plays the show but only watches: no Pin, Skip, library, player list, settings or admin keys
+plays the show but only watches: no Pin, Skip, library, player list, settings, 🔑 or admin keys
 (`D` debug, `Q` QR code and `R` reload still work; there `Q` and the **QR** button
 show or hide the code on that screen only).
 
@@ -52,7 +52,7 @@ no keyed projector is up.
 what plays from an alphabetical grid. The pick stays on screen, with no time
 limit and replaying when it ends, until you pick another or press **↩ Back to rotation**.
 
-**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `Q` QR code · `M` mute · `S` settings · `Esc` close. Moving the mouse shows 📌 Pin, ⏭ Skip, 🐞, 📚, 👥, ⚙️, **QR** and 🔊 buttons in the top-left.
+**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `A` edit-access requests · `Q` QR code · `M` mute · `S` settings · `Esc` close. Moving the mouse shows 📌 Pin, ⏭ Skip, 🐞, 📚, 👥, ⚙️, 🔑, **QR** and 🔊 buttons in the top-left.
 
 **🔊 Mute** (or `M`) silences that screen only, and any screen can use it,
 watch-only ones too. It's remembered in that browser across reloads, and while
@@ -90,6 +90,27 @@ It isn't a ban. Rejoin brings them straight back: if they were playing and the
 same piece is still on, they drop back into it mid-round (nothing restarts);
 otherwise they're back on the remote and can join the next piece as usual. A
 restart of the server forgets boots.
+
+**🔑 Edit-access requests:** to make pieces, guests need push access to the repo.
+They ask for it with a GitHub issue form,
+[`.github/ISSUE_TEMPLATE/access-request.yml`](../.github/ISSUE_TEMPLATE/access-request.yml):
+- **Asking:** the bottom of the phone page has "✍️ Want to make pieces? Ask for
+  edit access on GitHub", for everyone. It opens the form in a new tab with their
+  name and GitHub login (if they gave one) filled in. GitHub has them sign in first.
+- **Where requests land:** issues labelled `access-request`, titled
+  `Edit access: <login or name>`. The issue's author is the account to add,
+  unless they wrote another login in the form.
+- **Seeing them:** move the mouse and press 🔑 (or `A`) on the projector. It opens
+  the open requests on GitHub in a new tab. Its badge counts them, using GitHub's
+  public search API at most every 5 minutes. Only keyed projectors have it.
+- **Granting:** at https://github.com/qemqemqem/vibenight/settings/access, press
+  **Add people** and enter their login, or run
+  `gh api -X PUT repos/qemqemqem/vibenight/collaborators/<login>`. GitHub emails
+  them an invitation, which they accept there or at
+  https://github.com/qemqemqem/vibenight/invitations. Then close the issue.
+- **Which repo:** the one the server runs from (`git remote get-url origin`, in the
+  ssh or https form), or `REPO_URL`. If that isn't a GitHub repo, the link and 🔑
+  don't show.
 
 **⏭ Skip on the projector** is that screen's own skip vote, counted like a
 phone's (see [Skip votes](#skip-votes)): it speeds the piece up, enough votes
@@ -197,6 +218,7 @@ Set these as environment variables.
 | `LIBRARY_DIR` | `./library` | |
 | `DATA_DIR` | `./.data` | Admin key, settings, stats, the synced clone. |
 | `SYNC_REPO` | this repo's `origin` | What `npm run party` clones. |
+| `REPO_URL` | the server checkout's `origin`, if it's on GitHub | The GitHub repo behind the phones' edit-access link and the projector's 🔑 (`https://github.com/owner/repo`, or the ssh form). Empty turns both off. |
 
 `npm run party` runs a supervisor:
 - It keeps a live clone of `main` in `.data/live` (your working checkout is never

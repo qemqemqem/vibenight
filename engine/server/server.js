@@ -19,7 +19,7 @@ import { Stats } from './stats.js';
 import { scanLibrary } from './library.js';
 import { serveFile } from './static.js';
 import { validateSettings, SETTINGS } from './settings.js';
-import { createPieceLog } from './piecelog.js';
+import { createPieceLog, githubUrl } from './piecelog.js';
 import { resolvePieceFile, needsCompile, compile, withImportMap } from './pieces.js';
 
 const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,6 +43,18 @@ export function loadAdminKey(dataDir) {
   return key;
 }
 
+// The GitHub repo behind this server, for the edit-access links (the phone's
+// "ask for edit access" and the projector's 🔑). `configured` is REPO_URL: it wins,
+// and empty turns them off. Otherwise it's the checkout's origin (ssh or https form).
+// null (not on GitHub) hides them.
+export function repoUrlOf(configured, dir) {
+  if (configured != null) return githubUrl(configured);
+  try {
+    return githubUrl(execFileSync('git', ['-C', dir, 'remote', 'get-url', 'origin'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }));
+  } catch { return null; }   // not a git checkout, or no origin
+}
+
 export function createVibeServer(opts = {}) {
   const config = {
     port: 7070,
@@ -53,12 +65,15 @@ export function createVibeServer(opts = {}) {
     adminKey: null,
     publicUrl: null,
     piecesOrigin: null,
+    repoUrl: undefined,   // REPO_URL; undefined: this checkout's origin
     scanMs: 2000,
     director: {},
     log: console.log,
     ...opts,
   };
   config.adminKey ??= loadAdminKey(config.dataDir);
+  const repoUrl = repoUrlOf(config.repoUrl, path.join(ENGINE, '..'));
+  if (config.repoUrl && !repoUrl) config.log(`REPO_URL isn't a GitHub repo (${config.repoUrl}): no edit-access link or 🔑 button`);
 
   const stats = new Stats(config.statsFile === null ? null : path.join(config.dataDir, 'stats.json'));
   // Saved live settings, then command-line/dev overrides on top.
@@ -79,6 +94,7 @@ export function createVibeServer(opts = {}) {
     joinUrl: config.publicUrl ?? `http://${lanAddress()}:${mainServer.address()?.port ?? config.port}/`,
     piecesOrigin: config.piecesOrigin,
     piecesPort: piecesServer.address()?.port ?? config.piecesPort,
+    repoUrl,
   });
   // Browser code (projector, phone page, SDK, vendored libs): when it changes on
   // disk, every connected browser is told to reload.

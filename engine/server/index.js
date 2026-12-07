@@ -9,7 +9,7 @@
 //                                  under a running server; only library/ does.
 //
 // Environment: PORT, PIECES_PORT, PUBLIC_URL, PIECES_ORIGIN, ADMIN_KEY,
-//              LIBRARY_DIR, DATA_DIR, SYNC_REPO
+//              LIBRARY_DIR, DATA_DIR, SYNC_REPO, REPO_URL
 import path from 'node:path';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -65,6 +65,7 @@ const server = createVibeServer({
   piecesPort: Number(env.PIECES_PORT ?? 7071),
   publicUrl: env.PUBLIC_URL ?? null,
   piecesOrigin: env.PIECES_ORIGIN ?? null,
+  repoUrl: env.REPO_URL,   // GitHub repo for the edit-access links; default: this checkout's origin
   libraryDir,
   dataDir,
   // dev: loop one piece and hold its clock (→ on the projector or "Next now" restarts it)

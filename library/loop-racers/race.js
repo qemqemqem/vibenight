@@ -10,7 +10,7 @@
 // magnet, ghost) weighted towards the back of the pack, and a gentle
 // rubber band so nobody is out of it.
 import vn from '/sdk/vibenight.js';
-import { TRACKS, buildTrack, W, H, TW, HALF, KERB, NSEC } from './tracks.js';
+import { TRACKS, buildTrack, W, H, TW, HALF, KERB, WALL, BARRIER, NSEC } from './tracks.js';
 
 // Game decisions use vn.random(): the same sequence on every projector.
 const rand = () => (vn.random ? vn.random() : Math.random());
@@ -26,11 +26,17 @@ const [MID_X, MID_Y] = TD.mid;
 
 // ---- tuning ------------------------------------------------------------------
 const CAR_L = 46, CAR_W = 24, CAR_R = 17;           // car size, bump radius
-const MAXV = 640, ACCEL = 720, BRAKE = 1300, REV_ACCEL = 420, MAXREV = 190;
+const MAXV = 560, ACCEL = 640, BRAKE = 1300, REV_ACCEL = 420, MAXREV = 190;   // ACCEL keeps 0→top speed as before
 const GRASS = 0.3, GRAVEL = 0.14;                   // top speed off the tarmac, as a share of MAXV
 const BOOST_GRASS = 0.75, BOOST_GRAVEL = 0.7;       // … while boosting
 const GRIP_ON = 7.5, GRIP_OFF = 3.0, GRIP_DRIFT = 2.3;   // how fast sideways slide dies away
-const STEER = 3.1;                                  // rad/s at full lock
+const STEER = 2.6, STEER_DRIFT = 1.55;              // rad/s at full lock; × this while drifting
+const STEER_FOLLOW = 10;                            // how fast the wheels follow the stick (1/s)
+// Barriers: the car is a capsule (two discs along its length) and moves in short
+// slices, so it can't skip through a barrier even at boost speed in a slow frame.
+const WALL_R = 13, WALL_OFF = 10;                   // disc radius, and its offset from the car's centre
+const MOVE_SLICE = 8;                               // px per collision step
+const WALL_BOUNCE = 0.25, WALL_SCRAPE = 0.25, WALL_ALIGN = 4;  // bounce share, speed lost scraping (1/s), nose swing along it (rad/s)
 const BOOST_V = 1.4, BOOST_A = 2.4;                 // boost: top speed and thrust multipliers
 const PAD_BOOST = 0.8, TURBO = 1.4;                 // seconds of boost
 const DRIFT_LEVELS = [0.5, 1.2, 2.1];               // seconds of drifting for blue / orange / pink sparks
@@ -107,7 +113,7 @@ function makeCar(p, demo = false) {
     si: 0, off: 0, onTrack: true, surface: 'track',
     lap: 0, cp: NSEC - 1, prog: 0, finished: false, finishTime: 0, lapStart: 0,
     missed: false, wrongT: 0, flashT: 0, flash: '', flashColor: '#ffe066',
-    rearL: null, rearR: null, slot: 0, bumpT: 0, padT: 0,
+    rearL: null, rearR: null, slot: 0, bumpT: 0, padT: 0, swing: null,
     boostT: 0, boostKind: '', drift: 0, charge: 0, slipT: 0, draft: 0, rubber: 0,
     item: null, rollT: 0, useAt: 0, shieldT: 0, ghostT: 0, magnetT: 0, magnetTo: null, spinT: 0, spinDir: 1, hitT: 0,
     snd: null, phoneKey: '', skill: 1, lateT: 0,
@@ -128,7 +134,7 @@ function placeOnGrid(car, slot) {
     x: g.x, y: g.y, a: g.a, vx: 0, vy: 0, steer: 0, slot,
     onTrack: true, surface: 'track', lap: 0, prog: 0, finished: false, rearL: null, rearR: null,
     boostT: 0, drift: 0, charge: 0, slipT: 0, draft: 0, item: null, rollT: 0,
-    shieldT: 0, ghostT: 0, magnetT: 0, spinT: 0, hitT: 0, missed: false, wrongT: 0,
+    shieldT: 0, ghostT: 0, magnetT: 0, spinT: 0, hitT: 0, missed: false, wrongT: 0, swing: null,
   });
   [car.si, car.off] = T.nearest(car.x, car.y);
   car.cp = T.sectorOf(car.si);
@@ -177,9 +183,32 @@ const inCutSpan = s => {
   return (s - a + NSEC) % NSEC <= (b - a + NSEC) % NSEC;
 };
 
-// Checkpoints: a car only advances by entering the very next sector, so cutting
-// across the grass earns nothing until it goes back. The one exception is the
-// marked gravel cut, which may skip the sectors of the bend it bypasses.
+// Checkpoints: a car only advances by entering the very next sector, so taking
+// the wrong way through the figure 8's crossing earns nothing until it goes back.
+// The one exception is the marked gravel cut, which may skip the sectors of the
+// bend it bypasses. A few sector boundaries are shown as numbered gates
+// (T.gates, the finish line last); passing one flashes it in the car's colour.
+const GATE_AT = new Map(T.gates.map(g => [g.sec, g]));
+const gateFlashes = [];          // { g, color, t }
+
+// The next gate this car has to pass (the finish line counts as one).
+function nextGate(car) {
+  let best = T.gates[T.gates.length - 1], bd = Infinity;
+  for (const g of T.gates) {
+    const d = (g.sec - car.cp - 1 + NSEC) % NSEC;   // 0 = the very next sector
+    if (d < bd) { bd = d; best = g; }
+  }
+  return best;
+}
+
+function passGate(car, g) {
+  gateFlashes.push({ g, color: car.color, t: 0 });
+  if (gateFlashes.length > 16) gateFlashes.shift();
+  if (g.finish) return;              // crossLine has its own fanfare
+  vn.vibrate(car.id, 15);
+  sfx(() => vn.tone(1046, 0.07, { type: 'triangle', gain: 0.035, slide: 1320 }));
+}
+
 function trackProgress(car, dt) {
   locate(car);
   const sec = T.sectorOf(car.si);
@@ -188,6 +217,7 @@ function trackProgress(car, dt) {
   const viaCut = T.cutSpan && ahead >= 2 && ahead <= NSEC / 2 && inCutSpan(car.cp) && inCutSpan(sec);
   if (racing && (ahead === 1 || viaCut)) {
     car.cp = sec;
+    if (GATE_AT.has(sec)) passGate(car, GATE_AT.get(sec));
     if (sec === 0) crossLine(car);
   }
   car.missed = racing && !viaCut && ahead >= 2 && ahead <= NSEC / 2;
@@ -203,7 +233,9 @@ function trackProgress(car, dt) {
 function padInput(car) {
   const pad = vn.pad(car.id);
   const pressed = vn.presses(car.id);   // reading clears it
-  const dz = 0.12;
+  // The phone controller shapes its stick and tilt itself (deadzone + curve), so
+  // only a sliver here for other pads.
+  const dz = 0.03;
   const x = Math.abs(pad.x) < dz ? 0 : (pad.x - Math.sign(pad.x) * dz) / (1 - dz);
   return { steer: x, gas: pad.a || pad.y < -0.6, brake: pad.b, item: pressed.has('2') };
 }
@@ -327,7 +359,7 @@ function drive(car, inp, dt) {
   let steerIn = inp.steer, steerRate = STEER, grip = car.onTrack ? GRIP_ON : GRIP_OFF;
   if (car.drift) {
     steerIn = clamp(car.drift * 0.55 + inp.steer * 0.6, -1, 1);
-    steerRate = STEER * 1.4;
+    steerRate = STEER * STEER_DRIFT;
     grip = GRIP_DRIFT;
     vf -= (inp.gas ? 110 : 480) * dt;            // drifting bleeds speed, less with Gas held
     car.charge += dt * (0.6 + 0.8 * Math.max(0, inp.steer * car.drift)) * (car.onTrack ? 1 : 0.3);
@@ -341,7 +373,7 @@ function drive(car, inp, dt) {
   // Rebuild velocity on the old heading, then turn: the next frame sees part of it as slide.
   car.vx = fx * vf - fy * vs;
   car.vy = fy * vf + fx * vs;
-  car.steer += (steerIn - car.steer) * Math.min(1, dt * 12);
+  car.steer += (steerIn - car.steer) * Math.min(1, dt * STEER_FOLLOW);
   const sp = Math.abs(vf);
   const k = Math.min(1, sp / 150) * (1 - 0.3 * Math.min(1, sp / MAXV));
   car.a = wrapAngle(car.a + car.steer * steerRate * k * Math.sign(vf) * dt);
@@ -350,10 +382,102 @@ function drive(car, inp, dt) {
   effects(car, vs, inp, dt);
 }
 
+// Push the car's two discs back out of any barrier they poke into. Returns the
+// barrier normal (pointing back onto the track) of the deepest contact, or null.
+function pushOut(car) {
+  let hit = null;
+  for (let it = 0; it < 4; it++) {
+    const fx = Math.cos(car.a), fy = Math.sin(car.a);
+    let pen = 0, n = null;
+    for (const s of [-WALL_OFF, WALL_OFF]) {
+      const w = T.wall(car.x + fx * s, car.y + fy * s);
+      if (WALL_R - w.depth > pen) { pen = WALL_R - w.depth; n = w; }
+    }
+    if (!n) break;
+    if (!Number.isFinite(pen)) {           // nowhere near any road (can't happen while driving): back to it
+      const [i] = T.nearest(car.x, car.y);
+      car.x = T.X[i]; car.y = T.Y[i];
+      continue;
+    }
+    car.x += n.nx * pen;
+    car.y += n.ny * pen;
+    hit = n;
+  }
+  return hit;
+}
+
+// The car hit a barrier with normal n: take out the push into it (a little
+// bounce on a real knock) and scrub some speed along it, more for a harder
+// knock. Then, for a few frames, the nose swings along the barrier so the car
+// slides on instead of grinding into it. Returns the impact speed.
+// dt is the frame's: a car touches at most about once a frame while scraping along.
+function wallHit(car, n, dt) {
+  const into = -(car.vx * n.nx + car.vy * n.ny);
+  if (into <= 0) return 0;
+  const tx = -n.ny, ty = n.nx;
+  let vt = car.vx * tx + car.vy * ty;
+  vt *= Math.max(0.55, 1 - into / 1200) * Math.exp(-WALL_SCRAPE * dt);
+  const out = into > 120 ? into * WALL_BOUNCE : 0;
+  car.vx = tx * vt + n.nx * out;
+  car.vy = ty * vt + n.ny * out;
+  if (car.spinT <= 0 && Math.abs(vt) > 40) {
+    const fwd = Math.cos(car.a) * car.vx + Math.sin(car.a) * car.vy >= 0 ? 1 : -1;
+    const along = Math.atan2(ty * Math.sign(vt), tx * Math.sign(vt)) + (fwd > 0 ? 0 : Math.PI);
+    const rate = WALL_ALIGN + into / 60;
+    if (!car.swing || car.swing.rate <= rate) car.swing = { nx: n.nx, ny: n.ny, fwd, along, rate, t: 0.3 };
+  }
+  return into;
+}
+
+// The swing after a knock: turn the nose (the tail, reversing) along the barrier
+// while it still points into it. Stops at once if the player steers away.
+function swingAlong(car, dt) {
+  const w = car.swing;
+  if (!w) return;
+  w.t -= dt;
+  const into = (Math.cos(car.a) * w.nx + Math.sin(car.a) * w.ny) * w.fwd < 0;
+  const err = wrapAngle(w.along - car.a);
+  if (w.t <= 0 || !into || car.spinT > 0 || Math.abs(err) < 1e-3) { car.swing = null; return; }
+  car.a = wrapAngle(car.a + Math.sign(err) * Math.min(Math.abs(err), w.rate * dt));
+}
+
+// Sparks, and for a real knock a thud and a buzz.
+function wallFx(car, n, into) {
+  const cx = car.x - n.nx * CAR_W * 0.5, cy = car.y - n.ny * CAR_W * 0.5;
+  if (into > 60 && Math.random() < 0.8) {
+    for (let k = 0; k < (into > 250 ? 8 : 2); k++) {
+      const a = Math.atan2(car.vy, car.vx) + (Math.random() - 0.5) * 1.2;
+      const v = 80 + Math.random() * (60 + into * 0.4);
+      particles.push({ x: cx, y: cy, vx: Math.cos(a) * v + n.nx * 60, vy: Math.sin(a) * v + n.ny * 60, life: 0.3, max: 0.3,
+        r: 2.6, color: Math.random() < 0.5 ? '#fff3b0' : '#ffd23f', spark: true });
+    }
+  }
+  if (into > 260 && car.drift) endDrift(car, false);
+  if (into > 220 && car.bumpT <= 0) {
+    car.bumpT = 0.3;
+    if (car.demo) return;
+    shake = Math.max(shake, into > 420 ? 0.45 : 0.2);
+    vn.vibrate(car.id, into > 420 ? 60 : 30);
+    sfx(() => vn.tone(into > 420 ? 75 : 95, 0.12, { type: 'triangle', gain: into > 420 ? 0.09 : 0.06, slide: 45 }));
+  }
+}
+
 function move(car, dt) {
-  car.x += car.vx * dt;
-  car.y += car.vy * dt;
-  // the edge of the world is a soft wall
+  swingAlong(car, dt);
+  // in slices of at most MOVE_SLICE px, so even a boosted car in a slow frame can't skip a barrier
+  const n = Math.max(1, Math.ceil(Math.hypot(car.vx, car.vy) * dt / MOVE_SLICE));
+  const h = dt / n;
+  let hardest = 0, at = null;
+  for (let k = 0; k < n; k++) {
+    car.x += car.vx * h;
+    car.y += car.vy * h;
+    const hit = pushOut(car);
+    if (!hit) continue;
+    const into = wallHit(car, hit, dt);
+    if (!at || into > hardest) { hardest = into; at = hit; }
+  }
+  if (at) wallFx(car, at, hardest);
+  // the edge of the world is a soft wall (the barriers keep everyone well inside it)
   const r = CAR_R;
   if (car.x < r) { car.x = r; car.vx = Math.abs(car.vx) * 0.3; }
   if (car.x > W - r) { car.x = W - r; car.vx = -Math.abs(car.vx) * 0.3; }
@@ -538,7 +662,10 @@ function useItem(car) {
     boost(car, TURBO, 'turbo');
   } else if (kind === 'oil') {
     const fx = Math.cos(car.a), fy = Math.sin(car.a);
-    slicks.push({ x: car.x - fx * 38, y: car.y - fy * 38, r: 30, life: 14, owner: car.id, safe: 0.8, hits: 0, rot: Math.random() * 6 });
+    let x = car.x - fx * 38, y = car.y - fy * 38;
+    const w = T.wall(x, y);
+    if (Number.isFinite(w.depth) && w.depth < 26) { x += w.nx * (26 - w.depth); y += w.ny * (26 - w.depth); }   // on the road, not on a barrier
+    slicks.push({ x, y, r: 30, life: 14, owner: car.id, safe: 0.8, hits: 0, rot: Math.random() * 6 });
     if (slicks.length > 12) slicks.shift();
     if (human) sfx(() => vn.tone(220, 0.25, { type: 'sine', gain: 0.08, slide: 70 }));
   } else if (kind === 'shield') {
@@ -603,18 +730,23 @@ function carAhead(car, list) {
   return best;
 }
 
+// The pull runs along the road (the barriers would stop a straight-line pull
+// across the infield), turning towards the target once it's close.
 function magnetPull(car, list, dt) {
   car.magnetTo = null;
   if (car.magnetT <= 0) return;
   const o = carAhead(car, list);
   if (!o) return;
   const d = dist(car, o);
-  if (d > 560) return;
+  if (d > 560 || ((o.si - car.si + T.M) % T.M) * T.ds > 700) return;
   car.magnetTo = o;
   if (d > 50) {
+    const k = clamp(1 - d / 300, 0, 1);
+    const px = T.TX[car.si] * (1 - k) + (o.x - car.x) / d * k, py = T.TY[car.si] * (1 - k) + (o.y - car.y) / d * k;
+    const pl = Math.hypot(px, py) || 1;
     const pull = 420 * dt;
-    car.vx += (o.x - car.x) / d * pull;
-    car.vy += (o.y - car.y) / d * pull;
+    car.vx += px / pl * pull;
+    car.vy += py / pl * pull;
   }
 }
 
@@ -946,6 +1078,10 @@ function stepCars(list, dt, demo) {
   pickups(racers);
   oilHits(racers);
   bump(racers.filter(c => c.ghostT <= 0));
+  for (const car of racers) {        // a shove can't put anyone into a barrier
+    const hit = pushOut(car);
+    if (hit) wallHit(car, hit, 0);
+  }
 }
 
 function update(dt) {
@@ -1011,6 +1147,8 @@ function update(dt) {
     q.life -= dt;
   }
   for (let i = confetti.length - 1; i >= 0; i--) if (confetti[i].life <= 0 || confetti[i].y > H + 40) confetti.splice(i, 1);
+  for (const f of gateFlashes) f.t += dt;
+  while (gateFlashes.length && gateFlashes[0].t > 0.6) gateFlashes.shift();
   for (const b of banners) b.t += dt;
   while (banners.length && banners[0].t > banners[0].dur) banners.shift();
 
@@ -1033,13 +1171,17 @@ function tellPhones() {
       mode, track: TD.name, laps: LAPS, lap: clamp(car.lap, 1, LAPS), pos: place, of,
       item: mode === 'race' && !car.finished ? car.item : null, rolling: mode === 'race' && car.rollT > 0, msg: '', tone: '',
     };
+    if (mode === 'race' && !car.finished) {
+      const g = nextGate(car);
+      s.next = g.finish ? (car.lap === LAPS ? 'finish' : car.lap === 0 ? 'start' : 'line') : g.n;
+    }
     if (mode === 'lobby') s.msg = `Slot ${car.slot + 1} · ${TD.tip}`;
     else if (mode === 'countdown') s.msg = `Get ready… ${Math.max(1, COUNTDOWN - Math.floor(modeT))} · hold Gas on GO!`;
     else if (car.finished) { s.msg = `Finished ${ordinal(place)} · ${fmtTime(car.finishTime)}`; s.tone = 'good'; }
     else if (mode !== 'race') s.msg = `Race over · you were ${ordinal(place)}`;
     else if (car.lateT > 0) { s.msg = "You're in! Starting from the back of the grid"; s.tone = 'hot'; }
     else if (car.spinT > 0) { s.msg = 'Spun out!'; s.tone = 'bad'; }
-    else if (car.missed) { s.msg = 'Missed a checkpoint! Turn back'; s.tone = 'bad'; }
+    else if (car.missed) { s.msg = nextGate(car).finish ? 'Missed a checkpoint! Turn back' : `Missed gate ${nextGate(car).n}! Turn back`; s.tone = 'bad'; }
     else if (car.wrongT > 0.8) { s.msg = 'Wrong way!'; s.tone = 'bad'; }
     else if (car.drift && driftLevel(car) > 0) { s.msg = `Drift ${'⚡'.repeat(driftLevel(car))} · let go of Brake to boost`; s.tone = 'hot'; }
     else if (car.boostT > 0) { s.msg = 'BOOST!'; s.tone = 'hot'; }
@@ -1086,7 +1228,17 @@ const kerbPaths = (() => {
   return out;
 })();
 
-// Trees, scattered where they won't touch the track, the gravel or the infield panel.
+// Checkpoint gates: a line across the road and a numbered post just beyond the
+// barrier on each side, where there's room (not off screen, not on other road).
+const POST_R = 21;
+const gatePosts = T.gates.map(g => {
+  const off = WALL + BARRIER + POST_R + 3;
+  return [-1, 1].map(side => ({ x: g.x - g.ty * off * side, y: g.y + g.tx * off * side }))
+    .filter(p => p.x > POST_R + 4 && p.x < W - POST_R - 4 && p.y > POST_R + 4 && p.y < H - POST_R - 4
+      && T.wall(p.x, p.y).depth <= -(BARRIER + POST_R));
+});
+
+// Trees, scattered where they won't touch the track, the gravel, the gate posts or the infield panel.
 const trees = (() => {
   const rnd = vn.rng(11 + TRACKS.indexOf(TD));
   const out = [];
@@ -1097,6 +1249,7 @@ const trees = (() => {
     if (x > zone[0] && x < zone[2] && y > zone[1] && y < zone[3]) continue;
     if (TD.cut && TD.cut.some(([cx, cy], k) => k && Math.hypot(x - (cx + TD.cut[k - 1][0]) / 2, y - (cy + TD.cut[k - 1][1]) / 2) < 260)) continue;
     if (out.some(t => Math.hypot(t.x - x, t.y - y) < t.r + r + 6)) continue;
+    if (gatePosts.flat().some(p => Math.hypot(p.x - x, p.y - y) < POST_R + r + 10)) continue;
     out.push({ x, y, r, hue: 100 + rnd() * 40, l: 22 + rnd() * 8 });
   }
   return out;
@@ -1129,18 +1282,35 @@ function drawBackground() {
     g.moveTo(x, -200); g.lineTo(x + 60, -200); g.lineTo(x + 60 + H + 400, H + 200); g.lineTo(x + H + 400, H + 200);
     g.fill();
   }
+  // Barriers. Each surface (the track band, the gravel cut) is stroked wider by
+  // BARRIER first; the surfaces painted over them afterwards leave exactly the
+  // outline of the drivable region showing, which is what T.wall() collides with.
+  const cutPath = TD.cut ? new Path2D() : null;
+  TD.cut?.forEach(([x, y], k) => k ? cutPath.lineTo(x, y) : cutPath.moveTo(x, y));
+  const surfaces = [[trackPath, WALL], ...(cutPath ? [[cutPath, HALF]] : [])];
+  const strokeAll = (style, extra, dash = []) => {
+    g.strokeStyle = style;
+    g.setLineDash(dash);
+    for (const [path, lim] of surfaces) { g.lineWidth = 2 * (lim + extra); g.stroke(path); }
+  };
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.save();
+  g.translate(4, 6);
+  strokeAll('rgba(0,0,0,0.32)', BARRIER);           // the wall's shadow on the grass
+  g.restore();
+  strokeAll('#1c1f26', BARRIER);                     // outer edge
+  strokeAll('#dfe2e8', BARRIER - 2.5);               // the wall
+  g.lineCap = 'butt';                                // (round caps would fill the gaps of a stroke this fat)
+  strokeAll('#2f6fe0', BARRIER - 2.5, [30, 30]);     // painted blocks, so it reads as a barrier
+  g.lineCap = 'round';
+  strokeAll('#1c1f26', 2);                           // inner edge
+  g.setLineDash([]);
   // the gravel trap of the shortcut, under the track so the tarmac covers its ends
   if (TD.cut) {
-    const cut = new Path2D();
-    TD.cut.forEach(([x, y], k) => k ? cut.lineTo(x, y) : cut.moveTo(x, y));
-    g.lineJoin = 'round';
-    g.lineCap = 'round';
-    g.strokeStyle = 'rgba(0,0,0,0.2)';
-    g.lineWidth = TW + 26;
-    g.stroke(cut);
     g.strokeStyle = '#b8925c';
     g.lineWidth = TW;
-    g.stroke(cut);
+    g.stroke(cutPath);
     const rnd = vn.rng(5);
     g.fillStyle = 'rgba(90,64,34,0.35)';
     for (let k = 0; k < 500; k++) {
@@ -1155,23 +1325,22 @@ function drawBackground() {
     const mid = TD.cut[Math.floor(TD.cut.length / 2)];
     for (const dx of [-90, 0, 90]) bolt(g, mid[0] + dx, mid[1], 22);
   }
-  // run-off shadow, kerbs, edge lines, tarmac
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  g.strokeStyle = 'rgba(0,0,0,0.25)';
-  g.lineWidth = TW + KERB * 2 + 18;
+  // run-off up to the barriers, kerbs on the bends, edge lines, tarmac
+  g.strokeStyle = '#4a4e58';
+  g.lineWidth = 2 * WALL;
   g.stroke(trackPath);
   g.lineCap = 'butt';
   for (const p of kerbPaths) {
     g.setLineDash([]);
     g.strokeStyle = '#d8323c';
-    g.lineWidth = TW + KERB * 2;
+    g.lineWidth = 2 * WALL;
     g.stroke(p);
     g.setLineDash([18, 18]);
     g.strokeStyle = '#f2f2f2';
     g.stroke(p);
   }
   g.setLineDash([]);
+  g.lineCap = 'round';
   g.strokeStyle = '#e9e9ee';
   g.lineWidth = TW + 8;
   g.stroke(trackPath);
@@ -1252,6 +1421,99 @@ function drawBackground() {
     g.fillStyle = `hsl(${t.hue} 45% ${t.l + 8}%)`;
     g.beginPath(); g.arc(t.x - t.r * 0.3, t.y - t.r * 0.3, t.r * 0.55, 0, Math.PI * 2); g.fill();
   }
+  // gates: a dashed line across the road (the finish line has its chequers) and the posts
+  g.lineCap = 'round';
+  T.gates.forEach((gate, k) => {
+    if (!gate.finish) {
+      g.strokeStyle = 'rgba(255,255,255,0.42)';
+      g.lineWidth = 5;
+      g.setLineDash([14, 12]);
+      g.beginPath();
+      g.moveTo(gate.x + gate.ty * (WALL - 3), gate.y - gate.tx * (WALL - 3));
+      g.lineTo(gate.x - gate.ty * (WALL - 3), gate.y + gate.tx * (WALL - 3));
+      g.stroke();
+      g.setLineDash([]);
+    }
+    for (const p of gatePosts[k]) drawPost(g, p, gate, null);
+  });
+}
+
+// A gate's post: a dark disc with the gate's number (a chequered flag for the
+// finish), ringed in a player's colour when it's their next gate.
+function drawPost(g, p, gate, ring, pulse = 0) {
+  g.save();
+  g.translate(p.x, p.y);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath(); g.arc(3, 4, POST_R, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#14161c';
+  g.beginPath(); g.arc(0, 0, POST_R, 0, Math.PI * 2); g.fill();
+  if (gate.finish) {
+    g.save();
+    g.beginPath(); g.arc(0, 0, POST_R - 4, 0, Math.PI * 2); g.clip();
+    const q = (POST_R - 4) / 2;
+    for (let i = -2; i < 2; i++) for (let j = -2; j < 2; j++) {
+      g.fillStyle = (i + j) & 1 ? '#111' : '#f4f4f4';
+      g.fillRect(i * q, j * q, q, q);
+    }
+    g.restore();
+  } else {
+    g.fillStyle = '#fff';
+    g.font = `900 27px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(gate.n), 0, 1.5);
+  }
+  g.strokeStyle = ring ?? 'rgba(255,255,255,0.85)';
+  g.lineWidth = ring ? 5 + 2 * pulse : 3;
+  g.beginPath(); g.arc(0, 0, POST_R + (ring ? 1 + 2 * pulse : 0), 0, Math.PI * 2); g.stroke();
+  g.restore();
+}
+
+// Each racer's next gate lights up in their colour: the line across the road is
+// split between everyone heading for it, and the posts get a ring. Passing a gate
+// flashes it in the passer's colour.
+function drawGates(t) {
+  const lit = new Map();
+  if (mode === 'race') {
+    for (const car of [...cars.values()].sort((a, b) => a.index - b.index)) {
+      if (car.finished) continue;
+      const g = nextGate(car);
+      if (!lit.has(g)) lit.set(g, []);
+      lit.get(g).push(car.color);
+    }
+  }
+  const pulse = 0.5 + 0.5 * Math.sin(t * 7);
+  const across = (gate, along, width, styleFor, n = 1) => {
+    // n equal pieces from one barrier to the other, `along` px down the road
+    const cx = gate.x + gate.tx * along, cy = gate.y + gate.ty * along;
+    for (let k = 0; k < n; k++) {
+      const a = -WALL + 4 + (2 * WALL - 8) * k / n, b = -WALL + 4 + (2 * WALL - 8) * (k + 1) / n;
+      ctx.strokeStyle = styleFor(k);
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(cx - gate.ty * a, cy + gate.tx * a);
+      ctx.lineTo(cx - gate.ty * b, cy + gate.tx * b);
+      ctx.stroke();
+    }
+  };
+  ctx.lineCap = 'butt';
+  for (const [gate, colors] of lit) {
+    const along = gate.finish ? -26 : 0;     // the finish lights up just before its chequers
+    ctx.globalAlpha = 0.28 + 0.12 * pulse;
+    across(gate, along, 36, () => colors.length === 1 ? colors[0] : '#ffffff');
+    ctx.globalAlpha = 0.8 + 0.2 * pulse;
+    across(gate, along, 15, k => colors[k], colors.length);
+    ctx.globalAlpha = 1;
+    const k = T.gates.indexOf(gate);
+    for (const p of gatePosts[k]) drawPost(ctx, p, gate, colors.length === 1 ? colors[0] : '#ffffff', pulse);
+  }
+  for (const f of gateFlashes) {
+    const a = 1 - f.t / 0.6;
+    ctx.globalAlpha = Math.max(0, a);
+    across(f.g, f.g.finish ? -26 : 0, 12 + 40 * (1 - a), () => f.color);
+  }
+  ctx.globalAlpha = 1;
+  ctx.lineCap = 'round';
 }
 
 function bolt(g, x, y, s) {
@@ -1694,6 +1956,7 @@ function draw(t) {
     for (const s of skids) { ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); }
     ctx.stroke();
   }
+  drawGates(t);
   drawSlicks();
   drawPads(t);
   drawBoxes(t);
@@ -1721,7 +1984,7 @@ function draw(t) {
     label(car.name, car.x, car.y - 38, car.color, 19, car.item, car.rollT > 0, t);
     let warn = null;
     if (car.flashT > 0) warn = [car.flash, car.flashColor];
-    else if (mode === 'race' && car.missed) warn = ['MISSED CHECKPOINT', '#ff7b7b'];
+    else if (mode === 'race' && car.missed) warn = [nextGate(car).finish ? 'TURN BACK' : `MISSED GATE ${nextGate(car).n}`, '#ff7b7b'];
     else if (mode === 'race' && !car.finished && car.wrongT > 0.8) warn = ['WRONG WAY', '#ff7b7b'];
     if (warn) bigText(warn[0], car.x, car.y - 70, 24, warn[1]);
     else if (car.drift && driftLevel(car) > 0) {
@@ -1765,9 +2028,11 @@ vn.loop((dt, t) => {
 });
 
 // A peek for local test scripts (Playwright); the game never reads it.
-// ai(id) is what the built-in line follower would do in that car's seat.
+// ai(id) is what the built-in line follower would do in that car's seat;
+// sim drives a detached car with the real physics (barrier and tuning tests).
 window.__loopRacers = {
   cars, demos, finishers, T, track: TD.id, slicks, boxes,
+  sim: { makeCar, drive, locate, aiInput, nextGate, tuning: { MAXV, ACCEL, STEER, STEER_DRIFT, BOOST_V, WALL_R, WALL_OFF } },
   get mode() { return mode; }, get raceT() { return raceT; }, get record() { return record; },
   pad: id => vn.pad(id),
   ai(id) {

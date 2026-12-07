@@ -13,14 +13,14 @@
   #pos small { font-size: 0.42em; color: var(--dim); font-style: normal; margin-left: 4px; }
   #lap { font-size: 17px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); text-align: right; }
   #lap b { color: var(--ink); font-size: 1.3em; }
+  #lap .next { display: block; margin-top: 4px; font-size: 14px; letter-spacing: 0.04em; }
+  #lap .next b { display: inline-block; min-width: 1.6em; padding: 0 0.3em; border-radius: 1em; background: var(--me); color: #000;
+    text-align: center; font-size: 1.15em; }
   .pk-status { flex: none; font-size: 17px; min-height: 1.9em; padding: 4px 12px; transition: color 0.2s; }
   .pk-status.bad { color: var(--bad); }
   .pk-status.hot { color: var(--hot); }
   .pk-status.good { color: var(--good); }
   #pad { flex: 1; min-height: 0; display: flex; }
-  #stick { flex: 1.05; position: relative; display: flex; }
-  #stick .pk-stick { flex: 1; }
-  #stick .hint { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 13px; color: #6d6d86; pointer-events: none; }
   #btns { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 6px 12px 14px 0; min-width: 0; }
   #btns button { border: 3px solid var(--me); background: #1a1b28; font-weight: 900; color: var(--ink); touch-action: none; }
   #btns button.down { background: var(--me); color: #000; }
@@ -37,22 +37,68 @@
   @keyframes glow { from { box-shadow: 0 0 6px #ffd23f55; } to { box-shadow: 0 0 26px #ffd23fcc; } }
   @keyframes spin { 50% { transform: scale(0.85) rotate(-8deg); } }
   body.over #pad { opacity: 0.35; }
+
+  /* steering: a wide stick (the default), or tilt */
+  #steer { flex: 1.25; position: relative; display: flex; flex-direction: column; min-width: 0; touch-action: none; }
+  #steer .hint { position: absolute; left: 6px; right: 6px; bottom: 14px; text-align: center; font-size: 13px; color: #6d6d86; pointer-events: none; }
+  #steer .hint.bad { color: var(--bad); font-weight: 700; }
+  #mode { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; z-index: 2;
+    border: 2px solid #3a3a52; border-radius: 999px; overflow: hidden; background: #11121b; }
+  #mode[hidden] { display: none; }
+  #mode button { border: 0; background: none; color: var(--dim); font-size: 14px; font-weight: 800; padding: 7px 12px; white-space: nowrap; }
+  #mode button.on { background: var(--me); color: #000; }
+  #mode button:disabled { opacity: 0.4; text-decoration: line-through; }
+  /* the stick's track and knob float above everything while a thumb is down, so they never hide under a button */
+  #stickfx { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 5; }
+  #stickfx .track { position: absolute; height: 84px; border-radius: 42px; transform: translate(-50%, -50%);
+    background: rgba(255, 255, 255, 0.05); border: 2px solid rgba(255, 255, 255, 0.22); }
+  #stickfx .track::before { content: ''; position: absolute; left: 50%; top: 14px; bottom: 14px; width: 2px; background: rgba(255, 255, 255, 0.18); }
+  #stickfx .knob { position: absolute; width: 64px; height: 64px; border-radius: 50%; background: var(--me); transform: translate(-50%, -50%);
+    box-shadow: 0 0 20px var(--me); opacity: 0.9; }
+  #stickfx.rest .track, #stickfx.rest .knob { opacity: 0.5; }
+  body.tilt #stickfx { display: none; }
+  #wheel { display: none; flex: 1; min-height: 0; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
+    padding-top: 44px; color: #cfd3e0; }
+  #wheel svg { width: min(72%, 30vh); height: auto; }
+  #wheel .cap { font-size: 13px; color: #8a8aa4; text-align: center; }
+  body.tilt #wheel { display: flex; }
+  body.tilt #steer .hint:not(.bad) { display: none; }
+  /* with tilt the thumbs sit on the screen's edges: brake and item under the left, gas under the right */
+  body.tilt #pad { display: grid; grid-template-columns: 1fr 1.15fr 1.25fr; grid-template-rows: 1fr 1fr; gap: 10px; padding: 6px 12px 14px; }
+  body.tilt #btns { display: contents; }
+  body.tilt #steer { grid-area: 1 / 2 / 3 / 3; }
+  body.tilt #item { grid-area: 1 / 1; }
+  body.tilt #brake { grid-area: 2 / 1; }
+  body.tilt #gas { grid-area: 1 / 3 / 3 / 4; }
 </style>
 </head>
 <body>
 <div id="hud"><div id="pos">–</div><div id="lap"></div></div>
 <div class="pk-status" id="msg">Join the grid!</div>
 <div id="pad">
-  <div id="stick"><div class="hint">steer anywhere here</div></div>
+  <div id="steer">
+    <div id="mode" hidden><button data-m="stick" class="on">Stick</button><button data-m="tilt">📱 Tilt</button></div>
+    <div id="wheel">
+      <svg viewBox="-50 -50 100 100" aria-hidden="true">
+        <circle r="43" fill="none" stroke="currentColor" stroke-width="9"/>
+        <circle r="10" fill="currentColor"/>
+        <path d="M-39 -3 H-10 M10 -3 H39 M0 10 V39" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+        <circle cx="0" cy="-43" r="6" fill="var(--me)"/>
+      </svg>
+      <div class="cap">Turn the phone like a wheel<br>tap here to re-centre</div>
+    </div>
+    <div class="hint" id="hint">slide left / right anywhere here to steer</div>
+  </div>
   <div id="btns">
     <button id="item"><span class="ico">·</span><span class="nm">No item</span></button>
     <button id="brake">Brake<br><small style="font-weight:700;font-size:12px;opacity:.7">+ steer = drift</small></button>
     <button id="gas">GAS</button>
   </div>
 </div>
+<div id="stickfx" class="rest"><div class="track"></div><div class="knob"></div></div>
 <script type="module">
   import vnc from '/sdk/controller.js';
-  import { padState, joystick, hold, keyboard, playerColor } from '/sdk/padkit.js';
+  import { padState, hold, keyboard, playerColor } from '/sdk/padkit.js';
 
   const ITEMS = {
     turbo: ['🚀', 'Turbo'],
@@ -62,19 +108,198 @@
     ghost: ['👻', 'Ghost'],
   };
   const $ = id => document.getElementById(id);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  const store = {
+    get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode: just not remembered */ } },
+  };
+  const send = () => vnc.pad(padState);
+  // deadzone, then a power curve: small deflections give small turns
+  const shape = (v, dz, curve) => Math.sign(v) * clamp((Math.abs(v) - dz) / (1 - dz), 0, 1) ** curve;
 
   playerColor();
   padState.buttons = [false, false, false];
-  joystick($('stick'));
   // Gas = A / button 0, Brake = B / button 1, Item = button 2
   hold($('gas'), v => { padState.a = v; padState.buttons[0] = v; });
   hold($('brake'), v => { padState.b = v; padState.buttons[1] = v; });
   hold($('item'), v => { padState.buttons[2] = v; });
   keyboard();   // desktop: arrows/WASD steer, Z gas, X brake, 3 or C item
-  addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) { padState.buttons[2] = true; vnc.pad(padState); } });
-  addEventListener('keyup', e => { if (e.code === 'KeyC') { padState.buttons[2] = false; vnc.pad(padState); } });
+  addEventListener('keydown', e => { if (e.code === 'KeyC' && !e.repeat) { padState.buttons[2] = true; send(); } });
+  addEventListener('keyup', e => { if (e.code === 'KeyC') { padState.buttons[2] = false; send(); } });
 
+  let hintTimer = null;
+  function note(text) {   // a problem with tilt, shown for a few seconds where the steering hint goes
+    const h = $('hint');
+    clearTimeout(hintTimer);
+    h.textContent = text;
+    h.classList.add('bad');
+    hintTimer = setTimeout(() => { h.textContent = 'slide left / right anywhere here to steer'; h.classList.remove('bad'); }, 5000);
+  }
+
+  // ---- the stick ----------------------------------------------------------------
+  // Put a thumb down anywhere in the steering area and slide sideways. Full lock is
+  // a long way out (about a third of the phone's short side) and the response is
+  // curved, so a nudge is a small turn. Pushing well up also works as Gas.
+  const STICK_DZ = 0.05, STICK_CURVE = 1.6, STICK_Y = 90;
+  const fx = $('stickfx'), track = fx.querySelector('.track'), knob = fx.querySelector('.knob');
+  const zone = $('steer');
+  let stickId = null, sx = 0, sy = 0, reach = 120;
+  const radius = () => Math.round(clamp(Math.min(innerWidth, innerHeight) * 0.34, 100, 170));
+  const placeFx = (bx, by, kx, ky, width) => {
+    track.style.left = `${bx}px`; track.style.top = `${by}px`; track.style.width = `${width}px`;
+    knob.style.left = `${kx}px`; knob.style.top = `${ky}px`;
+  };
+  const restFx = () => {
+    reach = radius();
+    const r = zone.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height * 0.55;
+    placeFx(cx, cy, cx, cy, Math.min(2 * reach + 64, r.width - 16));
+    fx.classList.add('rest');
+  };
+  requestAnimationFrame(restFx);
+  addEventListener('resize', () => { if (stickId === null) restFx(); });
+  zone.addEventListener('pointerdown', e => {
+    if (tilt.on) { tilt.zero = null; return; }       // with tilt on, a tap here re-centres it
+    if (stickId !== null || e.target.closest('#mode')) return;
+    stickId = e.pointerId;
+    zone.setPointerCapture(stickId);
+    reach = radius();
+    sx = e.clientX; sy = e.clientY;
+    fx.classList.remove('rest');
+    placeFx(sx, sy, sx, sy, 2 * reach + 64);
+  });
+  zone.addEventListener('pointermove', e => {
+    if (e.pointerId !== stickId) return;
+    const dx = clamp(e.clientX - sx, -reach, reach), dy = clamp(e.clientY - sy, -STICK_Y, STICK_Y);
+    placeFx(sx, sy, sx + dx, sy + dy * 0.45, 2 * reach + 64);
+    padState.x = +shape(dx / reach, STICK_DZ, STICK_CURVE).toFixed(3);
+    padState.y = +(dy / STICK_Y).toFixed(3);
+    send();
+  });
+  const stickUp = e => {
+    if (e.pointerId !== stickId) return;
+    stickId = null;
+    padState.x = 0; padState.y = 0;
+    send();
+    restFx();
+  };
+  zone.addEventListener('pointerup', stickUp);
+  zone.addEventListener('pointercancel', stickUp);
+
+  // ---- tilt --------------------------------------------------------------------------
+  // Hold the phone like a steering wheel and turn it (portrait or either
+  // landscape; tipped back as far as you like). Held flatter, like a tray, tilting
+  // it left and right steers instead. It's zeroed on however you hold the phone
+  // when tilt comes on (or when you tap the wheel). Then: a small deadzone, full
+  // lock at TILT_FULL degrees, a gentle curve, and a little smoothing.
+  const TILT_DZ = 2.5, TILT_FULL = 32, TILT_CURVE = 1.25, TILT_SMOOTH_MS = 60;
+  const PREF = 'loop-racers:steering';
+  const tilt = {
+    needsPermission: typeof window.DeviceOrientationEvent?.requestPermission === 'function',
+    seen: false, on: false, zero: null, x: 0, last: 0, listening: false, waitTimer: null,
+  };
+  // How far the screen is turned from the phone's natural (portrait) way up,
+  // anticlockwise: 0, 90, 180 or 270. window.orientation where it exists (iOS has
+  // always had it, with a settled meaning), else the Screen Orientation API.
+  const screenAngle = () => {
+    const a = typeof window.orientation === 'number' ? window.orientation : screen.orientation?.angle ?? 0;
+    return ((a % 360) + 360) % 360;
+  };
+  // Steering angle in degrees, + = right. World "up" in the device's own axes is
+  // (-sin γ cos β, sin β, cos β cos γ). Split it along the screen's right edge
+  // (cos θ, -sin θ) and top edge (sin θ, cos θ):
+  //  - held up like a wheel, the direction of "up" across the screen is the wheel's
+  //    turn, whatever the tip-back: atan2(-right, top);
+  //  - lying flat that direction means nothing, but the right edge dipping below
+  //    the horizon is a tilt: asin(-right).
+  // Blend from one to the other by how far the screen's top edge is raised.
+  function wheelAngle(beta, gamma) {
+    const b = beta * Math.PI / 180, g = gamma * Math.PI / 180, th = screenAngle() * Math.PI / 180;
+    const ux = -Math.sin(g) * Math.cos(b), uy = Math.sin(b);
+    const right = ux * Math.cos(th) - uy * Math.sin(th), top = ux * Math.sin(th) + uy * Math.cos(th);
+    const tray = Math.asin(clamp(-right, -1, 1));
+    const upright = clamp((top - 0.3) / 0.3, 0, 1);
+    const wheel = Math.atan2(-right, top);
+    return (upright * wheel + (1 - upright) * tray) * 180 / Math.PI;
+  }
+  function onOrient(e) {
+    if (e.beta == null || e.gamma == null) return;   // desktops may send one empty event
+    if (!tilt.seen) {
+      tilt.seen = true;
+      clearTimeout(tilt.waitTimer);
+      $('mode').hidden = false;
+      if (store.get(PREF) === 'tilt' && !tilt.on) setMode('tilt');
+    }
+    if (!tilt.on) return;
+    const angle = wheelAngle(e.beta, e.gamma);
+    if (tilt.zero === null) tilt.zero = angle;
+    const target = shape(clamp((angle - tilt.zero) / TILT_FULL, -1, 1), TILT_DZ / TILT_FULL, TILT_CURVE);
+    const now = performance.now();
+    const k = tilt.last ? 1 - Math.exp(-(now - tilt.last) / TILT_SMOOTH_MS) : 1;
+    tilt.last = now;
+    tilt.x += (target - tilt.x) * k;
+    padState.x = +tilt.x.toFixed(3);
+    padState.y = 0;
+    $('wheel').querySelector('svg').style.transform = `rotate(${(tilt.x * 90).toFixed(1)}deg)`;
+    send();
+  }
+  function listen() {
+    if (tilt.listening) return;
+    tilt.listening = true;
+    addEventListener('deviceorientation', onOrient);
+  }
+  // Re-zero after the phone turns between portrait and landscape.
+  const reorient = () => { tilt.zero = null; };
+  screen.orientation?.addEventListener?.('change', reorient);
+  addEventListener('orientationchange', reorient);
+
+  function setMode(m) {
+    tilt.on = m === 'tilt';
+    tilt.zero = null;
+    tilt.x = 0;
+    tilt.last = 0;
+    document.body.classList.toggle('tilt', tilt.on);
+    for (const b of $('mode').querySelectorAll('button')) b.classList.toggle('on', b.dataset.m === m);
+    $('wheel').querySelector('svg').style.transform = '';
+    padState.x = 0; padState.y = 0;
+    send();
+    requestAnimationFrame(restFx);
+  }
+  function turnTiltOn() {
+    // iOS: the question has to be asked right inside the tap, before anything is awaited
+    const ask = tilt.needsPermission ? DeviceOrientationEvent.requestPermission() : Promise.resolve('granted');
+    ask.then(answer => {
+      if (answer !== 'granted') { note('Tilt needs motion access; the stick still works'); return; }
+      store.set(PREF, 'tilt');
+      listen();
+      if (tilt.seen) { setMode('tilt'); return; }
+      // no reading yet: give the first one a moment
+      clearTimeout(tilt.waitTimer);
+      tilt.waitTimer = setTimeout(() => {
+        if (tilt.seen) return;
+        store.set(PREF, 'stick');
+        $('mode').querySelector('[data-m=tilt]').disabled = true;
+        note('No tilt sensor here, so it’s the stick');
+      }, 1500);
+    }, () => note('Tilt isn’t allowed here; the stick still works'));
+  }
+  $('mode').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.m === 'tilt') { if (!tilt.on) turnTiltOn(); }
+    else { store.set(PREF, 'stick'); setMode('stick'); }
+  });
+  // Where readings arrive without asking, the toggle appears with the first one
+  // (desktops send none, or one empty one). Browsers that must ask first (iOS, and
+  // newer Chrome) send nothing until asked, so a touch-first device shows the toggle
+  // straight away; if motion access was already given, tilt comes back on by itself.
+  if ('DeviceOrientationEvent' in window) {
+    listen();
+    if (tilt.needsPermission && matchMedia('(pointer: coarse)').matches) $('mode').hidden = false;
+  }
+
+  // ---- what the piece tells us ---------------------------------------------------------
   let rollTimer = null;
   function showItem(s) {
     const btn = $('item');
@@ -97,13 +322,17 @@
     }
   }
 
+  // s.next: the number of this player's next gate, or 'start' / 'line' / 'finish'
+  const NEXT = { start: 'the start line', line: 'the line', finish: 'the finish' };
   let lastItem = null;
   vnc.onState(s => {
     if (!s || typeof s !== 'object') return;
     document.body.classList.toggle('over', s.mode === 'done');
     $('pos').innerHTML = s.mode === 'lobby' || s.mode === 'countdown' ? '<small>on the grid</small>'
       : s.pos ? `${ordinal(s.pos)}<small>/ ${s.of}</small>` : '–';
-    $('lap').innerHTML = s.mode === 'lobby' || s.mode === 'countdown' ? (s.track ?? '') : s.lap ? `Lap <b>${s.lap}</b>/${s.laps}` : '';
+    const next = s.next == null ? '' : typeof s.next === 'number' ? `<span class="next">next gate <b>${s.next}</b></span>`
+      : `<span class="next">next: ${NEXT[s.next] ?? ''}</span>`;
+    $('lap').innerHTML = s.mode === 'lobby' || s.mode === 'countdown' ? (s.track ?? '') : s.lap ? `Lap <b>${s.lap}</b>/${s.laps}${next}` : '';
     const msg = $('msg');
     msg.textContent = s.msg ?? '';
     msg.className = `pk-status ${s.tone ?? ''}`;

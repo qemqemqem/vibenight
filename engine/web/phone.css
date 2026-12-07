@@ -34,6 +34,7 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .label { color: var(--dim); font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; }
 .title { font-size: 1.6em; font-weight: 900; margin-top: 0.15em; line-height: 1.1; }
 .sub { color: var(--dim); margin-top: 0.3em; }
+.commit { color: var(--dim); font: 0.75em ui-monospace, monospace; margin-top: 0.2em; opacity: 0.8; }
 .bar { height: 6px; background: #262636; border-radius: 3px; margin-top: 0.8em; overflow: hidden; }
 .bar .fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent2), var(--accent)); }
 #join { width: 100%; margin-top: 0.9em; font-size: 1.3em; }

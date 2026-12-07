@@ -6,7 +6,7 @@
 // intro.seconds, then shrinks to a small tag. intro.style: card shows a
 // full-screen title card instead; intro.style: none shows only the tag.
 import { connect, esc } from './net.js';
-import { settingsFormHtml, bindSettingsForm, defaultsPatch } from './settings-ui.js';
+import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 
 const params = new URLSearchParams(location.search);
 const key = params.get('key') ?? '';
@@ -27,6 +27,7 @@ let serverOffset = 0;           // serverNow - Date.now()
 let joinUrl = '';
 let piecesOrigin = '';
 let primary = false;  // the lead projector reports results and errors (every screen shows the piece)
+let commit = null;    // the commit the server runs: { hash, at, subject }, shown at the top of ⚙️ Settings
 let admin = false;    // opened with the admin key: host controls. Without it the screen only watches.
 let muted = localStorage.getItem('vn-muted') === '1';   // this screen's 🔇 (any screen, kept across reloads)
 let started = false;
@@ -65,6 +66,7 @@ function onMessage(m) {
       $('#qr .url').textContent = joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
       if (started) net.send({ t: 'hostReady' });
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
+      commit = m.commit ?? null;
       pieces = m.pieces ?? [];
       skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
       setState(m.state);
@@ -83,6 +85,7 @@ function onMessage(m) {
       settings = m.settings;
       if (!$('#master').classList.contains('hidden')) renderMaster();
       break;
+    case 'commit': commit = m.commit; showCommit($('#master-commit'), commit); break;
     case 'primary': primary = m.primary; break;
     case 'state': setState(m.state); break;
     case 'toast': toast(m.text); break;
@@ -456,8 +459,10 @@ function syncControls() {
   $('#open-players .n').textContent = state?.phones ? state.phones : '';
 }
 function renderMaster() {
+  showCommit($('#master-commit'), commit);
   if (settings) $('#master-form').innerHTML = settingsFormHtml(settingsSchema, settings);
 }
+setInterval(() => { if (!$('#master').classList.contains('hidden')) showCommit($('#master-commit'), commit); }, 15_000);
 function toggleMaster() {
   if ($('#master').classList.contains('hidden')) {
     renderMaster();

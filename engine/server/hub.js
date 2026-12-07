@@ -6,7 +6,7 @@
 //                  roster { on } (the player list: pushed while it's open), boot { p }
 //                  (skip { on }: a projector's own skip vote, one per connection; on: false takes it back)
 //                  A projector opened without the admin key only watches: hello, hostReady and piece.
-// server → all   : welcome, state, library, toast
+// server → all   : welcome, state, library, toast, commit (the commit the server runs, when it changes)
 // server → host  : in (player input), react, roster (admin hosts that asked for it)
 // server → phone : msg (from the piece), vibrate, toast, joinError, booted
 import { WebSocketServer } from 'ws';

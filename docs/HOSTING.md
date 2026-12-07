@@ -110,6 +110,10 @@ applies immediately and is saved to `.data/settings.json`, so it survives restar
 file before starting. Run lengths apply from the next piece; everything else
 applies at once.
 
+The grey line at the top of Settings is the commit the server runs and how old
+it is (`fe29640 · 10m ago`; hover for its message), so you can see at a glance
+whether a merge has reached the server.
+
 | setting | default | what it does |
 |---|---|---|
 | **Run length** | | |

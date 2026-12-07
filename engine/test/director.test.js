@@ -164,7 +164,8 @@ test('one skip vote speeds the clock up, so the piece ends sooner', () => {
   assert.equal(d.votesNeeded(), 3, 'half of six phones');
   d.vote('p1', 'skip');
   assert.equal(d.play.rate, 1.67, '1 + 2 × 1/3');
-  assert.deepEqual(d.publicState().play.votes, { skip: 1, linger: 0, need: 3, speedup: 1.67 });
+  const { skip, linger, need, speedup } = d.publicState().play.votes;
+  assert.deepEqual({ skip, linger, need, speedup }, { skip: 1, linger: 0, need: 3, speedup: 1.67 });
   step(3);
   assert.ok(Math.abs(d.play.progress - 5) < 0.05, '3 s at 1.67× uses 5 s of the clock');
   step(14.9);
@@ -263,6 +264,129 @@ test('each projector casts one skip vote: pressing again takes it back, closing 
   } finally {
     hub.close();
   }
+});
+
+// ---- who's voting, for the screen -----------------------------------------------
+// Phone ids are what a phone logs in with, so the screen gets names and keys, never ids.
+const NAMED = { 'phone-ada-x7q2': 'Ada', 'phone-bo-k3m9': 'Bo', 'phone-cy-p4w1': 'Cy', 'phone-dee-z8r5': 'Dee', 'phone-eve-j2n6': 'Eve', 'phone-fay-v5t3': 'Fay' };
+const [ADA, BO, CY, DEE] = Object.keys(NAMED);
+const namedPhones = d => { for (const [id, name] of Object.entries(NAMED)) d.phoneConnected(id, { name }); };
+const noIds = (value, what) => {
+  const json = JSON.stringify(value);
+  for (const id of Object.keys(NAMED)) assert.ok(!json.includes(id), `${what} must not carry the phone id ${id}`);
+};
+const toy = { controller: 'joystick', players: { min: 0, max: 4, join: 'anytime' }, seconds: 120 };
+
+test('votes name the voters in vote order, in their player colour when playing, never by phone id', () => {
+  const { d, step } = setup([piece('a', toy), piece('b')], { only: 'a' });
+  namedPhones(d);
+  d.tick(); step(0.1);
+  d.join(ADA);
+  const adaColor = d.play.players.get(ADA).color;
+  d.vote(BO, 'skip');
+  d.vote(ADA, 'skip');
+  d.vote(CY, 'linger');
+  const v = d.publicState().play.votes;
+  assert.deepEqual(v.skippers.map(({ name, color }) => ({ name, color })), [{ name: 'Bo', color: null }, { name: 'Ada', color: adaColor }],
+    'vote order; a phone that is not playing has no colour');
+  assert.deepEqual(v.lingerers.map(x => x.name), ['Cy']);
+  assert.equal(v.lingered, 15, 'the time the linger vote added');
+  for (const x of [...v.skippers, ...v.lingerers]) assert.deepEqual(Object.keys(x).sort(), ['color', 'key', 'name']);
+  assert.equal(new Set(v.skippers.map(x => x.key)).size, 2, 'each voter has their own key');
+  noIds(d.publicState().play.votes, 'votes');
+
+  // a rename shows straight away, under the same key
+  const adaKey = v.skippers[1].key;
+  d.setProfile(ADA, { name: 'Ada L' });
+  assert.deepEqual(d.publicState().play.votes.skippers[1], { key: adaKey, name: 'Ada L', color: adaColor });
+});
+
+test('a taken-back vote drops out; the key stays put while a vote stands, and for that voter all play', () => {
+  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')]);
+  namedPhones(d);
+  d.tick(); step(0.1);
+  d.vote(ADA, 'skip');
+  const key = who => d.publicState().play.votes.skippers.find(x => x.name === who)?.key;
+  const ada = key('Ada');
+  d.vote(BO, 'skip');
+  d.vote(ADA, 'skip');   // a repeat changes nothing
+  assert.equal(key('Ada'), ada, 'stable while the vote stands');
+  assert.deepEqual(d.publicState().play.votes.skippers.map(x => x.name), ['Ada', 'Bo']);
+  d.unvote(ADA, 'skip');
+  assert.deepEqual(d.publicState().play.votes.skippers.map(x => x.name), ['Bo'], 'a take-back drops the voter');
+  d.vote(ADA, 'skip');
+  assert.deepEqual(d.publicState().play.votes.skippers.map(x => x.name), ['Bo', 'Ada'], 'voting again goes to the back');
+  assert.equal(key('Ada'), ada, 'the same voter keeps their key for the play, so the screen need not pop again');
+  d.vote(ADA, 'linger');
+  assert.equal(d.publicState().play.votes.lingerers[0].key, ada, 'one key per voter, whatever they vote');
+  d.boot(BO);
+  assert.deepEqual(d.publicState().play.votes.skippers.map(x => x.name), ['Ada'], 'a booted phone drops out too');
+  noIds(d.publicState().play, 'the play state');
+
+  // a new play starts with nobody voting
+  d.admin('next'); step(4); step(0.1);
+  const next = d.publicState().play.votes;
+  assert.deepEqual([next.skippers, next.lingerers, next.lingered], [[], [], 0]);
+});
+
+test("a projector's vote shows as 📺, with no colour", () => {
+  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')], { skipBoost: 2 });
+  sixPhones(d);
+  d.tick(); step(0.1);
+  const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });
+  const say = (ws, m) => ws.emit('message', JSON.stringify(m));
+  try {
+    const screen = fakeSocket();
+    hub.onConnection(screen);
+    say(screen, { t: 'hello', role: 'host', key: 'k' });
+    say(screen, { t: 'skip', on: true });
+    const [vote] = d.publicState().play.votes.skippers;
+    assert.deepEqual({ name: vote.name, color: vote.color }, { name: '📺', color: null });
+    assert.equal(typeof vote.key, 'number');
+    screen.emit('close');
+    assert.deepEqual(d.publicState().play.votes.skippers, [], "a closed screen's vote drops out");
+  } finally {
+    hub.close();
+  }
+});
+
+test('a skip that passes says who voted it off; the host skipping does not', () => {
+  const { d, step } = setup([piece('a', toy), piece('b', toy)]);
+  for (const id of [ADA, BO, CY, DEE]) d.phoneConnected(id, { name: NAMED[id] });
+  d.tick(); step(0.1);
+  d.join(BO);
+  assert.equal(d.publicState().play.skippedBy, null);
+  d.vote(ADA, 'skip');
+  d.vote(BO, 'skip');
+  assert.equal(d.phase, 'outro');
+  const s = d.publicState().play;
+  assert.deepEqual(s.skippedBy.map(x => x.name), ['Ada', 'Bo']);
+  assert.equal(s.skippedBy[1].color, d.play.players.get(BO).color);
+  noIds(s.skippedBy, 'skippedBy');
+
+  step(4); step(0.1);
+  assert.equal(d.publicState().play.skippedBy, null, 'the next play starts clean');
+  d.admin('next');
+  assert.equal(d.play.reason, 'Skipped');
+  assert.equal(d.publicState().play.skippedBy, null, "the host's → is not a vote");
+});
+
+test('a pinned piece: skip votes do not speed it up, and enough of them restart it, naming who', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b', { seconds: 30 })], { skipBoost: 2 });
+  for (const id of [ADA, BO, CY, DEE]) d.phoneConnected(id, { name: NAMED[id] });
+  d.tick(); step(0.1);
+  const { slug, playId } = d.play;
+  d.admin('pin', slug);
+  d.vote(ADA, 'skip');
+  const v = d.publicState().play.votes;
+  assert.equal(v.speedup, 1, 'the clock is held, so votes cannot make it faster');
+  assert.deepEqual(v.skippers.map(x => x.name), ['Ada']);
+  d.vote(BO, 'skip');
+  assert.equal(d.phase, 'outro');
+  assert.deepEqual(d.publicState().play.skippedBy.map(x => x.name), ['Ada', 'Bo']);
+  step(4); step(0.1);
+  assert.equal(d.play.slug, slug, 'pinned: it restarts');
+  assert.notEqual(d.play.playId, playId);
 });
 
 test('a projector opened without the admin key watches: it plays, but has no host controls', () => {
@@ -794,6 +918,7 @@ test('booting a ghost phone lowers the votes needed, so the votes already in can
   d.boot('ghost');
   assert.equal(d.phase, 'outro', 'one vote of one: skipped');
   assert.equal(d.play.reason, 'Skipped');
+  assert.deepEqual(d.publicState().play.skippedBy.map(v => v.name), ['Guest'], 'the vote that was in skipped it');
 });
 
 test('booting someone else re-times the clock to the new votes needed', () => {

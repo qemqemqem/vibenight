@@ -31,17 +31,21 @@ The server prints its URLs:
 | | URL | what it's for |
 |---|---|---|
 | Projector | `http://localhost:7070/host?key=…` | Full-screen this on the projector machine and click once for sound. |
+| Watch-only projector | `http://localhost:7070/host` | Anyone can open this: the same show, without the host controls. |
 | Phones | `http://<lan-ip>:7070/` | Print a QR code for this. Everyone opens it. |
 | Admin phone | the phone URL + `?key=…` | Host controls and ⚙️ Settings, on your own phone. |
 | Dev view | `http://localhost:7070/dev?key=…` | Projector plus virtual phones side by side. |
 | Pieces | `http://localhost:7071/` | Open any piece on its own. |
 
-The key lives in `.data/admin-key` (or set `ADMIN_KEY`).
+The key lives in `.data/admin-key` (or set `ADMIN_KEY`). Without it, `/host` still
+plays the show but only watches: no Pin, Skip, library, settings or admin keys
+(`D` debug, `Q` QR code and `R` reload still work).
 
 **Several projectors** can run at once (a second room, a TV by the bar). Each
 runs the piece with the same player input and the same random seed, so games
-stay in step. Phones and results follow the first projector opened; if it
-closes, the next one takes over.
+stay in step. Phones and results follow the first projector opened with the
+key; if it closes, the next one takes over. A watch-only screen leads only while
+no keyed projector is up.
 
 **The library on the projector:** move the mouse and press 📚 (or `L`) to pick
 what plays from an alphabetical grid. The pick stays on screen, with no time
@@ -147,7 +151,7 @@ Set these as environment variables.
 | `PIECES_PORT` | 7071 | Pieces origin. |
 | `PUBLIC_URL` | `http://<lan-ip>:7070/` | The URL phones should open. |
 | `PIECES_ORIGIN` | same host, `PIECES_PORT` | Set this when pieces get their own domain. |
-| `ADMIN_KEY` | random, saved in `.data/` | Needed for the projector page and admin phones. |
+| `ADMIN_KEY` | random, saved in `.data/` | Needed for the projector's host controls and admin phones. |
 | `LIBRARY_DIR` | `./library` | |
 | `DATA_DIR` | `./.data` | Admin key, settings, stats, the synced clone. |
 | `SYNC_REPO` | this repo's `origin` | What `npm run party` clones. |
@@ -189,6 +193,14 @@ statuses that branch protection requires:
 Library-only PRs that pass are squash-merged by the workflow. Engine changes
 need a login in `.github/MAINTAINERS` (deputize someone by adding theirs) and
 are merged by hand.
+
+**The repo must allow `pull_request_target`.** Since December 2, 2026, GitHub
+blocks that event in public repositories by default. Without an allowing policy,
+every run fails at startup ("GitHub restricts `pull_request_target` on public
+repositories by default") and no PR gets checked or merged. Fix it in the repo's
+**Settings → Actions → Policies** (workflow execution protections): add an event
+rule that allows `pull_request_target`. The workflow is built for that event: it
+runs the base branch's code, and only reads the PR's files.
 
 These checks guard against accidents and keep the engine safe. They aren't a
 fortress against a determined collaborator with push access. The real boundary

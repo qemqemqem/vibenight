@@ -100,8 +100,9 @@ cat <<EOF
 
 ✅ vibenight is set up.
    Phones:     https://$MAIN/
-   Projector:  https://$MAIN/host?key=$KEY
-   Admin:      https://$MAIN/?key=$KEY
+   Watch:      https://$MAIN/host              (anyone: the show, no host controls)
+   Projector:  https://$MAIN/host?key=$KEY     (with host controls)
+   Admin:      https://$MAIN/?key=$KEY         (a phone with host controls)
    Logs:       journalctl -u vibenight -f
    Update:     bash $APP/deploy/update.sh
 EOF

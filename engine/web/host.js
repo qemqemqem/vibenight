@@ -27,6 +27,7 @@ let serverOffset = 0;           // serverNow - Date.now()
 let joinUrl = '';
 let piecesOrigin = '';
 let primary = false;  // the lead projector reports results and errors (every screen shows the piece)
+let admin = false;    // opened with the admin key: host controls. Without it the screen only watches.
 let started = false;
 let skipVote = { playId: 0, on: false };   // this screen's own skip vote (see toggleSkip)
 
@@ -53,6 +54,8 @@ function onMessage(m) {
     case 'reload': location.reload(); break;
     case 'welcome':
       checkBuild(m.build);
+      admin = !!m.admin;
+      document.body.classList.toggle('watcher', !admin);
       joinUrl = m.joinUrl;
       piecesOrigin = m.piecesOrigin || `${location.protocol}//${location.hostname}:${m.piecesPort}`;
       $('#qr img').src = `/qr.svg?u=${encodeURIComponent(joinUrl)}`;
@@ -70,9 +73,6 @@ function onMessage(m) {
     case 'settings':
       settings = m.settings;
       if (!$('#master').classList.contains('hidden')) renderMaster();
-      break;
-    case 'denied':
-      document.body.innerHTML = `<div style="padding:4vw;font-size:2vw">${esc(m.text)}</div>`;
       break;
     case 'primary': primary = m.primary; break;
     case 'state': setState(m.state); break;
@@ -555,6 +555,7 @@ if (autostart) start();
 
 window.addEventListener('keydown', e => {
   if (!started || e.target.closest?.('#master input')) return;
+  if (!admin && !['d', 'q', 'r', 'Escape'].includes(e.key)) return;   // a watcher: no host controls
   if (e.key === 'ArrowRight' || e.key === 'n') net.send({ t: 'admin', a: 'next' });
   else if (e.key === 'k') (state?.pinned ? unpin() : pinCurrent());
   else if (e.key === 'x') toggleSkip();

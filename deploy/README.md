@@ -2,8 +2,18 @@
 
 The plan: a small dedicated Hetzner box, used for nothing else, serving
 **vibenight.limitcycle.ai** (phones and projector) and
-**vibenight-pieces.limitcycle.ai** (the pieces), behind Cloudflare. Stand it up
-before the party, then tear it down afterwards.
+**vibenight-pieces.limitcycle.ai** (the pieces), behind Cloudflare. It can stay
+up all the time: it keeps itself on the latest `main`.
+
+**Open to everyone.** Anyone can open the phone page, and anyone can open the
+projector page (`/host`) to watch the show. The admin key only adds the host
+controls (Pin, Skip, the library, settings, next/pause/hide), on the projector
+(`/host?key=…`) or on a phone (`/?key=…`).
+
+**Merging happens on GitHub, not here.** The `vibe-gate` workflow checks every PR
+on GitHub's own runners and merges library PRs that pass. The server takes no
+part in that and holds no GitHub credentials; it just notices the new `main`
+within 15 s.
 
 ## Why it's built this way
 
@@ -38,8 +48,13 @@ Pieces are code from the party, merged automatically, so treat them as untrusted
 ## Steps
 
 1. **Create the server** in the Hetzner console:
-   - **CPX21** (3 vCPU, 4 GB, ~$9/month) is plenty; it only serves files and relays messages.
-   - **Location:** Hillsboro, OR (closest to the Bay Area; controller latency matters).
+   - **Type:** the smallest shared-vCPU type (CPX11, 2 vCPU, 2 GB) is plenty: the
+     server only serves files and relays messages, and uses about 100 MB.
+   - **Location:** Hillsboro, OR. It's the closest to the Bay Area, and every button
+     press goes phone → server → projector, so distance is input lag.
+     - Hetzner's US prices roughly tripled in June 2026, to about $20/month for a CPX11.
+     - A box in Germany costs a few dollars but adds about 150 ms to every press,
+       which racing and action games feel.
    - **Image:** Ubuntu 24.04.
    - **SSH key:** add one, including the laptop's (`~/.ssh/id_ed25519.pub`) if Claude is to run the setup.
    - Optionally, add a Hetzner Cloud Firewall with the same rules as below (TCP 22
@@ -48,16 +63,25 @@ Pieces are code from the party, merged automatically, so treat them as untrusted
    override the `*` wildcard, which points at the main limitcycle server:
    - `A  vibenight         <server IPv4>   Proxied`
    - `A  vibenight-pieces  <server IPv4>   Proxied`
+
+   No other Cloudflare changes are needed. limitcycle.ai already has SSL **Full
+   (strict)**, **Always Use HTTPS off** (Caddy gets its certificate over plain HTTP
+   through the proxy) and a cache rule that follows `Cache-Control`. The server
+   marks everything `no-cache`, so new pieces are never served stale. WebSockets
+   pass through the proxy.
 3. **Run the setup** (about 3 minutes):
    ```bash
    scp deploy/setup.sh root@<server-ip>:/root/
    ssh root@<server-ip> bash /root/setup.sh
    ```
-   It prints the projector and admin URLs, with the admin key. The key lives in
+   It prints the URLs and the admin key. The key lives in
    `/opt/vibenight/.data/admin-key`.
-4. **Check it:** open `https://vibenight.limitcycle.ai/` on a phone, and
-   `https://vibenight.limitcycle.ai/host?key=…` on the projector machine. To skip
-   the click-for-sound step on a dedicated projector, launch Chrome with
+4. **Check it:**
+   - `https://vibenight.limitcycle.ai/` on a phone;
+   - `https://vibenight.limitcycle.ai/host` on any screen, to watch;
+   - `https://vibenight.limitcycle.ai/host?key=…` on the projector you run, for the host controls.
+
+   To skip the click-for-sound step on a dedicated projector, launch Chrome with
    `--autoplay-policy=no-user-gesture-required --kiosk`.
 
 **Updates are automatic:** anything merged to `main` is live within about 15 s
@@ -66,9 +90,9 @@ Pieces are code from the party, merged automatically, so treat them as untrusted
 
 **Logs:** `journalctl -u vibenight -f` (and `-u caddy`).
 
-## Afterwards
+## Taking it down
 
-- Copy `.data/stats.json` and `.data/settings.json` off the server if you want the night's ratings.
+- Copy `.data/stats.json` and `.data/settings.json` off the server if you want the ratings.
 - Delete the two DNS records, then delete the server in the Hetzner console.
 - Without the records, the names fall back to the wildcard, so remove them before
   anything else ends up served there.

@@ -265,6 +265,71 @@ test('each projector casts one skip vote: pressing again takes it back, closing 
   }
 });
 
+test('a projector opened without the admin key watches: it plays, but has no host controls', () => {
+  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')]);
+  d.setHostsReady(0);
+  sixPhones(d);
+  const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });
+  const say = (ws, m) => ws.emit('message', JSON.stringify(m));
+  const sent = ws => ws.sent.map(s => JSON.parse(s));
+  const connect = hello => { const ws = fakeSocket(); ws.sent = []; ws.send = s => ws.sent.push(s); hub.onConnection(ws); say(ws, hello); return ws; };
+  try {
+    const watcher = connect({ t: 'hello', role: 'host' });
+    const welcome = sent(watcher).find(m => m.t === 'welcome');
+    assert.equal(welcome?.role, 'host', 'no key: still a projector');
+    assert.equal(welcome.admin, false);
+    assert.equal(welcome.settings, undefined, 'no settings for a watcher');
+    assert.equal(watcher.readyState, 1, 'not closed');
+
+    say(watcher, { t: 'hostReady' });
+    d.tick(); step(0.1);
+    assert.ok(d.play, 'a started watcher is enough for the rotation to play');
+    const slug = d.play.slug;
+    say(watcher, { t: 'admin', a: 'next' });
+    say(watcher, { t: 'admin', a: 'pause' });
+    say(watcher, { t: 'admin', a: 'hide', slug });
+    say(watcher, { t: 'settings', patch: { skipBoost: 0 } });
+    say(watcher, { t: 'skip', on: true });
+    assert.notEqual(d.phase, 'outro', 'next ignored');
+    assert.equal(d.paused, false, 'pause ignored');
+    assert.equal(d.hidden.has(slug), false, 'hide ignored');
+    assert.notEqual(d.settings().skipBoost, 0, 'settings ignored');
+    assert.equal(d.play.skip.size, 0, 'skip ignored');
+
+    const keyed = connect({ t: 'hello', role: 'host', key: 'k' });
+    assert.equal(sent(keyed).find(m => m.t === 'welcome').admin, true);
+    say(keyed, { t: 'admin', a: 'pause' });
+    assert.equal(d.paused, true, 'the keyed projector keeps its controls');
+  } finally {
+    hub.close();
+  }
+});
+
+test('a keyed projector leads over watchers; a watcher leads when it is the only screen', () => {
+  const { d } = setup([piece('a'), piece('b')]);
+  const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });
+  const say = (ws, m) => ws.emit('message', JSON.stringify(m));
+  const connect = hello => { const ws = fakeSocket(); hub.onConnection(ws); say(ws, hello); say(ws, { t: 'hostReady' }); return ws; };
+  const lead = () => hub.primaryHost()?.ws;
+  try {
+    const w1 = connect({ t: 'hello', role: 'host' });
+    assert.equal(lead(), w1, 'the only screen leads, key or not');
+    const k1 = connect({ t: 'hello', role: 'host', key: 'k' });
+    assert.equal(lead(), k1, 'a keyed projector takes the lead from a watcher');
+    connect({ t: 'hello', role: 'host' });
+    assert.equal(lead(), k1, 'a later watcher does not take it');
+    const k2 = connect({ t: 'hello', role: 'host', key: 'k' });
+    assert.equal(lead(), k1, 'the first keyed projector keeps it');
+    k1.emit('close');
+    assert.equal(lead(), k2, 'the next keyed projector takes over');
+    k2.emit('close');
+    assert.equal(lead(), w1, 'with no keyed screens left, the oldest watcher leads');
+    assert.equal(d.hostsReady, 2, 'watchers count as started screens');
+  } finally {
+    hub.close();
+  }
+});
+
 test('linger extends a timer piece, capped at double', () => {
   const { d, step } = setup([piece('a', { seconds: 20 }), piece('b')], { lingerStepSeconds: 15 });
   d.tick(); step(5);

@@ -112,6 +112,8 @@ body.cursor { cursor: default; }
 /* ---- host controls + settings panel ---- */
 #host-controls { position: fixed; top: 1.5vh; left: 1.2vw; display: flex; gap: 0.5vw; opacity: 0; transition: opacity 0.3s; z-index: 50; }
 body.cursor #host-controls, body.master #host-controls { opacity: 1; }
+/* opened without the admin key: watch only, so no host controls */
+body.watcher :is(#pin, #skip, #open-library, #open-master, #unpin) { display: none !important; }
 #host-controls button { font: 700 1.1vw system-ui; color: #fff; background: var(--glass); border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 0.6vw; padding: 0.4em 0.7em; cursor: pointer; backdrop-filter: blur(8px); }
 #host-controls button.on { background: rgba(77, 216, 255, 0.35); }

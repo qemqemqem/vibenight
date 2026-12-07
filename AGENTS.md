@@ -494,18 +494,21 @@ Your controller page lives for the whole play: "← Remote" only hides it, and
 - An existing piece is changed only by its author or `editors`, and only the author changes `author`/`editors`.
   That holds even if its vibe.yaml on main is broken: the owner is read from its `author:` line,
   and a folder with no readable owner is left to maintainers.
-- `vibe.yaml` is valid, the entry file (and controller page) exist, and the size limits hold.
-- The changed pages and scripts pass a few safety checks (engine/ci/scan-core.js), which refuse
-  the openly malicious:
+- `vibe.yaml` is valid, the entry file (and controller page) exist, the size limits hold, and no
+  file name has a control character (like a line break) in it.
+- The changed pages and scripts pass a few safety checks (engine/ci/scan-core.js), which block
+  only the openly malicious:
   - crypto-miners;
-  - password or card fields, passkey or crypto-wallet requests, and forms that post to other sites;
-  - cookies set with `domain=`;
-  - navigating the page around the piece (`top.location = …`);
-  - running encoded strings (`eval(atob(…))`).
+  - running code hidden in an encoded string (`eval(atob(…))`);
+  - cookies set for a whole domain (`domain=example.com`);
+  - asking the browser for a saved password, a one-time code or card details
+    (`autocomplete="current-password"`), a passkey (`navigator.credentials`) or a crypto wallet.
 
-  Service workers, obfuscated code and links that send the frame to another site
-  only get a note: the pieces server refuses service workers anyway. If a check
-  is wrong about your piece, say so on the PR: a maintainer can merge it by hand.
+  Things with honest uses only get a note at the end of the bot comment: a password-style field
+  for a secret word, a form that posts to another site, `top.location`, service workers,
+  obfuscated code. If the safety check blocks your piece by mistake, say so in a comment on the
+  PR: a maintainer can add the `safety-ok` label, and it then merges as usual. The label waives
+  the safety check only, and a new push takes it off.
 
 `vibenight/smoke` (engine/ci/smoke.js): loads the piece in a headless projector
 page with fake phones mashing buttons (and sending the odd reaction) for about

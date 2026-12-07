@@ -7,14 +7,16 @@
 //  4. An existing piece may be changed only by its author, its editors, or anyone if editors has "*".
 //     Only the author may change `author` or `editors`. A folder already on main stays
 //     its owner's even when its vibe.yaml is invalid or missing (see ownersOf).
-//  5. Size limits; no symlinks or submodules.
+//  5. Size limits; no symlinks, submodules or control characters in file names.
 //  6. Safety checks on the changed files (engine/ci/scan-core.js): no miners,
-//     phishing, parent-domain cookies, frame escapes or eval'd encoded code.
+//     encoded code run with eval, whole-domain cookies, or password, card,
+//     passkey or wallet prompts. A maintainer's `safety-ok` label waives these
+//     (and only these): see `safetyLabel` below.
 //
 // Maintainers may do anything, but their engine PRs are not auto-merged.
 import YAML from 'yaml';
 import { parseManifest, canEdit, SLUG_RE, LOGIN_RE } from '../server/manifest.js';
-import { scanFiles, describe, APPEAL } from './scan-core.js';
+import { scanFiles, SAFETY_LABEL } from './scan-core.js';
 
 export const LIMITS = {
   fileBytes: 25 * 1024 * 1024,     // a wasm build or game-engine export fits
@@ -64,8 +66,12 @@ export function parseMaintainers(text) {
  * @param {{path:string,mode:string,type:string,size?:number}[]} a.tree  PR head tree (recursive)
  * @param {Record<string,string|Buffer>} [a.contents]  changed pages and scripts at the PR head, for the safety checks
  * @param {number} [a.totalFiles]  how many files the PR changes (GitHub lists at most 3000)
+ * @param {{by:string|null}|null} [a.safetyLabel]  the PR has the safety-ok label, added by `by`
+ * @returns {{ok:boolean, errors:string[], notes:string[], blocks:object[], warns:object[], approvedBy:string|null,
+ *            slugs:string[], engine:boolean, maintainer:boolean, autoMerge:boolean}}
+ *   errors: rule breaks, as sentences; blocks: safety findings that fail the PR; warns: ones that don't
  */
-export function evaluatePolicy({ author, maintainers, files, base, head, tree, contents = {}, totalFiles, baseFolders = [] }) {
+export function evaluatePolicy({ author, maintainers, files, base, head, tree, contents = {}, totalFiles, baseFolders = [], safetyLabel = null }) {
   const errors = [];
   const notes = [];
   if (totalFiles != null && totalFiles > files.length) {
@@ -165,21 +171,40 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree, c
 
   // safety checks on what the PR adds or changes inside pieces
   const changed = files.filter(f => f.status !== 'removed' && SLUG_RE.test(slugOf(f.filename) ?? ''));
+  for (const f of changed) {
+    if (/[\x00-\x1f\x7f]/.test(f.filename)) errors.push(`${JSON.stringify(f.filename)}: file names can't contain control characters (like a line break), which can hide what a file is. Rename it.`);
+  }
   const scan = scanFiles(changed.map(f => ({ path: f.filename, data: contents[f.filename] })));
-  errors.push(...capped(scan.blocks.map(describe)));
-  notes.push(...capped(scan.warns.map(describe)));
-  if (scan.blocks.length) notes.push(APPEAL);
 
+  // The safety-ok label is a maintainer saying the safety check got it wrong. Only
+  // people with triage or write access can label a PR, and the label counts only if
+  // whoever added it is in .github/MAINTAINERS, since collaborators with push access
+  // can label too. It turns safety blocks into warnings and nothing else: the rules
+  // above (engine files, authorship, limits, symlinks) still apply. policy.js takes
+  // the label off when new commits arrive, so it covers only what was looked at.
+  const approvedBy = safetyLabel && maintainers.includes(safetyLabel.by?.toLowerCase()) ? safetyLabel.by : null;
+  if (safetyLabel && !approvedBy) {
+    notes.push(`The \`${SAFETY_LABEL}\` label was added by ${safetyLabel.by ?? 'someone'}, who isn't in .github/MAINTAINERS, so it doesn't approve anything.`);
+  }
+  if (approvedBy && scan.blocks.length) {
+    notes.push(`The safety check's findings were approved by ${approvedBy}, a maintainer, with the \`${SAFETY_LABEL}\` label. They're listed at the end.`);
+  }
+  const blocks = approvedBy ? [] : scan.blocks;
+  const warns = approvedBy ? [...scan.blocks.map(f => ({ ...f, level: 'warn', approved: true })), ...scan.warns] : scan.warns;
+
+  const ok = errors.length === 0 && blocks.length === 0;
   return {
-    ok: errors.length === 0,
+    ok,
     errors,
     notes,
+    blocks,
+    warns,
+    approvedBy,
     slugs: [...slugs].filter(s => SLUG_RE.test(s) && tree.some(e => e.path.startsWith(`library/${s}/`))),
     engine,
     maintainer,
-    autoMerge: errors.length === 0 && !engine,
+    autoMerge: ok && !engine,
   };
 }
 
 const mb = n => `${(n / 1024 / 1024).toFixed(1)} MB`;
-const capped = (xs, n = 10) => (xs.length > n ? [...xs.slice(0, n), `…and ${xs.length - n} more like these.`] : xs);

@@ -280,22 +280,46 @@ statuses that branch protection requires:
     main's vibe.yaml is broken (the owner is read from its `author:` line; with
     none, only maintainers can change the folder);
   - `vibe.yaml` is valid;
-  - size limits hold;
+  - size limits hold, and no file name has a control character in it;
   - the changed pages and scripts pass cheap safety checks
-    (`engine/ci/scan-core.js`, a few milliseconds). These refuse:
-    - crypto-miners;
-    - password, card, passkey and wallet prompts, and forms that post elsewhere;
-    - `domain=` cookies, which other limitcycle.ai sites would receive;
-    - `top.location` navigation;
-    - `eval` of encoded strings.
+    (`engine/ci/scan-core.js`, a few milliseconds). They block only
+    near-certain malice:
+    - crypto-miners (`stratum+tcp://` pool addresses, known miner scripts);
+    - code hidden in an encoded string and run (`eval(atob(…))`, Dean
+      Edwards' packer);
+    - cookies set for a whole domain (`domain=example.com`), which other
+      limitcycle.ai sites would receive;
+    - fields that ask the browser for a saved password, a one-time code or
+      card details (`autocomplete="current-password"`, `cc-*`), passkey
+      prompts (`navigator.credentials`) and crypto-wallet requests
+      (`eth_requestAccounts` and the like).
 
-    Service workers, obfuscation and off-site navigation only get a note.
+    Anything with a plausible honest use only gets a note, in a collapsed
+    section at the end of the bot comment: password-style fields (a secret word
+    on a phone), forms that post to another site, `top.location` navigation
+    (the projector's sandbox stops it anyway), `eval` of a long string (webpack
+    dev builds), service workers, obfuscated code, and the like. Each block in
+    the comment says what was found, why it isn't allowed, what to do instead,
+    and how to appeal.
 - **`vibenight/smoke`** (`engine/ci/smoke.js`): the piece loads in a headless
   projector with fake phones and doesn't crash, freeze or stay blank.
 
 Library-only PRs that pass are squash-merged by the workflow. Engine changes
 need a login in `.github/MAINTAINERS` (deputize someone by adding theirs) and
 are merged by hand.
+
+**When the safety check is wrong**, a maintainer adds the `safety-ok` label to
+the PR (`gh pr edit <n> --add-label safety-ok`). That reruns the gate, the
+safety check's blocks become notes ("approved by a maintainer"), and the PR
+merges as usual once smoke passes. Taking the label off reruns it again.
+- It waives the safety check and nothing else: engine files, authorship,
+  ownership, limits, symlinks and file names still apply.
+- It counts only when someone in `.github/MAINTAINERS` added it. GitHub lets
+  anyone with triage or write access label a PR, and that includes
+  collaborators who can push.
+- It covers the commits it was added to. A new push (or a reopen) takes it
+  off, so a maintainer looks again.
+- Other labels, and labels on closed PRs, don't run the gate.
 
 **PRs from forks** go through the same gate. Anyone with a GitHub account can
 fork the repo and open one, no push access needed. GitHub's "approve workflows

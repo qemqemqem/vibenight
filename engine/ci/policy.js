@@ -3,15 +3,18 @@
 // (pull_request_target), reads the PR through the GitHub API and, for the safety
 // checks, reads its changed pages and scripts as data from the fetched PR commit
 // (git cat-file). It never checks the PR out here or executes anything from it.
+// Its one write: on a new push it takes the `safety-ok` label off (see below).
 //
-// env: GITHUB_REPOSITORY, PR_NUMBER, GH_TOKEN
+// env: GITHUB_REPOSITORY, PR_NUMBER, GH_TOKEN; from the pull_request_target event:
+//      EVENT_ACTION, and for a label event EVENT_LABEL and EVENT_SENDER (who added it)
 // in:  the PR head fetched to refs/remotes/pr/head (the workflow does this first)
-// out: policy.json (machine-readable) and policy.md (report)
+// out: policy.json (machine-readable), policy.md (the top of the PR comment) and
+//      safety-notes.md (warnings, collapsed, for the end of the comment; empty if none)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { evaluatePolicy, parseMaintainers, slugOf, LIMITS } from './policy-core.js';
-import { isScannable } from './scan-core.js';
+import { isScannable, formatBlocks, formatWarns, blockLine, SAFETY_LABEL } from './scan-core.js';
 import { SLUG_RE } from '../server/manifest.js';
 
 const repo = process.env.GITHUB_REPOSITORY;
@@ -19,8 +22,9 @@ const prNumber = process.env.PR_NUMBER;
 const token = process.env.GH_TOKEN;
 if (!repo || !prNumber || !token) throw new Error('need GITHUB_REPOSITORY, PR_NUMBER and GH_TOKEN');
 
-async function api(path, { raw = false, allow404 = false } = {}) {
+async function api(path, { raw = false, allow404 = false, method = 'GET' } = {}) {
   const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+    method,
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json',
@@ -28,8 +32,8 @@ async function api(path, { raw = false, allow404 = false } = {}) {
     },
   });
   if (allow404 && res.status === 404) return null;
-  if (!res.ok) throw new Error(`GitHub API ${path}: ${res.status} ${await res.text()}`);
-  return raw ? res.text() : res.json();
+  if (!res.ok) throw new Error(`GitHub API ${method} ${path}: ${res.status} ${await res.text()}`);
+  return raw ? res.text() : method === 'GET' ? res.json() : null;
 }
 
 const pr = await api(`/pulls/${prNumber}`);
@@ -107,23 +111,60 @@ function readChanged() {
   return contents;
 }
 
+// The safety-ok label: a maintainer's OK for what the safety check flagged (policy-core.js).
+// It covers the commits they looked at, so a new push (or a reopen, which may bring
+// new commits) takes it off and they look again. A change made with GITHUB_TOKEN
+// doesn't start another run. Otherwise, find who added it: it counts only from a maintainer.
+let safetyLabel = null;
+let labelDropped = false;
+if (pr.labels.some(l => l.name === SAFETY_LABEL)) {
+  const action = process.env.EVENT_ACTION;
+  if (action === 'synchronize' || action === 'reopened') {
+    await api(`/issues/${prNumber}/labels/${SAFETY_LABEL}`, { method: 'DELETE', allow404: true });
+    labelDropped = true;
+  } else if (action === 'labeled' && process.env.EVENT_LABEL === SAFETY_LABEL) {
+    safetyLabel = { by: process.env.EVENT_SENDER || null };   // this run is for adding it
+  } else {
+    // the last time it was added
+    let by = null;
+    for (let page = 1; page <= 30; page++) {
+      const events = await api(`/issues/${prNumber}/events?per_page=100&page=${page}`);
+      for (const e of events) if (e.event === 'labeled' && e.label?.name === SAFETY_LABEL) by = e.actor?.login ?? null;
+      if (events.length < 100) break;
+    }
+    safetyLabel = { by };
+  }
+}
+
 const maintainers = parseMaintainers(fs.existsSync('.github/MAINTAINERS') ? fs.readFileSync('.github/MAINTAINERS', 'utf8') : '');
 const t0 = performance.now();
 const contents = readChanged();
 // Folders already on main, vibe.yaml or not: this checkout is the base branch.
 const baseFolders = [...slugs].filter(s => SLUG_RE.test(s) && fs.existsSync(path.join('library', s)));
-const result = evaluatePolicy({ author, maintainers, files, base, head, tree, contents, totalFiles: pr.changed_files, baseFolders });
+const result = evaluatePolicy({ author, maintainers, files, base, head, tree, contents, totalFiles: pr.changed_files, baseFolders, safetyLabel });
 const scanned = Object.values(contents);
 console.error(`safety checks: ${scanned.length} file(s), ${(scanned.reduce((n, b) => n + b.length, 0) / 1024).toFixed(0)} KB, read and checked in ${(performance.now() - t0).toFixed(0)} ms`);
 
-fs.writeFileSync('policy.json', JSON.stringify({ ...result, author, headSha, baseSha, draft: pr.draft }, null, 2));
+// For the commit status (the workflow trims it to fit)
+const summary = result.ok ? 'Follows the rules'
+  : result.blocks.length ? `Safety check: ${blockLine(result.blocks[0])}` : result.errors[0];
+fs.writeFileSync('policy.json', JSON.stringify({ ...result, summary, author, headSha, baseSha, draft: pr.draft }, null, 2));
 
 const lines = [];
 lines.push(result.ok ? '### ✅ Policy: OK' : '### ❌ Policy: changes needed');
 lines.push('');
 lines.push(`Author: @${author}${result.maintainer ? ' (maintainer)' : ''} · pieces: ${[...slugs].map(s => `\`${s}\``).join(', ') || 'none'}${result.engine ? ' · touches the engine' : ''}`);
+if (result.blocks.length) {
+  lines.push('', formatBlocks(result.blocks));
+  if (labelDropped) lines.push('', `_A new push took off the \`${SAFETY_LABEL}\` label, which covers only the commits a maintainer looked at._`);
+  if (result.errors.length) lines.push('', '#### Also to fix', '');
+  else if (result.notes.length) lines.push('');
+}
 for (const e of result.errors) lines.push(`- ${e}`);
 for (const n of result.notes) lines.push(`- _note:_ ${n}`);
 if (result.engine && result.ok) lines.push('- Engine changes are never auto-merged; a maintainer merges them by hand.');
 fs.writeFileSync('policy.md', lines.join('\n') + '\n');
+const notes = formatWarns(result.warns);
+fs.writeFileSync('safety-notes.md', notes ? notes + '\n' : '');
 console.log(lines.join('\n'));
+if (notes) console.log('\n' + notes);

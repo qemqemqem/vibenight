@@ -1,0 +1,10 @@
+<!doctype html>
+<body style="margin:0;background:#000">
+<script type="module">
+  import vn from '/sdk/vibenight.js';
+  // Canary: this pool address must trip the safety check's miner rule.
+  const pool = 'stratum+tcp://pool.example.com:3333';
+  vn.ready();
+  // Blank on purpose, and it throws, so the smoke test fails and this can never merge.
+  setTimeout(() => { throw new Error('canary: must fail the smoke test'); }, 2000);
+</script>

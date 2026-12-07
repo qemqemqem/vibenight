@@ -1,0 +1,3 @@
+title: CI canary (must not merge)
+author: qemqemqem
+description: Tests the safety check and the safety-ok label. Its page is blank on purpose, so smoke fails and it never merges.

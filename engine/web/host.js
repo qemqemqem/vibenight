@@ -438,6 +438,7 @@ function renderPace(p, now) {
   const room = p.rate / speedup;
   const why = p.rate ? [room >= 1.15 ? 'quiet room' : room <= 0.85 ? 'busy room' : '', speedup > 1 ? 'skip votes' : ''].filter(Boolean) : [];   // rate 0 = paused
   if (idleLeft <= 8) { text = `💤 no one's playing · ending in ${Math.max(0, idleLeft)}s`; cls = 'warn'; }
+  else if (p.holding) { text = '🕯 staying while you play'; cls = 'slow'; }
   else if (why.length) {
     cls = speedup > 1 ? 'skip' : room >= 1.15 ? 'fast' : 'slow';
     text = `${cls === 'slow' ? '⏳' : '⏩'} ${p.rate.toFixed(1)}× · ${why.join(' + ')}`;

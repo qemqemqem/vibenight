@@ -232,7 +232,10 @@ export class Director {
         if (Math.abs(rate - p.rate) > 0.04) { p.rate = rate; this.changed(); }
         // keep clients' idle countdown honest: resend once input has moved on 4 s past what they know
         else if (this.idleEnds() && p.lastInput - (p.lastInputSent ?? 0) >= 4000) this.changed();
-        if (p.progress >= p.total) {
+        if (p.progress >= p.total && this.holdOn(p, t)) {
+          // time's up, but people are still in it: stay until the room settles
+          if (!p.holdingSince) { p.holdingSince = t; this.changed(); }
+        } else if (p.progress >= p.total) {
           this.enterOutro(p.manifest.ends === 'self' ? 'Time limit reached' : null);
         } else if (this.idleEnds() && t - p.lastInput >= this.cfg.idleEndSeconds * 1000) {
           this.enterOutro("Nobody's playing");
@@ -281,6 +284,17 @@ export class Director {
       // the projector may be showing the "ending soon" warning: clear it now
       if (this.phase === 'playing' && this.idleEnds() && quietFor > (this.cfg.idleEndSeconds - 10) * 1000) this.changed();
     }
+  }
+
+  // holdWhileActive: a timer piece whose time is up stays on while anyone is still
+  // playing or reacting, and moves on once nobody has for settleSeconds (or after
+  // holdMaxSeconds of overtime). Skip votes still skip it, and the host's → still moves on.
+  holdOn(p, t) {
+    if (!this.cfg.holdWhileActive || p.manifest.ends === 'self' || p.skip.size) return false;
+    if (p.holdingSince && t - p.holdingSince >= this.cfg.holdMaxSeconds * 1000) return false;
+    let last = p.players.size ? p.lastInput : 0;
+    for (const ph of this.phones.values()) if (ph.recent?.length) last = Math.max(last, ph.recent.at(-1));
+    return t - last < this.cfg.settleSeconds * 1000;
   }
 
   // Engagement: each phone counts up to 1 (4+ events in the window).
@@ -819,6 +833,7 @@ export class Director {
           lingerers: this.voters(p.linger),
           lingered: Math.round(p.extended),   // seconds the linger votes added (timer pieces)
         },
+        holding: !!p.holdingSince,   // time's up, staying on while the room is still in it (holdWhileActive)
         skippedBy: p.skippedBy,
         ratings: countRatings(p.ratings),
         emoji: this.stats?.get(p.slug)?.emoji ?? {},   // every reaction this piece has ever had

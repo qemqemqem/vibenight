@@ -1,0 +1,83 @@
+// The forge on the phone: make a wish, remix what's playing, 🔥 the wishes you
+// want built next. Hidden unless the server runs with --forge.
+import { esc } from './net.js';
+
+export function initForge({ net, me, getState, isAdmin }) {
+  const $ = sel => document.querySelector(sel);
+  let forge = null;
+  let remix = false;
+
+  function update(f) {
+    forge = f ?? null;
+    $('#forge').classList.toggle('hidden', !forge?.on);
+    render();
+  }
+
+  function render() {
+    if (!forge) return;
+    const play = getState()?.play;
+    const remixBtn = $('#forge-remix');
+    remixBtn.disabled = !play;
+    remixBtn.textContent = play ? `🎛 Remix "${play.title}"` : '🎛 Remix what\'s on';
+
+    const b = forge.building;
+    $('#forge-now').innerHTML = b
+      ? `<div class="forge-building"><span class="spark">⚒️</span><div><b>${esc(b.byName)}'s ${b.remix ? `remix of ${esc(b.baseTitle)}` : 'wish'}</b><small>${esc(b.text)}</small><small class="stage">${esc(b.stage ?? 'Starting')}…</small></div></div>`
+      : '';
+    const top = forge.open.slice(0, 3);
+    $('#forge-top').innerHTML = top.map(wishRow).join('')
+      || (b ? '' : '<li class="none">No wishes yet. Be the first!</li>');
+    $('#forge-all').classList.toggle('hidden', forge.open.length <= 3 && !forge.done.length);
+    if (!$('#wishes').classList.contains('hidden')) renderSheet();
+  }
+
+  function wishRow(w) {
+    const mine = w.voters.includes(me.id);
+    const admin = isAdmin() ? `<button class="mini" data-veto="${esc(w.id)}" title="Veto">🚫</button><button class="mini" data-build="${esc(w.id)}" title="Build this next">⚡</button>` : '';
+    return `<li class="wish">
+      <button class="vote ${mine ? 'on' : ''}" data-vote="${esc(w.id)}">🔥 <b>${w.votes}</b></button>
+      <div><span>${w.remix ? `🎛 <i>${esc(w.baseTitle)}</i>: ` : ''}${esc(w.text)}</span><small>${esc(w.byName)}</small></div>${admin}</li>`;
+  }
+
+  function renderSheet() {
+    const done = forge.done.map(w => `<li class="wish done"><span class="st">${{ ready: '✅', failed: '😿', vetoed: '🚫' }[w.status]}</span>
+      <div><span>${esc(w.title ?? w.text)}</span><small>${esc(w.byName)}${w.status === 'ready' ? ' · in the library' : w.status === 'failed' ? ' · didn\'t work out' : ' · vetoed'}</small></div></li>`).join('');
+    $('#wishes-list').innerHTML = (forge.open.map(wishRow).join('') || '<li class="none">No wishes waiting.</li>')
+      + (done ? `<li class="label">Recently</li>${done}` : '');
+  }
+
+  function openCompose(asRemix) {
+    remix = asRemix;
+    const play = getState()?.play;
+    $('#wish-head').textContent = remix && play ? `Remix "${play.title}"` : 'Make a wish';
+    $('#wish-text').placeholder = remix
+      ? 'e.g. make it rainbow, add gravity, everyone is a duck'
+      : 'e.g. jellyfish that dance when we send emoji';
+    $('#wish-compose').classList.remove('hidden');
+    $('#wish-text').focus();
+  }
+
+  $('#forge-wish').addEventListener('click', () => openCompose(false));
+  $('#forge-remix').addEventListener('click', () => openCompose(true));
+  $('#wish-cancel').addEventListener('click', () => $('#wish-compose').classList.add('hidden'));
+  $('#wish-send').addEventListener('click', () => {
+    const text = $('#wish-text').value.trim();
+    if (text.length < 3) return $('#wish-text').focus();
+    net.send({ t: 'wish', text, remix });
+    $('#wish-text').value = '';
+    $('#wish-compose').classList.add('hidden');
+  });
+  $('#forge-all').addEventListener('click', () => { renderSheet(); $('#wishes').classList.remove('hidden'); });
+  $('#wishes-close').addEventListener('click', () => $('#wishes').classList.add('hidden'));
+  $('#wishes-new').addEventListener('click', () => { $('#wishes').classList.add('hidden'); openCompose(false); });
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-vote],[data-veto],[data-build]');
+    if (!b) return;
+    if (b.dataset.vote) net.send({ t: 'wishVote', id: b.dataset.vote });
+    if (b.dataset.veto) net.send({ t: 'forge', a: 'veto', id: b.dataset.veto });
+    if (b.dataset.build) net.send({ t: 'forge', a: 'build', id: b.dataset.build });
+  });
+
+  return { update, onState: render };
+}

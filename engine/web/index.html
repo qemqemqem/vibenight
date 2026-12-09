@@ -52,6 +52,18 @@
       </div>
     </div>
 
+    <!-- the forge (server --forge): wish for a piece, remix what's on, 🔥 the wishes to build next -->
+    <div id="forge" class="panel hidden">
+      <div class="label">✨ The forge · wishes come true</div>
+      <div class="row forge-acts">
+        <button id="forge-wish" class="primary">✨ Make a wish</button>
+        <button id="forge-remix">🎛 Remix what's on</button>
+      </div>
+      <div id="forge-now"></div>
+      <ul id="forge-top" class="wishlist"></ul>
+      <button id="forge-all" class="ghost hidden">See all wishes →</button>
+    </div>
+
     <div class="panel">
       <div class="label">Up next</div>
       <ul id="queue"></ul>
@@ -78,6 +90,21 @@
     <header><div><div class="label">Settings</div><div class="sub">Changes apply live and are saved</div><div id="settings-commit" class="commit"></div></div><button id="settings-close" class="ghost">Done</button></header>
     <div id="settings-form"></div>
     <button id="settings-reset">Reset all to defaults</button>
+  </section>
+
+  <!-- the forge: write a wish -->
+  <section id="wish-compose" class="sheet hidden">
+    <header><div><div class="label">The forge</div><div class="title" id="wish-head">Make a wish</div></div><button id="wish-cancel" class="ghost">Cancel</button></header>
+    <p class="sub">Describe it in a sentence: a visual, a toy, a game for the whole room. Claude builds the room's favourite wish and it plays on the big screen with your name on it. Tap the mic on your keyboard to say it out loud.</p>
+    <textarea id="wish-text" maxlength="200" rows="4"></textarea>
+    <button id="wish-send" class="primary">✨ Send my wish</button>
+  </section>
+
+  <!-- the forge: every wish -->
+  <section id="wishes" class="sheet hidden">
+    <header><div><div class="label">The forge</div><div class="sub">🔥 the wishes you want built next</div></div><button id="wishes-close" class="ghost">Done</button></header>
+    <button id="wishes-new" class="primary">✨ Make a wish</button>
+    <ul id="wishes-list" class="wishlist"></ul>
   </section>
 
   <!-- library picker -->

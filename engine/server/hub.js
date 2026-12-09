@@ -10,6 +10,7 @@
 // server → all   : welcome, state, library, toast, commit (the commit the server runs, when it changes)
 // server → host  : in (player input), react, roster (admin hosts that asked for it)
 // server → phone : msg (from the piece), vibrate, toast, joinError, booted
+// forge (opt-in)  : phone wish / wishVote, admin forge { a, id }; server → all forge { forge } (see forge.js)
 import { WebSocketServer } from 'ws';
 import { SETTINGS } from './settings.js';
 
@@ -20,8 +21,10 @@ export const RATINGS = { '😍': 'fire', '👍': 'up', '👎': 'down' };
 const REACTS_PER_SECOND = 4;
 
 export class Hub {
-  constructor({ director, config, publicInfo }) {
+  constructor({ director, forge = null, config, publicInfo }) {
     this.director = director;
+    this.forge = forge;
+    forge?.on(() => this.broadcast({ t: 'forge', forge: forge.publicView() }));
     this.config = config;
     this.publicInfo = publicInfo;   // () => { joinUrl, piecesOrigin, piecesPort, repoUrl }
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
@@ -105,6 +108,7 @@ export class Hub {
       if (m.t === 'skip') return m.on === false ? d.unvote(c.voterId, 'skip') : d.vote(c.voterId, 'skip');
       if (m.t === 'roster') { c.rosterOn = m.on !== false; c.lastRoster = ''; return this.sendRosters(); }
       if (m.t === 'boot' && typeof m.p === 'string') return d.boot(m.p);
+      if (m.t === 'forge' && this.forge) return this.forge.admin(m.a, String(m.id));
       return;
     }
 
@@ -158,6 +162,15 @@ export class Hub {
       case 'admin':
         if (c.admin) d.admin(m.a, m.slug);
         break;
+      case 'wish': {
+        if (!this.forge) break;
+        const err = this.forge.wish(id, { text: m.text, remix: !!m.remix });
+        this.send(c, { t: 'toast', text: err ?? (m.remix ? '✨ Remix wish added! Get people to 🔥 it.' : '✨ Wish added! Get people to 🔥 it.') });
+        if (!err) d.noteActivity(id);
+        break;
+      }
+      case 'wishVote': if (this.forge) this.forge.vote(id, String(m.id)); break;
+      case 'forge': if (c.admin && this.forge) this.forge.admin(m.a, String(m.id)); break;
       case 'settings':
         if (c.admin) {
           const errors = d.updateSettings(m.patch);
@@ -191,6 +204,7 @@ export class Hub {
       state: this.director.publicState(),
       pieces: this.director.librarySummary(),
       ...(c.admin ? { settings: this.director.settings(), settingsSchema: SETTINGS } : {}),
+      ...(this.forge ? { forge: this.forge.publicView() } : {}),
       ...(c.role === 'phone' ? { phoneStates: this.phoneStatesFor(c.phoneId), booted: this.director.isBooted(c.phoneId) } : {}),
     });
     if (c.role === 'host') this.updateHosts();

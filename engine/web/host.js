@@ -9,6 +9,9 @@ import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 import { accessListUrl, accessCountUrl } from './access.js';
 import { emojiLine } from './emoji.js';
+import { initForgeStrip } from './forge-host.js';
+
+const forgeStrip = initForgeStrip();
 
 const params = new URLSearchParams(location.search);
 const key = params.get('key') ?? '';
@@ -77,6 +80,8 @@ function onMessage(m) {
       skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
       voteSeen = null;                       // the votes already in are old news: no pops for them
       setState(m.state);
+      forgeStrip.onState(m.state);
+      forgeStrip.update(m.forge);
       if (rosterOpen()) { if (admin) net.send({ t: 'roster', on: true }); else closeRoster(); }
       break;
     case 'roster':
@@ -94,7 +99,8 @@ function onMessage(m) {
       break;
     case 'commit': commit = m.commit; showCommit($('#master-commit'), commit); break;
     case 'primary': primary = m.primary; break;
-    case 'state': setState(m.state); break;
+    case 'state': setState(m.state); forgeStrip.onState(m.state); break;
+    case 'forge': forgeStrip.update(m.forge); break;
     case 'toast': toast(m.text); break;
     case 'in':
       if (frame && frame.playId === m.playId) postToPiece({ t: 'in', p: m.p, d: m.d });

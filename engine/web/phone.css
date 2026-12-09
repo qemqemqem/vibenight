@@ -130,3 +130,25 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 #booted .big { font-size: 3.5em; }
 #booted p { color: var(--dim); line-height: 1.4; }
 #rejoin { width: 100%; font-size: 1.3em; margin-top: 0.6em; }
+
+/* the forge */
+.forge-acts { margin: 0.7em 0 0.4em; }
+.forge-acts button { font-size: 0.95em; }
+.forge-acts button:disabled { opacity: 0.45; }
+.forge-building { display: flex; gap: 0.7em; align-items: center; background: #24183a; border-radius: 12px; padding: 0.6em 0.8em; margin: 0.4em 0; }
+.forge-building .spark { font-size: 1.6em; animation: forge-pulse 1.2s ease-in-out infinite; }
+.forge-building small { display: block; color: var(--dim); font-size: 0.85em; }
+.forge-building .stage { color: var(--accent2); }
+@keyframes forge-pulse { 50% { transform: scale(1.25) rotate(-12deg); } }
+.wishlist { list-style: none; margin: 0.5em 0 0; padding: 0; display: grid; gap: 0.5em; }
+.wishlist .wish { display: flex; gap: 0.6em; align-items: center; }
+.wishlist .wish > div { flex: 1; min-width: 0; }
+.wishlist .wish small { display: block; color: var(--dim); font-size: 0.8em; }
+.wishlist .vote { padding: 0.4em 0.6em; border-radius: 999px; flex: none; }
+.wishlist .mini { padding: 0.3em 0.45em; flex: none; }
+.wishlist .done .st { font-size: 1.3em; width: 2.2em; text-align: center; }
+.wishlist .none { color: var(--dim); }
+.wishlist .label { margin-top: 0.8em; }
+#forge-all { width: 100%; margin-top: 0.4em; }
+#wish-compose textarea { font: inherit; width: 100%; padding: 0.8em; border-radius: 12px; border: 1px solid #2c2c40; background: var(--panel); color: var(--fg); margin: 0.6em 0 0.9em; resize: vertical; }
+#wish-send, #wishes-new { width: 100%; font-size: 1.15em; }

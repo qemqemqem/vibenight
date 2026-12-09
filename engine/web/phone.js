@@ -3,6 +3,7 @@ import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 import { accessRequestUrl } from './access.js';
 import { emojiLine } from './emoji.js';
+import { initForge } from './forge-phone.js';
 
 const $ = sel => document.querySelector(sel);
 const params = new URLSearchParams(location.search);
@@ -41,6 +42,7 @@ let mine = { playId: 0, rate: null, skip: false, linger: false };
 let padOpen = false;          // controller view visible
 let padFor = 0;               // playId the controller was built for
 
+let forgeUi = null;
 const net = connect({
   hello: () => ({ t: 'hello', role: 'phone', id: me.id, name: me.name || undefined, github: me.github, key }),
   onMessage,
@@ -74,10 +76,12 @@ function onMessage(m) {
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       commit = m.commit ?? null;
       setState(m.state);
+      forgeUi.update(m.forge);
       showBooted(!!m.booted);
       break;
     case 'booted': showBooted(true); break;
-    case 'state': setState(m.state); break;
+    case 'state': setState(m.state); forgeUi.onState(); break;
+    case 'forge': forgeUi.update(m.forge); break;
     case 'library': pieces = m.pieces; if (!$('#library').classList.contains('hidden')) renderLibrary(); break;
     case 'toast': toast(m.text); break;
     case 'joinError': toast(m.text); break;
@@ -117,6 +121,7 @@ function showRemote() {
 }
 
 if (me.name) showRemote(); else showSetup();
+forgeUi = initForge({ net, me, getState: () => state, isAdmin: () => admin });
 
 // The link at the bottom: ask on GitHub for edit access, with the issue form
 // prefilled from this phone's name and GitHub login.

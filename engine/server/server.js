@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { Director } from './director.js';
 import { Hub } from './hub.js';
+import { Forge } from './forge.js';
 import { Stats } from './stats.js';
 import { scanLibrary } from './library.js';
 import { serveFile, streamFile } from './static.js';
@@ -125,7 +126,9 @@ export function createVibeServer(opts = {}) {
     } catch { return null; }   // not a git checkout: Settings leaves the line out
   };
   let commit = commitOf();
-  const hub = new Hub({ director, config, publicInfo: () => ({ ...publicInfo(), build: publicBuild(), commit }) });
+  // The wish forge (opt-in: config.forge): guests wish, the room votes, a local builder makes the piece.
+  const forge = config.forge ? new Forge({ director, root: path.join(ENGINE, '..'), libraryDir: config.libraryDir, dataDir: config.dataDir, ...config.forge }) : null;
+  const hub = new Hub({ director, forge, config, publicInfo: () => ({ ...publicInfo(), build: publicBuild(), commit }) });
   const watchers = [];
   let reloadTimer = null;
   for (const r of webRoots) {
@@ -283,13 +286,14 @@ export function createVibeServer(opts = {}) {
     clearInterval(tickTimer);
     clearInterval(commitTimer);
     hub.close();
+    forge?.close();
     stats.flush();
     await Promise.all([mainServer, piecesServer].map(s => new Promise(r => s.close(() => r()))));
     mainServer.closeAllConnections?.();
     piecesServer.closeAllConnections?.();
   }
 
-  return { start, stop, director, hub, config, urls, rescan };
+  return { start, stop, director, hub, forge, config, urls, rescan };
 }
 
 function listen(server, port, host) {

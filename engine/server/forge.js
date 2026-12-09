@@ -21,6 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { scanLibrary } from './library.js';
+import { readLineage, writeLineage } from './lineage.js';
 
 const MAX_TEXT = 200;
 const MAX_OPEN_PER_PHONE = 2;
@@ -141,6 +142,14 @@ export class Forge {
       }
       if (problems.length) throw new Error(problems.slice(0, 3).join('; '));
 
+      // its place in the family tree travels with the piece
+      writeLineage(pieceDir, {
+        parent: w.remix ? w.baseSlug : null,
+        wish: w.text,
+        wishedBy: w.byName,
+        generation: w.remix ? (readLineage(this.libraryDir, w.baseSlug)?.generation ?? 0) + 1 : 1,
+        builtAt: Date.now(),
+      });
       // into the live library: the director's scan sees a new piece and plays it next
       fs.cpSync(pieceDir, path.join(this.libraryDir, w.slug), { recursive: true });
       w.status = 'ready';
@@ -176,7 +185,7 @@ export class Forge {
 
   freshSlug(w) {
     const words = w.text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(x => x.length > 2 && !STOP.has(x)).slice(0, 3);
-    const base = `wish-${w.remix ? `${w.baseSlug.replace(/^wish-/, '').slice(0, 16)}-remix` : words.join('-') || 'piece'}`.replace(/-+$/, '').slice(0, 34);
+    const base = `wish-${words.join('-') || (w.remix ? `${w.baseSlug.replace(/^wish-/, '').slice(0, 20)}-remix` : 'piece')}`.slice(0, 34).replace(/-+$/, '');
     let slug = base, n = 2;
     while (fs.existsSync(path.join(this.libraryDir, slug)) || this.wishes.some(x => x !== w && x.slug === slug)) slug = `${base}-${n++}`;
     return slug;

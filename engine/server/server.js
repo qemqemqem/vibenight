@@ -16,6 +16,7 @@ import QRCode from 'qrcode';
 import { Director } from './director.js';
 import { Hub } from './hub.js';
 import { Forge } from './forge.js';
+import { lineageGraph } from './lineage.js';
 import { Stats } from './stats.js';
 import { scanLibrary } from './library.js';
 import { serveFile, streamFile } from './static.js';
@@ -155,6 +156,7 @@ export function createVibeServer(opts = {}) {
     const sec = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
     if (p === '/api/state') return json(res, director.publicState());
     if (p === '/api/library') return json(res, director.librarySummary());
+    if (p === '/api/lineage') return json(res, { ...lineageGraph(config.libraryDir, director.librarySummary()), piecesOrigin: publicInfo().piecesOrigin, piecesPort: publicInfo().piecesPort, playing: director.play?.slug ?? null });
     if (p === '/api/settings') return json(res, { settings: director.settings(), schema: SETTINGS });
     if (p === '/api/play') {
       // Debug view of the current play, used by the smoke test.
@@ -173,7 +175,7 @@ export function createVibeServer(opts = {}) {
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache' });
       return res.end(svg);
     }
-    const alias = { '/': '/index.html', '/host': '/host.html', '/dev': '/dev.html' };
+    const alias = { '/': '/index.html', '/host': '/host.html', '/dev': '/dev.html', '/lineage': '/lineage.html' };
     if (serveFile(req, res, web, alias[p] ?? p, sec)) return;
     res.writeHead(404, { 'Content-Type': 'text/plain' });
     res.end('not found');

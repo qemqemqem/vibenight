@@ -862,6 +862,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });
   else if (e.key === 'q') toggleQr();
   else if (e.key === 'm') toggleMute();
+  else if (e.key === 't') window.open('/lineage', 'vibenight-lineage');   // the forge's family tree
   else if (e.key === 's') toggleMaster();
   else if (e.key === 'l') ($('#hostlib').classList.contains('hidden') ? openHostLib() : closeHostLib());
   else if (e.key === 'u') toggleRoster();

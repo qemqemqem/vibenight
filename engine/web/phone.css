@@ -153,3 +153,5 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 #wish-compose textarea { font: inherit; width: 100%; padding: 0.8em; border-radius: 12px; border: 1px solid #2c2c40; background: var(--panel); color: var(--fg); margin: 0.6em 0 0.9em; resize: vertical; }
 #wish-send, #wishes-new { width: 100%; font-size: 1.15em; }
 .forge-tree { display: block; text-align: center; color: var(--accent2); margin-top: 0.6em; text-decoration: none; font-size: 0.9em; }
+.wishlist .and { display: block; color: #ffd9a8; font-size: 0.92em; }
+.wishlist .and small { display: inline; }

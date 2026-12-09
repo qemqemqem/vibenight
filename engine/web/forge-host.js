@@ -29,7 +29,7 @@ export function initForgeStrip() {
       credit ? `<div class="debut">🎉 <b>${esc(credit.byName)}</b> wished for this${credit.baseTitle ? `, a remix of <i>${esc(credit.baseTitle)}</i>` : ''}<small>“${esc(credit.text)}”</small></div>` : '',
       '<div class="head">✨ The forge</div>',
       b ? `<div class="building"><span class="spark">⚒️</span><div><b>${esc(b.byName)}'s ${b.remix ? 'remix' : 'wish'}</b><small>${esc(b.text)}</small><small class="stage">${esc(b.stage ?? 'Starting')}…</small></div></div>` : '',
-      top.length ? `<div class="sub">Up for building · 🔥 on your phone</div><ol>${top.map(w => `<li><span class="n">🔥 ${w.votes}</span><span>${w.remix ? '🎛 ' : ''}${esc(w.text)}<small>${esc(w.byName)}</small></span></li>`).join('')}</ol>` : '',
+      top.length ? `<div class="sub">Up for building · 🔥 on your phone</div><ol>${top.map(w => `<li><span class="n">🔥 ${w.votes}</span><span>${w.remix ? '🎛 ' : ''}${esc(w.text)}${w.ands?.length ? ` <i>+${w.ands.length} idea${w.ands.length === 1 ? '' : 's'}</i>` : ''}<small>${esc(w.byName)}${w.firstTimer ? ' · ✨ first wish' : ''}</small></span></li>`).join('')}</ol>` : '',
     ].join('');
   }
 

@@ -118,6 +118,10 @@ export class Hub {
     if (d.isBooted(id) && m.t !== 'rejoin') return;
     // anything a person does here counts as activity; a controller's own vnc.alive() pings don't
     if (m.t !== 'alive' || m.touch !== false) d.phoneActive(id);
+    // warmth: everyone who gathered around what's playing counts once (forge only)
+    if (this.forge && d.play && ['react', 'join', 'linger', 'in'].includes(m.t)) {
+      this.forge.warmth.touch(d.play.slug, id, d.phones.get(id)?.name, m.t, m.e);
+    }
     switch (m.t) {
       case 'profile': d.setProfile(id, m); break;
       case 'skip': if (m.on === false) d.unvote(id, 'skip'); else d.vote(id, 'skip'); break;
@@ -170,6 +174,12 @@ export class Hub {
         break;
       }
       case 'wishVote': if (this.forge) this.forge.vote(id, String(m.id)); break;
+      case 'wishAdd': {
+        if (!this.forge) break;
+        const err = this.forge.wishAdd(id, String(m.id), m.text);
+        this.send(c, { t: 'toast', text: err ?? '✨ Added! You share the credit if it comes true.' });
+        break;
+      }
       case 'forge': if (c.admin && this.forge) this.forge.admin(m.a, String(m.id)); break;
       case 'settings':
         if (c.admin) {

@@ -1,8 +1,10 @@
 // Lineage: the family tree of pieces. A piece the forge built carries
 // library/<slug>/lineage.json (its parent, the wish, who wished it, its
-// generation); every other piece is a root. Fitness is how the room treated a
-// piece per play, the same score the rotation's shuffle weight uses, so the
-// party itself is the selection pressure.
+// generation); every other piece is a root. Each piece's warmth is how many
+// different people it brought together (warmth.js); a family's reach is everyone
+// its whole branch gathered, so credit flows back to the wish that started it.
+// The room still shapes what plays (the shuffle favours loved pieces), but what
+// people see is who gathered and what grew, never a ranking or a loser.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -25,25 +27,28 @@ export function writeLineage(pieceDir, info) {
   fs.writeFileSync(path.join(pieceDir, LINEAGE_FILE), JSON.stringify(info, null, 2) + '\n');
 }
 
-// Per-play score from the room: 😍 counts double, lingers help, 👎 and skips hurt.
-export function fitness(stats) {
-  if (!stats || !stats.plays) return null;
-  const emoji = Object.values(stats.emoji ?? {}).reduce((a, b) => a + b, 0);
-  return Math.round(((2 * stats.fire + stats.up + 0.5 * stats.lingers - 1.5 * stats.down - stats.skips) / stats.plays + 0.02 * emoji / stats.plays) * 100) / 100;
-}
-
-// Every piece as a node, with its parent (null for originals) and its fitness.
-export function lineageGraph(libraryDir, summary) {
+// Every piece as a node: its parent (null for originals), its warmth and its reach.
+export function lineageGraph(libraryDir, summary, warmth = null) {
   const nodes = summary.filter(p => p.valid).map(p => {
     const l = readLineage(libraryDir, p.slug);
     return {
       slug: p.slug, title: p.title, author: p.author, kind: p.kind, thumb: p.thumb, version: p.version,
       hidden: p.hidden, parent: l?.parent ?? null, wish: l?.wish ?? null, wishedBy: l?.wishedBy ?? null,
       generation: l?.generation ?? 0, builtAt: l?.builtAt ?? p.updatedAt ?? null,
-      plays: p.stats?.plays ?? 0, fitness: fitness(p.stats),
+      plays: p.stats?.plays ?? 0,
+      ...(warmth ? warmth.get(p.slug) : { people: 0, names: [], laughs: 0, lingers: 0 }),
     };
   });
   const bySlug = new Map(nodes.map(n => [n.slug, n]));
   for (const n of nodes) if (n.parent && !bySlug.has(n.parent)) n.parent = null;   // parent deleted: a new root
+  // reach: everyone a piece and everything that grew from it brought together, counted once
+  const kids = new Map();
+  for (const n of nodes) if (n.parent) (kids.get(n.parent) ?? kids.set(n.parent, []).get(n.parent)).push(n.slug);
+  const branch = slug => [slug, ...(kids.get(slug) ?? []).flatMap(branch)];
+  for (const n of nodes) {
+    const b = branch(n.slug);
+    n.descendants = b.length - 1;
+    n.reach = warmth ? warmth.reach(b) : n.people;
+  }
   return { nodes };
 }

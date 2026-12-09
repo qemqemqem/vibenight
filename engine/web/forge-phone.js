@@ -5,7 +5,8 @@ import { esc } from './net.js';
 export function initForge({ net, me, getState, isAdmin }) {
   const $ = sel => document.querySelector(sel);
   let forge = null;
-  let remix = false;
+  let mode = 'wish';      // 'wish' | 'remix' | 'and'
+  let andFor = null;      // the wish a "yes, and" adds to
 
   function update(f) {
     forge = f ?? null;
@@ -34,9 +35,12 @@ export function initForge({ net, me, getState, isAdmin }) {
   function wishRow(w) {
     const mine = w.voters.includes(me.id);
     const admin = isAdmin() ? `<button class="mini" data-veto="${esc(w.id)}" title="Veto">🚫</button><button class="mini" data-build="${esc(w.id)}" title="Build this next">⚡</button>` : '';
+    const ands = (w.ands ?? []).map(a => `<span class="and">…${esc(a.text)} <small>${esc(a.byName)}</small></span>`).join('');
+    const canAnd = w.byName !== me.name && !(w.ands ?? []).some(a => a.byName === me.name);
     return `<li class="wish">
       <button class="vote ${mine ? 'on' : ''}" data-vote="${esc(w.id)}">🔥 <b>${w.votes}</b></button>
-      <div><span>${w.remix ? `🎛 <i>${esc(w.baseTitle)}</i>: ` : ''}${esc(w.text)}</span><small>${esc(w.byName)}</small></div>${admin}</li>`;
+      <div><span>${w.remix ? `🎛 <i>${esc(w.baseTitle)}</i>: ` : ''}${esc(w.text)}</span>${ands}<small>${esc(w.byName)}${w.firstTimer ? ' · ✨ first wish' : ''}</small></div>
+      ${canAnd ? `<button class="mini" data-and="${esc(w.id)}" title="Yes, and…">➕</button>` : ''}${admin}</li>`;
   }
 
   function renderSheet() {
@@ -46,34 +50,41 @@ export function initForge({ net, me, getState, isAdmin }) {
       + (done ? `<li class="label">Recently</li>${done}` : '');
   }
 
-  function openCompose(asRemix) {
-    remix = asRemix;
+  function openCompose(m, w = null) {
+    mode = m;
+    andFor = w;
     const play = getState()?.play;
-    $('#wish-head').textContent = remix && play ? `Remix "${play.title}"` : 'Make a wish';
-    $('#wish-text').placeholder = remix
-      ? 'e.g. make it rainbow, add gravity, everyone is a duck'
-      : 'e.g. jellyfish that dance when we send emoji';
+    $('#wish-head').textContent = mode === 'and' ? `Yes, and… "${w.text.slice(0, 40)}"` : mode === 'remix' && play ? `Remix "${play.title}"` : 'Make a wish';
+    $('#wish-text').maxLength = mode === 'and' ? 80 : 200;
+    $('#wish-text').placeholder = mode === 'and'
+      ? 'e.g. …and they sing when someone laughs'
+      : mode === 'remix'
+        ? 'e.g. make it rainbow, add gravity, everyone is a duck'
+        : 'e.g. jellyfish that dance when we send emoji';
+    $('#wishes').classList.add('hidden');
     $('#wish-compose').classList.remove('hidden');
     $('#wish-text').focus();
   }
 
-  $('#forge-wish').addEventListener('click', () => openCompose(false));
-  $('#forge-remix').addEventListener('click', () => openCompose(true));
+  $('#forge-wish').addEventListener('click', () => openCompose('wish'));
+  $('#forge-remix').addEventListener('click', () => openCompose('remix'));
   $('#wish-cancel').addEventListener('click', () => $('#wish-compose').classList.add('hidden'));
   $('#wish-send').addEventListener('click', () => {
     const text = $('#wish-text').value.trim();
     if (text.length < 3) return $('#wish-text').focus();
-    net.send({ t: 'wish', text, remix });
+    if (mode === 'and') net.send({ t: 'wishAdd', id: andFor.id, text });
+    else net.send({ t: 'wish', text, remix: mode === 'remix' });
     $('#wish-text').value = '';
     $('#wish-compose').classList.add('hidden');
   });
   $('#forge-all').addEventListener('click', () => { renderSheet(); $('#wishes').classList.remove('hidden'); });
   $('#wishes-close').addEventListener('click', () => $('#wishes').classList.add('hidden'));
-  $('#wishes-new').addEventListener('click', () => { $('#wishes').classList.add('hidden'); openCompose(false); });
+  $('#wishes-new').addEventListener('click', () => openCompose('wish'));
 
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-vote],[data-veto],[data-build]');
+    const b = e.target.closest('[data-vote],[data-veto],[data-build],[data-and]');
     if (!b) return;
+    if (b.dataset.and) { const w = forge?.open.find(x => x.id === b.dataset.and); if (w) openCompose('and', w); return; }
     if (b.dataset.vote) net.send({ t: 'wishVote', id: b.dataset.vote });
     if (b.dataset.veto) net.send({ t: 'forge', a: 'veto', id: b.dataset.veto });
     if (b.dataset.build) net.send({ t: 'forge', a: 'build', id: b.dataset.build });

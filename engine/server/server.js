@@ -156,7 +156,7 @@ export function createVibeServer(opts = {}) {
     const sec = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
     if (p === '/api/state') return json(res, director.publicState());
     if (p === '/api/library') return json(res, director.librarySummary());
-    if (p === '/api/lineage') return json(res, { ...lineageGraph(config.libraryDir, director.librarySummary(), forge?.warmth), piecesOrigin: publicInfo().piecesOrigin, piecesPort: publicInfo().piecesPort, playing: director.play?.slug ?? null });
+    if (p === '/api/lineage') return json(res, { ...lineageGraph(config.libraryDir, director.librarySummary(), forge?.warmth), piecesOrigin: publicInfo().piecesOrigin, piecesPort: publicInfo().piecesPort, playing: director.play?.slug ?? null, growing: forge ? (forge.publicView().builds ?? []).map(b => ({ text: b.text, byName: b.byName, base: b.remix ? forge.wishes.find(w => w.id === b.id)?.baseSlug ?? null : null, stage: b.stage })) : [] });
     if (p === '/api/settings') return json(res, { settings: director.settings(), schema: SETTINGS });
     if (p === '/api/play') {
       // Debug view of the current play, used by the smoke test.

@@ -17,7 +17,8 @@ export function initForgeStrip() {
   function render() {
     if (!forge?.on) { el.classList.add('hidden'); return; }
     const credit = play && forge.credits?.[play.slug];
-    const b = forge.building;
+    const builds = forge.builds ?? (forge.building ? [forge.building] : []);
+    const b = builds[0];
     const top = forge.open.slice(0, 3);
     // calm by design: a quiet ember in the corner, a soft line while something is being made,
     // and the wisher's name while their piece plays. No queue, no counts, no call to action.
@@ -29,7 +30,7 @@ export function initForgeStrip() {
     el.className = '';
     el.innerHTML = [
       credit ? `<div class="debut">${esc(credit.byName)} wished for this${credit.baseTitle ? `, grown from <i>${esc(credit.baseTitle)}</i>` : ''}<small>“${esc(credit.text)}”</small></div>` : '',
-      b ? `<div class="building"><span class="spark">🕯</span><div><small>being made for ${esc(b.byName)}</small><span>${esc(b.text)}</span></div></div>` : '',
+      ...builds.slice(0, 3).map(b => `<div class="building"><span class="spark">🕯</span><div><small>being made for ${esc(b.byName)}${b.remix ? `, from ${esc(b.baseTitle)}` : ''}</small><span>${esc(b.text)}</span></div></div>`),
     ].join('');
   }
 

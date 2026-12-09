@@ -21,10 +21,9 @@ export function initForge({ net, me, getState, isAdmin }) {
     remixBtn.disabled = !play;
     remixBtn.textContent = play ? `🎛 Remix "${play.title}"` : '🎛 Remix what\'s on';
 
-    const b = forge.building;
-    $('#forge-now').innerHTML = b
-      ? `<div class="forge-building"><span class="spark">⚒️</span><div><b>${esc(b.byName)}'s ${b.remix ? `remix of ${esc(b.baseTitle)}` : 'wish'}</b><small>${esc(b.text)}</small><small class="stage">${esc(b.stage ?? 'Starting')}…</small></div></div>`
-      : '';
+    const builds = forge.builds ?? (forge.building ? [forge.building] : []);
+    const b = builds[0];
+    $('#forge-now').innerHTML = builds.map(b => `<div class="forge-building"><span class="spark">🕯</span><div><b>${esc(b.byName)}'s ${b.remix ? `remix of ${esc(b.baseTitle)}` : 'wish'}</b><small>${esc(b.text)}</small><small class="stage">${esc(b.stage ?? 'Starting')}…</small></div></div>`).join('');
     const top = forge.open.slice(0, 3);
     $('#forge-top').innerHTML = top.map(wishRow).join('')
       || (b ? '' : '<li class="none">No wishes yet. Be the first!</li>');

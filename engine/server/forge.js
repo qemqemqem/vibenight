@@ -30,7 +30,7 @@ const MAX_OPEN = 40;
 const BUILD_TIMEOUT_MS = 8 * 60_000;
 
 export class Forge {
-  constructor({ director, root, libraryDir, dataDir, author, builder = process.env.FORGE_BUILDER ?? 'claude', log = console.log }) {
+  constructor({ director, root, libraryDir, dataDir, author, builder = process.env.FORGE_BUILDER ?? 'claude', parallel = Number(process.env.FORGE_PARALLEL ?? 2), log = console.log }) {
     this.director = director;
     this.root = root;
     this.libraryDir = libraryDir;
@@ -41,7 +41,8 @@ export class Forge {
     this.listeners = new Set();
     this.wishes = [];              // { id, text, remix, baseSlug, baseTitle, by, byName, votes: Set, status, createdAt, slug, title, stage, error }
     this.seq = 0;
-    this.building = null;
+    this.building = new Set();     // builds in progress: several wishes cook at once while the room plays
+    this.parallel = Math.max(1, Math.min(4, parallel || 1));
     this.warmth = new Warmth(dataDir);   // who each piece brought together (see warmth.js)
     this.load();
     // a build that was cut off by a restart goes back in the queue
@@ -61,12 +62,13 @@ export class Forge {
       ands: (w.ands ?? []).map(a => ({ byName: a.byName, text: a.text })), firstTimer: this.firstTimer(w),
     });
     const open = this.wishes.filter(w => w.status === 'open').sort(this.rank);
-    const building = this.wishes.find(w => w.status === 'building');
+    const building = this.wishes.filter(w => w.status === 'building').sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
     const done = this.wishes.filter(w => ['ready', 'failed', 'vetoed'].includes(w.status)).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
     return {
       on: true,                                   // wishes are collected even while the builder is off
       paused: this.builder.startsWith('off'),
-      building: building ? pub(building) : null,
+      building: building[0] ? pub(building[0]) : null,   // the oldest build (older clients show one)
+      builds: building.map(pub),
       open: open.slice(0, 20).map(pub),
       done: done.slice(0, 8).map(pub),
       // slug → who wished it, so the projector can credit a forged piece while it plays
@@ -75,7 +77,7 @@ export class Forge {
   }
 
   // ---- from phones ------------------------------------------------------------------
-  wish(phoneId, { text, remix }) {
+  wish(phoneId, { text, remix, base }) {
     text = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
     if (text.length < 3) return 'Tell us a bit more about your wish.';
     if (this.wishes.filter(w => w.by === phoneId && ['open', 'building'].includes(w.status)).length >= MAX_OPEN_PER_PHONE) {
@@ -89,11 +91,14 @@ export class Forge {
       by: phoneId, byName: (ph?.name || 'A guest').slice(0, 20),
       votes: new Set([phoneId]), status: 'open', createdAt: Date.now(),
     };
+    // a remix grows from any piece in the tree (base), or from whatever is playing
     const play = this.director.play;
-    if (remix && play?.manifest) {
+    const from = typeof base === 'string' && base ? this.director.pieces.get(base) : remix && play ? this.director.pieces.get(play.slug) : null;
+    if (base && !from?.manifest) return "That piece isn't in the library any more.";
+    if (from?.manifest) {
       w.remix = true;
-      w.baseSlug = play.slug;
-      w.baseTitle = play.manifest.title;
+      w.baseSlug = from.slug;
+      w.baseTitle = from.manifest.title;
     }
     this.wishes.push(w);
     this.log(`forge: ${w.byName} wished ${w.remix ? `a remix of ${w.baseTitle}: ` : ''}"${text}"`);
@@ -141,10 +146,13 @@ export class Forge {
 
   // ---- building -------------------------------------------------------------------------
   maybeBuild() {
-    if (this.building || this.builder.startsWith('off')) return;
-    const next = this.wishes.filter(w => w.status === 'open').sort(this.rank)[0];
-    if (!next) return;
-    this.building = this.build(next).finally(() => { this.building = null; });
+    if (this.builder.startsWith('off')) return;
+    while (this.building.size < this.parallel) {
+      const next = this.wishes.filter(w => w.status === 'open').sort(this.rank)[0];
+      if (!next) return;
+      const job = this.build(next).finally(() => { this.building.delete(job); });
+      this.building.add(job);
+    }
   }
 
   stage(w, text) { w.stage = text; this.changed(); }

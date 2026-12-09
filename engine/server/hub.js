@@ -168,8 +168,8 @@ export class Hub {
         break;
       case 'wish': {
         if (!this.forge) break;
-        const err = this.forge.wish(id, { text: m.text, remix: !!m.remix });
-        this.send(c, { t: 'toast', text: err ?? (m.remix ? '🕯 Your remix wish is by the fire.' : '🕯 Your wish is by the fire. It will be made in its own time.') });
+        const err = this.forge.wish(id, { text: m.text, remix: !!m.remix, base: typeof m.base === 'string' ? m.base : null });
+        this.send(c, { t: 'toast', text: err ?? (m.remix || m.base ? '🕯 Your remix wish is by the fire.' : '🕯 Your wish is by the fire. It will be made in its own time.') });
         if (!err) d.noteActivity(id);
         break;
       }

@@ -16,6 +16,17 @@
 // copies of AGENTS.md, the SDK and the piece it remixes, with Bash and the web
 // turned off. Its output must pass the manifest checks and the headless smoke
 // test before it is copied into library/.
+//
+// KNOWN GAP (found 2026-12-09, accepted for now): the temp folder is not a jail.
+// The builder flags in claudeBuild() let Read, Write and Edit reach any path the
+// server's user can, so a wish that talks the builder into it can:
+//   - read files outside the folder (e.g. ~/.ssh) and paste them into a piece
+//     that then gets served;
+//   - write files outside it, e.g. straight into the live library/ (skipping
+//     the checks above) or into dotfiles.
+// Both were confirmed with canary files and these exact flags. Fine while the
+// guests are trusted friends; fix it before the forge takes wishes from anyone
+// else. The fix is in the comment in claudeBuild().
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -245,6 +256,20 @@ export class Forge {
 
   claudeBuild(w, work, text) {
     return new Promise((resolve, reject) => {
+      // KNOWN GAP (accepted for now; see the note at the top of this file): these
+      // flags don't keep the builder inside `work`.
+      //   - `--allowedTools Read Write Edit` pre-approves those tools for ANY path.
+      //     On 2026-12-09 a canary test with exactly these flags read a file
+      //     outside the folder and wrote one outside it.
+      //   - Claude Code also loads the host user's settings, CLAUDE.md and MCP
+      //     config: about 66k tokens a build in that test (roughly 12x the cost),
+      //     and the builder sees the host's personal instructions.
+      // The fix, which refused both canaries in the same test (Claude Code 2.1.x):
+      //   '--restricted',            // file tools confined to the working dir; ignores user/project/local settings
+      //   '--strict-mcp-config',     // no MCP servers from the host's config
+      //   '--tools', 'Read,Edit,Write,Glob,Grep',   // in place of --allowedTools/--disallowedTools
+      //   '--permission-prompts', 'none',           // anything not pre-approved is denied, not asked
+      // Keep '--permission-mode acceptEdits' so edits inside the folder still go through.
       const args = [
         '-p',
         '--output-format', 'stream-json', '--verbose',

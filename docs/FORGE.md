@@ -46,5 +46,14 @@ the forge unless it's merged there. Use `npm start -- --forge` on this branch.
 5. It's copied into `library/wish-…/`. The server's scan sees a new piece and
    plays it next.
 
+> **Known gap (accepted for now).** The temp folder isn't a jail. With the
+> current flags the builder can read and write files anywhere the server's user
+> can, so a wish that steers it can leak a file into a piece or write straight
+> into `library/`, skipping the checks. A canary test confirmed both. That's fine
+> with trusted friends; before taking wishes from strangers, switch the builder
+> to `--restricted --strict-mcp-config --tools Read,Edit,Write,Glob,Grep
+> --permission-prompts none` (details in `claudeBuild()` in
+> `engine/server/forge.js`).
+
 Wishes are saved in `.data/forge.json`. Forged pieces sit in `library/` as
 untracked folders: keep the good ones by opening a PR, delete the rest.

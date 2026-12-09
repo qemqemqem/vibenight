@@ -1,5 +1,5 @@
 // The forge on the projector: a strip on the right showing what's being built,
-// the room's top wishes, and a debut banner while a forged piece plays.
+// and who wished for the piece that is playing. Calm on purpose: no queue, no counts.
 // Hidden unless the server runs with --forge.
 import { esc } from './net.js';
 
@@ -19,17 +19,17 @@ export function initForgeStrip() {
     const credit = play && forge.credits?.[play.slug];
     const b = forge.building;
     const top = forge.open.slice(0, 3);
-    if (!credit && !b && !top.length) {
+    // calm by design: a quiet ember in the corner, a soft line while something is being made,
+    // and the wisher's name while their piece plays. No queue, no counts, no call to action.
+    if (!credit && !b) {
       el.className = 'quiet';
-      el.innerHTML = '<div class="head">✨ The forge</div><div class="hint">Make a wish on your phone</div>';
+      el.innerHTML = `<div class="hint">🕯 ${top.length ? `${top.length} wish${top.length === 1 ? '' : 'es'} resting by the fire` : 'wishes welcome'}</div>`;
       return;
     }
     el.className = '';
     el.innerHTML = [
-      credit ? `<div class="debut">🎉 <b>${esc(credit.byName)}</b> wished for this${credit.baseTitle ? `, a remix of <i>${esc(credit.baseTitle)}</i>` : ''}<small>“${esc(credit.text)}”</small></div>` : '',
-      '<div class="head">✨ The forge</div>',
-      b ? `<div class="building"><span class="spark">⚒️</span><div><b>${esc(b.byName)}'s ${b.remix ? 'remix' : 'wish'}</b><small>${esc(b.text)}</small><small class="stage">${esc(b.stage ?? 'Starting')}…</small></div></div>` : '',
-      top.length ? `<div class="sub">Up for building · 🔥 on your phone</div><ol>${top.map(w => `<li><span class="n">🔥 ${w.votes}</span><span>${w.remix ? '🎛 ' : ''}${esc(w.text)}${w.ands?.length ? ` <i>+${w.ands.length} idea${w.ands.length === 1 ? '' : 's'}</i>` : ''}<small>${esc(w.byName)}${w.firstTimer ? ' · ✨ first wish' : ''}</small></span></li>`).join('')}</ol>` : '',
+      credit ? `<div class="debut">${esc(credit.byName)} wished for this${credit.baseTitle ? `, grown from <i>${esc(credit.baseTitle)}</i>` : ''}<small>“${esc(credit.text)}”</small></div>` : '',
+      b ? `<div class="building"><span class="spark">🕯</span><div><small>being made for ${esc(b.byName)}</small><span>${esc(b.text)}</span></div></div>` : '',
     ].join('');
   }
 

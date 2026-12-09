@@ -372,6 +372,7 @@ Rules:
 - The page must import the SDK as '/sdk/vibenight.js' and call vn.ready(). Plain JavaScript in index.html is best. No network requests except libraries imported by name as AGENTS.md describes.
 - vibe.yaml must have: title (short and fun), author: ${author}, description: "Wished by ${wishers(w).replace(/"/g, '')}: <a short line about the piece>", kind, enabled: true. Pick a controller that fits, or none for a watch-only piece that reacts to emoji.
 - Keep it fun for a room of friends: original, kind, nothing scary or rude. If the wish asks for something unsuitable, build a gentle, playful take on its spirit instead.
+- Sound: browsers keep audio suspended until someone clicks the projector, and the click lands outside your frame. Create audio up front, start it in vn.onStart, and keep calling resume() about once a second while the AudioContext is suspended. With @strudel/web (import from https://esm.sh/@strudel/web), call initStrudel({ audioContext: new AudioContext() }): plain initStrudel() closes its own context and stays silent.
 - Make it look great on a projector straight away, even with nobody playing, and make reactions or input visibly change something.
 - Work fast: aim for a polished small piece, not a big one. When done, reply with one line naming the piece.`;
 }

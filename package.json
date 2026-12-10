@@ -11,7 +11,8 @@
     "new": "node engine/tools/new-piece.js",
     "check": "node engine/tools/check.js",
     "test": "node --test \"engine/test/*.test.js\"",
-    "try": "node engine/tools/try.js"
+    "try": "node engine/tools/try.js",
+    "party:secure": "node engine/tools/party-tunnel.js"
   },
   "engines": {
     "node": ">=20"

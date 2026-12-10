@@ -219,11 +219,12 @@
       if (!store.name) { store.name = name; localStorage.setItem('vn.name', name); }
       const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
       ws.onopen = () => {
-        ws.send(JSON.stringify({ t: 'hello', role: 'phone', id: store.id, name: store.name }));
+        ws.send(JSON.stringify({ t: 'hello', role: 'phone', id: store.id, name: store.name, code: localStorage.getItem('vn.c') ?? '' }));
         setTimeout(() => ws.send(JSON.stringify({ t: 'wish', text, base: target })), 200);
       };
       ws.onmessage = ev => {
         const m = JSON.parse(ev.data);
+        if (m.t === 'needCode') { note('🔒 Scan the QR code on the big screen first, then come back here.'); return; }
         if (m.t !== 'toast') return;
         note(m.text);
         ws.close();

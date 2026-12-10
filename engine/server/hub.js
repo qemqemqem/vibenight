@@ -13,6 +13,7 @@
 // forge (opt-in)  : phone wish / wishVote, admin forge { a, id }; server → all forge { forge } (see forge.js)
 import { WebSocketServer } from 'ws';
 import { SETTINGS } from './settings.js';
+import { netOf, sameCode } from './access-guard.js';
 
 // The emoji a phone can send. The last three are also its rating of the piece
 // (Love / Like / Meh): they float and reach the piece like the rest.
@@ -66,11 +67,12 @@ export class Hub {
         return;
       }
     }
-    this.wss.handleUpgrade(req, socket, head, ws => this.onConnection(ws));
+    const net = netOf(req);
+    this.wss.handleUpgrade(req, socket, head, ws => this.onConnection(ws, net));
   }
 
-  onConnection(ws) {
-    const c = { ws, role: null, phoneId: null, admin: false, hostReady: false, since: Date.now(), msgs: 0, windowStart: Date.now(), alive: true };
+  onConnection(ws, net = { tunneled: false, loopback: true }) {
+    const c = { ws, net, role: null, phoneId: null, admin: false, hostReady: false, since: Date.now(), msgs: 0, windowStart: Date.now(), alive: true };
     this.clients.add(c);
     ws.on('pong', () => { c.alive = true; });
     ws.on('message', raw => {
@@ -194,16 +196,26 @@ export class Hub {
     if (c.role) return;
     const key = this.config.adminKey;
     if (m.role === 'host') {
+      // The projector never runs through a tunnel: it shows the party code.
+      if (c.net.tunneled) { c.ws.close(); return; }
       // Anyone may open the projector page and watch; the admin key adds the host controls.
       c.role = 'host';
-      c.admin = !!key && m.key === key;
+      c.admin = !!key && sameCode(m.key, key);
       c.voterId = `host:${++this.hostSeq}`;   // can't clash with phone ids (no colons there)
     } else {
       const id = typeof m.id === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(m.id) ? m.id : null;
       if (!id) { c.ws.close(); return; }
+      // a party code keeps strangers who find the link out: the projector's QR code carries it
+      const code = this.config.partyCode;
+      if (code && !c.net.loopback && !sameCode(m.code, code)) {
+        this.send(c, { t: 'needCode' });
+        c.ws.close();
+        return;
+      }
       c.role = 'phone';
       c.phoneId = id;
-      c.admin = !!key && m.key === key;
+      // host controls only on this machine or the local wifi, never through a tunnel
+      c.admin = !!key && !c.net.tunneled && sameCode(m.key, key);
       this.director.phoneConnected(id, { name: m.name, github: m.github });
     }
     this.send(c, {

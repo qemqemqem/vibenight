@@ -17,6 +17,7 @@ import { Director } from './director.js';
 import { Hub } from './hub.js';
 import { Forge } from './forge.js';
 import { lineageGraph } from './lineage.js';
+import { netOf } from './access-guard.js';
 import { Stats } from './stats.js';
 import { scanLibrary } from './library.js';
 import { serveFile, streamFile } from './static.js';
@@ -93,7 +94,7 @@ export function createVibeServer(opts = {}) {
   });
 
   const publicInfo = () => ({
-    joinUrl: config.publicUrl ?? `http://${lanAddress()}:${mainServer.address()?.port ?? config.port}/`,
+    joinUrl: (config.publicUrl ?? `http://${lanAddress()}:${mainServer.address()?.port ?? config.port}/`) + (config.partyCode ? `?c=${encodeURIComponent(config.partyCode)}` : ''),
     piecesOrigin: config.piecesOrigin,
     piecesPort: piecesServer.address()?.port ?? config.piecesPort,
     repoUrl,
@@ -154,6 +155,11 @@ export function createVibeServer(opts = {}) {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
     const sec = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+    // through a tunnel, guests get the phone page and the story page, nothing for the host
+    if (netOf(req).tunneled && (['/host', '/host.html', '/dev', '/dev.html'].includes(p) || p.startsWith('/api/settings') || p === '/api/play' || p === '/api/piece-log')) {
+      res.writeHead(403, { 'Content-Type': 'text/plain', ...sec });
+      return res.end('This page is only available on the host computer.');
+    }
     if (p === '/api/state') return json(res, director.publicState());
     if (p === '/api/library') return json(res, director.librarySummary());
     if (p === '/api/lineage') return json(res, { ...lineageGraph(config.libraryDir, director.librarySummary(), forge?.warmth), piecesOrigin: publicInfo().piecesOrigin, piecesPort: publicInfo().piecesPort, playing: director.play?.slug ?? null, growing: forge ? (forge.publicView().builds ?? []).map(b => ({ text: b.text, byName: b.byName, base: b.remix ? forge.wishes.find(w => w.id === b.id)?.baseSlug ?? null : null, stage: b.stage })) : [] });
@@ -171,6 +177,8 @@ export function createVibeServer(opts = {}) {
     }
     if (p === '/qr.svg') {
       const text = (url.searchParams.get('u') ?? '').slice(0, 400);
+      // the default QR code carries the party code: only for the projector, never through a tunnel
+      if (!text && netOf(req).tunneled) { res.writeHead(403); return res.end(); }
       const svg = await QRCode.toString(text || publicInfo().joinUrl, { type: 'svg', margin: 1, color: { dark: '#000000', light: '#ffffff' } });
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache' });
       return res.end(svg);
@@ -275,7 +283,7 @@ export function createVibeServer(opts = {}) {
       phone: publicInfo().joinUrl,
       host: `${local}/host?key=${config.adminKey}`,
       dev: `${local}/dev?key=${config.adminKey}`,
-      admin: `${publicInfo().joinUrl}?key=${config.adminKey}`,
+      admin: `${publicInfo().joinUrl}${config.partyCode ? '&' : '?'}key=${config.adminKey}`,
       pieces: `http://localhost:${piecesServer.address().port}/`,
       port,
       piecesPort: piecesServer.address().port,

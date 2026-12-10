@@ -65,6 +65,7 @@ const server = createVibeServer({
   port: Number(env.PORT ?? 7070),
   piecesPort: Number(env.PIECES_PORT ?? 7071),
   publicUrl: env.PUBLIC_URL ?? null,
+  partyCode: env.PARTY_CODE || null,   // phones must carry it (the projector's QR code does); see access-guard.js
   piecesOrigin: env.PIECES_ORIGIN ?? null,
   repoUrl: env.REPO_URL,   // GitHub repo for the edit-access and contribute links; default: this checkout's origin
   libraryDir,

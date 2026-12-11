@@ -40,7 +40,19 @@ function layers() {
   if (S.pad) L.push({ key: 'pad', code: `n("<[0,2,4] [3,5,7]>")${sc(3)}.s("sawtooth").attack(.8).release(1.5).lpf(800).gain(.2)` });
   return L;
 }
+// ---------- the muse: Claude (on the server) rewrites the spellsong from a guest's words ----------
+let song = null;      // the muse's current spellsong (Strudel code), once it has written one
+let writing = null;   // { name, words } while a request is with the muse
+function songParts(code) {
+  const lines = code.split('\n').map(l => l.trimEnd()).filter(l => l.trim());
+  const cpsLine = lines.find(l => /^setcps\(/.test(l.trim()));
+  return { cpsLine, body: lines.filter(l => l !== cpsLine).join('\n') };
+}
 function displayLines() {
+  if (song) {
+    const said = writing ? `// ✧ singing "${writing.words}" for ${writing.name}…` : heard.length ? `// "${heard.at(-1).words}" · ${heard.at(-1).name}` : '// whisper a wish from your phone';
+    return [{ key: 'words', text: said }, ...song.split('\n').filter(l => l.trim()).map(text => ({ key: null, text }))];
+  }
   const said = heard.length ? heard.slice(-2).map(h => `"${h.words}" · ${h.name}`).join('   ') : 'whisper a wish from your phone';
   return [
     { key: 'words', text: `// ${said}` },
@@ -172,6 +184,11 @@ const visCb = key => (...args) => {
 window.__vnNote = visCb;
 
 function execCode() {
+  if (song) {
+    const { cpsLine, body } = songParts(song);
+    // the semicolon matters: without it `setcps(.4)\n(body)` reads as one call, setcps(.4)(body)
+    return (cpsLine ? cpsLine.replace(/;?\s*$/, ';') + '\n' : '') + `(${body}).onTrigger(__vnNote('mel'), false)`;
+  }
   const body = `stack(${layers().map(l => `(${l.code}).onTrigger(__vnNote('${l.key}'), false)`).join(',\n')})`;
   return (typeof globalThis.setcps === 'function' ? `setcps(${S.cps});\n` : '') + body;
 }
@@ -180,11 +197,42 @@ function queueEval() {
   evalTimer = setTimeout(run, 120);
 }
 async function run() {
-  if (!strudel || !playing) return;
+  if (!strudel || !playing) return true;
   try {
-    if (typeof globalThis.setcps !== 'function') strudel.repl?.setCps?.(S.cps);
+    if (!song && typeof globalThis.setcps !== 'function') strudel.repl?.setCps?.(S.cps);
     await strudel.evaluate(execCode());
-  } catch (e) { console.warn('strudel eval', e); }
+    return true;
+  } catch (e) { console.warn('strudel eval', e); return false; }
+}
+
+// Ask the muse to rewrite the spellsong from the guest's words. If it can't answer
+// (busy, cooldown, no muse on this server), the word list nudges the music instead.
+async function compose(text, name, playerId) {
+  const words = String(text).replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!words) return;
+  if (writing) { vn.toPhone(playerId, { text: '🧚 The glade is still singing the last wish: try again in a moment' }); return; }
+  writing = { words, name };
+  lineFlash.words = { t: 3, tag: `${name}: the glade is listening…` };
+  vn.toPhone(playerId, { text: '🧚 The glade is listening…' });
+  const current = song ?? `setcps(${num(S.cps)})\nstack(\n  ${layers().map(l => l.code).join(',\n  ')}\n)`;
+  const r = await vn.muse({ request: `a whimsical moonlit fairy-glade song: ${words}`, current, by: name });
+  writing = null;
+  if (r.code) {
+    const before = song;
+    song = r.code;
+    if (await run()) {
+      heard.push({ words, name, label: 'sung into the spellsong' });
+      if (heard.length > 20) heard.shift();
+      lineFlash.words = { t: 2, tag: `${name}: the spellsong now sings "${words}"` };
+      vn.toPhone(playerId, { text: `🧚 The spellsong now sings "${words}"` });
+      return;
+    }
+    song = before;   // it didn't play: keep the last good song
+  } else console.warn('muse:', r.error);
+  if (r.error === 'cooldown') { vn.toPhone(playerId, { text: '🧚 Give the glade a few seconds, then wish again' }); return; }
+  if (song) { vn.toPhone(playerId, { text: "🧚 That wish didn't take: the spellsong stays" }); return; }
+  const res = hear(words, name);
+  if (res) vn.toPhone(playerId, { text: `🧚 ${res.label}` });
 }
 
 async function loadStrudel() {
@@ -306,13 +354,13 @@ vn.onReact((emoji, name, player) => {
 // words from phones (controller.html sends { words })
 vn.onInput((p, input) => {
   if (input.type !== 'custom' || typeof input.data?.words !== 'string') return;
-  const res = hear(input.data.words, p.name);
-  if (!res) return;
+  const words = input.data.words.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!words) return;
   const f = fae.get(p.id) || addFae(p.id, p.color || '#ffd1f0', p.name);
   f.swoop = 1;
-  spellWord(res.words, f);
+  spellWord(words.toLowerCase(), f);
   burst(f.x * c.width, f.y * c.height, 30, 290);
-  vn.toPhone(p.id, { text: `🧚 ${res.label}` });
+  compose(words, p.name || 'someone', p.id);
 });
 
 // fallback sequencer so the glade dances even before (or without) sound

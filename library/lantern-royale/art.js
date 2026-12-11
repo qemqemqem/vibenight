@@ -317,3 +317,15 @@ export function lanternPos(L, r) {
   const side = L.fx >= 0 ? 1 : -1;
   return [L.x + side * r * 0.95, L.y - r * 0.05];
 }
+
+// ---------------------------------------------------------------- shared layout
+
+const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+export const PROP_CELL = 230;
+/** The prop (if any) in grid cell (i, j): the same everywhere, so phones and projectors agree. */
+export function propAt(PROPS, i, j) {
+  const h = hash(i, j);
+  if (h < 0.55) return null;
+  const k = h < 0.7 ? 3 + ((h * 97) | 0) % 3 : ((h * 131) | 0) % 3; // rocks and stumps, or glowing mushrooms
+  return { s: PROPS[k], x: (i + 0.2 + hash(j, i) * 0.6) * PROP_CELL, y: (j + 0.2 + hash(i + 7, j) * 0.6) * PROP_CELL };
+}

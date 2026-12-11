@@ -5,7 +5,7 @@
 // The big screen follows one lantern at a time and pans between players.
 import vn from '/sdk/vibenight.js';
 import { BUGS, UPGRADES, UP } from './data.js';
-import { glow, solidGlow, bugSprites, groundTile, propSprites, drawBearer, lanternPos } from './art.js';
+import { glow, solidGlow, bugSprites, groundTile, propSprites, drawBearer, lanternPos, propAt as propIn, PROP_CELL } from './art.js';
 
 const cv = vn.canvas();
 const TAU = Math.PI * 2;
@@ -22,7 +22,7 @@ const CPU_NAMES = ['Wick', 'Ember', 'Cinder', 'Gloam', 'Flicker', 'Tallow'];
 const BOLT_CD = 1.4, BOLT_SPEED = 520; // the ember bolt: seeks the nearest rival lantern, passes through bugs; outrun it
 const SPARK_SPEED = 440, BLADE_R = 50, LR = 15;
 const AUTO_PICK = 12;     // seconds before a human's level-up picks itself
-const MAX_BUGS = 320, MAX_MOTES = 420, MAX_PARTS = 1400, PROP_CELL = 230;
+const MAX_BUGS = 320, MAX_MOTES = 420, MAX_PARTS = 1400;
 const SHADE_EVERY = 38;   // an elite Shade rises this often
 
 // The circle: [hold s, shrink s, new radius as a fraction of the current one, damage per second outside]
@@ -41,6 +41,7 @@ let lanterns = [];
 const byId = new Map();
 let bugs = [], sparks = [], motes = [], rings = [], feed = [], puddles = [], globs = [], comets = [], zaps = [];
 const parts = [], nums = [], flies = [];
+let uidN = 0, frameT = 0;
 let zone, spawnAcc = 0, pickSeq = 0, phoneT = 0, busyT = 0, banner = null, nextShade = 30;
 const cam = { x: 0, y: 0, z: 1, spot: null, spotT: 99, shake: 0 };
 const snd = {};
@@ -162,7 +163,7 @@ function pickType() {
 
 function spawnBug(type, x, y) {
   const T = BUGS[type], hp = T.hp * (1 + gt / 80);
-  const e = { T, id: type, x, y, r: T.r, hp, max: hp, kx: 0, ky: 0, flash: 0, cd: 0, seed: rnd(TAU), dead: false, ang: rnd(TAU), st: 0, tm: rnd(0.5, 2), dx: 0, dy: 0, slow: 0, burnT: 0 };
+  const e = { uid: ++uidN, T, id: type, x, y, r: T.r, hp, max: hp, kx: 0, ky: 0, flash: 0, cd: 0, seed: rnd(TAU), dead: false, ang: rnd(TAU), st: 0, tm: rnd(0.5, 2), dx: 0, dy: 0, slow: 0, burnT: 0 };
   bugs.push(e);
   return e;
 }
@@ -439,7 +440,7 @@ function hurt(L, amt, src, how = '') {
     if (src.vamp) src.hp = Math.min(src.max, src.hp + amt * src.vamp);
     num(L.x + rnd(-8, 8), L.y - LR * 1.6, Math.max(1, Math.round(amt)), '#ff5d6e', 1);
   }
-  L.hp -= amt; L.flash = 0.12;
+  L.hp -= amt; if (how !== 'zone') L.flash = 0.12; // the dark burns steadily: no hit flash every frame
   if (L.hp > 0) return;
   if (L.phoenix && !L.phoenixUsed) { // rise from the ashes
     L.phoenixUsed = true; L.hp = L.max / 2; L.inv = 2.5;
@@ -903,7 +904,42 @@ function phoneFor(p) {
   };
 }
 
+// ---- what each phone draws: everything near its lantern (or, once snuffed, near the lantern on the big screen)
+const BUG_IDS = Object.keys(BUGS);
+const VIEW_R = 720;
+function snapshot(L, me) {
+  const cx = L ? L.x : zone.x, cy = L ? L.y : zone.y, near = (x, y, m = 0) => Math.abs(x - cx) < VIEW_R + m && Math.abs(y - cy) < VIEW_R + m;
+  const K = [], ci = c => { let i = K.indexOf(c); if (i < 0) { i = K.length; K.push(c); } return i; };
+  const r = Math.round;
+  return {
+    f: 1, me: me ? 1 : 0, c: [r(cx), r(cy)], spd: L ? r(L.spd) : 0, A: r(arenaR),
+    Z: [r(zone.x), r(zone.y), r(zone.r), r(zone.tx), r(zone.ty), r(zone.tr)],
+    // every lantern, near or far: far ones become arrows at the edge of the phone
+    L: lanterns.filter(o => o.alive).map(o => [r(o.x), r(o.y), ci(o.color), r(o.hp / o.max * 20), o.fx >= 0 ? 1 : -1, Math.hypot(o.mx, o.my) > 0.1 ? 1 : 0, o.flash > 0 ? 1 : 0, o.name.slice(0, 16), o === L && me ? 1 : 0, o.wardUp ? 1 : 0, o.blades, r(o.bladeA * 100) / 100, o.lv]),
+    B: bugs.filter(e => !e.dead && near(e.x, e.y, 40)).map(e => [e.uid, BUG_IDS.indexOf(e.id), r(e.x), r(e.y), r(e.ang * 100) / 100, e.flash > 0 || (e.T.ai === 'bomb' && e.st === 1) || (e.T.ai === 'lunge' && e.st === 1) ? 1 : 0, e.T.ai === 'elite' || e.r >= 13 ? r(e.hp / e.max * 20) : -1]),
+    S: sparks.filter(s => near(s.x, s.y)).map(s => [r(s.x), r(s.y), r(s.vx), r(s.vy), ci(s.owner.color), s.bolt ? 1 : 0, r((s.size ?? 1) * 10)]),
+    M: motes.filter(m => near(m.x, m.y)).slice(0, 150).map(m => [r(m.x), r(m.y), m.kind === 'heal' ? 1 : m.kind === 'chest' ? 2 : 0]),
+    G: globs.filter(g => near(g.x, g.y)).map(g => [r(g.x), r(g.y)]),
+    P: puddles.filter(p => near(p.x, p.y)).map(p => [r(p.x), r(p.y), r(p.r)]),
+    C: comets.filter(c => near(c.x, c.y)).map(c => [r(c.x), r(c.y), r(c.t * 100) / 100, r(c.r)]),
+    F: lanterns.flatMap(o => o.alive ? o.fam.filter(f => near(f.x, f.y)).map(f => [r(f.x), r(f.y)]) : []),
+    X: zaps.map(z => z.pts.map(([x, y]) => [r(x), r(y)])),
+    K,
+  };
+}
+
+function sendFrames(dt) {
+  if ((frameT -= dt) > 0) return;
+  frameT = 1 / 12;
+  const spot = byId.get(cam.spot) ?? aliveList()[0];
+  for (const p of vn.players) {
+    const L = byId.get(p.id), me = mode === 'play' && L?.alive;
+    vn.toPhone(p.id, snapshot(me ? L : spot, me));
+  }
+}
+
 function updatePhones(dt) {
+  sendFrames(dt);
   if ((phoneT -= dt) > 0) return;
   phoneT = 0.2;
   for (const p of vn.players) vn.phoneState(p.id, phoneFor(p));
@@ -912,14 +948,8 @@ function updatePhones(dt) {
 // ---------------------------------------------------------------- render
 
 const font = (px, w = 800) => `${w} ${Math.round(px)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
 
-function propAt(i, j) {
-  const h = hash(i, j);
-  if (h < 0.55) return null;
-  const k = h < 0.7 ? 3 + ((h * 97) | 0) % 3 : ((h * 131) | 0) % 3; // rocks and stumps, or glowing mushrooms
-  return { s: PROPS[k], x: (i + 0.2 + hash(j, i) * 0.6) * PROP_CELL, y: (j + 0.2 + hash(i + 7, j) * 0.6) * PROP_CELL };
-}
+const propAt = (i, j) => propIn(PROPS, i, j);
 
 function glowAt(ctx, x, y, R, color, a = 1) {
   ctx.globalAlpha = a;

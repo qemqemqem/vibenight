@@ -8,9 +8,9 @@ globalThis.setInterval = (f, ms) => { const t = realSetInterval(f, ms); t.unref?
 // Load the SDK's press logic in a tiny fake browser (a fresh module each time;
 // not keyed on Math.random, which the SDK itself seeds).
 let loads = 0;
-async function loadSdk() {
+async function loadSdk(win = {}) {
   const listeners = {};
-  globalThis.window = { parent: null, location: { search: '' }, addEventListener: (t, f) => { (listeners[t] ??= []).push(f); }, postMessage() {} };
+  globalThis.window = { parent: null, location: { search: '' }, addEventListener: (t, f) => { (listeners[t] ??= []).push(f); }, postMessage() {}, ...win };
   window.parent = { postMessage() {} };   // "in the engine"
   globalThis.location = { search: '?play=1&seed=7' };
   globalThis.document = { title: 't' };
@@ -36,4 +36,25 @@ test('vn.presses: a diagonal run is not an up press; a real up flick is', async 
 test('vn.random is the same sequence for the same play seed', async () => {
   const a = (await loadSdk()).vn, b = (await loadSdk()).vn;
   assert.deepEqual([a.random(), a.random(), a.random()], [b.random(), b.random(), b.random()]);
+});
+
+test('mute: a piece calling resume() while muted stays silent; unmute resumes', async () => {
+  class FakeAC {
+    state = 'running';
+    addEventListener() {}
+    suspend() { this.state = 'suspended'; return Promise.resolve(); }
+    resume() { this.state = 'running'; return Promise.resolve(); }
+  }
+  globalThis.AudioContext = FakeAC;
+  try {
+    const { send } = await loadSdk({ AudioContext: FakeAC });
+    document.querySelectorAll = () => [];
+    const ac = new window.AudioContext();
+    send({ t: 'init', phase: 'playing', players: [], info: {}, muted: true });
+    assert.equal(ac.state, 'suspended');
+    await ac.resume();                     // e.g. Strudel's "start on first click" loop
+    assert.equal(ac.state, 'suspended', 'resume() is a no-op while muted');
+    send({ t: 'mute', on: false });
+    assert.equal(ac.state, 'running');
+  } finally { delete globalThis.AudioContext; }
 });

@@ -1,0 +1,29 @@
+title: Card Chuckers
+author: qemqemqem
+description: A trading card game where the only move is throwing the cards. Flick baseball, bowling, curling and dragon cards at monsters, then knock over the Grand Collector together.
+kind: game
+editors: anyone
+
+ends: self
+seconds: 200
+
+controller: controller.html
+players:
+  min: 1
+  max: 16
+  join: anytime
+
+intro:
+  style: overlay
+  seconds: 10
+  hint: Flick a card up off your phone. Aim with the angle, power with the speed. Stats do nothing.
+
+reactions:
+  hint: Cheer on the chuckers
+
+tags: [cards, co-op, boss, flick, party]
+notes: >
+  Co-op. Each throw is a random parody card (a seed picked on the phone, so every projector draws
+  the same one). About 30 s of monster waves, then the Grand Collector rises from the mat in a
+  grading slab; knock it over before your binder is trampled or time runs out. Holo cards pierce.
+  With nobody joined, ghost collectors throw cards as an attract mode. Late joiners just start throwing.

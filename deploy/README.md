@@ -90,6 +90,37 @@ Pieces are code from the party, merged automatically, so treat them as untrusted
 
 **Logs:** `journalctl -u vibenight -f` (and `-u caddy`).
 
+## The transcription page (optional)
+
+`https://vibenight.limitcycle.ai/transcription?key=<admin key>` is for the host
+only. Space turns it on: the screen goes red and the mic streams through the
+server to Deepgram, which transcribes it live. Lines go on screen and into
+`.data/transcripts/<time>.md`. It turns itself off after 90 s, with a big
+10-second countdown first; Space during the countdown gives you another 90 s.
+
+When a session ends, the transcript goes to a headless Claude Code (Opus 5.5)
+running in its own clone, `.data/scribe/repo`. It works out which changes were
+asked for, and its subagents open a PR for each one: library PRs that pass CI
+merge themselves, and engine PRs wait for a maintainer. The page lists each run
+and its PR links (logs: `.data/scribe/logs/`).
+
+Its keys go in `/etc/vibenight/transcribe.env` (root-only, loaded by the
+drop-in `/etc/systemd/system/vibenight.service.d/transcribe.conf`):
+
+```
+DEEPGRAM_API_KEY=…        # live transcription
+SCRIBE_GITHUB_TOKEN=…     # fine-grained token: qemqemqem/vibenight only, Contents + Pull requests read/write
+```
+
+Restart with `systemctl restart vibenight` after changing them. The server
+removes both from its environment at startup, so forge builders never see them.
+The agent also uses the forge's `ANTHROPIC_API_KEY` and Claude Code, and needs
+`gh` (installed by setup.sh). Without the token, transcripts are still saved,
+but no agent runs.
+
+This puts a GitHub token on the box, the one exception to "no tokens" above.
+It can only push branches and open PRs on this repo, and `main` stays protected.
+
 ## Taking it down
 
 - Copy `.data/stats.json` and `.data/settings.json` off the server if you want the ratings.

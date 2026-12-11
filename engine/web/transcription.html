@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vibenight · transcription</title>
+<style>
+  :root { --bg: #0b0b0d; --fg: #e8e6e3; --dim: #77736e; --red: #c8141e; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 18px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: grid; grid-template-rows: auto 1fr auto; overflow: hidden;
+    transition: background-color .25s;
+    user-select: none; -webkit-user-select: none;
+  }
+  body.on { background: var(--red); }
+  body.on.warn { animation: pulse 1s steps(2) infinite; }
+  @keyframes pulse { 50% { background: #8f0d14; } }
+
+  header { padding: 4vh 5vw 0; display: flex; align-items: baseline; gap: 2rem; }
+  #label {
+    margin: 0; font-weight: 900; letter-spacing: .04em;
+    font-size: clamp(2rem, 6vw, 6rem); line-height: 1;
+    color: #2a2a2e; transition: color .25s;
+  }
+  body.on #label { color: #fff; }
+  #clock { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 1.4rem; }
+  body.on #clock { color: #ffd9db; }
+
+  main { overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 2vh 5vw; }
+  #lines { font-size: clamp(1.2rem, 2.6vw, 2.4rem); line-height: 1.3; }
+  #lines p { margin: .2em 0; }
+  #lines .interim { opacity: .55; }
+  body:not(.on) #lines { color: var(--dim); }
+
+  #hint { padding: 0 5vw 1vh; color: var(--dim); font-size: 1.1rem; }
+  body.on #hint { color: #ffd9db; }
+  kbd { border: 1px solid currentColor; border-radius: 4px; padding: 0 .4em; font: inherit; font-size: .9em; }
+
+  #agent { padding: 1vh 5vw 3vh; max-height: 34vh; overflow-y: auto; border-top: 1px solid #1d1d21; font-size: .95rem; }
+  body.on #agent { display: none; }
+  #agent h2 { font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: .6em 0; font-weight: 600; }
+  .run { display: grid; grid-template-columns: 6.5rem 1fr; gap: .2rem 1rem; padding: .5em 0; border-bottom: 1px solid #17171a; }
+  .chip { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  .chip.running, .chip.queued { color: #f0b429; }
+  .chip.done { color: #3ecf8e; }
+  .chip.failed { color: #ff6b6b; }
+  .run .what { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run a { color: #8ab4ff; margin-right: 1em; }
+  .run .said { color: #5d5a56; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  #countdown {
+    position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none;
+  }
+  body.warn #countdown { display: grid; }
+  #countdown b { display: block; font-size: min(55vh, 45vw); line-height: .9; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
+  #countdown span { display: block; font-size: clamp(1.2rem, 3vw, 2.6rem); color: #fff; font-weight: 700; }
+  body.warn main, body.warn header { opacity: .25; }
+
+  #msg { position: fixed; top: 1rem; right: 1rem; max-width: 40vw; padding: .6em 1em; border-radius: 8px; background: #26262b; color: var(--fg); display: none; }
+  #msg.show { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="label">NOT TRANSCRIBING</h1>
+  <div id="clock"></div>
+</header>
+<main><div id="lines"></div></main>
+<div id="hint">Press <kbd>Space</kbd> (or tap) to start transcribing. It turns itself off after 90 s.</div>
+<section id="agent"></section>
+<div id="countdown"><div><b id="count">10</b><span>Stopping soon: press SPACE to keep going</span></div></div>
+<div id="msg"></div>
+
+<script type="module">
+const SESSION_S = 90;   // auto-off after this long…
+const WARN_S = 10;      // …with a big countdown for the last 10 s; Space during it re-ups
+
+const params = new URLSearchParams(location.search);
+const key = params.get('key') || localStorage.getItem('vn-scribe-key') || '';
+if (params.get('key')) {
+  localStorage.setItem('vn-scribe-key', key);
+  history.replaceState(null, '', location.pathname);   // keep the key out of the address bar
+}
+
+const $ = id => document.getElementById(id);
+const body = document.body;
+let state = 'off';        // off | starting | on | saving
+let ws = null, stream = null, recorder = null;
+let deadline = 0;
+let finals = [], interim = '';
+
+function flash(text, ms = 5000) {
+  $('msg').textContent = text;
+  $('msg').classList.add('show');
+  clearTimeout(flash.t);
+  flash.t = setTimeout(() => $('msg').classList.remove('show'), ms);
+}
+
+function render() {
+  const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  $('lines').innerHTML = finals.slice(-12).map(t => `<p>${esc(t)}</p>`).join('') + (interim ? `<p class="interim">${esc(interim)}</p>` : '');
+}
+
+function setState(s) {
+  state = s;
+  body.classList.toggle('on', s === 'on' || s === 'starting');
+  if (s !== 'on') body.classList.remove('warn');
+  $('label').textContent = { off: 'NOT TRANSCRIBING', starting: 'TRANSCRIBING', on: 'TRANSCRIBING', saving: 'SAVING…' }[s];
+  $('hint').innerHTML = s === 'off'
+    ? 'Press <kbd>Space</kbd> (or tap) to start transcribing. It turns itself off after 90 s.'
+    : s === 'saving' ? 'Saving the transcript and handing it to the agent…'
+    : 'Press <kbd>Space</kbd> (or tap) to stop.';
+  if (s === 'off') $('clock').textContent = '';
+}
+
+async function start() {
+  if (!key) return flash('This page needs the admin key: open /transcription?key=…', 8000);
+  setState('starting');
+  finals = []; interim = ''; render();
+  deadline = performance.now() + SESSION_S * 1000;
+  try {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}/ws/transcribe?key=${encodeURIComponent(key)}`);
+    ws.onmessage = e => onServer(JSON.parse(e.data));
+    ws.onclose = () => { if (state !== 'off') { cleanup(); setState('off'); } };
+    const [s] = await Promise.all([
+      navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }),
+      new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = () => fail(new Error("couldn't reach the server (is the key right?)")); }),
+    ]);
+    stream = s;
+    if (state !== 'starting') return cleanup();   // stopped while the mic prompt was up
+    const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+    recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+    recorder.ondataavailable = e => { if (e.data.size && ws?.readyState === WebSocket.OPEN) ws.send(e.data); };
+    recorder.onstop = () => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'stop' })); };
+    recorder.start(250);
+    setState('on');
+  } catch (e) {
+    flash(`Couldn't start: ${e.message}`, 8000);
+    cleanup();
+    setState('off');
+  }
+}
+
+function stop() {
+  if (state !== 'on' && state !== 'starting') return;
+  setState('saving');
+  if (recorder && recorder.state !== 'inactive') recorder.stop();   // its onstop tells the server to flush
+  else if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'stop' }));
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null;
+  setTimeout(() => { if (state === 'saving') { cleanup(); setState('off'); } }, 10_000);
+}
+
+function cleanup() {
+  try { if (recorder && recorder.state !== 'inactive') recorder.stop(); } catch { /* already stopped */ }
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null; recorder = null;
+  if (ws && ws.readyState <= WebSocket.OPEN) ws.close();
+  ws = null;
+}
+
+function onServer(m) {
+  if (m.t === 'interim') { interim = m.text; render(); }
+  else if (m.t === 'final') { finals.push(m.text); interim = ''; render(); }
+  else if (m.t === 'error') flash(m.text, 8000);
+  else if (m.t === 'saved') {
+    interim = ''; render();
+    flash(m.lines ? `Saved ${m.lines} lines to ${m.file}${m.run ? ' · sent to the agent' : ''}` : 'Nothing was heard, so nothing was sent.');
+    cleanup();
+    setState('off');
+    poll();
+  }
+}
+
+function toggle() {
+  if (state === 'off') start();
+  else if (state === 'on' && body.classList.contains('warn')) deadline = performance.now() + SESSION_S * 1000;   // re-up
+  else if (state === 'on' || state === 'starting') stop();
+}
+addEventListener('keydown', e => {
+  if (e.code !== 'Space') return;
+  e.preventDefault();
+  if (!e.repeat) toggle();
+});
+addEventListener('pointerdown', e => { if (!e.target.closest('a, #agent')) toggle(); });
+
+function tick() {
+  if (state === 'on') {
+    const left = Math.max(0, (deadline - performance.now()) / 1000);
+    $('clock').textContent = `${Math.floor(left / 60)}:${String(Math.ceil(left) % 60).padStart(2, '0')}`;
+    body.classList.toggle('warn', left <= WARN_S);
+    $('count').textContent = Math.ceil(left);
+    if (left <= 0) stop();
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// The agent's runs: what it's doing and the PRs it opened.
+async function poll() {
+  if (!key) return;
+  try {
+    const r = await fetch(`/api/scribe?key=${encodeURIComponent(key)}`);
+    if (!r.ok) { $('agent').innerHTML = '<h2>Agent</h2><p class="what">The admin key was refused.</p>'; return; }
+    const s = await r.json();
+    const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const warn = !s.deepgram ? '<p class="what">⚠️ No DEEPGRAM_API_KEY on the server: transcription will fail.</p>'
+      : !s.agent ? '<p class="what">⚠️ No SCRIBE_GITHUB_TOKEN on the server: transcripts are saved, but no agent runs.</p>' : '';
+    const runs = s.agent?.runs ?? [];
+    $('agent').innerHTML = `<h2>Agent</h2>${warn}` + (runs.length ? runs.map(run => `
+      <div class="run">
+        <span class="chip ${esc(run.status)}">${esc(run.status)}</span>
+        <span class="what">${esc(run.id)} · ${esc(run.status === 'failed' ? run.error : run.status === 'done' ? run.summary.split('\n')[0] : run.activity || 'waiting')}</span>
+        <span></span>
+        <span>${run.prs.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">PR #${esc(u.split('/').pop())}</a>`).join('')}<span class="said">“${esc(run.transcript.replace(/\s+/g, ' ').slice(0, 160))}”</span></span>
+      </div>`).join('') : '<p class="what">No runs yet. Say what you want built, then stop.</p>');
+  } catch { /* offline for a moment */ }
+}
+poll();
+setInterval(poll, 4000);
+</script>
+</body>
+</html>

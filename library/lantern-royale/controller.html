@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Lantern Royale controller</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    body { background: radial-gradient(120% 70% at 50% 0%, #1d1838 0%, #090914 65%, #05050b 100%); }
+    #top { padding: 0.5em 0.8em 0.4em; border-bottom: 2px solid color-mix(in srgb, var(--me) 50%, transparent); }
+    #row1 { display: flex; align-items: baseline; gap: 0.6em; }
+    #lv { font-weight: 900; font-size: 1.5em; color: var(--me); }
+    #stats { flex: 1; text-align: right; font-size: 0.9em; color: #cfc8ee; white-space: nowrap; }
+    .bar { height: 12px; border-radius: 6px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 5px; position: relative; }
+    .bar > div { height: 100%; transition: width 0.15s; }
+    #hpFill { background: #7dff8a; }
+    #xpFill { background: #9dff9a; opacity: 0.7; }
+    #xpBar { height: 6px; }
+    #hpTxt { position: absolute; inset: 0; font-size: 10px; line-height: 12px; text-align: center; font-weight: 800; color: #071; }
+
+    #mid { flex: 1; position: relative; min-height: 0; }
+    #radar { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #msg { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; padding: 0 1em; pointer-events: none; }
+    #msg b { display: block; font-size: 2em; font-weight: 900; color: #ffd27a; text-shadow: 0 0 20px rgba(255,180,80,0.5); }
+    #msg span { display: block; margin-top: 0.4em; color: #cfc8ee; }
+    #warn { position: absolute; top: 0.4em; left: 0; right: 0; text-align: center; font-weight: 900; color: #ff7ad9; display: none; }
+    #warn.on { display: block; animation: blink 0.6s infinite alternate; }
+    #onAir { position: absolute; top: 0.4em; right: 0.6em; font-size: 0.8em; font-weight: 800; color: #fff; background: #d0344f; border-radius: 0.4em; padding: 0.15em 0.5em; display: none; }
+    #onAir.on { display: block; }
+    @keyframes blink { to { opacity: 0.4; } }
+
+    #cards { position: absolute; inset: 0.5em; display: none; flex-direction: column; gap: 0.5em; justify-content: center; }
+    #cards.on { display: flex; }
+    #cards h3 { margin: 0; text-align: center; font-size: 1em; color: #ffe9a8; text-shadow: 0 2px 6px #000; }
+    .card { border: 3px solid var(--c); border-radius: 0.8em; background: rgba(14,12,30,0.94); padding: 0.55em 0.8em; text-align: left; touch-action: manipulation; }
+    .card b { color: var(--c); font-size: 1.1em; }
+    .card i { float: right; font-style: normal; font-size: 0.8em; color: #aaa; }
+    .card div { font-size: 0.9em; color: #ddd; margin-top: 0.15em; }
+    .card:active { background: var(--c); }
+    .card:active b, .card:active div { color: #000; }
+
+    #ctl { height: 42%; display: flex; border-top: 1px solid rgba(255,255,255,0.08); }
+    #stick { flex: 1.3; position: relative; display: flex; }
+    #stick .pk-stick { flex: 1; }
+    #side { flex: 1; display: flex; align-items: center; justify-content: center; }
+    #dash { width: min(34vw, 30vh); height: min(34vw, 30vh); border-radius: 50%; border: 4px solid var(--me); font-weight: 900; font-size: 1.3em;
+      background: conic-gradient(color-mix(in srgb, var(--me) 45%, #15112a) var(--p, 100%), #15112a 0); box-shadow: 0 6px 0 #070512; }
+    #dash.down { transform: translateY(4px); box-shadow: 0 2px 0 #070512; }
+    #dash.ready { box-shadow: 0 6px 0 #070512, 0 0 22px var(--me); }
+  </style>
+</head>
+<body>
+  <div id="top">
+    <div id="row1"><div id="lv">Lv 1</div><div id="stats">Waiting for the match…</div></div>
+    <div class="bar"><div id="hpFill" style="width:100%"></div><div id="hpTxt"></div></div>
+    <div class="bar" id="xpBar"><div id="xpFill" style="width:0%"></div></div>
+  </div>
+  <div id="mid">
+    <canvas id="radar"></canvas>
+    <div id="warn">⚠ Outside the circle! Get back in</div>
+    <div id="onAir">📺 ON SCREEN</div>
+    <div id="msg"><b>Lantern Royale</b><span>The match starts after the lobby. Watch the big screen!</span></div>
+    <div id="cards"></div>
+  </div>
+  <div id="ctl">
+    <div id="stick"></div>
+    <div id="side"><button id="dash" class="ready">DASH</button></div>
+  </div>
+  <script type="module">
+    // Stick moves (your sparks aim themselves); DASH is pad a / buttons[0].
+    // Level-up cards send { pick, seq }. Keyboard: arrows/WASD, Z/Space dash, 2/3/4 pick a card.
+    import vnc from '/sdk/controller.js';
+    import { padState, joystick, hold, keyboard, playerColor } from '/sdk/padkit.js';
+
+    playerColor();
+    joystick(document.getElementById('stick'), { radius: 60 });
+    keyboard();
+    padState.buttons = [false, false, false, false];
+    hold(document.getElementById('dash'), v => { padState.a = v; padState.buttons[0] = v; });
+
+    const $ = id => document.getElementById(id);
+    let me = '#fff', state = null, shownSeq = -1, hiddenSeq = -1;
+    vnc.onPlayer(p => { me = p.color; });
+
+    function msg(title, text) {
+      $('msg').style.display = title ? 'block' : 'none';
+      if (!title) return;
+      $('msg').innerHTML = '<b></b><span></span>';
+      $('msg').querySelector('b').textContent = title;
+      $('msg').querySelector('span').textContent = text;
+    }
+
+    function cards(s) {
+      const el = $('cards');
+      const show = s.m === 'play' && s.picks?.length && s.seq !== hiddenSeq;
+      el.classList.toggle('on', !!show);
+      if (!show || shownSeq === s.seq) return;
+      shownSeq = s.seq;
+      el.innerHTML = `<h3>⬆ Level up! Pick one${s.pending > 1 ? ` (${s.pending} waiting)` : ''}</h3>`;
+      for (const u of s.picks) {
+        const b = document.createElement('button');
+        b.className = 'card'; b.style.setProperty('--c', u.color);
+        b.innerHTML = '<i></i><b></b><div></div>';
+        b.querySelector('i').textContent = `rank ${u.rank}`;
+        b.querySelector('b').textContent = u.name;
+        b.querySelector('div').textContent = u.desc;
+        b.addEventListener('click', () => { vnc.send({ pick: u.id, seq: s.seq }); vnc.vibrate(25); hiddenSeq = s.seq; el.classList.remove('on'); });
+        el.append(b);
+      }
+    }
+
+    vnc.onState(s => {
+      if (!s || typeof s !== 'object') return;
+      state = s;
+      const play = s.m === 'play';
+      $('warn').classList.toggle('on', play && !!s.out);
+      $('onAir').classList.toggle('on', play && !!s.spot);
+      if (play) {
+        $('lv').textContent = `Lv ${s.lv}`;
+        $('stats').textContent = `${s.kills} KO · 🏮 ${s.alive} left${s.closing ? ' · circle closing!' : s.inT ? ` · circle in ${s.inT}s` : ''}`;
+        const f = Math.max(0, Math.min(1, s.hp / s.max));
+        $('hpFill').style.width = `${f * 100}%`;
+        $('hpFill').style.background = f > 0.5 ? '#7dff8a' : f > 0.25 ? '#ffd23f' : '#ff4f5e';
+        $('hpTxt').textContent = `${s.hp} / ${s.max}`;
+        $('xpFill').style.width = `${s.xp * 100}%`;
+        $('dash').style.setProperty('--p', `${s.dash * 100}%`);
+        $('dash').classList.toggle('ready', s.dash >= 1);
+        msg(null);
+      } else if (s.m === 'dead') {
+        $('stats').textContent = `🏮 ${s.alive} left`;
+        $('hpFill').style.width = '0%'; $('hpTxt').textContent = '';
+        msg(`Snuffed! #${s.place}`, `${s.by ? `${s.by} got you. ` : ''}${s.kills} KO. Watch the big screen: ${s.alive} still burning${s.watch ? `, now showing ${s.watch}` : ''}.`);
+      } else if (s.m === 'over') {
+        msg(s.won ? '🏆 You won!' : `#${s.place} of ${s.total}`, s.won ? `The last lantern burning, with ${s.kills} KO.` : `${s.kills} KO. Next time!`);
+      } else if (s.m === 'wait') {
+        msg('Hang on', 'You will drop in shortly.');
+      } else {
+        msg('Lantern Royale', 'The match starts after the lobby. Watch the big screen!');
+      }
+      cards(s);
+    });
+
+    // radar: you at the centre, the circle, the next circle and nearby rivals
+    const cvs = $('radar'), ctx = cvs.getContext('2d');
+    function draw() {
+      requestAnimationFrame(draw);
+      const r = cvs.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+      if (cvs.width !== Math.round(r.width * dpr) || cvs.height !== Math.round(r.height * dpr)) { cvs.width = Math.round(r.width * dpr); cvs.height = Math.round(r.height * dpr); }
+      const W = cvs.width, H = cvs.height;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+      if (!state || state.m !== 'play') return;
+      const s = state, cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.46, sc = R / 1000;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = 'rgba(58,6,52,0.55)'; ctx.fillRect(0, 0, W, H);
+      const [zx, zy, zr] = s.zone;
+      ctx.fillStyle = '#0e1226';
+      ctx.beginPath(); ctx.arc(cx + zx * sc, cy + zy * sc, Math.max(1, zr * sc), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ff5ccf'; ctx.lineWidth = 3 * dpr; ctx.stroke();
+      if (s.next) {
+        const [nx, ny, nr] = s.next;
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.setLineDash([6 * dpr, 6 * dpr]); ctx.lineWidth = 2 * dpr;
+        ctx.beginPath(); ctx.arc(cx + nx * sc, cy + ny * sc, Math.max(1, nr * sc), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1 * dpr;
+      for (const k of [0.33, 0.66]) { ctx.beginPath(); ctx.arc(cx, cy, R * k, 0, Math.PI * 2); ctx.stroke(); }
+      for (const [fx, fy, col] of s.foes) {
+        let x = fx * sc, y = fy * sc; const d = Math.hypot(x, y);
+        if (d > R - 8 * dpr) { x *= (R - 8 * dpr) / d; y *= (R - 8 * dpr) / d; }
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx + x, cy + y, 7 * dpr, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 2 * dpr; ctx.stroke();
+      }
+      ctx.restore();
+      if (s.out) { // arrow toward the circle's centre
+        const a = Math.atan2(zy, zx);
+        ctx.fillStyle = '#ff7ad9';
+        ctx.save(); ctx.translate(cx + Math.cos(a) * 40 * dpr, cy + Math.sin(a) * 40 * dpr); ctx.rotate(a);
+        ctx.beginPath(); ctx.moveTo(18 * dpr, 0); ctx.lineTo(-10 * dpr, -12 * dpr); ctx.lineTo(-10 * dpr, 12 * dpr); ctx.fill(); ctx.restore();
+      }
+      ctx.fillStyle = me; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * dpr;
+      ctx.beginPath(); ctx.arc(cx, cy, 10 * dpr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2 * dpr;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+    }
+    draw();
+  </script>
+</body>
+</html>

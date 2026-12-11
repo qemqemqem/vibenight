@@ -96,7 +96,7 @@
       const r = mid.getBoundingClientRect();
       let dx = e.clientX - r.left - ox, dy = e.clientY - r.top - oy;
       const d = Math.hypot(dx, dy);
-      if (d > RANGE) { ox += dx * (1 - RANGE / d); oy += dy * (1 - RANGE / d); dx *= RANGE / d; dy *= RANGE / d; place(ring, ox, oy); } // the stick follows a long drag
+      if (d > RANGE) { dx *= RANGE / d; dy *= RANGE / d; } // the centre stays put until the finger lifts; past the ring is full speed
       place(knob, ox + dx, oy + dy);
       const m = Math.hypot(dx, dy) / RANGE;
       padState.x = m < 0.1 ? 0 : dx / RANGE; padState.y = m < 0.1 ? 0 : dy / RANGE;

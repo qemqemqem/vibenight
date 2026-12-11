@@ -332,10 +332,17 @@ function renderLibrary() {
     if (admin && p.valid) acts.push(`<button data-play="${esc(p.slug)}">⚡ Now</button>`);
     if (admin) acts.push(p.hidden ? `<button data-unhide="${esc(p.slug)}">Unhide</button>` : `<button data-hide="${esc(p.slug)}">Hide</button>`);
     const desc = p.valid ? esc(p.description) : `⚠️ ${esc(p.errors.join('; '))}`;
+    // its family: what it grew from and who wished it, and what grew from it
+    const fam = [
+      p.lineage?.parentTitle ? `🌱 grown from <b>${esc(p.lineage.parentTitle)}</b>` : p.lineage ? '🌱 a new wish' : '',
+      p.lineage?.wishedBy ? `wished by ${esc(p.lineage.wishedBy)}` : '',
+      p.remixes ? `🌿 ${p.remixes} remix${p.remixes === 1 ? '' : 'es'}` : '',
+    ].filter(Boolean).join(' · ');
+    if (forgeUi?.on() && p.valid) acts.push(`<button data-remixbase="${esc(p.slug)}" data-title="${esc(p.title)}">🎛 Remix</button>`);
     return `<li class="card ${p.valid ? '' : 'bad'}">
       <div class="art">${art}<div class="art-title"><b>${esc(p.title)}</b><span>@${esc(p.author)}</span></div></div>
       <div class="tags">${tags.join('')}${st}</div>
-      <div class="d">${desc}</div>
+      <div class="d">${desc}</div>${fam ? `<div class="fam">${fam}</div>` : ''}
       <div class="acts">${acts.join('')}</div></li>`;
   }).join('') || (libFilter === 'liked'
     ? '<li class="empty">Nothing yet. Rate a piece 👍 or 😍, or send it a 🔥, and it shows up here.</li>'
@@ -367,6 +374,7 @@ $('#lib-list').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.q) { net.send({ t: 'queue', slug: b.dataset.q }); toast('Queued!'); $('#library').classList.add('hidden'); }
+  if (b.dataset.remixbase) { $('#library').classList.add('hidden'); forgeUi.remixPiece(b.dataset.remixbase, b.dataset.title); }
   if (b.dataset.play) { net.send({ t: 'admin', a: 'play', slug: b.dataset.play }); $('#library').classList.add('hidden'); }
   if (b.dataset.hide) net.send({ t: 'admin', a: 'hide', slug: b.dataset.hide });
   if (b.dataset.unhide) net.send({ t: 'admin', a: 'unhide', slug: b.dataset.unhide });

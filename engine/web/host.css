@@ -272,3 +272,4 @@ body.roster { cursor: default; }
 @keyframes forge-breathe { 50% { opacity: 0.45; transform: scale(0.92); } }
 #forge-strip .debut { background: rgba(255, 184, 77, 0.1); font-size: 0.95vw; margin-bottom: 0.4vw; }
 #forge-strip .debut:last-child { margin-bottom: 0; }
+#hostlib-grid .fam { display: block; color: #ffd9a8; margin-top: 2px; }

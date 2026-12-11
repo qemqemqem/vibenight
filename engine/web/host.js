@@ -233,6 +233,8 @@ window.addEventListener('message', ev => {
 const READY_TIMEOUT = 45_000;   // heavy runtimes (Pyodide, engine exports) take a while
 const HB_TIMEOUT = 8_000;
 setInterval(() => {
+  // Our piece is ready but the server doesn't know (the report was lost in a reconnect): say it again.
+  if (frame?.ready && state?.play?.playId === frame.playId && !state.play.ready) net.send({ t: 'piece', ev: 'ready', playId: frame.playId });
   if (!frame || !primary || document.visibilityState !== 'visible' || state?.paused) return;
   const t = Date.now();
   if (!frame.hello && t - frame.mountedAt > READY_TIMEOUT) fatal('never loaded the vibenight SDK (import /sdk/vibenight.js)');

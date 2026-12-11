@@ -455,6 +455,30 @@ test('a keyed projector leads over watchers; a watcher leads when it is the only
   }
 });
 
+test("any started screen's vn.ready() reveals the piece, even when the lead's report is lost", () => {
+  const { d } = setup([piece('a'), piece('b')]);
+  const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });
+  const say = (ws, m) => ws.emit('message', JSON.stringify(m));
+  const connect = hello => { const ws = fakeSocket(); hub.onConnection(ws); say(ws, hello); say(ws, { t: 'hostReady' }); return ws; };
+  try {
+    const lead = connect({ t: 'hello', role: 'host', key: 'k' });
+    const other = connect({ t: 'hello', role: 'host' });
+    assert.equal(hub.primaryHost()?.ws, lead);
+    d.tick();
+    const playId = d.play.playId;
+    const unstarted = fakeSocket(); hub.onConnection(unstarted); say(unstarted, { t: 'hello', role: 'host' });
+    say(unstarted, { t: 'piece', ev: 'ready', playId });
+    say(other, { t: 'piece', ev: 'ready', playId: playId + 1 });
+    assert.equal(d.play.ready, false, "a screen that hasn't started, or a stale playId, changes nothing");
+    say(other, { t: 'piece', ev: 'ready', playId });
+    assert.equal(d.play.ready, true, "the lead's ready never arrived, but another screen's counts");
+    say(other, { t: 'piece', ev: 'end', playId, result: { winner: 'x' } });
+    assert.equal(d.play.result, null, 'everything else still comes only from the lead');
+  } finally {
+    hub.close();
+  }
+});
+
 test('linger extends a timer piece, capped at double', () => {
   const { d, step } = setup([piece('a', { seconds: 20 }), piece('b')], { lingerStepSeconds: 15 });
   d.tick(); step(5);

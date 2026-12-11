@@ -99,6 +99,10 @@ export class Hub {
     if (c.role === 'host') {
       if (m.t === 'hostReady') { c.hostReady = true; this.updateHosts(); return; }
       if (m.t === 'piece' && c === this.primaryHost()) return this.fromPiece(m);
+      // vn.ready() from any started screen reveals the piece: if the lead's one report is
+      // lost (a reconnect, a lead that changed or froze), the piece would sit hidden for
+      // the whole readyTimeoutSeconds.
+      if (m.t === 'piece' && m.ev === 'ready' && c.hostReady) return this.fromPiece(m);
       if (!c.admin) return;
       if (m.t === 'admin') return d.admin(m.a, m.slug);
       if (m.t === 'settings') return d.updateSettings(m.patch);

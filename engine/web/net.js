@@ -2,6 +2,7 @@
 export function connect({ hello, onMessage, onStatus }) {
   let ws = null;
   let delay = 500;
+  let stopped = false;
   const open = () => {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     ws = new WebSocket(`${proto}://${location.host}/ws`);
@@ -16,6 +17,7 @@ export function connect({ hello, onMessage, onStatus }) {
       onMessage(m);
     };
     ws.onclose = () => {
+      if (stopped) return;
       onStatus?.(false);
       setTimeout(open, delay);
       delay = Math.min(5000, delay * 1.7);
@@ -24,6 +26,7 @@ export function connect({ hello, onMessage, onStatus }) {
   open();
   return {
     send(msg) { if (ws?.readyState === 1) ws.send(JSON.stringify(msg)); },
+    stop() { stopped = true; ws?.close(); },
   };
 }
 

@@ -246,3 +246,29 @@ body.roster { cursor: default; }
 .prow .gone { font-size: 12px; color: var(--dim); text-align: center; }
 #players .foot { color: var(--dim); font-size: 12px; margin-top: 10px; line-height: 1.4; }
 #players .foot b { color: var(--fg); }
+
+/* the forge strip (server --forge) */
+#forge-strip { position: fixed; right: 1.5vw; top: 22vh; width: 19vw; background: var(--glass); border-radius: 1vw; padding: 0.9vw 1vw; z-index: 30; pointer-events: none;
+  font-size: 0.95vw; border: 1px solid rgba(255, 79, 216, 0.25); backdrop-filter: blur(6px); }
+#forge-strip.quiet { width: auto; padding: 0.5vw 0.8vw; opacity: 0.75; }
+#forge-strip .head { font-size: 0.8vw; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); font-weight: 800; }
+#forge-strip .hint { color: var(--dim); margin-top: 0.2vw; }
+#forge-strip .sub { color: var(--dim); font-size: 0.8vw; margin-top: 0.7vw; }
+#forge-strip small { display: block; color: var(--dim); font-size: 0.8vw; }
+#forge-strip .building { display: flex; gap: 0.6vw; align-items: center; margin-top: 0.6vw; padding: 0.5vw 0.6vw; border-radius: 0.6vw; background: rgba(77, 216, 255, 0.1); }
+#forge-strip .building .stage { color: var(--accent2); }
+#forge-strip .spark { font-size: 1.7vw; animation: forge-pulse 1.2s ease-in-out infinite; }
+@keyframes forge-pulse { 50% { transform: scale(1.25) rotate(-12deg); } }
+#forge-strip ol { list-style: none; margin: 0.4vw 0 0; padding: 0; display: grid; gap: 0.45vw; }
+#forge-strip li { display: flex; gap: 0.6vw; align-items: baseline; }
+#forge-strip li .n { flex: none; font-weight: 800; color: #ffb84d; }
+#forge-strip .debut { margin-bottom: 0.8vw; padding: 0.6vw 0.7vw; border-radius: 0.6vw; background: linear-gradient(90deg, rgba(77, 216, 255, 0.22), rgba(255, 79, 216, 0.22)); font-size: 1.05vw; }
+/* calmer forge strip */
+#forge-strip { width: 17vw; border-color: rgba(255, 184, 77, 0.18); font-size: 0.9vw; opacity: 0.85; transition: opacity 1.2s; }
+#forge-strip.quiet { opacity: 0.45; background: transparent; border: 0; backdrop-filter: none; }
+#forge-strip .building { background: transparent; padding: 0; margin: 0; }
+#forge-strip .building span { display: block; }
+#forge-strip .spark { font-size: 1.3vw; animation: forge-breathe 4s ease-in-out infinite; }
+@keyframes forge-breathe { 50% { opacity: 0.45; transform: scale(0.92); } }
+#forge-strip .debut { background: rgba(255, 184, 77, 0.1); font-size: 0.95vw; margin-bottom: 0.4vw; }
+#forge-strip .debut:last-child { margin-bottom: 0; }

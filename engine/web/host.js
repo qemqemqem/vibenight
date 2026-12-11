@@ -9,6 +9,9 @@ import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 import { accessListUrl, accessCountUrl } from './access.js';
 import { emojiLine } from './emoji.js';
+import { initForgeStrip } from './forge-host.js';
+
+const forgeStrip = initForgeStrip();
 
 const params = new URLSearchParams(location.search);
 const key = params.get('key') ?? '';
@@ -77,6 +80,8 @@ function onMessage(m) {
       skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
       voteSeen = null;                       // the votes already in are old news: no pops for them
       setState(m.state);
+      forgeStrip.onState(m.state);
+      forgeStrip.update(m.forge);
       if (rosterOpen()) { if (admin) net.send({ t: 'roster', on: true }); else closeRoster(); }
       break;
     case 'roster':
@@ -94,7 +99,8 @@ function onMessage(m) {
       break;
     case 'commit': commit = m.commit; showCommit($('#master-commit'), commit); break;
     case 'primary': primary = m.primary; break;
-    case 'state': setState(m.state); break;
+    case 'state': setState(m.state); forgeStrip.onState(m.state); break;
+    case 'forge': forgeStrip.update(m.forge); break;
     case 'toast': toast(m.text); break;
     case 'in':
       if (frame && frame.playId === m.playId) postToPiece({ t: 'in', p: m.p, d: m.d });
@@ -378,7 +384,7 @@ function renderIdle() {
     filtered: 'Nothing matches the current settings. Turn on more of Vibes / Toys / Games in ⚙️ Settings.',
     players: 'Waiting for players: scan the QR code and join on your phone.',
   }[state?.idleReason] ?? 'Starting…';
-  setCard(`idle-${state?.idleReason}`, `<div><div class="logo">vibe<span>night</span></div><div class="desc">${why}</div></div>`);
+  setCard(`idle-${state?.idleReason}`, `<div><div class="logo">vibe<span>hearth</span></div><div class="desc">${why}</div></div>`);
   $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
 }
 
@@ -432,6 +438,7 @@ function renderPace(p, now) {
   const room = p.rate / speedup;
   const why = p.rate ? [room >= 1.15 ? 'quiet room' : room <= 0.85 ? 'busy room' : '', speedup > 1 ? 'skip votes' : ''].filter(Boolean) : [];   // rate 0 = paused
   if (idleLeft <= 8) { text = `💤 no one's playing · ending in ${Math.max(0, idleLeft)}s`; cls = 'warn'; }
+  else if (p.holding) { text = '🕯 staying while you play'; cls = 'slow'; }
   else if (why.length) {
     cls = speedup > 1 ? 'skip' : room >= 1.15 ? 'fast' : 'slow';
     text = `${cls === 'slow' ? '⏳' : '⏩'} ${p.rate.toFixed(1)}× · ${why.join(' + ')}`;
@@ -856,6 +863,8 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });
   else if (e.key === 'q') toggleQr();
   else if (e.key === 'm') toggleMute();
+  else if (e.key === 't') window.open('/lineage', 'vibenight-lineage');   // the forge's story and family tree
+  else if (e.key === 'e') window.open('/lineage?story=1', 'vibenight-lineage');   // the ending ritual: the night's story, big
   else if (e.key === 's') toggleMaster();
   else if (e.key === 'l') ($('#hostlib').classList.contains('hidden') ? openHostLib() : closeHostLib());
   else if (e.key === 'u') toggleRoster();

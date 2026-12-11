@@ -27,6 +27,7 @@ function parseArgs(argv) {
     else if (x === '--bots') a.bots = Number(argv[++i] ?? 4) || 4;
     else if (x === '--no-hold') a.noHold = true;
     else if (x === '--sync') a.sync = Number(argv[++i] ?? 15) || 15;
+    else if (x === '--forge') a.forge = true;
     else if (!x.startsWith('-')) a.only = x;
     else throw new Error(`unknown option ${x}`);
   }
@@ -64,13 +65,21 @@ const server = createVibeServer({
   port: Number(env.PORT ?? 7070),
   piecesPort: Number(env.PIECES_PORT ?? 7071),
   publicUrl: env.PUBLIC_URL ?? null,
+  partyCode: env.PARTY_CODE || null,   // phones must carry it (the projector's QR code does); see access-guard.js
   piecesOrigin: env.PIECES_ORIGIN ?? null,
   repoUrl: env.REPO_URL,   // GitHub repo for the edit-access and contribute links; default: this checkout's origin
   libraryDir,
   dataDir,
   // dev: loop one piece and hold its clock (→ on the projector or "Next now" restarts it)
+  // --forge (or FORGE=1): guests' wishes are built into new pieces by a local builder (see forge.js)
+  forge: args.forge || env.FORGE === '1' ? { author: env.FORGE_AUTHOR ?? forgeAuthor() } : null,
   director: args.only ? { only: args.only, lobbySeconds: 10, hold: !args.noHold } : {},
 });
+
+function forgeAuthor() {
+  try { return execFileSync('git', ['config', 'github.user'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || 'vibenight-forge'; }
+  catch { return 'vibenight-forge'; }
+}
 
 const urls = await server.start();
 const pieces = server.director.librarySummary();

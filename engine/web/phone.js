@@ -3,10 +3,14 @@ import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 import { accessRequestUrl } from './access.js';
 import { emojiLine } from './emoji.js';
+import { initForge } from './forge-phone.js';
 
 const $ = sel => document.querySelector(sel);
 const params = new URLSearchParams(location.search);
 const key = params.get('key') ?? '';
+// the party code from the projector's QR code (?c=…), remembered for reloads
+if (params.get('c')) localStorage.setItem('vn.c', params.get('c'));
+const partyCode = params.get('c') ?? localStorage.getItem('vn.c') ?? '';
 
 // Identity. ?id=&name= (used by the dev page) override without touching storage.
 const ephemeral = params.has('id');
@@ -41,8 +45,9 @@ let mine = { playId: 0, rate: null, skip: false, linger: false };
 let padOpen = false;          // controller view visible
 let padFor = 0;               // playId the controller was built for
 
+let forgeUi = null;
 const net = connect({
-  hello: () => ({ t: 'hello', role: 'phone', id: me.id, name: me.name || undefined, github: me.github, key }),
+  hello: () => ({ t: 'hello', role: 'phone', id: me.id, name: me.name || undefined, github: me.github, key, code: partyCode }),
   onMessage,
   onStatus: up => $('#conn').classList.toggle('hidden', up),
 });
@@ -74,10 +79,13 @@ function onMessage(m) {
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       commit = m.commit ?? null;
       setState(m.state);
+      forgeUi.update(m.forge);
       showBooted(!!m.booted);
       break;
     case 'booted': showBooted(true); break;
-    case 'state': setState(m.state); break;
+    case 'needCode': showNeedCode(); break;
+    case 'state': setState(m.state); forgeUi.onState(); break;
+    case 'forge': forgeUi.update(m.forge); break;
     case 'library': pieces = m.pieces; if (!$('#library').classList.contains('hidden')) renderLibrary(); break;
     case 'toast': toast(m.text); break;
     case 'joinError': toast(m.text); break;
@@ -87,6 +95,14 @@ function onMessage(m) {
     case 'commit': commit = m.commit; showCommit($('#settings-commit'), commit); break;
     case 'vibrate': navigator.vibrate?.(m.ms); break;
   }
+}
+
+// ---- party code ------------------------------------------------------------------
+// This party asks for its code: it comes with the QR code on the big screen.
+function showNeedCode() {
+  net.stop();
+  localStorage.removeItem('vn.c');
+  document.body.innerHTML = '<section class="screen" style="text-align:center;padding-top:30vh"><div class="logo">vibe<span>hearth</span></div><p style="font-size:1.2em">🔒 Scan the QR code on the big screen to join this party.</p></section>';
 }
 
 // ---- setup -------------------------------------------------------------------
@@ -117,6 +133,7 @@ function showRemote() {
 }
 
 if (me.name) showRemote(); else showSetup();
+forgeUi = initForge({ net, me, getState: () => state, isAdmin: () => admin });
 
 // The link at the bottom: ask on GitHub for edit access, with the issue form
 // prefilled from this phone's name and GitHub login.
@@ -145,7 +162,7 @@ function setState(s) {
 
   // now playing
   if (!p) {
-    $('#now-label').textContent = 'vibenight';
+    $('#now-label').textContent = 'vibe hearth';
     $('#now-title').textContent = s.phase === 'idle' ? 'Nothing playing yet' : '…';
     $('#now-sub').textContent = '';
   } else {

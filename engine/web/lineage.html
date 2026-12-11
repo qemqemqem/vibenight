@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vibe hearth — the story of the hearth</title>
+  <style>
+    :root { --bg: #07070c; --fg: #f5f5fa; --dim: #a6a6bd; --accent: #ff4fd8; --accent2: #4dd8ff; --ember: #ffb84d; --card: #14141f; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at 50% 120%, #2a1406 0%, var(--bg) 55%) fixed; color: var(--fg); padding: 28px 32px 48px; }
+    html { background: var(--bg); }
+    .hidden { display: none !important; }
+    h1 { margin: 0; font-size: 34px; letter-spacing: -0.02em; }
+    h1 span { color: var(--ember); }
+    .lead { color: var(--dim); margin: 6px 0 22px; font-size: 16px; max-width: 880px; }
+    h2 { margin: 0 0 12px; font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ember); }
+    .story { max-width: 880px; margin-bottom: 30px; }
+    .story ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+    .story li { display: grid; grid-template-columns: 72px 1fr; gap: 12px; font-size: 17px; line-height: 1.4; }
+    .story .when { color: var(--dim); font-variant-numeric: tabular-nums; }
+    .story b { color: var(--fg); }
+    .story i { color: #ffd9a8; font-style: normal; }
+    .story .glow { color: var(--ember); }
+    .story .summary { margin-top: 16px; font-size: 19px; line-height: 1.45; padding: 14px 18px; border-radius: 12px; background: rgba(255, 184, 77, 0.08); border: 1px solid rgba(255, 184, 77, 0.25); }
+    .family { margin-bottom: 26px; border-top: 1px solid #22222f; padding-top: 18px; overflow-x: auto; }
+    .family h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent2); }
+    .tree { position: relative; }
+    .tree svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+    .node { position: absolute; width: 210px; background: var(--card); border-radius: 12px; border: 1px solid #2a2a3c; overflow: hidden; }
+    .node .art { width: 100%; aspect-ratio: 16 / 9; background: #000 center / cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+    .node .body { padding: 7px 10px 10px; }
+    .node b { display: block; font-size: 13.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .node small { display: block; color: var(--dim); font-size: 11.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .node .warm { margin-top: 6px; font-size: 12px; color: var(--ember); }
+    .node .grew { font-size: 12px; color: #9be79b; margin-top: 2px; }
+    .node.ember { border-style: dashed; border-color: #5a4630; }
+    .node.ember .warm { color: var(--dim); }
+    .node.playing { outline: 3px solid var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 50% { outline-color: var(--accent2); } }
+    .originals { display: flex; flex-wrap: wrap; gap: 10px; }
+    .chip { background: var(--card); border: 1px solid #2a2a3c; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+    .chip span { color: var(--ember); margin-left: 6px; }
+    .empty { color: var(--dim); font-size: 18px; padding: 10px 0 20px; }
+    .remix { margin-top: 8px; width: 100%; font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px 8px; border-radius: 8px; border: 1px solid #5a4630; background: #22170f; color: #ffd9a8; cursor: pointer; }
+    .chip { cursor: pointer; }
+    .growing { margin-top: 6px; font-size: 12px; color: #9be79b; }
+    #growing { max-width: 880px; margin-bottom: 26px; }
+    #growing ul { padding: 0; margin: 0; }
+    .story li.empty { display: block; }
+    #growing li { list-style: none; font-size: 16px; color: #d8f5d8; margin: 6px 0; }
+    #growing li small { color: var(--dim); }
+    #compose { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+    #compose .box { background: #17110d; border: 1px solid #5a4630; border-radius: 16px; padding: 18px; width: min(520px, 100%); }
+    #compose h3 { margin: 0 0 4px; font-size: 20px; }
+    #compose p { margin: 0 0 12px; color: var(--dim); font-size: 14px; }
+    #compose input, #compose textarea { font: inherit; width: 100%; padding: 12px; border-radius: 12px; border: 1px solid #5a4630; background: #0f0a08; color: #fff; margin-bottom: 10px; }
+    #compose .acts { display: flex; gap: 8px; justify-content: flex-end; }
+    #compose button { font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 10px 16px; }
+    #compose .send { background: linear-gradient(90deg, #ffb84d, #ff7a59); color: #1b0d04; }
+    #compose .cancel { background: transparent; color: var(--dim); }
+    #note { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #2a1c10; border: 1px solid #5a4630; padding: 10px 16px; border-radius: 999px; z-index: 11; }
+    /* ?story=1: the ending ritual, big type for the projector */
+    body.big .story { max-width: 1400px; }
+    body.big .story li { font-size: 26px; grid-template-columns: 110px 1fr; }
+    body.big .story .summary { font-size: 30px; }
+    body.big h1 { font-size: 52px; }
+  </style>
+</head>
+<body>
+  <h1>🔥 The story of the <span>hearth</span></h1>
+  <div class="lead">Every wish that came true, what it grew from, and how many of us it brought together. Remixing someone's piece is a gift: its warmth flows back to the wish that started it.</div>
+
+  <section class="story">
+    <h2>Tonight so far</h2>
+    <ol id="story"></ol>
+    <div id="summary" class="summary hidden"></div>
+  </section>
+
+  <section id="growing" class="hidden"><h2>🌱 Growing right now</h2><ul id="growing-list"></ul></section>
+
+  <section id="tree-wrap">
+    <h2>What grew from what</h2>
+    <div id="families"></div>
+  </section>
+  <section class="family" id="orig-wrap"><h3>Pieces waiting for their first remix</h3><div class="originals" id="originals"></div></section>
+
+  <div id="compose" class="hidden"><div class="box">
+    <h3 id="compose-title">Remix</h3>
+    <p>Say how it should grow. It's made behind the scenes while everyone keeps playing, then plays when it's ready, with your name on it.</p>
+    <input id="compose-name" maxlength="20" placeholder="Your name" class="hidden">
+    <textarea id="compose-text" maxlength="200" rows="3" placeholder="e.g. make it slower and warmer, add rain, everyone is a firefly"></textarea>
+    <div class="acts"><button class="cancel" id="compose-cancel">Cancel</button><button class="send" id="compose-send">🎛 Grow it</button></div>
+  </div></div>
+  <div id="note" class="hidden"></div>
+
+  <script type="module">
+    const $ = s => document.querySelector(s);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const big = new URLSearchParams(location.search).has('story');
+    document.body.classList.toggle('big', big);
+    if (big) $('#tree-wrap').classList.add('hidden'), $('#orig-wrap').classList.add('hidden');
+    const W = 210, H = 272, COL = 280, ROW = 292;
+    const time = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const people = n => `${n} ${n === 1 ? 'person' : 'people'}`;
+    const list = names => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
+    function warmLine(n) {
+      if (n.people > 0) return `🔥 brought ${people(n.people)} together${n.laughs ? ` · 😂 ${n.laughs}` : ''}`;
+      if (n.plays > 0) return '🕯 a resting ember: remix it to rekindle';
+      if (!n.wish) return '🌿 an original';
+      return '✨ brand new, about to play';
+    }
+
+    async function render() {
+      const data = await fetch('/api/lineage').then(r => r.json());
+      const origin = data.piecesOrigin || `${location.protocol}//${location.hostname}:${data.piecesPort}`;
+      const bySlug = new Map(data.nodes.map(n => [n.slug, n]));
+      const kids = new Map();
+      for (const n of data.nodes) if (n.parent) (kids.get(n.parent) ?? kids.set(n.parent, []).get(n.parent)).push(n);
+      for (const l of kids.values()) l.sort((a, b) => (a.builtAt ?? 0) - (b.builtAt ?? 0));
+
+      // ---- the story, in the order it happened ----
+      const forged = data.nodes.filter(n => n.wish).sort((a, b) => (a.builtAt ?? 0) - (b.builtAt ?? 0));
+      $('#story').innerHTML = forged.map(n => {
+        const parent = n.parent && bySlug.get(n.parent);
+        const verb = parent ? `remixed <b>${esc(parent.title)}</b>` : 'wished for';
+        const grew = n.descendants ? ` <span class="glow">It grew into ${n.descendants} more piece${n.descendants === 1 ? '' : 's'}${n.reach ? ` that reached ${people(n.reach)}` : ''}.</span>` : '';
+        const warm = n.people ? ` It brought ${people(n.people)} together.` : '';
+        return `<li><span class="when">${n.builtAt ? time(n.builtAt) : ''}</span><span><b>${esc(n.wishedBy)}</b> ${verb} <i>“${esc(n.wish)}”</i> and it became <b>${esc(n.title)}</b>.${warm}${grew}</span></li>`;
+      }).join('') || '<li class="empty">No wishes have come true yet. Make one from your phone: ✨ Make a wish.</li>';
+      const wishers = [...new Set(forged.flatMap(n => String(n.wishedBy).split(/, | with | and /)).filter(Boolean))];
+      const gathered = new Set(data.nodes.flatMap(n => n.names ?? []));
+      $('#summary').classList.toggle('hidden', !forged.length);
+      $('#summary').innerHTML = forged.length
+        ? `Tonight <b>${forged.length}</b> wish${forged.length === 1 ? '' : 'es'} came true, sparked by ${esc(list(wishers))}. ${gathered.size ? `Together we gathered <b>${people(gathered.size)}</b> around the screen. ` : ''}Thank you for keeping the hearth warm. 🔥`
+        : '';
+      if (big) return;
+
+      // ---- what's being made right now, behind the scenes ----
+      const growing = data.growing ?? [];
+      $('#growing').classList.toggle('hidden', !growing.length);
+      $('#growing-list').innerHTML = growing.map(g => `<li>🌱 <b>${esc(g.byName)}</b>${g.base && bySlug.get(g.base) ? ` is growing <b>${esc(bySlug.get(g.base).title)}</b> into` : ' wished for'} “${esc(g.text)}” <small>· ${esc(g.stage ?? 'starting')}…</small></li>`).join('');
+      const growingFrom = new Map();
+      for (const g of growing) if (g.base) growingFrom.set(g.base, (growingFrom.get(g.base) ?? 0) + 1);
+
+      // ---- the tree ----
+      const roots = data.nodes.filter(n => !n.parent);
+      const families = roots.filter(r => kids.has(r.slug) || r.wish).sort((a, b) => b.descendants - a.descendants || (b.reach ?? 0) - (a.reach ?? 0));
+      const lonely = roots.filter(r => !kids.has(r.slug) && !r.wish);
+      $('#families').innerHTML = families.length ? '' : '<div class="empty">The tree grows here as wishes come true and get remixed.</div>';
+      for (const root of families) {
+        const pos = new Map();
+        let leaf = 0, maxDepth = 0;
+        const place = (n, depth) => {
+          maxDepth = Math.max(maxDepth, depth);
+          const ch = kids.get(n.slug) ?? [];
+          if (!ch.length) { pos.set(n.slug, { x: depth * COL, y: leaf++ * ROW }); return; }
+          for (const c of ch) place(c, depth + 1);
+          const ys = ch.map(c => pos.get(c.slug).y);
+          pos.set(n.slug, { x: depth * COL, y: (Math.min(...ys) + Math.max(...ys)) / 2 });
+        };
+        place(root, 0);
+        const members = [...pos.keys()].map(s => bySlug.get(s));
+        const edges = members.filter(n => n.parent && pos.has(n.parent)).map(n => {
+          const a = pos.get(n.parent), b = pos.get(n.slug);
+          const x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, mx = (x1 + x2) / 2;
+          return `<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" stroke="#ffb84d" stroke-width="${1.5 + Math.min(6, n.reach * 0.6)}" fill="none" opacity="${0.35 + Math.min(0.55, n.reach * 0.06)}"/>`;
+        }).join('');
+        const cards = members.map(n => {
+          const p = pos.get(n.slug);
+          const glow = Math.min(36, n.reach * 3);
+          const cls = ['node', n.people === 0 && n.plays > 0 ? 'ember' : '', n.slug === data.playing ? 'playing' : ''].join(' ');
+          const art = n.thumb ? `style="background-image:url('${esc(origin)}/library/${esc(n.slug)}/${esc(n.thumb)}?v=${esc(n.version)}')"` : '';
+          return `<div class="${cls}" style="left:${p.x}px;top:${p.y}px;box-shadow:0 0 ${glow}px rgba(255,184,77,${Math.min(0.55, n.reach * 0.05)})">
+            <div class="art" ${art}>${n.thumb ? '' : '✨'}</div>
+            <div class="body"><b>${esc(n.title)}</b>
+              <small>${n.wishedBy ? `wished by ${esc(n.wishedBy)}` : `by @${esc(n.author)}`}</small>
+              ${n.wish ? `<small title="${esc(n.wish)}">“${esc(n.wish)}”</small>` : ''}
+              <div class="warm">${esc(warmLine(n))}</div>
+              ${n.descendants ? `<div class="grew">🌱 grew into ${n.descendants} more${n.reach ? ` · reached ${esc(people(n.reach))}` : ''}</div>` : ''}
+              ${growingFrom.get(n.slug) ? `<div class="growing">🌱 a remix is growing from this now</div>` : ''}
+              <button class="remix" data-remix="${esc(n.slug)}" data-title="${esc(n.title)}">🎛 Remix this</button></div></div>`;
+        }).join('');
+        const h = leaf * ROW - (ROW - H), w = maxDepth * COL + W;
+        const sec = document.createElement('div');
+        sec.className = 'family';
+        sec.innerHTML = `<h3>${esc(root.title)} and what grew from it</h3>
+          <div class="tree" style="height:${h}px;width:${w}px"><svg width="${w}" height="${h}">${edges}</svg>${cards}</div>`;
+        $('#families').appendChild(sec);
+      }
+      $('#orig-wrap').classList.toggle('hidden', !lonely.length);
+      $('#originals').innerHTML = lonely.sort((a, b) => b.people - a.people || a.title.localeCompare(b.title))
+          .map(n => `<div class="chip" data-remix="${esc(n.slug)}" data-title="${esc(n.title)}" title="Remix this">🎛 ${esc(n.title)}${n.people ? `<span>🔥 ${esc(people(n.people))}</span>` : ''}</div>`).join('');
+    }
+    // ---- remix anything in the tree, from any phone ----
+    // Wishes go in over the same socket the phone page uses, as the same guest
+    // (this browser's saved phone id and name), so credit and limits match.
+    const store = { id: localStorage.getItem('vn.id'), name: localStorage.getItem('vn.name') };
+    let target = null;
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-remix]');
+      if (!b) return;
+      target = b.dataset.remix;
+      $('#compose-title').textContent = `🎛 Remix “${b.dataset.title}”`;
+      $('#compose-name').classList.toggle('hidden', !!store.name);
+      $('#compose').classList.remove('hidden');
+      $(store.name ? '#compose-text' : '#compose-name').focus();
+    });
+    $('#compose-cancel').onclick = () => $('#compose').classList.add('hidden');
+    $('#compose-send').onclick = () => {
+      const text = $('#compose-text').value.trim();
+      const name = store.name || $('#compose-name').value.trim();
+      if (!name) return $('#compose-name').focus();
+      if (text.length < 3) return $('#compose-text').focus();
+      if (!store.id) {
+        const a = crypto.getRandomValues(new Uint8Array(9));
+        store.id = 'ph' + [...a].map(x => x.toString(36).padStart(2, '0')).join('').slice(0, 14);
+        localStorage.setItem('vn.id', store.id);
+      }
+      if (!store.name) { store.name = name; localStorage.setItem('vn.name', name); }
+      const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ t: 'hello', role: 'phone', id: store.id, name: store.name, code: localStorage.getItem('vn.c') ?? '' }));
+        setTimeout(() => ws.send(JSON.stringify({ t: 'wish', text, base: target })), 200);
+      };
+      ws.onmessage = ev => {
+        const m = JSON.parse(ev.data);
+        if (m.t === 'needCode') { note('🔒 Scan the QR code on the big screen first, then come back here.'); return; }
+        if (m.t !== 'toast') return;
+        note(m.text);
+        ws.close();
+        render();
+      };
+      $('#compose-text').value = '';
+      $('#compose').classList.add('hidden');
+    };
+    function note(text) {
+      $('#note').textContent = text;
+      $('#note').classList.remove('hidden');
+      clearTimeout(note.t);
+      note.t = setTimeout(() => $('#note').classList.add('hidden'), 4000);
+    }
+
+    render();
+    setInterval(render, 5000);
+  </script>
+</body>
+</html>

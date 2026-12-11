@@ -13,6 +13,9 @@ export const SETTINGS = {
   idleRate: { default: 1.75, min: 1, max: 4, step: 0.05, group: 'Pace', label: 'Quiet-room speed (×)', help: 'Clock speed when no phone is interacting.' },
   busyRate: { default: 0.5, min: 0.1, max: 1, step: 0.05, group: 'Pace', label: 'Busy-room speed (×)', help: 'Clock speed with three or more engaged phones.' },
   idleEndSeconds: { default: 20, min: 0, max: 120, step: 5, group: 'Pace', label: 'End idle games after (s)', help: 'Self-ending games with players end after this long with no input. 0 = never.' },
+  holdWhileActive: { default: false, type: 'bool', group: 'Pace', label: 'Stay while people play', help: "When a piece's time is up, keep it on while anyone is still playing or reacting; move on once the room settles." },
+  settleSeconds: { default: 20, min: 5, max: 120, step: 5, group: 'Pace', label: 'Room has settled after (s)', help: 'With "Stay while people play": move on once nobody has played or reacted for this long.' },
+  holdMaxSeconds: { default: 600, min: 30, max: 1800, step: 30, group: 'Pace', label: 'Longest overtime (s)', help: 'With "Stay while people play": move on after this much extra time however busy the room is.' },
 
   skipFraction: { default: 0.5, min: 0.05, max: 1, step: 0.05, group: 'Votes', label: 'Skip votes needed (share)', help: 'Share of connected phones that must vote skip. 0.5 = half.' },
   skipBoost: { default: 2, min: 0, max: 6, step: 0.25, group: 'Votes', label: 'Skip votes speed up (×)', help: 'Each skip vote speeds the clock: speed × (1 + this × votes / votes needed). 2 = one vote of three makes it 1.7× faster. 0 = votes only skip.' },

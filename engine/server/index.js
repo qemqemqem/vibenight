@@ -8,7 +8,7 @@
 //                                  show up on their own. Engine code never changes
 //                                  under a running server; only library/ does.
 //
-// Environment: PORT, PIECES_PORT, PUBLIC_URL, PIECES_ORIGIN, ADMIN_KEY,
+// Environment: PORT, PIECES_PORT, PUBLIC_URL, PIECES_ORIGIN, ADMIN_KEY, UNLOCK_PASSWORD,
 //              LIBRARY_DIR, DATA_DIR, SYNC_REPO, REPO_URL
 import path from 'node:path';
 import fs from 'node:fs';

@@ -52,11 +52,18 @@
     <button id="open-access" class="hidden" title="Edit-access requests on GitHub (A)">🔑 <span class="n"></span></button>
     <button id="toggle-qr" title="Join QR code (Q)">QR</button>
     <button id="toggle-mute" title="Mute this screen (M)">🔊</button>
+    <button id="open-unlock" class="hidden" title="Unlock the host controls with the password">🔓</button>
     <button id="unpin" class="hidden" title="Unpin and go back to rotation (K)">📌 Unpin · back to rotation</button>
     <!-- just under the buttons, on every screen (watch-only too): where to add pieces.
          The link is the server's repoUrl; without one it stays hidden. -->
     <div id="contribute" class="hidden">Contribute on GitHub! <a target="_blank" rel="noopener"></a></div>
   </div>
+  <!-- 🔓 on a watch-only screen: the password turns on the host controls -->
+  <form id="unlock" class="hidden" autocomplete="off">
+    <input type="password" placeholder="Password" autocomplete="off" aria-label="Password">
+    <button type="submit">Unlock</button>
+    <button type="button" id="unlock-close" title="Close (Esc)">✕</button>
+  </form>
   <!-- optional debug overlay (D, the 🐞 button, or ?debug=1): what's playing and its recent commits -->
   <aside id="debug" class="hidden">
     <div class="label">Debug · now playing</div>

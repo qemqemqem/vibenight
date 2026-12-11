@@ -33,7 +33,6 @@ export const UPGRADES = [
   { id: 'trail', icon: '♨️', name: 'Ember Trail', desc: 'Leave burning embers where you walk', max: 3, color: '#ff7b3a', kind: 'weapon', apply: L => { L.trail++; } },
   { id: 'moths', icon: '✨', name: 'Firefly Friends', desc: '+1 firefly that hunts for you', max: 4, color: '#e8ff7a', kind: 'weapon', apply: L => { L.fam.push({ x: L.x, y: L.y, tgt: null, cd: 0, a: Math.random() * 6.28 }); } },
   { id: 'comet', icon: '🌠', name: 'Starfall', desc: 'Stars crash down on nearby enemies', max: 4, color: '#c4b0ff', kind: 'weapon', apply: L => { L.comet++; } },
-  { id: 'nova', icon: '💥', name: 'Dash Nova', desc: 'Your dash ends in a fiery blast', max: 3, color: '#ff5d3a', kind: 'weapon', apply: L => { L.nova++; } },
   // staying alive
   { id: 'health', icon: '🧥', name: 'Thick Cloak', desc: '+30 max health, heal 40', max: 99, color: '#ff7f9f', kind: 'passive', apply: L => { L.max += 30; L.hp = Math.min(L.max, L.hp + 40); } },
   { id: 'regen', icon: '💗', name: 'Slow Burn', desc: 'Heal 1.5 health a second', max: 4, color: '#ff9fd0', kind: 'passive', apply: L => { L.regen += 1.5; } },
@@ -43,9 +42,9 @@ export const UPGRADES = [
   { id: 'frost', icon: '❄️', name: 'Frost Aura', desc: 'Bugs and rivals near you slow down', max: 3, color: '#bfe8ff', kind: 'passive', apply: L => { L.frost++; } },
   // moving and growing
   { id: 'speed', icon: '👟', name: 'Light Feet', desc: '+10% move speed', max: 4, color: '#8fd3ff', kind: 'passive', apply: L => { L.spd *= 1.1; } },
-  { id: 'dash', icon: '💨', name: 'Quick Step', desc: 'Dash recharges 25% faster', max: 3, color: '#a0e4ff', kind: 'passive', apply: L => { L.dashMul *= 0.75; } },
   { id: 'magnet', icon: '🧲', name: 'Glow Lure', desc: '+50% pickup range', max: 4, color: '#9dff9a', kind: 'passive', apply: L => { L.magnet *= 1.5; } },
   { id: 'greed', icon: '💰', name: 'Glow Greed', desc: '+25% glow from everything', max: 3, color: '#ffe066', kind: 'passive', apply: L => { L.xpMul *= 1.25; } },
   { id: 'phoenix', icon: '🐦', name: 'Phoenix Wick', desc: 'Once, rise from the ashes with half health', max: 1, color: '#ffae3a', kind: 'rare', apply: L => { L.phoenix = true; } },
 ];
 export const UP = Object.fromEntries(UPGRADES.map(u => [u.id, u]));
+

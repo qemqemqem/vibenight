@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { REACTIONS, RATINGS } from '../server/hub.js';
-import { emojiLine, shortCount } from '../web/emoji.js';
+import { REACTIONS } from '../server/hub.js';
+import { emojiLine, shortCount, VALUES } from '../web/emoji.js';
 
 test('the phone offers exactly the reactions the hub accepts', () => {
   const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
@@ -10,10 +10,12 @@ test('the phone offers exactly the reactions the hub accepts', () => {
   assert.deepEqual([...buttons].sort(), [...REACTIONS].sort());
 });
 
-test('the rating buttons are reactions: 😍 Love, 👍 Like, 👎 Meh', () => {
-  const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
-  const rates = [...html.matchAll(/data-react="([^"]+)" data-rate="([^"]+)"/g)].map(m => [m[1], m[2]]);
-  assert.deepEqual(Object.fromEntries(rates), RATINGS);
+test('every emoji has a vote value: 😍 counts double, 🔥 the same as 👍, 😱 💀 none, 👎 against', () => {
+  assert.equal(VALUES['😍'], 2);
+  assert.equal(VALUES['🔥'], VALUES['👍']);
+  assert.deepEqual([VALUES['😱'], VALUES['💀']], [0, 0]);
+  assert.ok(VALUES['👎'] < 0);
+  assert.ok(Object.values(VALUES).every(v => typeof v === 'number'));
 });
 
 test('standalone, the SDK sends every reaction from the keyboard', () => {

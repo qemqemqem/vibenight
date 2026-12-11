@@ -1,0 +1,22 @@
+title: Hearth Live Coder
+author: metaversedance
+description: "Wished by M: tell the music what you feel. Type a word or a few on your phone (rainy café, campfire, dreamy, sunrise) and the Strudel code on the big screen rewrites itself to match."
+kind: toy
+enabled: true
+
+ends: timer
+seconds: 240
+
+controller: controller.html
+players:
+  min: 0
+  max: 32
+  join: anytime
+
+reactions:
+  hint: Emoji nudge the music too
+  floats: false
+
+intro:
+  style: overlay
+  hint: Tap Play along and type a feeling, a place or a time of day. Your word joins the music.

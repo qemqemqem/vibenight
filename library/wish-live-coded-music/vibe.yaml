@@ -1,0 +1,16 @@
+title: Emoji Live Coder
+author: metaversedance
+description: "Wished by M: a Strudel jam whose code is on the big screen. Every emoji rewrites a line, and the visuals pulse to each note."
+kind: vibe
+enabled: true
+
+ends: timer
+seconds: 60
+
+reactions:
+  hint: Every emoji rewrites the music code
+  floats: false
+
+intro:
+  style: overlay
+  hint: 🔥 faster · 😂 new melody · 🤯 key change · ❤️ warm pad · 👏 hats · 🎉 drums

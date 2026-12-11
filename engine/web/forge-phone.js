@@ -7,6 +7,7 @@ export function initForge({ net, me, getState, isAdmin }) {
   let forge = null;
   let mode = 'wish';      // 'wish' | 'remix' | 'and'
   let andFor = null;      // the wish a "yes, and" adds to
+  let base = null;        // { slug, title } a library remix grows from
 
   function update(f) {
     forge = f ?? null;
@@ -49,11 +50,12 @@ export function initForge({ net, me, getState, isAdmin }) {
       + (done ? `<li class="label">Recently</li>${done}` : '');
   }
 
-  function openCompose(m, w = null) {
+  function openCompose(m, w = null, from = null) {
     mode = m;
     andFor = w;
+    base = from;
     const play = getState()?.play;
-    $('#wish-head').textContent = mode === 'and' ? `Yes, and… "${w.text.slice(0, 40)}"` : mode === 'remix' && play ? `Remix "${play.title}"` : 'Make a wish';
+    $('#wish-head').textContent = base ? `Remix "${base.title}"` : mode === 'and' ? `Yes, and… "${w.text.slice(0, 40)}"` : mode === 'remix' && play ? `Remix "${play.title}"` : 'Make a wish';
     $('#wish-text').maxLength = mode === 'and' ? 80 : 200;
     $('#wish-text').placeholder = mode === 'and'
       ? 'e.g. …and they sing when someone laughs'
@@ -72,6 +74,7 @@ export function initForge({ net, me, getState, isAdmin }) {
     const text = $('#wish-text').value.trim();
     if (text.length < 3) return $('#wish-text').focus();
     if (mode === 'and') net.send({ t: 'wishAdd', id: andFor.id, text });
+    else if (base) net.send({ t: 'wish', text, base: base.slug });
     else net.send({ t: 'wish', text, remix: mode === 'remix' });
     $('#wish-text').value = '';
     $('#wish-compose').classList.add('hidden');
@@ -89,5 +92,9 @@ export function initForge({ net, me, getState, isAdmin }) {
     if (b.dataset.build) net.send({ t: 'forge', a: 'build', id: b.dataset.build });
   });
 
-  return { update, onState: render };
+  return {
+    update, onState: render,
+    on: () => !!forge?.on,
+    remixPiece: (slug, title) => openCompose('remix', null, { slug, title }),
+  };
 }

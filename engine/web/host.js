@@ -105,6 +105,9 @@ function onMessage(m) {
     case 'in':
       if (frame && frame.playId === m.playId) postToPiece({ t: 'in', p: m.p, d: m.d });
       break;
+    case 'muse':
+      if (frame && frame.playId === m.playId) postToPiece({ t: 'muse', id: m.id, code: m.code, error: m.error });
+      break;
     case 'react':
       if (state?.play?.reactions?.floats !== false) floatReaction(m.e, m.name);
       postToPiece({ t: 'react', e: m.e, name: m.name, p: m.p });
@@ -232,6 +235,9 @@ window.addEventListener('message', ev => {
       break;
     case 'phoneState':
       net.send({ t: 'piece', ev: 'phoneState', playId: frame.playId, p: m.p, d: m.d });
+      break;
+    case 'muse':
+      if (primary) net.send({ t: 'piece', ev: 'muse', playId: frame.playId, id: m.id, request: String(m.request ?? '').slice(0, 200), current: String(m.current ?? '').slice(0, 4000), by: String(m.by ?? '').slice(0, 20), kind: m.kind });
       break;
   }
 });
@@ -740,6 +746,11 @@ $('#players-close').addEventListener('click', closeRoster);
 
 // ---- library: pick what plays (pinned until you pick another or go back to rotation)
 const KIND_ICON = { vibe: '👀 Vibe', toy: '🧸 Toy', game: '🎮 Game' };
+// a piece's family in the library: what it grew from, who wished it, what grew from it
+function fam(p) {
+  const bits = [p.lineage?.parentTitle ? `🌱 from ${esc(p.lineage.parentTitle)}` : p.lineage ? '🌱 a wish' : '', p.lineage?.wishedBy ? `wished by ${esc(p.lineage.wishedBy)}` : '', p.remixes ? `🌿 ${p.remixes} remix${p.remixes === 1 ? '' : 'es'}` : ''].filter(Boolean);
+  return bits.length ? `<small class="fam">${bits.join(' · ')}</small>` : '';
+}
 function renderHostLib() {
   const list = pieces.filter(p => p.valid).sort((a, b) => a.title.localeCompare(b.title));
   $('#hostlib-grid').innerHTML = list.map(p => {
@@ -750,7 +761,7 @@ function renderHostLib() {
     const extra = [KIND_ICON[p.kind] ?? '', p.players ? (p.players.join === 'anytime' ? 'drop-in' : `${Math.max(1, p.players.min)}–${p.players.max} players`) : '', p.enabled === false ? '🚧 WIP' : '']
       .filter(Boolean).join(' · ');
     return `<button class="lcard${now}" data-pin="${esc(p.slug)}"><div class="art" ${art}</div>
-      <div class="meta"><b>${esc(p.title)}</b><small>@${esc(p.author)} · ${esc(extra)}</small></div></button>`;
+      <div class="meta"><b>${esc(p.title)}</b><small>@${esc(p.author)} · ${esc(extra)}</small>${fam(p)}</div></button>`;
   }).join('') || '<p>The library is empty.</p>';
 }
 function openHostLib() {

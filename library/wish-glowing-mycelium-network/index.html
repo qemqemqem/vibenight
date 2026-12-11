@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Glowshroom Web</title>
+  <style>html, body { margin: 0; background: #03040a; overflow: hidden; }</style>
+</head>
+<body>
+<script type="module">
+  // A glowing mycelium web. Each emoji grows a new thread from the web toward the
+  // sender's own glowing spore; wherever threads of two different colonies touch, a flower blooms.
+  import vn from '/sdk/vibenight.js';
+
+  const c = vn.canvas();
+  const VW = 1920, VH = 1080;          // logical space, scaled to cover the screen
+  const STEP = 5;                      // px between points on a thread
+  const CELL = 20;
+  const MAX_PTS = 9000;
+
+  const EMOJI_HUE = { '🔥': 22, '😂': 48, '🤯': 285, '❤️': 345, '👏': 38, '😱': 195, '🎉': 310, '💀': 170, '😍': 330, '👍': 130, '👎': 255 };
+  const hueOf = e => EMOJI_HUE[e] ?? ((e.codePointAt(0) || 0) * 47) % 360;
+
+  // ---------- glow sprites, one per hue bucket ----------
+  const sprites = new Map();
+  function sprite(hue, light = 65) {
+    const key = (Math.round(hue / 10) * 10 % 360) + ':' + light;
+    let s = sprites.get(key);
+    if (!s) {
+      s = document.createElement('canvas'); s.width = s.height = 64;
+      const g = s.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, `hsla(${hue},100%,${Math.min(95, light + 25)}%,1)`);
+      gr.addColorStop(0.25, `hsla(${hue},100%,${light}%,0.55)`);
+      gr.addColorStop(1, `hsla(${hue},100%,${light}%,0)`);
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      sprites.set(key, s);
+    }
+    return s;
+  }
+  const glow = (ctx, x, y, r, hue, a = 1, light) => {
+    ctx.globalAlpha = a; ctx.drawImage(sprite(hue, light), x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1;
+  };
+
+  // ---------- world state ----------
+  const branches = [], blooms = [], pulses = [], spores = [], motes = [];
+  const grid = new Map();
+  let allPts = 0, famCount = 0, bid = 0;
+
+  function addPt(x, y, fam, b) {
+    const k = (Math.floor(x / CELL) + 200) + (Math.floor(y / CELL) + 200) * 1000;
+    let a = grid.get(k); if (!a) grid.set(k, a = []);
+    a.push({ x, y, fam, b });
+    allPts++;
+  }
+  function hit(x, y, fam, r) {
+    const cx = Math.floor(x / CELL) + 200, cy = Math.floor(y / CELL) + 200;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const a = grid.get(cx + i + (cy + j) * 1000); if (!a) continue;
+      for (const p of a) if (p.fam !== fam && (p.x - x) ** 2 + (p.y - y) ** 2 < r * r) return p;
+    }
+    return null;
+  }
+
+  function newBranch(x, y, angle, target, hue, fam, depth, len, extra = {}) {
+    const b = { id: bid++, pts: [{ x, y }], angle, target, hue, fam, depth, len, grown: 0, acc: 0,
+      speed: 70 + Math.random() * 50 - depth * 8, alive: true, born: performance.now(), ...extra };
+    branches.push(b);
+    addPt(x, y, fam, b);
+    return b;
+  }
+
+  // Seed colonies so the screen is alive from the first second.
+  const seedSpots = [[0.22, 0.28], [0.78, 0.62], [0.55, 0.22], [0.35, 0.72]];
+  const seeds = [];
+  for (const [sx, sy] of seedSpots) {
+    const fam = famCount++, hue = (140 + fam * 70) % 360;
+    const x = sx * VW, y = sy * VH;
+    seeds.push({ x, y, hue, fam });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + Math.random();
+      newBranch(x, y, a, null, hue + (Math.random() - 0.5) * 30, fam, 0, 160 + Math.random() * 220);
+    }
+  }
+
+  // ---------- senders' spores ----------
+  const senders = new Map();
+  function spotFor(name) {
+    let best = null, bestD = -1;
+    for (let tries = 0; tries < 30; tries++) {
+      const x = VW * (0.06 + Math.random() * 0.88), y = VH * (0.08 + Math.random() * 0.8);
+      if (x < VW * 0.42 && y > VH * 0.55) continue;       // engine info box
+      if (x > VW * 0.72 && y < VH * 0.16) continue;       // toasts
+      if (x > VW * 0.82 && y > VH * 0.7) continue;        // QR code
+      let d = 1e9;
+      for (const s of senders.values()) d = Math.min(d, Math.hypot(s.x - x, s.y - y));
+      for (const s of seeds) d = Math.min(d, Math.hypot(s.x - x, s.y - y) * 1.3);
+      if (d > bestD) { bestD = d; best = { x, y }; }
+    }
+    return best || { x: VW * 0.6, y: VH * 0.45 };
+  }
+
+  function nearestNode(tx, ty, minD) {
+    let best = null, bestD = 1e18, far = null, farD = -1;
+    for (const b of branches) {
+      const step = Math.max(1, Math.floor(b.pts.length / 12));
+      for (let i = 0; i < b.pts.length; i += step) {
+        const p = b.pts[i], d = (p.x - tx) ** 2 + (p.y - ty) ** 2;
+        if (d > minD * minD && d < bestD) { bestD = d; best = { p, b }; }
+        if (d > farD) { farD = d; far = { p, b }; }
+      }
+    }
+    return best || far;
+  }
+
+  function grow(target, hue, fam, label) {
+    const from = nearestNode(target.x, target.y, 260);
+    if (!from) return;
+    const a = Math.atan2(target.y - from.p.y, target.x - from.p.x);
+    const b = newBranch(from.p.x, from.p.y, a, target, hue, fam, 0, 3000, { label, bright: 1, ignoreFam: from.b.fam });
+    b.speed = 150 + Math.random() * 40;
+    pulses.push({ b: from.b, i: 0, sp: 60, hue });
+  }
+
+  vn.onReact((emoji, name, player) => {
+    const who = name || 'someone';
+    const hue = hueOf(emoji);
+    let s = senders.get(who);
+    if (!s) {
+      const at = spotFor(who);
+      s = { ...at, name: who, hue, fam: famCount++, flash: 0, emoji, reached: false, color: player?.color };
+      senders.set(who, s);
+    }
+    s.hue = hue; s.emoji = emoji; s.flash = 1;
+    grow(s, hue, s.fam, emoji);
+    vn.tone(220 + hue * 1.2, 0.35, { type: 'sine', gain: 0.05, slide: 330 + hue * 1.2 });
+  });
+
+  // ---------- sound ----------
+  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19];
+  let started = false;
+  vn.onStart(() => { started = true; });
+  function chime(hue) {
+    if (!started) return;
+    const n = SCALE[Math.floor(hue / 40) % SCALE.length];
+    const f = 392 * 2 ** (n / 12);
+    vn.tone(f, 0.9, { type: 'sine', gain: 0.06 });
+    setTimeout(() => vn.tone(f * 1.5, 0.7, { type: 'triangle', gain: 0.03 }), 90);
+  }
+
+  // ---------- blooming ----------
+  function bloom(x, y, h1, h2) {
+    for (const bl of blooms) if ((bl.x - x) ** 2 + (bl.y - y) ** 2 < 55 * 55) { bl.pop = 1; return; }
+    blooms.push({ x, y, h1, h2, t: 0, petals: 5 + Math.floor(Math.random() * 4), rot: Math.random() * 6.28,
+      size: 22 + Math.random() * 16, pop: 1 });
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * 6.28, v = 30 + Math.random() * 90;
+      spores.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life: 1.5 + Math.random() * 1.5, hue: Math.random() < 0.5 ? h1 : h2 });
+    }
+    chime((h1 + h2) / 2);
+  }
+
+  // ---------- growth ----------
+  let netDirty = [];                  // segments to paint onto the persistent network layer
+  function stepBranch(b, dt) {
+    if (!b.alive) return;
+    b.acc += b.speed * dt;
+    while (b.acc >= STEP && b.alive) {
+      b.acc -= STEP;
+      const last = b.pts[b.pts.length - 1];
+      if (b.target) {
+        const want = Math.atan2(b.target.y - last.y, b.target.x - last.x);
+        let d = want - b.angle; d = Math.atan2(Math.sin(d), Math.cos(d));
+        b.angle += d * 0.12;
+      }
+      b.angle += (Math.random() - 0.5) * 0.45;
+      const x = last.x + Math.cos(b.angle) * STEP, y = last.y + Math.sin(b.angle) * STEP;
+      if (x < -40 || x > VW + 40 || y < -40 || y > VH + 40) { b.alive = false; break; }
+      b.pts.push({ x, y }); b.grown += STEP;
+      netDirty.push([b, b.pts.length - 2]);
+
+      // meeting another colony's thread → bloom
+      if (b.grown > 30) {
+        const p = hit(x, y, b.fam, 6);
+        if (p && p.fam !== b.ignoreFam || (p && b.grown > 140)) {
+          bloom(x, y, b.hue, p.b.hue);
+          b.alive = false;
+          if (b.target) b.speed *= 0.5;
+          break;
+        }
+      }
+      addPt(x, y, b.fam, b);
+
+      if (b.target && Math.hypot(b.target.x - x, b.target.y - y) < 14) {
+        b.alive = false;
+        b.target.flash = 1.4; b.target.reached = true;
+        for (let i = 0; i < 4; i++) newBranch(x, y, Math.random() * 6.28, null, b.hue, b.fam, 1, 50 + Math.random() * 90);
+        pulses.push({ b, i: 0, sp: 220, hue: b.hue });
+        break;
+      }
+      if (b.grown >= b.len) { b.alive = false; break; }
+
+      // forking side threads
+      if (allPts < MAX_PTS && b.depth < 3 && Math.random() < (b.target ? 0.035 : 0.05)) {
+        const fa = b.angle + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.7);
+        newBranch(x, y, fa, null, b.hue + (Math.random() - 0.5) * 24, b.fam, b.depth + 1,
+          (b.target ? 70 : 50) + Math.random() * 140 / (b.depth + 1), { ignoreFam: b.ignoreFam });
+      }
+    }
+  }
+
+  // Attract mode: colonies reach for each other every few seconds, so blooms happen with nobody sending.
+  let ambientT = 0;
+  function ambient(dt) {
+    ambientT -= dt;
+    const growing = branches.reduce((n, b) => n + (b.alive ? 1 : 0), 0);
+    if (ambientT <= 0 && growing < 14 && allPts < MAX_PTS) {
+      ambientT = 2 + Math.random() * 2.5;
+      const pool = [...seeds, ...senders.values()];
+      const to = pool[Math.floor(Math.random() * pool.length)];
+      const src = branches[Math.floor(Math.random() * branches.length)];
+      if (!src || src.fam === to.fam) return;
+      const p = src.pts[Math.floor(Math.random() * src.pts.length)];
+      const tx = to.x + (Math.random() - 0.5) * 300, ty = to.y + (Math.random() - 0.5) * 300;
+      newBranch(p.x, p.y, Math.atan2(ty - p.y, tx - p.x), null, src.hue, src.fam, 1, 260 + Math.random() * 300)
+        .target = { x: tx, y: ty };
+    }
+  }
+
+  // ---------- layers ----------
+  const net = document.createElement('canvas');
+  const nctx = net.getContext('2d');
+  let s = 1, ox = 0, oy = 0, lastW = 0, lastH = 0;
+
+  function paintSeg(b, i) {
+    const a = b.pts[i], z = b.pts[i + 1];
+    const w = Math.max(0.7, 2.6 - b.depth * 0.6);
+    nctx.strokeStyle = `hsla(${b.hue},95%,62%,0.09)`; nctx.lineWidth = w * 5;
+    nctx.beginPath(); nctx.moveTo(a.x, a.y); nctx.lineTo(z.x, z.y); nctx.stroke();
+    nctx.strokeStyle = `hsla(${b.hue},90%,${68 + (b.target ? 8 : 0)}%,0.75)`; nctx.lineWidth = w;
+    nctx.beginPath(); nctx.moveTo(a.x, a.y); nctx.lineTo(z.x, z.y); nctx.stroke();
+  }
+  function fit() {
+    lastW = c.width; lastH = c.height;
+    s = Math.max(c.width / VW, c.height / VH);
+    ox = (c.width - VW * s) / 2; oy = (c.height - VH * s) / 2;
+    net.width = c.canvas.width; net.height = c.canvas.height;
+    nctx.setTransform(c.dpr * s, 0, 0, c.dpr * s, c.dpr * ox, c.dpr * oy);
+    nctx.globalCompositeOperation = 'lighter';
+    nctx.lineCap = 'round';
+    for (const b of branches) for (let i = 0; i < b.pts.length - 1; i++) paintSeg(b, i);
+    netDirty = [];
+  }
+
+  for (let i = 0; i < 60; i++) motes.push({ x: Math.random() * VW, y: Math.random() * VH, r: 1 + Math.random() * 2, ph: Math.random() * 6.28, hue: 160 + Math.random() * 140 });
+
+  // pre-grow a little so the very first frame already shows a web
+  for (let i = 0; i < 60; i++) for (const b of branches.slice()) stepBranch(b, 1 / 30);
+
+  // ---------- draw ----------
+  const ctx = c.ctx;
+  vn.loop((dt, t) => {
+    if (c.width !== lastW || c.height !== lastH) fit();
+
+    ambient(dt);
+    for (const b of branches.slice()) stepBranch(b, dt);
+    nctx.lineCap = 'round';
+    for (const [b, i] of netDirty) paintSeg(b, i);
+    netDirty = [];
+
+    // background
+    ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    const bg = ctx.createRadialGradient(c.width / 2, c.height * 0.45, 0, c.width / 2, c.height * 0.45, Math.max(c.width, c.height) * 0.7);
+    bg.addColorStop(0, '#0b1020'); bg.addColorStop(1, '#020309');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, c.width, c.height);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 0.85 + 0.15 * Math.sin(t * 0.8);
+    ctx.drawImage(net, 0, 0);
+    ctx.globalAlpha = 1;
+
+    ctx.setTransform(c.dpr * s, 0, 0, c.dpr * s, c.dpr * ox, c.dpr * oy);
+    ctx.globalCompositeOperation = 'lighter';
+
+    // floating motes
+    for (const m of motes) {
+      m.y -= dt * 8; m.x += Math.sin(t * 0.3 + m.ph) * dt * 6;
+      if (m.y < -10) { m.y = VH + 10; m.x = Math.random() * VW; }
+      glow(ctx, m.x, m.y, m.r * 5, m.hue, 0.25 + 0.2 * Math.sin(t * 1.5 + m.ph));
+    }
+
+    // seed cores
+    for (const sd of seeds) glow(ctx, sd.x, sd.y, 46 + 6 * Math.sin(t * 1.3 + sd.fam), sd.hue, 0.7);
+
+    // light pulses running along threads
+    if (Math.random() < dt * 2.5 && branches.length) {
+      const b = branches[Math.floor(Math.random() * branches.length)];
+      if (b.pts.length > 10) pulses.push({ b, i: 0, sp: 90 + Math.random() * 80, hue: b.hue });
+    }
+    for (let k = pulses.length - 1; k >= 0; k--) {
+      const p = pulses[k]; p.i += (p.sp * dt) / STEP;
+      if (p.i >= p.b.pts.length - 1) { pulses.splice(k, 1); continue; }
+      const q = p.b.pts[Math.floor(p.i)];
+      glow(ctx, q.x, q.y, 14, p.hue, 0.9, 75);
+    }
+
+    // growing tips
+    for (const b of branches) {
+      if (!b.alive) continue;
+      const q = b.pts[b.pts.length - 1];
+      if (b.label) {
+        glow(ctx, q.x, q.y, 34 + 6 * Math.sin(t * 9), b.hue, 1, 70);
+      } else glow(ctx, q.x, q.y, 9, b.hue, 0.8, 75);
+    }
+
+    // blooms
+    for (const bl of blooms) {
+      bl.t += dt; bl.pop = Math.max(0, bl.pop - dt * 1.2);
+      const open = Math.min(1, bl.t / 1.6), e = 1 - (1 - open) ** 3;
+      const R = bl.size * e * (1 + 0.06 * Math.sin(t * 2 + bl.x) + bl.pop * 0.25);
+      glow(ctx, bl.x, bl.y, R * 3.2, bl.h1, 0.55 + bl.pop * 0.4);
+      ctx.save(); ctx.translate(bl.x, bl.y); ctx.rotate(bl.rot + t * 0.15);
+      for (let i = 0; i < bl.petals; i++) {
+        ctx.rotate((Math.PI * 2) / bl.petals);
+        const h = i % 2 ? bl.h1 : bl.h2;
+        ctx.fillStyle = `hsla(${h},95%,66%,0.45)`;
+        ctx.beginPath(); ctx.ellipse(R * 0.62, 0, R * 0.62, R * 0.27, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `hsla(${h},100%,85%,0.35)`;
+        ctx.beginPath(); ctx.ellipse(R * 0.5, 0, R * 0.36, R * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+      glow(ctx, bl.x, bl.y, R * 0.55 + 4, (bl.h1 + bl.h2) / 2, 1, 85);
+    }
+
+    // spore puffs
+    for (let k = spores.length - 1; k >= 0; k--) {
+      const p = spores[k]; p.life -= dt;
+      if (p.life <= 0) { spores.splice(k, 1); continue; }
+      p.vx *= 1 - dt * 1.5; p.vy = p.vy * (1 - dt * 1.5) - dt * 12;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      glow(ctx, p.x, p.y, 7, p.hue, Math.min(1, p.life), 75);
+    }
+
+    // senders' spores + names
+    ctx.globalCompositeOperation = 'source-over';
+    for (const sd of senders.values()) {
+      sd.flash = Math.max(0, sd.flash - dt * 0.8);
+      ctx.globalCompositeOperation = 'lighter';
+      const r = 26 + 10 * Math.sin(t * 2 + sd.fam) * 0.3 + sd.flash * 30;
+      glow(ctx, sd.x, sd.y, r * 1.8, sd.hue, 0.55 + sd.flash * 0.4);
+      glow(ctx, sd.x, sd.y, 8 + sd.flash * 6, sd.hue, 1, 85);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.font = '600 24px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillStyle = `hsla(${sd.hue},90%,82%,${0.75 + sd.flash * 0.25})`;
+      ctx.fillText(sd.name, sd.x, sd.y + 30);
+      ctx.font = `${28 + sd.flash * 14}px system-ui, sans-serif`; ctx.textBaseline = 'middle';
+      ctx.fillText(sd.emoji, sd.x, sd.y - 40 - sd.flash * 6);
+    }
+
+    // emoji riding the tip of each fresh thread
+    ctx.font = '30px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const b of branches) {
+      if (!b.alive || !b.label) continue;
+      const q = b.pts[b.pts.length - 1];
+      ctx.fillText(b.label, q.x, q.y);
+    }
+
+    // title flourish while empty
+    if (!senders.size) {
+      ctx.globalAlpha = 0.5 + 0.2 * Math.sin(t * 1.2);
+      ctx.font = '500 30px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillStyle = '#bfe9d8';
+      ctx.fillText('send an emoji · the web will find you', 60, 52);
+      ctx.globalAlpha = 1;
+    }
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

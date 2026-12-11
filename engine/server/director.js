@@ -901,7 +901,7 @@ export class Director {
   }
 
   librarySummary() {
-    return [...this.pieces.values()].map(p => ({
+    const list = [...this.pieces.values()].map(p => ({
       slug: p.slug,
       title: p.manifest?.title ?? p.slug,
       author: p.manifest?.author ?? '',
@@ -921,7 +921,15 @@ export class Director {
       fresh: this.fresh.has(p.slug),
       updatedAt: p.updatedAt ?? null,
       stats: this.stats?.get(p.slug) ?? null,
+      lineage: this.lineageOf?.(p.slug) ?? null,   // { parent, wish, wishedBy, generation } for pieces the forge grew
     })).sort((a, b) => a.title.localeCompare(b.title));
+    // the family, both ways: what it grew from, and how many remixes grew from it
+    const titles = new Map(list.map(p => [p.slug, p.title]));
+    for (const p of list) {
+      p.remixes = list.filter(q => q.lineage?.parent === p.slug).length;
+      if (p.lineage?.parent) p.lineage.parentTitle = titles.get(p.lineage.parent) ?? null;
+    }
+    return list;
   }
 }
 

@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Story Garden</title>
+  <style>html,body{margin:0;background:#140f2a;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+  // Story Garden: each emoji reaction drops a seed into the flower bed. When three
+  // fully grown plants stand side by side, they sprout a one-line story built from
+  // their emoji (subject · action · ending). Idle rooms get a gentle self-planting demo.
+  import vn from '/sdk/vibenight.js';
+
+  const c = vn.canvas();
+  const ctx = c.ctx;
+
+  // ---- emoji → plant look + story pieces ----
+  const KINDS = {
+    '🔥': { hue: 18,  who: 'A shy little dragon',      did: 'toasted marshmallows for',     end: 'the sun, who blushed all afternoon.' },
+    '😂': { hue: 48,  who: 'A giggling turnip',        did: 'told knock-knock jokes to',    end: 'the moon, who snorted stardust.' },
+    '🤯': { hue: 280, who: 'A professor snail',        did: 'invented a tiny hat for',      end: 'a worm with big ideas, and science was never the same.' },
+    '❤️': { hue: 345, who: 'A lovesick lighthouse',    did: 'wrote a poem for',             end: 'a pebble, and they lived happily ever after.' },
+    '👏': { hue: 200, who: 'A clapping cloud',         did: 'gave a standing ovation to',   end: 'the rain, which took a little bow.' },
+    '😱': { hue: 170, who: 'A very jumpy mushroom',    did: 'got startled by',              end: 'its own shadow, and now they are best friends.' },
+    '🎉': { hue: 315, who: 'A party-loving bee',       did: 'threw a surprise party for',   end: 'a snail, who arrived fashionably late.' },
+    '💀': { hue: 260, who: 'A friendly old skeleton',  did: 'taught tap dancing to',        end: 'a dandelion, and the wind applauded.' },
+    '😍': { hue: 330, who: 'A starry-eyed moth',       did: 'fell head over heels for',     end: 'a lamp post, who glowed a little brighter.' },
+    '👍': { hue: 120, who: 'A thumbs-up cactus',       did: 'high-fived',                   end: 'every bee in the meadow, gently.' },
+    '👎': { hue: 30,  who: 'A grumpy teapot',          did: 'politely disagreed with',      end: 'the weather, then made it soup.' },
+  };
+  const FALLBACK = { hue: 90, who: 'A curious seed', did: 'whispered secrets to', end: 'the tallest tulip, who kept them all.' };
+  const kindOf = e => KINDS[e] || FALLBACK;
+  const DEMO = Object.keys(KINDS);
+
+  // ---- state ----
+  const N = 12;
+  const slots = Array(N).fill(null);   // plant | null
+  const stories = [];                  // newest first: { text, emojis, names, born }
+  const sparks = [];
+  let lastReal = -99, demoT = 0, now = 0, talesTold = 0;
+
+  const stars = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random() * 0.6, s: Math.random() * 1.6 + 0.3, p: Math.random() * 6.28 }));
+  const flies = Array.from({ length: 34 }, () => ({ x: Math.random(), y: 0.3 + Math.random() * 0.45, p: Math.random() * 6.28, sp: 0.3 + Math.random() * 0.6 }));
+  const grass = Array.from({ length: 220 }, () => ({ x: Math.random(), h: 8 + Math.random() * 22, lean: Math.random() - 0.5 }));
+
+  const groundY = () => c.height * 0.68;
+  const slotX = i => c.width * (0.07 + 0.86 * (i + 0.5) / N);
+
+  function pickSlot() {
+    const free = [];
+    for (let i = 0; i < N; i++) if (!slots[i]) free.push(i);
+    if (!free.length) {
+      // the bed is full: the oldest story plant (or else the oldest plant) gently goes to seed
+      let best = -1;
+      for (let i = 0; i < N; i++) {
+        const p = slots[i];
+        if (p.wilt) continue;
+        if (best < 0 || (p.story && !slots[best].story) || (!!p.story === !!slots[best].story && p.born < slots[best].born)) best = i;
+      }
+      if (best >= 0) slots[best] = null;
+      return best;
+    }
+    // prefer growing next to an unstoried neighbour, so rows form
+    const near = free.filter(i => [i - 1, i + 1].some(j => slots[j] && !slots[j].story && !slots[j].wilt));
+    const pool = near.length && Math.random() < 0.8 ? near : free;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function plant(emoji, name, opts = {}) {
+    const i = pickSlot();
+    if (i < 0) return;
+    slots[i] = {
+      emoji, name, k: kindOf(emoji), born: now,
+      fall: opts.grown ? 1 : 0, grow: opts.grown ?? 0,
+      height: 0.55 + Math.random() * 0.45, sway: Math.random() * 6.28, story: null, wilt: 0,
+    };
+    if (!opts.grown && vn.phase === 'playing') vn.tone(520 + Math.random() * 300, 0.12, { type: 'triangle', gain: 0.05, slide: 900 });
+  }
+
+  function makeStory(a, b, d) {
+    const text = `${a.k.who} ${b.k.did} ${d.k.end}`;
+    const names = [...new Set([a.name, b.name, d.name].filter(Boolean))];
+    const st = { text, emojis: [a.emoji, b.emoji, d.emoji], names, born: now };
+    stories.unshift(st); stories.length = Math.min(stories.length, 4);
+    talesTold++;
+    for (const p of [a, b, d]) { p.story = st; p.storyAt = now; }
+    if (vn.phase === 'playing') [660, 830, 990, 1320].forEach((f, n) => setTimeout(() => vn.tone(f, 0.25, { type: 'sine', gain: 0.05 }), n * 90));
+  }
+
+  function checkStories() {
+    let run = [];
+    for (let i = 0; i <= N; i++) {
+      const p = slots[i];
+      if (p && p.grow >= 1 && !p.story && !p.wilt) {
+        run.push(p);
+        if (run.length === 3) { makeStory(...run); run = []; }
+      } else run = [];
+    }
+  }
+
+  vn.onReact((emoji, name) => {
+    lastReal = now;
+    plant(emoji, name || '');
+  });
+
+  // attract mode: a few plants already up so the first story arrives within seconds
+  [0, 1, 2].forEach(n => { plant(DEMO[(n * 4) % DEMO.length], '', { grown: 0.75 + n * 0.08 }); });
+  plant('🎉', '', { grown: 1 }); plant('❤️', '', { grown: 0.4 });
+
+  // ---- drawing ----
+  function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+  function wrap(text, maxW) {
+    const words = text.split(' '), lines = [];
+    let line = '';
+    for (const w of words) {
+      const t = line ? line + ' ' + w : w;
+      if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+    }
+    lines.push(line);
+    return lines;
+  }
+
+  function drawPlant(i, p, t) {
+    const gy = groundY(), x = slotX(i);
+    const ease = 1 - Math.pow(1 - Math.min(1, p.grow), 3);
+    const shrink = 1 - p.wilt;
+    if (p.fall < 1) {
+      const y = -40 + (gy - 10 + 40) * (p.fall * p.fall);
+      ctx.font = `${Math.round(c.height * 0.04)}px serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(p.emoji, x + Math.sin(p.fall * 9) * 12, y);
+      return;
+    }
+    const H = c.height * 0.3 * p.height * ease * shrink;
+    const sw = Math.sin(t * 1.3 + p.sway) * H * 0.08;
+    const tx = x + sw, ty = gy - H;
+    const hue = p.k.hue;
+    // stem
+    ctx.strokeStyle = `hsl(${110 + (hue % 30)} 55% ${p.story ? 48 : 38}%)`;
+    ctx.lineWidth = Math.max(2, c.height * 0.006);
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, gy);
+    ctx.quadraticCurveTo(x - sw * 0.6, gy - H * 0.5, tx, ty); ctx.stroke();
+    // leaves
+    ctx.fillStyle = `hsl(${105 + (hue % 40)} 55% 42%)`;
+    for (const [f, dir] of [[0.35, -1], [0.6, 1]]) {
+      if (ease < f) continue;
+      const lx = x + sw * f * f - sw * 0.6 * f * (1 - f) * 2, ly = gy - H * f, L = H * 0.22 * Math.min(1, (ease - f) * 4);
+      ctx.save(); ctx.translate(lx, ly); ctx.rotate(dir * (0.9 + Math.sin(t + p.sway) * 0.1));
+      ctx.beginPath(); ctx.ellipse(0, -L / 2, L * 0.22, L / 2, 0, 0, 6.28); ctx.fill(); ctx.restore();
+    }
+    // bloom
+    const bloom = Math.max(0, (ease - 0.55) / 0.45);
+    const R = c.height * 0.042 * bloom * shrink * (p.story ? 1.12 + Math.sin(t * 3 + i) * 0.05 : 1);
+    if (R > 1) {
+      if (p.story) {
+        const gl = ctx.createRadialGradient(tx, ty, R * 0.5, tx, ty, R * 3.2);
+        gl.addColorStop(0, `hsla(${hue} 100% 75% / 0.55)`); gl.addColorStop(1, `hsla(${hue} 100% 70% / 0)`);
+        ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(tx, ty, R * 3.2, 0, 6.28); ctx.fill();
+      }
+      const petals = 7;
+      for (let k = 0; k < petals; k++) {
+        const a = k / petals * 6.28 + t * 0.2 + p.sway;
+        ctx.fillStyle = `hsl(${hue + k * 4} 85% ${62 + (k % 2) * 8}%)`;
+        ctx.beginPath(); ctx.ellipse(tx + Math.cos(a) * R * 0.8, ty + Math.sin(a) * R * 0.8, R * 0.62, R * 0.36, a, 0, 6.28); ctx.fill();
+      }
+      ctx.fillStyle = `hsl(${hue} 60% 92%)`;
+      ctx.beginPath(); ctx.arc(tx, ty, R * 0.68, 0, 6.28); ctx.fill();
+      ctx.font = `${Math.round(R * 0.95)}px serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(p.emoji, tx, ty + R * 0.04);
+    } else if (ease > 0) {
+      ctx.fillStyle = `hsl(${hue} 70% 70%)`;
+      ctx.beginPath(); ctx.arc(tx, ty, Math.max(2, c.height * 0.008), 0, 6.28); ctx.fill();
+    }
+    p.tip = { x: tx, y: ty, r: R };
+  }
+
+  function drawStories(t) {
+    const W = c.width, Hh = c.height;
+    const cardW = Math.min(W * 0.62, 1200), cx = W / 2;
+    let y = Hh * 0.04;
+    stories.forEach((st, n) => {
+      const age = now - st.born;
+      const appear = Math.min(1, age / 0.6);
+      const big = n === 0;
+      const fs = Math.round(Hh * (big ? 0.036 : 0.022));
+      ctx.font = `italic ${fs}px Georgia, 'Times New Roman', serif`;
+      const lines = wrap(st.text, cardW - fs * 8.5);
+      const pad = fs * 0.7, lh = fs * 1.3;
+      const h = lines.length * lh + pad * 2 + (big && st.names.length ? fs * 0.9 : 0);
+      const alpha = (big ? 1 : 0.55 - n * 0.12) * appear;
+      if (alpha <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, y + h / 2); ctx.scale(0.9 + 0.1 * appear, 0.9 + 0.1 * appear); ctx.translate(-cx, -(y + h / 2));
+      roundRect(cx - cardW / 2, y, cardW, h, fs * 0.6);
+      ctx.fillStyle = big ? 'rgba(255, 248, 230, 0.94)' : 'rgba(255, 248, 230, 0.18)';
+      ctx.fill();
+      if (big) { ctx.strokeStyle = `hsl(${kindOf(st.emojis[0]).hue} 80% 65%)`; ctx.lineWidth = 3; ctx.stroke(); }
+      ctx.fillStyle = big ? '#3a2a4a' : '#f5ecff';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      // typewriter reveal on the newest tale
+      let chars = big ? Math.floor(age * 45) : 1e9;
+      lines.forEach((ln, k) => {
+        const shown = ln.slice(0, Math.max(0, chars)); chars -= ln.length + 1;
+        const fullW = ctx.measureText(ln).width;
+        ctx.textAlign = 'left';
+        ctx.fillText(shown, cx - fullW / 2, y + pad + lh * (k + 0.5));
+      });
+      ctx.textAlign = 'center';
+      ctx.font = `${Math.round(fs * 1.1)}px serif`;
+      ctx.fillText(st.emojis.join(''), cx - cardW / 2 + fs * 2.3, y + h / 2);
+      if (big && st.names.length) {
+        ctx.font = `${Math.round(fs * 0.55)}px system-ui, sans-serif`;
+        ctx.fillStyle = '#7a6890';
+        ctx.fillText('planted by ' + st.names.join(', '), cx, y + h - pad * 0.9);
+      }
+      ctx.restore();
+      y += h + Hh * 0.012;
+    });
+  }
+
+  vn.loop((dt, t) => {
+    now = t;
+    const W = c.width, H = c.height, gy = groundY();
+
+    // demo planting when the room is quiet
+    if (now - lastReal > 5) {
+      demoT -= dt;
+      if (demoT <= 0) { demoT = 1.3 + Math.random() * 0.9; plant(DEMO[Math.floor(Math.random() * DEMO.length)], ''); }
+    }
+
+    // grow / wilt
+    for (let i = 0; i < N; i++) {
+      const p = slots[i];
+      if (!p) continue;
+      if (p.fall < 1) {
+        p.fall = Math.min(1, p.fall + dt * 1.1);
+        if (p.fall >= 1) for (let k = 0; k < 14; k++) sparks.push({ x: slotX(i), y: gy, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 160, life: 0.8, hue: 30, dirt: true });
+      } else if (p.grow < 1) p.grow = Math.min(1, p.grow + dt / 2.6);
+      if (p.story && now - p.storyAt > 16) p.wilt += dt * 0.5;
+      if (p.wilt >= 1) slots[i] = null;
+    }
+    checkStories();
+
+    // sky
+    const sky = ctx.createLinearGradient(0, 0, 0, gy);
+    sky.addColorStop(0, '#120c2c'); sky.addColorStop(0.6, '#3a2160'); sky.addColorStop(1, '#a8557a');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, gy + 2);
+    for (const s of stars) {
+      ctx.fillStyle = `rgba(255,255,240,${0.35 + 0.35 * Math.sin(t * 1.5 + s.p)})`;
+      ctx.fillRect(s.x * W, s.y * H, s.s, s.s);
+    }
+    // moon
+    ctx.fillStyle = 'rgba(255, 240, 200, 0.12)';
+    ctx.beginPath(); ctx.arc(W * 0.88, H * 0.16, H * 0.09, 0, 6.28); ctx.fill();
+    ctx.fillStyle = '#fff3d6';
+    ctx.beginPath(); ctx.arc(W * 0.88, H * 0.16, H * 0.055, 0, 6.28); ctx.fill();
+    // distant hills
+    ctx.fillStyle = '#2b1a46';
+    ctx.beginPath(); ctx.moveTo(0, gy);
+    for (let x = 0; x <= W; x += 20) ctx.lineTo(x, gy - H * 0.06 - Math.sin(x / W * 7 + 1) * H * 0.035 - Math.sin(x / W * 17) * H * 0.012);
+    ctx.lineTo(W, gy); ctx.fill();
+
+    // soil
+    const soil = ctx.createLinearGradient(0, gy, 0, H);
+    soil.addColorStop(0, '#4a2c22'); soil.addColorStop(1, '#1d1018');
+    ctx.fillStyle = soil; ctx.fillRect(0, gy, W, H - gy);
+    ctx.strokeStyle = '#2f6b3a'; ctx.lineWidth = 2;
+    for (const g of grass) {
+      ctx.beginPath(); ctx.moveTo(g.x * W, gy + 2);
+      ctx.lineTo(g.x * W + g.lean * 10 + Math.sin(t + g.x * 30) * 2, gy - g.h * H / 1080); ctx.stroke();
+    }
+    // seed mounds
+    for (let i = 0; i < N; i++) {
+      ctx.fillStyle = slots[i] ? '#5e3a2a' : 'rgba(94,58,42,0.5)';
+      ctx.beginPath(); ctx.ellipse(slotX(i), gy + 4, W * 0.022, H * 0.012, 0, 0, 6.28); ctx.fill();
+    }
+
+    // story ribbons linking each trio
+    const seen = new Set();
+    for (let i = 0; i < N; i++) {
+      const p = slots[i];
+      if (!p || !p.story || seen.has(p.story) || !p.tip) continue;
+      seen.add(p.story);
+      const trio = slots.filter(q => q && q.story === p.story && q.tip);
+      if (trio.length < 2) continue;
+      ctx.strokeStyle = `hsla(50 100% 80% / ${0.5 * (1 - p.wilt)})`;
+      ctx.lineWidth = 3; ctx.setLineDash([6, 10]); ctx.lineDashOffset = -t * 30;
+      ctx.beginPath(); ctx.moveTo(trio[0].tip.x, trio[0].tip.y);
+      for (let k = 1; k < trio.length; k++) {
+        const a = trio[k - 1].tip, b = trio[k].tip;
+        ctx.quadraticCurveTo((a.x + b.x) / 2, Math.min(a.y, b.y) - H * 0.05, b.x, b.y);
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+      if (now - p.storyAt < 0.15) for (const q of trio) for (let k = 0; k < 18; k++) {
+        const a = Math.random() * 6.28, s = 60 + Math.random() * 220;
+        sparks.push({ x: q.tip.x, y: q.tip.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, life: 1.2, hue: q.k.hue });
+      }
+    }
+
+    for (let i = 0; i < N; i++) if (slots[i]) drawPlant(i, slots[i], t);
+
+    // fireflies
+    for (const f of flies) {
+      const x = (f.x + Math.sin(t * f.sp * 0.4 + f.p) * 0.03) * W, y = (f.y + Math.cos(t * f.sp * 0.5 + f.p) * 0.04) * H;
+      const a = 0.4 + 0.5 * Math.sin(t * 2 * f.sp + f.p);
+      ctx.fillStyle = `rgba(255, 240, 140, ${Math.max(0, a) * 0.25})`;
+      ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.28); ctx.fill();
+      ctx.fillStyle = `rgba(255, 250, 190, ${Math.max(0, a)})`;
+      ctx.beginPath(); ctx.arc(x, y, 2, 0, 6.28); ctx.fill();
+    }
+
+    // sparks
+    for (let k = sparks.length - 1; k >= 0; k--) {
+      const s = sparks[k];
+      s.life -= dt; if (s.life <= 0) { sparks.splice(k, 1); continue; }
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 260 * dt;
+      ctx.fillStyle = s.dirt ? `rgba(120, 80, 55, ${s.life})` : `hsla(${s.hue} 100% 75% / ${Math.min(1, s.life)})`;
+      ctx.fillRect(s.x, s.y, s.dirt ? 4 : 3, s.dirt ? 4 : 3);
+    }
+
+    if (stories.length) drawStories(t);
+    else {
+      ctx.font = `italic ${Math.round(H * 0.03)}px Georgia, serif`;
+      ctx.fillStyle = `rgba(255, 245, 225, ${0.6 + 0.3 * Math.sin(t * 2)})`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Once upon a seed…', W / 2, H * 0.08);
+    }
+    // tally, top-left
+    ctx.font = `600 ${Math.round(H * 0.022)}px system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(255, 240, 220, 0.75)'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(`🌱 Story Garden · ${talesTold} ${talesTold === 1 ? 'tale' : 'tales'}`, W * 0.02, H * 0.03);
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

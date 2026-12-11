@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Body Band</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    #stage { position: relative; flex: 1; overflow: hidden; touch-action: none; background: #07040f; border-radius: 18px; margin: 0.5em; }
+    #orb { position: absolute; left: 50%; top: 50%; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%;
+           background: radial-gradient(circle, #fff 0%, var(--me) 35%, transparent 70%); pointer-events: none; }
+    #msg { position: absolute; left: 0; right: 0; bottom: 1em; text-align: center; color: #fffc; font: 600 1em system-ui; padding: 0 1em; pointer-events: none; }
+    #go { position: absolute; inset: 0; margin: auto; width: 78%; height: 9em; border: 0; border-radius: 24px;
+          background: var(--me); color: #000; font: 900 1.6em system-ui; box-shadow: 0 0 40px var(--me); }
+    #go small { display: block; font-weight: 600; font-size: 0.5em; margin-top: 0.4em; }
+  </style>
+</head>
+<body>
+  <div id="top"></div>
+  <div id="stage">
+    <div id="orb"></div>
+    <div id="msg">Tilt to change pitch · move to play · jolt for a drum</div>
+    <button id="go">START DANCING<small>then strap your phone on</small></button>
+  </div>
+  <script type="module">
+    import vnc from '/sdk/controller.js';
+    import { statusLine, playerColor } from '/sdk/padkit.js';
+
+    playerColor();
+    statusLine(document.getElementById('top'));
+
+    const stage = document.getElementById('stage');
+    const orb = document.getElementById('orb');
+    const msg = document.getElementById('msg');
+    const go = document.getElementById('go');
+    const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
+
+    let tx = 0, ty = 0, energy = 0, hit = false, lastHit = 0, sawMotion = false, running = false;
+
+    function onOrient(e) {
+      if (e.gamma == null) return;
+      sawMotion = true;
+      tx = clamp(e.gamma / 60);
+      ty = clamp((e.beta - 40) / 60);
+    }
+    function onMotion(e) {
+      const a = e.acceleration, r = e.rotationRate;
+      let mag = 0;
+      if (a && a.x != null) mag = Math.hypot(a.x, a.y, a.z);
+      let spin = r && r.alpha != null ? Math.hypot(r.alpha, r.beta, r.gamma) / 400 : 0;
+      if (a && a.x != null || spin) sawMotion = true;
+      energy = Math.max(energy, clamp(mag / 10 + spin, 0, 1));
+      const now = performance.now();
+      if (mag > 17 && now - lastHit > 320) { hit = true; lastHit = now; vnc.vibrate(30); }
+    }
+
+    // Touch fallback: drag = tilt + motion, tap = drum
+    let lastP = null;
+    stage.addEventListener('pointerdown', e => {
+      if (!running) return;
+      stage.setPointerCapture(e.pointerId);
+      hit = true; lastP = e; touchTo(e);
+    });
+    stage.addEventListener('pointermove', e => {
+      if (!lastP || !stage.hasPointerCapture(e.pointerId)) return;
+      const d = Math.hypot(e.clientX - lastP.clientX, e.clientY - lastP.clientY);
+      energy = Math.max(energy, clamp(d / 25, 0, 1));
+      lastP = e; touchTo(e);
+    });
+    stage.addEventListener('pointerup', () => { lastP = null; });
+    function touchTo(e) {
+      const r = stage.getBoundingClientRect();
+      tx = clamp(((e.clientX - r.left) / r.width) * 2 - 1);
+      ty = clamp(((e.clientY - r.top) / r.height) * 2 - 1);
+      energy = Math.max(energy, 0.35);
+    }
+
+    go.addEventListener('click', async () => {
+      try {
+        if (window.DeviceMotionEvent?.requestPermission) await DeviceMotionEvent.requestPermission();
+        if (window.DeviceOrientationEvent?.requestPermission) await DeviceOrientationEvent.requestPermission();
+      } catch {}
+      addEventListener('deviceorientation', onOrient);
+      addEventListener('devicemotion', onMotion);
+      go.remove();
+      running = true;
+      setTimeout(() => {
+        if (!sawMotion) msg.textContent = 'No motion sensor here: drag to play, tap for a drum';
+      }, 1500);
+    });
+
+    setInterval(() => {
+      if (!running) return;
+      vnc.send({ k: 'm', x: +tx.toFixed(2), y: +ty.toFixed(2), e: +energy.toFixed(2), h: hit ? 1 : 0 });
+      hit = false;
+      const r = stage.getBoundingClientRect();
+      const s = 0.7 + energy * 1.8;
+      orb.style.transform = `translate(${tx * r.width * 0.38}px, ${ty * r.height * 0.38}px) scale(${s})`;
+      energy *= 0.82;
+    }, 70);
+  </script>
+</body>
+</html>

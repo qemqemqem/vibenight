@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Groove Ring</title>
+  <style>html, body { margin: 0; background: #0b0614; overflow: hidden; }</style>
+</head>
+<body>
+<script type="module">
+  import vn from '/sdk/vibenight.js';
+  import * as Tone from 'tone';
+
+  const c = vn.canvas();
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ---------- sound (Tone.js on the engine's AudioContext) ----------
+  const NOTES = ['C2', 'G2', 'E2', 'A2', 'D2', 'C3', 'G3', 'E3', 'A3', 'D3'];
+  let bus = null, audioOn = false;
+  const voices = new Map();
+
+  function initAudio() {
+    if (bus) return;
+    try {
+      const ctx = vn.audio();
+      try { Tone.setContext(new Tone.Context({ context: ctx, lookAhead: 0, latencyHint: 'interactive' })); }
+      catch { Tone.setContext(ctx); Tone.getContext().lookAhead = 0; }
+      bus = new Tone.Gain(0.9);
+      bus.connect(vn.audioOut);
+    } catch (e) { bus = null; }
+  }
+
+  function voice(idx) {
+    let v = voices.get(idx);
+    if (v || !bus) return v;
+    const ghost = idx >= 100;
+    const gain = new Tone.Gain(ghost ? 0.22 : 0.6).connect(bus);
+    const dum = new Tone.MembraneSynth({
+      pitchDecay: 0.035, octaves: 3.5,
+      envelope: { attack: 0.001, decay: 0.38, sustain: 0, release: 0.1 },
+    }).connect(gain);
+    const filt = new Tone.Filter({ type: 'bandpass', frequency: 1400 + (idx % 10) * 260, Q: 2.5 }).connect(gain);
+    const tak = new Tone.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.07, sustain: 0 } }).connect(filt);
+    v = { gain, dum, tak, note: NOTES[idx % NOTES.length] };
+    voices.set(idx, v);
+    return v;
+  }
+
+  function play(idx, kind, vel = 1) {
+    if (!audioOn) return;
+    try {
+      const v = voice(idx);
+      if (!v) { vn.tone(kind === 'dum' ? 110 : 900, 0.08, { gain: 0.12 * vel }); return; }
+      if (kind === 'dum') v.dum.triggerAttackRelease(v.note, 0.2, undefined, vel);
+      else v.tak.triggerAttackRelease(0.05, undefined, 0.8 * vel);
+    } catch (e) { /* a dropped hit is fine */ }
+  }
+
+  vn.onStart(() => { initAudio(); audioOn = true; });
+  vn.onEnd(() => { try { bus && bus.gain.rampTo(0, 1.5); } catch {} });
+
+  // ---------- drums ----------
+  const drums = new Map();   // id -> drum
+  const GHOSTS = ['Ember', 'Moss', 'Tide', 'Juniper', 'Fern'];
+  const GHOST_COLORS = ['#ff9a5a', '#8fe07a', '#5ac8ff', '#c79bff', '#ffd45a'];
+  GHOSTS.forEach((name, i) => drums.set('ghost' + i, {
+    id: 'ghost' + i, name, color: GHOST_COLORS[i], idx: 100 + i, ghost: true,
+    ang: -Math.PI / 2 + TAU * i / GHOSTS.length, hit: 0, beat: 0, alpha: 1, ring: [],
+  }));
+
+  vn.onJoin(p => {
+    const d = drums.get(p.id);
+    if (d) { d.leaving = false; return; }
+    drums.set(p.id, { id: p.id, name: p.name, color: p.color, idx: p.index ?? drums.size,
+      ghost: false, ang: -Math.PI / 2, hit: 1, beat: 0, alpha: 0, ring: [] });
+  });
+  vn.onLeave(p => { const d = drums.get(p.id); if (d) d.leaving = true; });
+
+  const realCount = () => [...drums.values()].filter(d => !d.ghost && !d.leaving).length;
+
+  // ---------- shared-beat detection ----------
+  const WINDOW = 5000;
+  let hist = [];          // { t, id, ghost }
+  let groove = 0, grooveTarget = 0, period = 600, phase = 0, bpm = 100, activeN = 0;
+
+  function analyze(now) {
+    const ghostMode = realCount() === 0;
+    hist = hist.filter(h => now - h.t < WINDOW && h.ghost === ghostMode);
+    const ids = new Set(hist.filter(h => now - h.t < 3000).map(h => h.id));
+    activeN = ids.size;
+    const n = hist.length;
+    if (n < 6) { grooveTarget = 0; return; }
+    let best = 0;
+    const res = [];
+    for (let P = 300; P <= 1000; P += 6) {
+      let cs = 0, sn = 0, wsum = 0;
+      for (const h of hist) {
+        const w = 1 - 0.6 * (now - h.t) / WINDOW;
+        const a = TAU * (h.t % (P * 1000)) / P;
+        cs += w * Math.cos(a); sn += w * Math.sin(a); wsum += w;
+      }
+      const r = Math.hypot(cs, sn) / wsum;
+      res.push([P, r, Math.atan2(sn, cs)]);
+      if (r > best) best = r;
+    }
+    // Hits on every beat also fit half the period, so take the longest period that fits nearly as well.
+    let pick = res[0];
+    for (let i = res.length - 1; i >= 0; i--) if (res[i][1] >= best * 0.92) { pick = res[i]; break; }
+    const base = Math.min(0.72, 0.38 + 1.5 / Math.sqrt(n));
+    const fit = clamp((pick[1] - base) / (1 - base) * 1.3, 0, 1);
+    const people = activeN >= 3 ? 1 : activeN === 2 ? 0.85 : 0.4;
+    grooveTarget = fit * people;
+    period = pick[0]; phase = pick[2];
+    let b = 60000 / period;
+    while (b > 150) b /= 2;
+    bpm += (b - bpm) * 0.3;
+  }
+
+  const beatFrac = t => {
+    const f = (t % (period * 1000)) / period - phase / TAU;
+    return f - Math.floor(f);
+  };
+
+  // ---------- effects ----------
+  let parts = [], pulses = [], waves = [], core = 0, ringFlash = 0;
+  const geo = { cx: 0, cy: 0, R: 100, dr: 30 };
+  const drumPos = d => ({ x: geo.cx + Math.cos(d.ang) * geo.R, y: geo.cy + Math.sin(d.ang) * geo.R });
+
+  function strike(d, kind, t, vel = 1) {
+    if (!d) return;
+    d.hit = 1;
+    d.kind = kind;
+    play(d.idx, kind, vel);
+    hist.push({ t, id: d.id, ghost: d.ghost });
+    if (groove > 0.2) {
+      const f = beatFrac(t);
+      if (Math.min(f, 1 - f) < 0.11) d.beat = 1;
+    }
+    const p = drumPos(d);
+    d.ring.push({ r: 0, life: 1, kind });
+    pulses.push({ d, k: 0, color: d.color, kind });
+    const nP = parts.length > 500 ? 3 : 10;
+    for (let i = 0; i < nP; i++) {
+      const a = Math.random() * TAU, s = 60 + Math.random() * (kind === 'dum' ? 160 : 260);
+      parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, color: d.color, sz: kind === 'dum' ? 4 : 2.5 });
+    }
+  }
+
+  vn.onInput((p, input) => {
+    const d = drums.get(p.id);
+    if (!d) return;
+    const t = input.at ?? vn.serverNow();
+    if (input.type === 'custom' && input.data) strike(d, input.data.k === 'tak' ? 'tak' : 'dum', t);
+    else if (input.type === 'touch' && input.phase === 'start') strike(d, input.y < 0.5 ? 'tak' : 'dum', t);
+    else if (input.type === 'pad') {
+      if (input.a && !d.padA) strike(d, 'dum', t);
+      if (input.b && !d.padB) strike(d, 'tak', t);
+      d.padA = !!input.a; d.padB = !!input.b;
+    }
+  });
+
+  const EMOJI_KIND = { '🔥': 'dum', '💀': 'dum', '😱': 'dum', '👏': 'tak', '😂': 'tak' };
+  vn.onReact((emoji, name, player) => {
+    const pool = [...drums.values()].filter(d => d.alpha > 0.3 && !d.leaving);
+    const d = (player && drums.get(player.id)) || pool[Math.floor(Math.random() * pool.length)];
+    if (!d) return;
+    strike(d, EMOJI_KIND[emoji] || (Math.random() < 0.5 ? 'dum' : 'tak'), vn.serverNow(), 0.6);
+    if (emoji === '🎉' || emoji === '❤️' || emoji === '😍' || emoji === '🤯') {
+      for (let i = 0; i < 40; i++) {
+        const a = Math.random() * TAU;
+        parts.push({ x: geo.cx + Math.cos(a) * geo.R, y: geo.cy + Math.sin(a) * geo.R,
+          vx: Math.cos(a) * (80 + Math.random() * 200), vy: Math.sin(a) * (80 + Math.random() * 200),
+          life: 1.4, color: `hsl(${Math.random() * 360},90%,65%)`, sz: 3 });
+      }
+      ringFlash = 1;
+    }
+  });
+
+  // ---------- ghost drummers (attract mode when nobody has joined) ----------
+  const GHOST_PATTERN = [[0, 4], [2, 6], [3, 7, 0], [1, 3, 5, 7], [0, 6]];
+  const GHOST_KIND = ['dum', 'tak', 'dum', 'tak', 'dum'];
+  let ghostStep = -1;
+  function runGhosts(now) {
+    const step = Math.floor(now / 300);
+    if (step === ghostStep) return;
+    const first = ghostStep < 0;
+    ghostStep = step;
+    if (first || realCount() > 0) return;
+    const s = step % 8;
+    GHOST_PATTERN.forEach((pat, i) => {
+      if (pat.includes(s)) strike(drums.get('ghost' + i), GHOST_KIND[i], now + (Math.random() - 0.5) * 30, 0.8);
+    });
+  }
+
+  // ---------- phones glow with the room ----------
+  let sentG = -1;
+  function shareGroove() {
+    const g = Math.round(groove * 4) / 4;
+    if (g !== sentG && vn.inEngine) { sentG = g; vn.phoneState('*', { g }); }
+  }
+
+  // ---------- render ----------
+  let lastAnalyze = 0, lastBeat = 0, hue = 25, time = 0;
+
+  vn.loop((dt, t) => {
+    time += dt;
+    const now = vn.serverNow();
+    runGhosts(now);
+    if (now - lastAnalyze > 100) { lastAnalyze = now; analyze(now); shareGroove(); }
+    groove += (grooveTarget - groove) * Math.min(1, dt * (grooveTarget > groove ? 2.2 : 1.2));
+
+    // predicted beat of the room
+    const beatIdx = Math.floor(now / period - phase / TAU);
+    if (beatIdx !== lastBeat) {
+      lastBeat = beatIdx;
+      if (groove > 0.3) { waves.push({ r: 0, life: 1, g: groove }); ringFlash = Math.max(ringFlash, groove); }
+    }
+
+    const { ctx, width: W, height: H } = c;
+    geo.cx = W / 2; geo.cy = H * 0.5;
+    geo.R = Math.min(W, H) * 0.33;
+
+    // layout: ghosts fade out once real drummers arrive
+    const hasReal = realCount() > 0;
+    const list = [...drums.values()].sort((a, b) => a.idx - b.idx);
+    for (const d of list) {
+      const want = d.leaving || (d.ghost && hasReal) ? 0 : 1;
+      d.alpha += (want - d.alpha) * Math.min(1, dt * 3);
+      if (d.leaving && d.alpha < 0.02) drums.delete(d.id);
+    }
+    const shown = list.filter(d => !(d.leaving) && !(d.ghost && hasReal));
+    shown.forEach((d, i) => {
+      let target = -Math.PI / 2 + TAU * i / shown.length;
+      let diff = ((target - d.ang + Math.PI) % TAU + TAU) % TAU - Math.PI;
+      d.ang += diff * Math.min(1, dt * 4);
+    });
+    const n = Math.max(1, shown.length);
+    geo.dr = clamp(geo.R * Math.PI / n * 0.55, 16, geo.R * 0.2);
+
+    hue = (hue + dt * (6 + groove * 60)) % 360;
+    const gh = groove;
+
+    // background
+    ctx.globalCompositeOperation = 'source-over';
+    const bg = ctx.createRadialGradient(geo.cx, geo.cy, 0, geo.cx, geo.cy, Math.max(W, H) * 0.75);
+    bg.addColorStop(0, `hsl(${hue}, ${40 + gh * 40}%, ${9 + gh * 10}%)`);
+    bg.addColorStop(0.55, '#120a1e');
+    bg.addColorStop(1, '#06030b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // floor rug pattern: soft rotating spokes
+    ctx.save();
+    ctx.translate(geo.cx, geo.cy);
+    ctx.rotate(time * 0.03);
+    for (let i = 0; i < 24; i++) {
+      ctx.rotate(TAU / 24);
+      ctx.fillStyle = `hsla(${(hue + i * 15) % 360}, 60%, 50%, ${0.025 + gh * 0.04})`;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, geo.R * 1.6, 0, TAU / 48); ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.globalCompositeOperation = 'lighter';
+
+    // beat waves from the centre
+    for (const w of waves) {
+      w.r += dt * geo.R * 1.4; w.life -= dt * 0.9;
+      ctx.strokeStyle = `hsla(${hue}, 90%, 65%, ${Math.max(0, w.life) * 0.35 * w.g})`;
+      ctx.lineWidth = 6 + 20 * w.life;
+      ctx.beginPath(); ctx.arc(geo.cx, geo.cy, w.r, 0, TAU); ctx.stroke();
+    }
+    waves = waves.filter(w => w.life > 0);
+
+    // the ring itself: glows with the groove
+    ringFlash = Math.max(0, ringFlash - dt * 2.5);
+    const glowAmt = 0.15 + gh * 0.85 + ringFlash * 0.4;
+    for (let k = 5; k >= 0; k--) {
+      ctx.strokeStyle = `hsla(${hue}, ${50 + gh * 50}%, ${55 + gh * 15}%, ${glowAmt * (k === 0 ? 0.9 : 0.09)})`;
+      ctx.lineWidth = k === 0 ? 3 + gh * 4 : 6 + k * (8 + gh * 14);
+      ctx.beginPath(); ctx.arc(geo.cx, geo.cy, geo.R, 0, TAU); ctx.stroke();
+    }
+
+    // orbiting comet showing where the shared beat is
+    if (gh > 0.15) {
+      const bf = (now / period - phase / TAU) / 4;
+      const a = -Math.PI / 2 + TAU * (bf - Math.floor(bf));
+      for (let i = 0; i < 18; i++) {
+        const aa = a - i * 0.035;
+        ctx.fillStyle = `hsla(${(hue + 40) % 360}, 100%, 75%, ${gh * (1 - i / 18) * 0.7})`;
+        ctx.beginPath(); ctx.arc(geo.cx + Math.cos(aa) * geo.R, geo.cy + Math.sin(aa) * geo.R, 9 * (1 - i / 22), 0, TAU); ctx.fill();
+      }
+    }
+
+    // pulses travelling inward to the heart
+    for (const p of pulses) {
+      p.k += dt * 2.2;
+      if (p.k >= 1) { core = Math.min(1.5, core + 0.25); continue; }
+      const pos = drumPos(p.d);
+      const e = p.k * p.k;
+      const x = pos.x + (geo.cx - pos.x) * e, y = pos.y + (geo.cy - pos.y) * e;
+      ctx.globalAlpha = p.d.alpha * (1 - p.k * 0.5);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(x, y, p.kind === 'dum' ? 7 : 4, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    pulses = pulses.filter(p => p.k < 1);
+
+    // the heart: groove meter
+    core = Math.max(0, core - dt * 1.8);
+    const cr = geo.R * 0.3 * (1 + core * 0.08 + ringFlash * 0.05);
+    const cg = ctx.createRadialGradient(geo.cx, geo.cy, 0, geo.cx, geo.cy, cr * 1.6);
+    cg.addColorStop(0, `hsla(${hue}, 90%, ${30 + gh * 40}%, ${0.5 + core * 0.3})`);
+    cg.addColorStop(1, 'hsla(0,0%,0%,0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.arc(geo.cx, geo.cy, cr * 1.6, 0, TAU); ctx.fill();
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.arc(geo.cx, geo.cy, cr, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = `hsl(${hue}, 95%, ${60 + gh * 15}%)`;
+    ctx.beginPath(); ctx.arc(geo.cx, geo.cy, cr, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0.005, gh)); ctx.stroke();
+
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const big = Math.max(14, cr * 0.36);
+    let label, sub;
+    if (gh > 0.75) { label = 'LOCKED IN!'; sub = `${Math.round(bpm)} BPM`; }
+    else if (gh > 0.4) { label = 'GROOVING'; sub = `${Math.round(bpm)} BPM`; }
+    else if (gh > 0.12) { label = 'almost…'; sub = 'tap together'; }
+    else { label = 'find the beat'; sub = activeN === 1 ? 'need more drummers' : 'tap together'; }
+    ctx.fillStyle = `hsla(${hue}, 100%, ${85 - gh * 10}%, 0.95)`;
+    ctx.font = `900 ${big * (gh > 0.4 ? 1 : 0.8)}px system-ui, sans-serif`;
+    ctx.fillText(label, geo.cx, geo.cy - big * 0.15);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.font = `600 ${big * 0.45}px system-ui, sans-serif`;
+    ctx.fillText(sub, geo.cx, geo.cy + big * 0.65);
+
+    // drums
+    for (const d of list) {
+      if (d.alpha < 0.01) continue;
+      d.hit = Math.max(0, d.hit - dt * 4);
+      d.beat = Math.max(0, d.beat - dt * 2);
+      const p = drumPos(d);
+      const r = geo.dr * (1 + d.hit * (d.kind === 'tak' ? 0.15 : 0.32)) * (0.6 + 0.4 * d.alpha);
+      ctx.globalAlpha = d.alpha * (d.ghost ? 0.75 : 1);
+
+      // shock rings
+      for (const s of d.ring) {
+        s.r += dt * geo.dr * (s.kind === 'tak' ? 5 : 3.5); s.life -= dt * 2.2;
+        ctx.strokeStyle = d.color;
+        ctx.globalAlpha = d.alpha * Math.max(0, s.life) * 0.8;
+        ctx.lineWidth = s.kind === 'tak' ? 2 : 4;
+        ctx.beginPath(); ctx.arc(p.x, p.y, geo.dr + s.r, 0, TAU); ctx.stroke();
+      }
+      d.ring = d.ring.filter(s => s.life > 0);
+      ctx.globalAlpha = d.alpha * (d.ghost ? 0.75 : 1);
+
+      // on-beat golden halo
+      if (d.beat > 0) {
+        ctx.strokeStyle = `rgba(255, 220, 120, ${d.beat})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r + 9, 0, TAU); ctx.stroke();
+      }
+      // body
+      ctx.fillStyle = d.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r + 5, 0, TAU); ctx.fill();
+      const skin = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.35, r * 0.1, p.x, p.y, r);
+      skin.addColorStop(0, d.hit > 0.5 ? '#ffffff' : '#fff4dc');
+      skin.addColorStop(0.7, '#e3c08c');
+      skin.addColorStop(1, '#9c7040');
+      ctx.fillStyle = skin;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
+      if (d.hit > 0) {
+        ctx.fillStyle = d.color;
+        ctx.globalAlpha = d.alpha * d.hit * 0.6;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r * (d.kind === 'tak' ? 1 : 0.6), 0, TAU); ctx.fill();
+        ctx.globalAlpha = d.alpha;
+      }
+      // name, outside the ring
+      const nx = geo.cx + Math.cos(d.ang) * (geo.R + geo.dr + 26);
+      const ny = geo.cy + Math.sin(d.ang) * (geo.R + geo.dr + 26);
+      ctx.font = `700 ${clamp(geo.dr * 0.55, 13, 26)}px system-ui, sans-serif`;
+      ctx.fillStyle = d.color;
+      ctx.fillText(d.name, nx, ny);
+      ctx.globalAlpha = 1;
+    }
+
+    // sparks
+    ctx.globalCompositeOperation = 'lighter';
+    for (const s of parts) {
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 0.96; s.vy *= 0.96; s.life -= dt * 1.4;
+      ctx.globalAlpha = Math.max(0, Math.min(1, s.life));
+      ctx.fillStyle = s.color;
+      ctx.fillRect(s.x - s.sz / 2, s.y - s.sz / 2, s.sz, s.sz);
+    }
+    ctx.globalAlpha = 1;
+    parts = parts.filter(s => s.life > 0);
+    ctx.globalCompositeOperation = 'source-over';
+
+    // top hint
+    ctx.textAlign = 'center';
+    ctx.font = `600 ${Math.max(14, H * 0.024)}px system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(255,240,220,0.7)';
+    const top = hasReal
+      ? `${realCount()} drummer${realCount() === 1 ? '' : 's'} on the ring · tap together to light it up`
+      : '🥁 Join on your phone and become a drum on the ring';
+    ctx.fillText(top, W / 2, H * 0.05);
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

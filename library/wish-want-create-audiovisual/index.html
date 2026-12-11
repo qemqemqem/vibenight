@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Body Band</title>
+  <style>html, body { margin: 0; background: #05030d; overflow: hidden; }</style>
+</head>
+<body>
+<script type="module">
+import vn from '/sdk/vibenight.js';
+
+const c = vn.canvas();
+const BPM = 112, STEP = 60 / BPM / 4;
+const SCALE = [0, 3, 5, 7, 10];            // A minor pentatonic
+const ROOTS = [33, 29, 36, 31];            // Am F C G (bass MIDI)
+const CHORDS = [[57, 60, 64], [53, 57, 60], [55, 60, 64], [55, 59, 62]];
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+// ---------- audio ----------
+const ctx = vn.audio();
+const master = ctx.createGain();
+master.gain.value = 0.85;
+master.connect(vn.audioOut);
+const delay = ctx.createDelay(1);
+delay.delayTime.value = STEP * 3;
+const fb = ctx.createGain(); fb.gain.value = 0.35;
+const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 2500;
+delay.connect(dlp); dlp.connect(fb); fb.connect(delay); dlp.connect(master);
+const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+{ const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+setInterval(() => { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); }, 1000);
+
+function env(t, peak, a, d) {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+  return g;
+}
+function kick(t) {
+  const o = ctx.createOscillator(), g = env(t, 0.9, 0.003, 0.32);
+  o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.25);
+  o.connect(g).connect(master); o.start(t); o.stop(t + 0.4);
+}
+function noiseHit(t, type, freq, peak, dec, q = 1, send = false) {
+  const s = ctx.createBufferSource(); s.buffer = noise;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = env(t, peak, 0.002, dec);
+  s.connect(f).connect(g).connect(master);
+  if (send) g.connect(delay);
+  s.start(t, Math.random() * 0.5); s.stop(t + dec + 0.05);
+}
+function bass(t, m, bright) {
+  const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 180 + bright * 900; f.Q.value = 6;
+  const g = env(t, 0.22, 0.005, STEP * 1.6);
+  o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + STEP * 2);
+}
+function pad(t, chord) {
+  for (const m of chord) for (const det of [-6, 6]) {
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = mtof(m); o.detune.value = det;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.028, t + 0.6);
+    g.gain.linearRampToValueAtTime(0.0001, t + STEP * 16);
+    o.connect(g).connect(master); g.connect(delay);
+    o.start(t); o.stop(t + STEP * 16 + 0.1);
+  }
+}
+function voice(t, kind, m, bright, vol) {
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500 + bright * 5000; f.Q.value = 3;
+  const g = env(t, vol, 0.004, kind === 1 ? 0.9 : kind === 2 ? 0.25 : 0.4);
+  const types = [['square', 'triangle'], ['sine', 'sine'], ['sawtooth', 'square']][kind];
+  types.forEach((type, i) => {
+    const o = ctx.createOscillator(); o.type = type;
+    o.frequency.value = mtof(m) * (kind === 1 && i ? 2.01 : 1);
+    o.detune.value = i ? 7 : -7;
+    o.connect(f); o.start(t); o.stop(t + 1.1);
+  });
+  f.connect(g).connect(master); g.connect(delay);
+}
+function stomp(t, m) {
+  const o = ctx.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(mtof(m) * 2, t); o.frequency.exponentialRampToValueAtTime(mtof(m) * 0.5, t + 0.3);
+  const g = env(t, 0.5, 0.002, 0.35);
+  o.connect(g).connect(master); o.start(t); o.stop(t + 0.4);
+  noiseHit(t, 'bandpass', 1800, 0.35, 0.22, 0.8, true);
+}
+
+// ---------- players ----------
+const dancers = new Map();
+function makeDancer(id, name, color, idx, ghost = false) {
+  return { id, name, color, idx, ghost, tx: 0, ty: 0, e: 0, hit: false,
+           x: c.width / 2, y: c.height / 2, trail: [], glow: 0, note: 0 };
+}
+const ghosts = [0, 1, 2].map(i => makeDancer('g' + i, '', vn.palette[i * 4 % vn.palette.length], i, true));
+vn.onJoin(p => dancers.set(p.id, makeDancer(p.id, p.name, p.color, p.index)));
+vn.onLeave(p => dancers.delete(p.id));
+vn.onInput((p, inp) => {
+  let d = dancers.get(p.id);
+  if (!d) { d = makeDancer(p.id, p.name, p.color, p.index); dancers.set(p.id, d); }
+  if (inp.type === 'custom' && inp.data?.k === 'm') {
+    const m = inp.data;
+    d.tx = clamp(+m.x || 0, -1, 1); d.ty = clamp(+m.y || 0, -1, 1);
+    d.e = Math.max(d.e, clamp(+m.e || 0));
+    if (m.h) d.hit = true;
+  } else if (inp.type === 'pad') {
+    d.tx = inp.x; d.ty = inp.y;
+    d.e = Math.max(d.e, Math.hypot(inp.x, inp.y) * 0.8);
+    if (inp.a) d.hit = true;
+  }
+});
+const active = () => {
+  const real = [...dancers.values()];
+  return real.length ? real : ghosts;
+};
+
+// ---------- reactions ----------
+const rays = [], sparks = [];
+const EMO_HUE = { '🔥': 20, '😂': 50, '🤯': 280, '❤️': 340, '👏': 45, '😱': 200, '🎉': 300, '💀': 0, '😍': 330, '👍': 120, '👎': 220 };
+let pendingChime = 0;
+vn.onReact(emoji => {
+  const hue = EMO_HUE[emoji] ?? Math.random() * 360;
+  for (let i = 0; i < 14; i++) rays.push({ a: Math.random() * Math.PI * 2, hue, life: 1, w: 0.04 + Math.random() * 0.08 });
+  pendingChime++;
+});
+
+// ---------- sequencer ----------
+let started = false, step = 0, nextT = 0, kickFlash = 0, bar = 0;
+const events = [];   // visual triggers {t, fn}
+function fire(t, audio, fn) { events.push({ t, audio, fn }); }
+
+function playStep(t, audio) {
+  const s = step % 16, b = Math.floor(step / 16) % 4;
+  const list = active(), n = list.length;
+  const roomE = list.reduce((a, d) => a + d.e, 0) / Math.max(1, n);
+  if (s === 0) { bar = b; if (audio) pad(t, CHORDS[b]); }
+  if (s % 4 === 0) { if (audio) kick(t); fire(t, audio, () => kickFlash = 1); }
+  if (audio) {
+    if (s % 4 === 2 || (roomE > 0.4 && s % 2 === 1)) noiseHit(t, 'highpass', 7500, 0.09, 0.05);
+    if (s === 4 || s === 12) noiseHit(t, 'bandpass', 1400, 0.18, 0.14, 1.2, true);
+    if (s % 2 === 0 && s % 8 !== 6) bass(t, ROOTS[b] + (s === 14 ? 12 : 0), roomE);
+    if (pendingChime && s % 2 === 0) {
+      CHORDS[b].forEach((m, i) => voice(t + i * STEP / 2, 1, m + 24, 0.8, 0.05));
+      pendingChime = 0;
+    }
+  }
+  const vol = 0.16 / Math.sqrt(Math.max(1, n));
+  for (const d of list) {
+    const kind = d.idx % 3;
+    if (d.hit) {
+      d.hit = false;
+      if (audio) stomp(t, ROOTS[b] + 12);
+      fire(t, audio, () => burst(d));
+      continue;
+    }
+    const e = d.e;
+    const chance = s % 2 === 0 ? e * 1.15 : Math.max(0, e - 0.45) * 1.3;
+    if (e < 0.06 || Math.random() > chance) continue;
+    const deg = Math.round((d.tx + 1) / 2 * 9);
+    const oct = [5, 6, 4][kind];
+    const m = 12 * oct + 9 - 12 + SCALE[deg % 5] + 12 * Math.floor(deg / 5);
+    if (audio) voice(t, kind, m, clamp(0.5 - d.ty * 0.5), vol * (d.ghost ? 0.6 : 1) * (0.6 + e * 0.6));
+    fire(t, audio, () => { d.glow = 1; d.note = deg; ripples.push({ x: d.x, y: d.y, r: 10, color: d.color, life: 1 }); });
+  }
+  step++;
+}
+setInterval(() => {
+  if (!started || ctx.state !== 'running') return;
+  if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.05;
+  while (nextT < ctx.currentTime + 0.15) { playStep(nextT, true); nextT += STEP; }
+}, 25);
+// silent visual clock while audio is asleep (attract mode, muted projector)
+let vClock = 0;
+function visualSteps(dt) {
+  if (started && ctx.state === 'running') return;
+  vClock += dt;
+  while (vClock >= STEP) { vClock -= STEP; playStep(0, false); }
+}
+
+vn.onStart(() => { started = true; ctx.resume().catch(() => {}); });
+vn.onEnd(() => { master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.8); });
+
+// ---------- visuals ----------
+const ripples = [];
+function burst(d) {
+  for (let i = 0; i < 26; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 200 + Math.random() * 500;
+    sparks.push({ x: d.x, y: d.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color: d.color });
+  }
+  ripples.push({ x: d.x, y: d.y, r: 20, color: '#fff', life: 1.4 });
+  kickFlash = 1.3;
+}
+
+let time = 0, hueBase = 260;
+c.ctx.fillStyle = '#05030d'; c.ctx.fillRect(0, 0, c.width, c.height);
+
+vn.loop((dt, t) => {
+  time += dt;
+  visualSteps(dt);
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i];
+    if (!ev.audio || ev.t <= ctx.currentTime) { ev.fn(); events.splice(i, 1); }
+  }
+  if (events.length > 400) events.splice(0, events.length - 400);
+
+  const g = c.ctx, W = c.width, H = c.height, cx = W / 2, cy = H / 2, R = Math.min(W, H);
+  g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = 'rgba(5,3,13,0.22)';
+  g.fillRect(0, 0, W, H);
+
+  const list = active();
+  // ghosts dance by themselves when nobody is here
+  if (!dancers.size) ghosts.forEach((d, i) => {
+    d.tx = Math.sin(time * (0.5 + i * 0.17) + i * 2);
+    d.ty = Math.cos(time * (0.37 + i * 0.11) + i);
+    d.e = Math.max(d.e, 0.25 + 0.25 * Math.sin(time * 0.6 + i * 2.1));
+    if (Math.random() < dt * 0.15) d.hit = true;
+  });
+  const roomE = list.reduce((a, d) => a + d.e, 0) / Math.max(1, list.length);
+  hueBase += dt * (8 + roomE * 60);
+  kickFlash *= Math.pow(0.02, dt);
+
+  g.globalCompositeOperation = 'lighter';
+  // mandala rings
+  const rings = 7;
+  for (let i = 0; i < rings; i++) {
+    const rr = R * (0.08 + i * 0.065) * (1 + kickFlash * 0.08 * (1 - i / rings)) + Math.sin(time * 1.3 + i) * 6;
+    const petals = 6 + i * 2;
+    const hue = (hueBase + i * 24) % 360;
+    g.strokeStyle = `hsla(${hue},90%,60%,${0.12 + kickFlash * 0.15 + roomE * 0.15})`;
+    g.lineWidth = 2 + roomE * 4;
+    g.beginPath();
+    for (let k = 0; k <= 120; k++) {
+      const a = k / 120 * Math.PI * 2;
+      const wob = 1 + 0.12 * Math.sin(a * petals + time * (i % 2 ? 0.8 : -0.6)) * (0.5 + roomE);
+      const x = cx + Math.cos(a) * rr * wob, y = cy + Math.sin(a) * rr * wob;
+      k ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.stroke();
+  }
+  // core glow on the kick
+  const core = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.25);
+  core.addColorStop(0, `hsla(${hueBase % 360},100%,70%,${0.15 + kickFlash * 0.3})`);
+  core.addColorStop(1, 'hsla(0,0%,0%,0)');
+  g.fillStyle = core; g.fillRect(cx - R * 0.25, cy - R * 0.25, R * 0.5, R * 0.5);
+
+  // reaction rays
+  for (let i = rays.length - 1; i >= 0; i--) {
+    const r = rays[i]; r.life -= dt * 0.6; r.a += dt * 0.4;
+    if (r.life <= 0) { rays.splice(i, 1); continue; }
+    g.fillStyle = `hsla(${r.hue},100%,60%,${r.life * 0.18})`;
+    g.beginPath(); g.moveTo(cx, cy);
+    g.arc(cx, cy, Math.hypot(W, H), r.a, r.a + r.w); g.closePath(); g.fill();
+  }
+
+  // dancers
+  for (const d of list) {
+    const tx = cx + d.tx * W * 0.4, ty = cy + d.ty * H * 0.38;
+    d.x += (tx - d.x) * Math.min(1, dt * 5);
+    d.y += (ty - d.y) * Math.min(1, dt * 5);
+    d.trail.push([d.x, d.y]); if (d.trail.length > 40) d.trail.shift();
+    d.glow *= Math.pow(0.05, dt);
+    d.e *= Math.pow(0.35, dt);
+    // beam to the centre
+    g.strokeStyle = d.color; g.globalAlpha = 0.08 + d.glow * 0.35;
+    g.lineWidth = 1 + d.glow * 5;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(d.x, d.y); g.stroke();
+    // trail
+    g.globalAlpha = 0.5; g.lineWidth = 3 + d.e * 10; g.lineCap = 'round';
+    g.beginPath(); d.trail.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+    g.globalAlpha = 1;
+    const rad = 18 + d.e * 50 + d.glow * 25;
+    const gr = g.createRadialGradient(d.x, d.y, 0, d.x, d.y, rad * 2.2);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.25, d.color); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(d.x, d.y, rad * 2.2, 0, Math.PI * 2); g.fill();
+  }
+  // ripples & sparks
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i]; r.life -= dt * 1.4; r.r += dt * 260;
+    if (r.life <= 0) { ripples.splice(i, 1); continue; }
+    g.strokeStyle = r.color; g.globalAlpha = Math.min(1, r.life); g.lineWidth = 3;
+    g.beginPath(); g.arc(r.x, r.y, r.r, 0, Math.PI * 2); g.stroke();
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i]; s.life -= dt * 1.2;
+    if (s.life <= 0) { sparks.splice(i, 1); continue; }
+    s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= 0.96; s.vy *= 0.96;
+    g.fillStyle = s.color; g.globalAlpha = s.life;
+    g.fillRect(s.x - 3, s.y - 3, 6, 6);
+  }
+  g.globalAlpha = 1;
+  if (ripples.length > 200) ripples.splice(0, ripples.length - 200);
+  if (sparks.length > 800) sparks.splice(0, sparks.length - 800);
+
+  // labels
+  g.globalCompositeOperation = 'source-over';
+  g.textAlign = 'center'; g.font = `700 ${Math.round(R * 0.022)}px system-ui, sans-serif`;
+  for (const d of list) if (d.name) {
+    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillText(d.name, d.x + 2, d.y - 34 - d.e * 40 + 2);
+    g.fillStyle = '#fff'; g.fillText(d.name, d.x, d.y - 36 - d.e * 40);
+  }
+  // title, top-left
+  g.textAlign = 'left';
+  g.font = `900 ${Math.round(R * 0.05)}px system-ui, sans-serif`;
+  g.fillStyle = `hsl(${hueBase % 360},90%,70%)`;
+  g.fillText('BODY BAND', R * 0.04, R * 0.08);
+  g.font = `600 ${Math.round(R * 0.02)}px system-ui, sans-serif`;
+  g.fillStyle = 'rgba(255,255,255,0.75)';
+  g.fillText(dancers.size ? `${dancers.size} dancing · tilt = pitch · move = notes · jolt = drum`
+                          : 'join on your phone, strap it on, and dance', R * 0.04, R * 0.115);
+});
+
+vn.ready();
+</script>
+</body>
+</html>

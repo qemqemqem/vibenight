@@ -1,0 +1,19 @@
+title: Velvet Imp Lounge
+author: metaversedance
+description: "Wished by Ada: a sly, funky, smoky groove where every finger becomes a glowing wisp that melts into the Imp's song."
+kind: toy
+enabled: true
+ends: timer
+seconds: 60
+controller: touchpad
+players:
+  min: 0
+  max: 16
+  join: anytime
+intro:
+  style: overlay
+  seconds: 12
+  hint: Hold and slide your finger. Left/right picks the note, up/down turns up the heat
+reactions:
+  hint: Every emoji fires a brassy stab into the Imp
+tags: [music, soundscape, funk]

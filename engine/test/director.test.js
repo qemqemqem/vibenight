@@ -982,7 +982,7 @@ test('booting someone else re-times the clock to the new votes needed', () => {
   assert.equal(d.phase, 'playing');
 });
 
-test('roster: connected phones and offline players, with votes, ratings, requests and boots', () => {
+test('roster: connected phones and offline players, with votes, requests and boots', () => {
   const g = { controller: 'joystick', players: { min: 0, max: 4, join: 'anytime' }, seconds: 120 };
   const { d, step, clock } = setup([piece('race', g), piece('b')], { only: 'race' });
   d.phoneConnected('p1', { name: 'Ada', github: '@ada' });
@@ -992,7 +992,7 @@ test('roster: connected phones and offline players, with votes, ratings, request
   const t0 = clock.now();
   d.tick(); step(0.1);
   d.join('p1'); d.join('p2');
-  d.vote('p1', 'skip'); d.vote('p3', 'linger'); d.rate('p3', 'fire');
+  d.vote('p1', 'skip'); d.vote('p3', 'linger'); d.react('p3', '😍');
   d.enqueue('p3', 'b');
   step(5);
   d.phoneActive('p3');
@@ -1005,14 +1005,14 @@ test('roster: connected phones and offline players, with votes, ratings, request
   assert.deepEqual(Object.keys(by).sort(), ['p1', 'p2', 'p3', 'p5']);
   assert.deepEqual(by.p1, {
     id: 'p1', name: 'Ada', github: 'ada', online: true, goneAt: 0, lastActive: t0, booted: false, admin: true,
-    player: { index: 0, color: by.p1.player.color, colorName: 'red' }, skip: true, linger: false, rating: null, request: null,
+    player: { index: 0, color: by.p1.player.color, colorName: 'red' }, skip: true, linger: false, verdict: null, request: null,
   });
   assert.equal(by.p2.online, false);
   assert.equal(by.p2.goneAt, clock.now());
   assert.equal(by.p2.player.colorName, 'blue');
   assert.equal(by.p3.player, null);
   assert.equal(by.p3.linger, true);
-  assert.equal(by.p3.rating, 'fire');
+  assert.equal(by.p3.verdict, '😍');
   assert.equal(by.p3.request, 'b', 'their pending Play next (by title)');
   assert.equal(by.p3.lastActive, clock.now());
   assert.equal(by.p5.booted, true);
@@ -1110,36 +1110,60 @@ function reactRoom() {
   d.tick(); step(0.1);
   const ada = connect({ t: 'hello', role: 'phone', id: 'phone-ada', name: 'Ada' });
   const floats = () => host.sent.filter(m => m.t === 'react').map(m => m.e);
-  return { d, step, hub, host, ada, say, floats };
+  return { d, step, hub, host, ada, say, connect, floats };
 }
 
-test('😍 👍 👎 float and reach the piece like every reaction, and are also the phone\'s rating', () => {
+test('every emoji floats and reaches the piece, and is also the phone\'s vote: the last one with a value', () => {
   const { d, step, hub, ada, say, floats } = reactRoom();
   try {
     assert.equal(d.phase, 'playing');
     say(ada, { t: 'react', e: '😍' });
     assert.deepEqual(floats(), ['😍'], 'floats on the projector (which hands it to the piece)');
-    assert.deepEqual([...d.play.ratings], [['phone-ada', 'fire']], 'and is their rating');
+    assert.deepEqual([...d.play.verdicts], [['phone-ada', '😍']], 'and is their vote');
     say(ada, { t: 'react', e: '🔥' });
+    assert.equal(d.play.verdicts.get('phone-ada'), '🔥', '🔥 is a vote too: the latest wins');
+    say(ada, { t: 'react', e: '💀' });
+    assert.equal(d.play.verdicts.get('phone-ada'), '🔥', '💀 is a reaction only: the vote stays');
     say(ada, { t: 'react', e: '👎' });
-    assert.deepEqual(floats(), ['😍', '🔥', '👎']);
-    assert.equal(d.play.ratings.get('phone-ada'), 'down', 'the latest rating wins');
-    assert.deepEqual(d.publicState().play.ratings, { fire: 0, up: 0, down: 1 }, 'one rating per phone');
-    assert.deepEqual(d.publicState().play.emoji, { '😍': 1, '🔥': 1, '👎': 1 }, 'every tap counts towards the piece');
+    assert.deepEqual(floats(), ['😍', '🔥', '💀', '👎']);
+    assert.equal(d.play.verdicts.get('phone-ada'), '👎');
+    assert.deepEqual(d.publicState().play.verdicts, { '👎': 1 }, 'one vote per phone');
+    assert.deepEqual(d.publicState().play.emoji, { '😍': 1, '🔥': 1, '💀': 1, '👎': 1 }, 'each emoji counts towards the piece');
     say(ada, { t: 'react', e: '🙃' });
     say(ada, { t: 'rate', v: 'up' });
-    assert.equal(floats().length, 3, 'only the known emoji');
-    assert.equal(d.play.ratings.get('phone-ada'), 'down', 'there is no separate rate message any more');
-    step(31); step(5);   // the play ends: its ratings go to the stats, one per phone
+    assert.equal(floats().length, 4, 'only the known emoji');
+    say(ada, { t: 'react', e: '👍' });
+    step(31); step(5);   // the play ends: its votes go to the stats, one per phone
     const st = d.stats.get('show');
-    assert.deepEqual([st.plays, st.fire, st.up, st.down], [1, 0, 0, 1]);
-    assert.deepEqual(st.emoji, { '😍': 1, '🔥': 1, '👎': 1 });
+    assert.deepEqual([st.plays, st.score, st.voters], [1, 1, 1], 'the 👍 they ended on, worth +1');
   } finally {
     hub.close();
   }
 });
 
-test('reactions are rate-limited per phone (4 a second), ratings included; a rating over the limit still counts', () => {
+test('an emoji counts once per phone per play, however often it is sent', () => {
+  const { d, step, hub, ada, say, connect, floats } = reactRoom();
+  const bo = connect({ t: 'hello', role: 'phone', id: 'phone-bo', name: 'Bo' });
+  const realNow = Date.now;
+  let t = realNow();
+  Date.now = () => t;
+  try {
+    for (let i = 0; i < 3; i++) { say(ada, { t: 'react', e: '🔥' }); t += 400; }
+    say(bo, { t: 'react', e: '🔥' });
+    assert.equal(floats().length, 4, 'every tap floats');
+    assert.deepEqual(d.publicState().play.emoji, { '🔥': 2 }, 'but counts once per phone');
+    step(31); step(5);
+    d.tick(); step(0.1);   // the next play of the same piece counts afresh
+    assert.equal(d.phase, 'playing');
+    say(ada, { t: 'react', e: '🔥' });
+    assert.equal(d.stats.get('show').emoji['🔥'], 3);
+  } finally {
+    Date.now = realNow;
+    hub.close();
+  }
+});
+
+test('reactions are rate-limited per phone (4 a second); a vote over the limit still counts', () => {
   const { d, hub, ada, say, floats } = reactRoom();
   const realNow = Date.now;
   let t = realNow();
@@ -1147,15 +1171,13 @@ test('reactions are rate-limited per phone (4 a second), ratings included; a rat
   try {
     for (let i = 0; i < 6; i++) say(ada, { t: 'react', e: '🔥' });
     assert.equal(floats().length, 4, 'four a second float');
-    assert.equal(d.stats.get('show').emoji['🔥'], 4, 'and only those count');
     say(ada, { t: 'react', e: '👍' });
-    assert.equal(floats().length, 4, 'a fifth, a rating, does not float or count…');
-    assert.equal(d.stats.get('show').emoji['👍'], undefined);
-    assert.equal(d.play.ratings.get('phone-ada'), 'up', '…but it is still their rating');
+    assert.equal(floats().length, 4, 'a fifth does not float…');
+    assert.equal(d.play.verdicts.get('phone-ada'), '👍', '…but it is still their vote');
+    assert.equal(d.stats.get('show').emoji['👍'], 1, '…and it counts');
     t += 1001;
     say(ada, { t: 'react', e: '👍' });
     assert.deepEqual(floats().slice(4), ['👍'], 'a second later it floats again');
-    assert.equal(d.stats.get('show').emoji['👍'], 1);
   } finally {
     Date.now = realNow;
     hub.close();

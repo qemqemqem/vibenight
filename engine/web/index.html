@@ -32,18 +32,16 @@
       <button id="join" class="primary hidden">Join</button>
     </div>
 
-    <!-- ratings are reactions too: each tap floats on the big screen, and the latest one is your rating -->
-    <div class="row rate">
-      <button data-react="😍" data-rate="fire">😍 <small>Love</small></button>
-      <button data-react="👍" data-rate="up">👍 <small>Like</small></button>
-      <button data-react="👎" data-rate="down">👎 <small>Meh</small></button>
-    </div>
     <div class="row">
       <button id="skip">⏭ Skip <span class="count" id="skip-count"></span></button>
       <button id="linger">⏳ Linger</button>
     </div>
     <div id="react-hint" class="hidden"></div>
+    <!-- every emoji floats on the big screen and is a vote: the last one you sent that counts stays lit -->
     <div id="reacts">
+      <div class="row react">
+        <button data-react="😍">😍</button><button data-react="👍">👍</button><button data-react="👎">👎</button>
+      </div>
       <div class="row react">
         <button data-react="🔥">🔥</button><button data-react="😂">😂</button><button data-react="🤯">🤯</button><button data-react="❤️">❤️</button>
       </div>

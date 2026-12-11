@@ -181,7 +181,6 @@ emoji counts, most-sent first (`🔥 212 · 😂 40 · 😍 31`).
 ```yaml
 reactions:
   hint: Each emoji launches its own firework   # shown above the phone's reaction buttons, which light up
-                                                #   (Love / Like / Meh too: they're reactions as well)
   floats: false        # hide the engine's floating emoji + names (when you draw your own)
 ```
 
@@ -208,7 +207,7 @@ leaves). Joining closes only in the outro. A late joiner arrives through
   anyone else's progress.
 
 **Pacing:** the engine's clock follows the room. It runs at 1.75× when no phone
-is doing anything (no input, reactions or ratings), 1× with one engaged phone,
+is doing anything (no input or reactions), 1× with one engaged phone,
 and slows to 0.5× when the room is busy (three or more engaged phones, more in
 a big room). So `seconds` is the length at 1×: a 30 s visual nobody touches is
 gone in about 17 s, and a 60 s piece in a busy room can run about 2 minutes. A small indicator by the time
@@ -273,7 +272,7 @@ vn.onEnd(() => { });                // the engine is moving on (time up, skipped
                                     // on screen until the next piece is ready and the engine crossfades
                                     // (~6 s under the result box if you sent a result)
 vn.onReact((emoji, name, player) => { });   // audience reactions: one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀 😍 👍 👎
-                                    // (😍 👍 👎 are the phones' Love / Like / Meh buttons, which also rate you).
+                                    // (each is also the phone's vote on your piece: the last one with a value counts).
                                     // Give emoji you don't know a default: the set may grow.
                                     // player is the sender if they've joined, else null
                                     // (the engine already floats each one, with the sender's name, over your piece)

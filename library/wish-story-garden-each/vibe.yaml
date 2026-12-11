@@ -1,0 +1,15 @@
+title: Story Garden
+author: metaversedance
+description: "Wished by M: every emoji plants a seed, and three blooms side by side sprout a tiny one-line story."
+kind: vibe
+enabled: true
+
+ends: timer
+seconds: 60
+
+reactions:
+  hint: Each emoji plants a seed · three in a row grow a story
+
+intro:
+  style: overlay
+  hint: Send emoji to plant seeds and watch the stories sprout

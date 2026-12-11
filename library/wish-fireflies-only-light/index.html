@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Blink Together</title>
+  <style>html, body { margin: 0; background: #050a18; overflow: hidden; }</style>
+</head>
+<body>
+<script type="module">
+  // Fireflies stay dark unless two or more taps land together.
+  // Everyone tapping in the same moment makes the whole meadow glow.
+  import vn from '/sdk/vibenight.js';
+
+  const c = vn.canvas();
+  const TAU = Math.PI * 2;
+  const WINDOW = 0.28;          // seconds: taps this close count as "together"
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  // One pre-rendered glow sprite, tinted by drawing over coloured copies
+  function glowSprite(color) {
+    if (!/^#[0-9a-f]{6}$/i.test(color)) color = WARM;
+    const s = document.createElement('canvas');
+    s.width = s.height = 128;
+    const g = s.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, '#fff');
+    grad.addColorStop(0.12, color);
+    grad.addColorStop(0.4, color + '55');
+    grad.addColorStop(1, color + '00');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    return s;
+  }
+  const sprites = new Map();
+  const sprite = col => { if (!sprites.has(col)) sprites.set(col, glowSprite(col)); return sprites.get(col); };
+  const WARM = '#ffd86b', DIM = '#9cff8a';
+
+  // --- the meadow ---
+  let flies = [], stars = [], grass = [];
+  function build() {
+    const W = c.width, H = c.height;
+    const n = Math.round(Math.min(260, W * H / 8000));
+    flies = Array.from({ length: n }, () => ({
+      x: rand(0, W), y: rand(H * 0.12, H * 0.92), a: rand(0, TAU), sp: rand(12, 30),
+      ph: rand(0, TAU), light: 0, col: WARM, size: rand(0.7, 1.3),
+    }));
+    stars = Array.from({ length: 140 }, () => ({ x: rand(0, W), y: rand(0, H * 0.55), r: rand(0.5, 1.6), ph: rand(0, TAU) }));
+    grass = Array.from({ length: Math.round(W / 7) }, (_, i) => ({ x: i * 7 + rand(-3, 3), h: rand(H * 0.05, H * 0.16), ph: rand(0, TAU) }));
+  }
+  build();
+  let lastW = c.width, lastH = c.height;
+
+  // --- players: each has their own lantern-bug ---
+  const bugs = new Map();
+  function addBug(id, name, color, ghost = false) {
+    bugs.set(id, {
+      id, name, color, ghost, x: rand(c.width * 0.2, c.width * 0.8), y: rand(c.height * 0.3, c.height * 0.7),
+      a: rand(0, TAU), flash: 0, ring: 0, synced: 0, held: false, alpha: ghost ? 0 : 1,
+    });
+  }
+
+  // Ghost partners so the meadow is alive (and a solo player has someone to sync with)
+  const GHOSTS = [
+    { id: 'g1', name: 'Moth', color: '#a9c4ff' },
+    { id: 'g2', name: 'Glim', color: '#ffb3e6' },
+    { id: 'g3', name: 'Pip', color: '#b6ffd0' },
+  ];
+  GHOSTS.forEach(g => addBug(g.id, g.name, g.color, true));
+  let ghostBeat = 0;
+  const humans = () => [...bugs.values()].filter(b => !b.ghost);
+
+  // --- sync detection ---
+  let cluster = null;           // { t, ids:Set, humans:Set, full:false }
+  let fieldGlow = 0, bestSync = 0, totalSyncs = 0, banner = null, now = 0;
+  const threads = [];           // glowing lines between synced bugs
+  const sparks = [];
+
+  function tap(id, x, y, color, isHuman) {
+    const b = bugs.get(id);
+    if (b) { b.flash = 1; b.ring = 0.01; x = b.x; y = b.y; color = b.color; }
+    else sparks.push({ x, y, col: color, life: 1 });
+    if (started) vn.tone(rand(700, 900), 0.05, { type: 'sine', gain: 0.03 });
+
+    if (!cluster || now - cluster.t > WINDOW) cluster = { t: now, ids: new Map(), humans: new Set(), full: false };
+    if (cluster.ids.has(id)) return;
+    cluster.ids.set(id, { x, y, color });
+    if (isHuman) cluster.humans.add(id);
+    const n = cluster.ids.size;
+    if (n < 2) return;
+
+    // two or more together: light fireflies near the tappers, colored like them
+    const pts = [...cluster.ids.values()];
+    const cx = pts.reduce((s, p) => s + p.x, 0) / n, cy = pts.reduce((s, p) => s + p.y, 0) / n;
+    const reach = 180 + n * 90;
+    let lit = 0;
+    for (const f of flies) {
+      const d = Math.hypot(f.x - cx, f.y - cy);
+      if (d < reach && Math.random() < 0.85) {
+        f.light = Math.max(f.light, 1 - d / reach * 0.5);
+        f.col = pts[lit++ % n].color;
+        f.delay = d / 900;
+      }
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p = pts[i], q = pts[pts.length - 1];
+      threads.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, c1: p.color, c2: q.color, life: 1 });
+    }
+    for (const [bid] of cluster.ids) { const bb = bugs.get(bid); if (bb) bb.synced = 1; }
+
+    if (started) {
+      const base = [523, 659, 784, 988, 1175, 1319];
+      vn.tone(base[Math.min(n - 2, base.length - 1)], 0.5, { type: 'triangle', gain: 0.07 });
+    }
+    const hc = cluster.humans.size;
+    if (hc >= 2) {
+      totalSyncs++;
+      bestSync = Math.max(bestSync, hc);
+      const names = [...cluster.humans].map(h => bugs.get(h)?.name).filter(Boolean);
+      for (const h of cluster.humans) {
+        vn.vibrate(h, 60);
+        vn.toPhone(h, { text: `✨ In sync with ${names.filter(x => x !== bugs.get(h)?.name).slice(0, 3).join(', ')}!` });
+      }
+    }
+    // everyone at once (at least two real people, or the ghosts in attract mode)
+    const people = humans();
+    const everyone = people.length >= 2 ? hc === people.length
+      : people.length === 1 ? hc === 1 : n >= 3;
+    if (everyone && !cluster.full) {
+      cluster.full = true;
+      fieldGlow = 1;
+      for (const f of flies) { f.light = 1; f.col = WARM; f.delay = Math.hypot(f.x - cx, f.y - cy) / 1400; }
+      if (people.length >= 2) banner = { text: `Everyone synced! ${people.length} hearts, one blink`, life: 1 };
+      if (started) [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => vn.tone(f, 1.2, { type: 'sine', gain: 0.06 }), i * 70));
+      if (people.length >= 2) vn.vibrate('*', 150);
+    }
+  }
+
+  let started = false;
+  vn.onStart(() => { started = true; });
+
+  vn.onJoin(p => {
+    addBug(p.id, p.name, p.color);
+    vn.toPhone(p.id, { text: 'Tap Blink at the SAME moment as someone else ✨' });
+  });
+  vn.onLeave(p => bugs.delete(p.id));
+  vn.onInput((p, input) => {
+    if (input.type !== 'pad') return;
+    const b = bugs.get(p.id);
+    if (!b) return;
+    const down = !!(input.a || input.b || (input.buttons && input.buttons.some(Boolean)));
+    if (down && !b.held) tap(p.id, 0, 0, null, true);
+    b.held = down;
+  });
+  vn.onReact((emoji, name, player) => {
+    if (player && bugs.has(player.id)) return tap(player.id, 0, 0, null, true);
+    // audience emoji: a spark that can sync with anyone
+    tap('react:' + name, rand(c.width * 0.15, c.width * 0.85), rand(c.height * 0.25, c.height * 0.75), '#ffe9a8', false);
+  });
+
+  // --- drawing ---
+  function drawGlow(ctx, col, x, y, r, a) {
+    if (a <= 0.01) return;
+    ctx.globalAlpha = Math.min(1, a);
+    ctx.drawImage(sprite(col), x - r, y - r, r * 2, r * 2);
+  }
+
+  vn.loop((dt, t) => {
+    now = t;
+    const ctx = c.ctx, W = c.width, H = c.height;
+    if (W !== lastW || H !== lastH) { build(); lastW = W; lastH = H; }
+
+    // ghosts take part only when there aren't two real people
+    const people = humans();
+    const ghostsOn = people.length < 2;
+    ghostBeat -= dt;
+    if (ghostsOn && ghostBeat <= 0) {
+      ghostBeat = 1.6;
+      // sometimes they nail it together, sometimes one is off, sometimes all three
+      const r = Math.random();
+      const count = people.length === 1 ? 1 : (r < 0.25 ? 3 : 2);
+      const order = GHOSTS.slice().sort(() => Math.random() - 0.5).slice(0, count);
+      order.forEach((g, i) => setTimeout(() => {
+        if (bugs.get(g.id)?.alpha > 0.3) tap(g.id, 0, 0, null, false);
+      }, Math.random() < 0.2 ? i * 500 : i * 60));
+    }
+
+    // sky
+    const glow = fieldGlow;
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, `rgb(${5 + glow * 30},${8 + glow * 20},${24 + glow * 20})`);
+    sky.addColorStop(0.7, `rgb(${10 + glow * 60},${20 + glow * 45},${38 + glow * 10})`);
+    sky.addColorStop(1, `rgb(${8 + glow * 50},${22 + glow * 40},${18})`);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // stars and moon
+    ctx.fillStyle = '#fff';
+    for (const s of stars) {
+      ctx.globalAlpha = 0.35 + 0.3 * Math.sin(t * 1.3 + s.ph);
+      ctx.fillRect(s.x, s.y, s.r, s.r);
+    }
+    ctx.globalAlpha = 1;
+    const mx = W * 0.82, my = H * 0.16, mr = Math.min(W, H) * 0.05;
+    drawGlow(ctx, '#d8e4ff', mx, my, mr * 5, 0.25);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#eef2ff';
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, TAU); ctx.fill();
+
+    ctx.globalCompositeOperation = 'lighter';
+
+    // threads between synced bugs
+    for (let i = threads.length - 1; i >= 0; i--) {
+      const th = threads[i];
+      th.life -= dt * 0.9;
+      if (th.life <= 0) { threads.splice(i, 1); continue; }
+      const g = ctx.createLinearGradient(th.x1, th.y1, th.x2, th.y2);
+      g.addColorStop(0, th.c1); g.addColorStop(1, th.c2);
+      ctx.strokeStyle = g;
+      ctx.globalAlpha = th.life * 0.7;
+      ctx.lineWidth = 2 + th.life * 4;
+      ctx.beginPath(); ctx.moveTo(th.x1, th.y1); ctx.lineTo(th.x2, th.y2); ctx.stroke();
+    }
+
+    // field fireflies: dark and wandering, until a sync wakes them
+    const scale = Math.min(W, H) / 1080;
+    for (const f of flies) {
+      f.a += Math.sin(t * 0.7 + f.ph) * dt * 1.2;
+      f.x += Math.cos(f.a) * f.sp * dt;
+      f.y += Math.sin(f.a) * f.sp * dt * 0.6;
+      if (f.x < -20) f.x = W + 20; else if (f.x > W + 20) f.x = -20;
+      if (f.y < H * 0.1) f.a = Math.abs(f.a); else if (f.y > H * 0.94) f.a = -Math.abs(f.a);
+      if (f.delay > 0) { f.delay -= dt; }
+      else f.light = Math.max(0, f.light - dt * (0.35 + 0.25 * (1 - glow)));
+      const lit = f.delay > 0 ? 0 : f.light;
+      const ember = 0.06 + 0.04 * Math.sin(t * 2 + f.ph);   // the faint "sleeping" glow
+      drawGlow(ctx, DIM, f.x, f.y, 10 * scale * f.size, ember);
+      if (lit > 0.01) {
+        const pulse = 0.85 + 0.15 * Math.sin(t * 9 + f.ph);
+        drawGlow(ctx, f.col, f.x, f.y, (14 + 30 * lit) * scale * f.size, lit * pulse);
+      }
+    }
+
+    // audience sparks
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i];
+      s.life -= dt * 1.2;
+      s.y -= dt * 30;
+      if (s.life <= 0) { sparks.splice(i, 1); continue; }
+      drawGlow(ctx, s.col, s.x, s.y, 40 * scale, s.life);
+    }
+
+    // player bugs
+    for (const b of bugs.values()) {
+      if (b.ghost) b.alpha += ((ghostsOn ? 0.75 : 0) - b.alpha) * Math.min(1, dt * 2);
+      if (b.alpha < 0.01) continue;
+      b.a += Math.sin(t * 0.5 + b.x * 0.01) * dt;
+      b.x += Math.cos(b.a) * 22 * dt;
+      b.y += Math.sin(b.a) * 16 * dt;
+      b.x = Math.max(W * 0.08, Math.min(W * 0.92, b.x));
+      b.y = Math.max(H * 0.18, Math.min(H * 0.78, b.y));
+      b.flash = Math.max(0, b.flash - dt * 2.5);
+      b.synced = Math.max(0, b.synced - dt * 0.8);
+      const r = 26 * scale;
+      // a lone tap is only a faint, cool flicker; a synced tap blazes
+      drawGlow(ctx, b.color, b.x, b.y, r * (1.6 + b.flash * 1.5 + b.synced * 3), b.alpha * (0.35 + b.flash * 0.35 + b.synced * 0.8));
+      drawGlow(ctx, '#ffffff', b.x, b.y, r * 0.5, b.alpha * (0.5 + b.synced * 0.5));
+      if (b.ring > 0) {
+        b.ring += dt * 1.6;
+        ctx.globalAlpha = b.alpha * Math.max(0, 1 - b.ring) * 0.8;
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(b.x, b.y, r * (1 + b.ring * 4), 0, TAU); ctx.stroke();
+        if (b.ring >= 1) b.ring = 0;
+      }
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+
+    // names
+    ctx.textAlign = 'center';
+    ctx.font = `600 ${Math.round(20 * scale + 6)}px system-ui, sans-serif`;
+    for (const b of bugs.values()) {
+      if (b.alpha < 0.05) continue;
+      ctx.globalAlpha = b.alpha * (b.ghost ? 0.55 : 0.9);
+      ctx.fillStyle = b.color;
+      ctx.fillText(b.name, b.x, b.y + 50 * scale + 10);
+    }
+
+    // grass silhouettes, lit from above when the field glows
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgb(${4 + glow * 40},${12 + glow * 50},${10 + glow * 20})`;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (const g of grass) {
+      const sway = Math.sin(t * 1.1 + g.ph + g.x * 0.004) * 8;
+      ctx.lineTo(g.x - 4, H);
+      ctx.lineTo(g.x + sway, H - g.h);
+      ctx.lineTo(g.x + 4, H);
+    }
+    ctx.lineTo(W, H);
+    ctx.fill();
+
+    // whole-field glow wash
+    if (glow > 0.01) {
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(ctx, WARM, W / 2, H * 0.6, Math.max(W, H) * 0.8, glow * 0.35);
+      ctx.globalCompositeOperation = 'source-over';
+      fieldGlow = Math.max(0, glow - dt * 0.28);
+    }
+
+    // HUD, top-left and top-centre
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff8dc';
+    const big = Math.round(44 * scale + 8);
+    ctx.font = `700 ${big}px system-ui, sans-serif`;
+    let head = people.length === 0 ? 'Join and tap Blink together'
+      : people.length === 1 ? `${people[0].name}, blink with the glimmers!`
+      : 'Tap at the same moment';
+    ctx.globalAlpha = 0.85;
+    ctx.fillText(head, W / 2, H * 0.08);
+    ctx.font = `500 ${Math.round(20 * scale + 6)}px system-ui, sans-serif`;
+    ctx.globalAlpha = 0.6;
+    ctx.fillText(people.length >= 2 ? `All ${people.length} together lights the whole meadow`
+      : 'Fireflies sleep unless two blinks meet', W / 2, H * 0.08 + big * 0.85);
+
+    ctx.textAlign = 'left';
+    ctx.globalAlpha = 0.8;
+    ctx.font = `600 ${Math.round(22 * scale + 6)}px system-ui, sans-serif`;
+    ctx.fillText(`✨ Syncs: ${totalSyncs}`, 28, 44);
+    if (bestSync >= 2) ctx.fillText(`🌟 Biggest: ${bestSync} at once`, 28, 44 + 34 * scale + 8);
+
+    if (banner) {
+      banner.life -= dt * 0.4;
+      if (banner.life <= 0) banner = null;
+      else {
+        ctx.textAlign = 'center';
+        ctx.globalAlpha = Math.min(1, banner.life * 2);
+        ctx.fillStyle = '#ffe58a';
+        ctx.font = `800 ${Math.round(64 * scale + 10)}px system-ui, sans-serif`;
+        ctx.fillText(banner.text, W / 2, H * 0.3 - (1 - banner.life) * 30);
+      }
+    }
+    ctx.globalAlpha = 1;
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

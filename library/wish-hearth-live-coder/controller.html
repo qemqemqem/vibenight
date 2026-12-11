@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Hearth Live Coder</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    body { background: radial-gradient(120% 70% at 50% 110%, #3a1d08 0%, #0b0812 62%); color: #f3eee6; font-family: system-ui, sans-serif; }
+    main { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 18px 16px; }
+    h1 { margin: 0; font-size: 20px; font-weight: 800; }
+    p { margin: 0; color: #b9aea0; font-size: 14px; line-height: 1.4; }
+    .row { display: flex; gap: 8px; }
+    input { flex: 1; min-width: 0; font: inherit; font-size: 18px; padding: 14px; border-radius: 14px; border: 2px solid #4a3420; background: #1a1210; color: #fff; outline: none; }
+    input:focus { border-color: var(--me, #ffb84d); }
+    button { font: inherit; font-weight: 800; border: 0; border-radius: 14px; padding: 0 18px; background: linear-gradient(90deg, #ffb84d, #ff7a59); color: #1b0d04; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { font: inherit; font-size: 15px; font-weight: 600; padding: 9px 13px; border-radius: 999px; background: #22170f; color: #f3e2cc; border: 1px solid #4a3420; }
+    #heard { color: #ffd49a; font-size: 15px; min-height: 1.4em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>🎶 Tell the music what you feel</h1>
+    <p>A feeling, a place, a time of day. Your words rewrite the code on the big screen, and any word becomes a little melody of its own.</p>
+    <div id="f" class="row">
+      <input id="w" maxlength="60" autocomplete="off" autocapitalize="off" placeholder="rainy café, campfire, sunrise…">
+      <button id="go" type="button">Play</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div id="heard"></div>
+  </main>
+  <script type="module">
+    import vnc from '/sdk/controller.js';
+    import { playerColor } from '/sdk/padkit.js';
+    playerColor();
+    const IDEAS = ['campfire', 'rainy café', 'dreamy stars', 'sunrise', 'midnight forest', 'slow and cozy', 'dance', 'jazzy evening', 'hush', 'ocean'];
+    const chips = document.getElementById('chips');
+    for (const idea of IDEAS) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = idea;
+      b.onclick = () => send(idea);
+      chips.append(b);
+    }
+    const input = document.getElementById('w');
+    let last = 0;
+    function send(words) {
+      words = words.trim();
+      if (!words || Date.now() - last < 1500) return;   // one word at a time keeps it gentle
+      last = Date.now();
+      vnc.send({ words });
+      document.getElementById('heard').textContent = `✨ “${words}” is on its way…`;
+      vnc.vibrate(30);
+    }
+    // no <form>: the controller frame is sandboxed without allow-forms
+    const go = () => { send(input.value); input.value = ''; };
+    document.getElementById('go').onclick = go;
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    vnc.onMessage(d => { if (d?.text) document.getElementById('heard').textContent = d.text; });
+  </script>
+</body>
+</html>

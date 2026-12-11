@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Groove Ring drum</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    body { background: #0d0716; }
+    #wrap { flex: 1; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; position: relative; overflow: hidden; }
+    #glow { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s;
+      background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--me) 55%, transparent), transparent 70%); }
+    #drum { position: relative; width: min(86vw, 72vh); aspect-ratio: 1; border-radius: 50%;
+      background: radial-gradient(circle at 40% 35%, #5a3a26, #2a160c 70%);
+      box-shadow: 0 0 0 6px var(--me), 0 10px 40px #000a; display: flex; align-items: center; justify-content: center; }
+    #rim { position: absolute; top: 5%; width: 100%; text-align: center; font: 800 1.1em system-ui; color: #f6d9b0; letter-spacing: .2em; opacity: .75; pointer-events: none; }
+    #head { width: 64%; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 42% 38%, #fff5e2, #e8c896 60%, #b98d58);
+      font: 900 2.2em system-ui; color: #6b3d18; letter-spacing: .08em; pointer-events: none; transition: transform .08s; }
+    .hitDum #head { transform: scale(.93); background: radial-gradient(circle, #fff, var(--me)); }
+    .hitTak { box-shadow: 0 0 0 12px #fff, 0 10px 40px #000a !important; }
+  </style>
+</head>
+<body>
+  <div id="top"></div>
+  <div id="wrap">
+    <div id="glow"></div>
+    <div id="drum"><div id="rim">TAK</div><div id="head">DUM</div></div>
+  </div>
+  <script type="module">
+    import vnc from '/sdk/controller.js';
+    import { statusLine, playerColor } from '/sdk/padkit.js';
+
+    playerColor();
+    statusLine(document.getElementById('top'));
+
+    const wrap = document.getElementById('wrap');
+    const drum = document.getElementById('drum');
+    const glow = document.getElementById('glow');
+
+    wrap.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const r = drum.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const k = Math.hypot(dx, dy) < r.width * 0.32 ? 'dum' : 'tak';
+      vnc.send({ k });
+      vnc.vibrate(k === 'dum' ? 25 : 12);
+      const cls = k === 'dum' ? 'hitDum' : 'hitTak';
+      drum.classList.add(cls);
+      setTimeout(() => drum.classList.remove(cls), 90);
+    });
+    wrap.addEventListener('contextmenu', e => e.preventDefault());
+
+    // The projector shares how locked-in the room is: the phone glows with it.
+    vnc.onState(s => { if (s && typeof s.g === 'number') glow.style.opacity = String(s.g); });
+  </script>
+</body>
+</html>

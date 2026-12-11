@@ -1,0 +1,15 @@
+title: Glowshroom Web
+author: metaversedance
+description: "Wished by M: a glowing mycelium network that reaches out toward everyone who sends an emoji, and blooms wherever two threads meet."
+kind: vibe
+enabled: true
+
+ends: timer
+seconds: 60
+
+reactions:
+  hint: Send an emoji and the web grows a glowing thread to you
+
+intro:
+  style: overlay
+  hint: Send emoji from your phone; where threads touch, they bloom

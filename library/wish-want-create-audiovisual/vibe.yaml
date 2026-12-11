@@ -1,0 +1,16 @@
+title: Body Band
+author: metaversedance
+description: "Wished by Ada: strap on your phone and dance. Every tilt, sway and jolt plays a note in the room's groove."
+kind: toy
+
+ends: timer
+seconds: 90
+
+controller: controller.html
+players:
+  min: 0
+  max: 16
+  join: anytime
+
+intro:
+  hint: Tap Start on your phone, strap it on and dance. Tilt = pitch, move = notes, jolt = drum

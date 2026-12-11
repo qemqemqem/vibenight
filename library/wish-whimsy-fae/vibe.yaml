@@ -1,0 +1,22 @@
+title: Fae Glade Spellsong
+author: metaversedance
+description: "Wished by Ada: a moonlit fairy ring where your fairy carries typed wishes into the glade, and the Strudel spellsong rewrites itself to match."
+kind: toy
+enabled: true
+
+ends: timer
+seconds: 240
+
+controller: controller.html
+players:
+  min: 0
+  max: 32
+  join: anytime
+
+reactions:
+  hint: Emoji make the mushrooms hop and the music change
+  floats: false
+
+intro:
+  style: overlay
+  hint: Type a wish (moonlit dew, pixie dance, mossy mushroom) and your fairy sings it into the music.

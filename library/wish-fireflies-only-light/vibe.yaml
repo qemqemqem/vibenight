@@ -1,0 +1,15 @@
+title: Blink Together
+author: metaversedance
+description: "Wished by M: fireflies only glow when two of you tap at the same moment, and the whole meadow lights up when everyone syncs."
+kind: toy
+enabled: true
+ends: timer
+seconds: 60
+controller: buttons
+buttons: [Blink]
+intro:
+  style: overlay
+  seconds: 12
+  hint: Tap Blink at the exact same moment as a friend. Everyone at once lights the whole meadow!
+reactions:
+  hint: Your emoji blink too, so time them with someone else's

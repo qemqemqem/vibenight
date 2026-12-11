@@ -1,0 +1,20 @@
+title: Groove Ring
+author: metaversedance
+description: "Wished by M: everyone's a drum on the ring. Tap together and the circle lights up when the room locks into one beat."
+kind: toy
+enabled: true
+
+ends: timer
+seconds: 75
+
+controller: controller.html
+players:
+  min: 0
+  max: 24
+  join: anytime
+
+intro:
+  hint: Tap the drum on your phone (centre = DUM, rim = TAK) and find a beat together
+reactions:
+  hint: Every emoji taps a drum
+tags: [music, rhythm, drums]

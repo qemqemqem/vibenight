@@ -1,0 +1,16 @@
+title: Keep It Warm
+author: metaversedance
+description: "Wished by M: a campfire in the dark. Every reaction tosses on a log, and the flames spell the names of whoever keeps it warm."
+kind: vibe
+enabled: true
+
+ends: timer
+seconds: 60
+
+reactions:
+  hint: Every emoji tosses a log on the fire
+  floats: false
+
+intro:
+  style: overlay
+  hint: Send any emoji to add a log and see your name in the flames

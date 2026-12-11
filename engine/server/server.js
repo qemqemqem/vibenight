@@ -156,7 +156,7 @@ export function createVibeServer(opts = {}) {
     const p = url.pathname;
     const sec = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
     // through a tunnel, guests get the phone page and the story page, nothing for the host
-    if (netOf(req).tunneled && (['/host', '/host.html', '/dev', '/dev.html'].includes(p) || p.startsWith('/api/settings') || p === '/api/play' || p === '/api/piece-log')) {
+    if (netOf(req, config).tunneled && (['/host', '/host.html', '/dev', '/dev.html'].includes(p) || p.startsWith('/api/settings') || p === '/api/play' || p === '/api/piece-log')) {
       res.writeHead(403, { 'Content-Type': 'text/plain', ...sec });
       return res.end('This page is only available on the host computer.');
     }
@@ -178,7 +178,7 @@ export function createVibeServer(opts = {}) {
     if (p === '/qr.svg') {
       const text = (url.searchParams.get('u') ?? '').slice(0, 400);
       // the default QR code carries the party code: only for the projector, never through a tunnel
-      if (!text && netOf(req).tunneled) { res.writeHead(403); return res.end(); }
+      if (!text && netOf(req, config).tunneled) { res.writeHead(403); return res.end(); }
       const svg = await QRCode.toString(text || publicInfo().joinUrl, { type: 'svg', margin: 1, color: { dark: '#000000', light: '#ffffff' } });
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache' });
       return res.end(svg);

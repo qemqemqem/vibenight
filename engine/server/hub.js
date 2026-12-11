@@ -67,7 +67,7 @@ export class Hub {
         return;
       }
     }
-    const net = netOf(req);
+    const net = netOf(req, this.config);
     this.wss.handleUpgrade(req, socket, head, ws => this.onConnection(ws, net));
   }
 

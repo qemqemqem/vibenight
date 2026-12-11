@@ -90,6 +90,8 @@ Rules for your answer:
 - Optionally one first line setcps(N) with N between 0.25 and 0.8, then ONE stack(...) expression of 2 to 6 layers.
 - Use only built-in synths: s("sine"), s("triangle"), s("sawtooth"), s("square"), and noise s("white"), s("pink"), s("brown") for percussion. No samples, no drum machines, no bank().
 - Use only these: note, n, s, sound, stack, cat, seq, scale, gain, decay, attack, release, sustain, lpf, hpf, room, size, delay, delaytime, delayfeedback, pan, slow, fast, ply, rev, jux, every, sometimes, often, rarely, degradeBy, off, add, struct, euclid, legato, velocity, crush, shape, vowel, orbit, range, sine, saw, tri, square, perlin, rand, segment, chord, voicing, arp, octave, transpose, iter, palindrome, swingBy, early, late, mask.
+- To pattern the patterns you may also use: chunk, inside, outside, superimpose, layer, stut, echo, rot, run, polymeter, fastcat, slowcat, arrange, pick, squeeze, brak, press, hurry, linger, ribbon, compress, inv. Arrow functions are fine with one-letter parameter names, e.g. x => x.add(7).
+- Nothing else: no variables, no let/const, no other JavaScript.
 - Notes and rhythms go in mini-notation strings like "c3 [e3 g3] <a3 b3>" or n("0 2 4").scale("C4:minor").
 - Keep it warm, musical and not too loud (gain at most 0.8 per layer). It plays in a living room.`;
 }
@@ -105,7 +107,12 @@ function cleanCode(text) {
 const ALLOWED = new Set(('note n s sound stack cat seq scale setcps gain decay attack release sustain lpf hpf cutoff resonance room size delay delaytime ' +
   'delayfeedback pan slow fast ply rev jux every sometimes often rarely degradeBy degrade off add sub mul struct euclid legato velocity crush shape vowel ' +
   'orbit range sine saw tri square cosine perlin rand irand segment chord voicing arp octave transpose iter palindrome swingBy swing early late mask hush ' +
-  'sometimesBy someCyclesBy fm fmh vib phaser postgain coarse lastOf firstOf when x y p').split(/\s+/));
+  'sometimesBy someCyclesBy fm fmh vib phaser postgain coarse lastOf firstOf when ' +
+  // patterning the patterns: the functional side of Strudel
+  'fmap inside outside chunk chunkBack stut echo echoWith superimpose layer brak press pressBy hurry linger ribbon zoom compress ' +
+  'rot inv invert run polymeter pure silence choose chooseCycles wchoose pick squeeze fastcat slowcat timeCat arrange ' +
+  'undegradeBy someCycles juxBy fastGap rangex toScale scaleTranspose ' +
+  'saw2 sine2 cosine2 square2 tri2 isaw brand struct beat').split(/\s+/));
 
 // Strudel only: identifiers outside strings must be known Strudel functions (or one-letter
 // arrow params), and none of the characters that would let it reach beyond music.
@@ -118,7 +125,7 @@ export function validateStrudel(code) {
   if (/[[\]{};$#@]/.test(bare)) return 'brackets, braces or statements outside strings';
   if (/(^|[^=<>!])=(?!>)/.test(bare)) return 'assignment';
   for (const m of bare.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
-    if (!ALLOWED.has(m[0])) return `unknown name "${m[0]}"`;
+    if (!ALLOWED.has(m[0]) && !/^[a-z]$/.test(m[0])) return `unknown name "${m[0]}"`;   // one-letter names are arrow params
   }
   if (!/\bstack\s*\(|\b(note|n|s|sound)\s*\(/.test(bare)) return 'no music in it';
   return null;

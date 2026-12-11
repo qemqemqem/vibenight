@@ -34,6 +34,9 @@
     #cards h3 { margin: 0; text-align: center; font-size: 1em; color: #ffe9a8; text-shadow: 0 2px 6px #000; }
     .card { border: 3px solid var(--c); border-radius: 0.8em; background: rgba(14,12,30,0.94); padding: 0.55em 0.8em; text-align: left; touch-action: manipulation; }
     .card b { color: var(--c); font-size: 1.1em; }
+    .card .ic { font-size: 1.3em; margin-right: 0.3em; }
+    .card .tag { font-size: 0.65em; font-weight: 900; letter-spacing: 0.08em; border-radius: 0.4em; padding: 0.1em 0.4em; margin-left: 0.4em; vertical-align: middle; background: var(--c); color: #000; }
+    #kit { font-size: 0.95em; margin-top: 4px; min-height: 1.2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .card i { float: right; font-style: normal; font-size: 0.8em; color: #aaa; }
     .card div { font-size: 0.9em; color: #ddd; margin-top: 0.15em; }
     .card:active { background: var(--c); }
@@ -54,6 +57,7 @@
     <div id="row1"><div id="lv">Lv 1</div><div id="stats">Waiting for the match…</div></div>
     <div class="bar"><div id="hpFill" style="width:100%"></div><div id="hpTxt"></div></div>
     <div class="bar" id="xpBar"><div id="xpFill" style="width:0%"></div></div>
+    <div id="kit"></div>
   </div>
   <div id="mid">
     <canvas id="radar"></canvas>
@@ -100,9 +104,11 @@
       for (const u of s.picks) {
         const b = document.createElement('button');
         b.className = 'card'; b.style.setProperty('--c', u.color);
-        b.innerHTML = '<i></i><b></b><div></div>';
-        b.querySelector('i').textContent = `rank ${u.rank}`;
+        b.innerHTML = '<i></i><span class="ic"></span><b></b><div></div>';
+        b.querySelector('i').textContent = u.max > 1 && u.max < 99 ? `rank ${u.rank}/${u.max}` : u.rank > 1 ? `rank ${u.rank}` : '';
+        b.querySelector('.ic').textContent = u.icon ?? '';
         b.querySelector('b').textContent = u.name;
+        if (u.kind === 'weapon' && u.rank === 1 || u.kind === 'rare') { const tg = document.createElement('span'); tg.className = 'tag'; tg.textContent = u.kind === 'rare' ? 'RARE' : 'NEW WEAPON'; b.querySelector('b').after(tg); }
         b.querySelector('div').textContent = u.desc;
         b.addEventListener('click', () => { vnc.send({ pick: u.id, seq: s.seq }); vnc.vibrate(25); hiddenSeq = s.seq; el.classList.remove('on'); });
         el.append(b);
@@ -137,6 +143,7 @@
       } else {
         msg('Lantern Royale', 'The match starts after the lobby. Watch the big screen!');
       }
+      $('kit').textContent = s.kit ? `${s.kit}${s.ward ? ' · 🛡️ ward up' : ''}` : '';
       cards(s);
     });
 
@@ -169,6 +176,12 @@
         if (d > R - 8 * dpr) { x *= (R - 8 * dpr) / d; y *= (R - 8 * dpr) / d; }
         ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx + x, cy + y, 7 * dpr, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#000'; ctx.lineWidth = 2 * dpr; ctx.stroke();
+      }
+      for (const [ex, ey] of s.shades ?? []) { // elite Shades: purple diamonds
+        let x = ex * sc, y = ey * sc; const d = Math.hypot(x, y);
+        if (d > R - 10 * dpr) { x *= (R - 10 * dpr) / d; y *= (R - 10 * dpr) / d; }
+        ctx.fillStyle = '#b06bff'; ctx.save(); ctx.translate(cx + x, cy + y); ctx.rotate(Math.PI / 4);
+        ctx.fillRect(-6 * dpr, -6 * dpr, 12 * dpr, 12 * dpr); ctx.restore();
       }
       ctx.restore();
       if (s.out) { // arrow toward the circle's centre

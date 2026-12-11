@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Card Chuckers controller</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1036; touch-action: none;
+      user-select: none; -webkit-user-select: none; font-family: system-ui, -apple-system, sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  </style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+  import vnc from '/sdk/controller.js';
+  import { makeCard, drawCard, drawBack } from './cards.js';
+
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  let W = 0, H = 0, dpr = 1;
+  function fit() {
+    dpr = Math.min(3, devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  }
+  fit();
+  addEventListener('resize', fit);
+
+  let me = { name: '', color: '#ff5fa2' };
+  vnc.onPlayer(p => { me = p; });
+  let st = { dmg: 0, knocks: 0, thrown: 0, boss: null, status: 'waves', binder: 100, last: '' };
+  vnc.onState(s => { if (s) st = { ...st, ...s }; });
+
+  const newSeed = () => Math.floor(Math.random() * 2 ** 31);
+  let hand = newSeed(), next = newSeed();
+  let flying = [];           // cards leaving the top of the phone
+  let deal = 1;              // 0 → 1 as the next card slides in
+  let drag = null;           // { sx, sy, x, y, samples }
+  let pos = { x: 0, y: 0, r: 0 };   // offset of the card in hand while dragging / springing back
+  let nudge = 0;             // "flick harder" hint timer
+  let combo = 0;
+
+  function cardBox() {
+    const cw = Math.min(W * 0.66, (H * 0.55) / 1.4), ch = cw * 1.4;
+    return { cw, ch, cx: W / 2, cy: H * 0.6 };
+  }
+
+  cv.addEventListener('pointerdown', e => {
+    const b = cardBox();
+    if (deal < 0.6) return;
+    // grab anywhere in the lower part of the screen; the card follows the finger
+    if (e.clientY < b.cy - b.ch * 0.8) return;
+    cv.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, samples: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    drag.samples.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+    if (drag.samples.length > 40) drag.samples.shift();
+    pos.x = drag.x - drag.sx; pos.y = drag.y - drag.sy; pos.r = pos.x / W * 0.6;
+  });
+  const release = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const now = performance.now();
+    drag.samples.push({ x: e.clientX, y: e.clientY, t: now });
+    const last = drag.samples[drag.samples.length - 1];
+    const first = drag.samples.find(s => last.t - s.t < 110) || drag.samples[0];
+    const dt = Math.max(16, last.t - first.t) / 1000;
+    const vx = (last.x - first.x) / H / dt, vy = (last.y - first.y) / H / dt;   // screen heights per second
+    const speed = Math.hypot(vx, vy);
+    const travelled = drag.sy - last.y;
+    if (vy < -0.5 && speed > 0.7 && travelled > H * 0.04) {
+      const p = Math.max(0, Math.min(1, (speed - 0.8) / 3.4));
+      const ax = Math.max(-1.6, Math.min(1.6, vx / -vy));
+      vnc.send({ k: 'throw', seed: hand, x: drag.sx / W, ax, p: Math.round(p * 1000) / 1000 });
+      vnc.vibrate(15);
+      const b = cardBox();
+      flying.push({ seed: hand, x: b.cx + pos.x, y: b.cy + pos.y, vx: vx * H * 1.2, vy: Math.min(-H * 1.2, vy * H * 1.2), r: pos.r, vr: ax * 6, p, age: 0 });
+      hand = next; next = newSeed();
+      deal = 0;
+      pos = { x: 0, y: 0, r: 0 };
+      combo++;
+    } else if (Math.hypot(pos.x, pos.y) > 20) nudge = 1.4;
+    drag = null;
+  };
+  cv.addEventListener('pointerup', release);
+  cv.addEventListener('pointercancel', release);
+
+  let t = 0, prev = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - prev) / 1000); prev = now; t += dt;
+    deal = Math.min(1, deal + dt * 6);
+    nudge = Math.max(0, nudge - dt);
+    if (!drag) { pos.x *= Math.pow(0.0005, dt); pos.y *= Math.pow(0.0005, dt); pos.r *= Math.pow(0.0005, dt); }
+    for (const f of flying) { f.age += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.r += f.vr * dt; }
+    flying = flying.filter(f => f.age < 0.8);
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#2a1652'); bg.addColorStop(1, '#0f2a22');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // header: your stats
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillStyle = '#fff';
+    ctx.font = `900 ${Math.round(Math.min(W * 0.06, 24))}px system-ui`;
+    ctx.fillText(`${st.dmg} dmg · ${st.knocks} KO · ${st.thrown} thrown`, W / 2, 12);
+    let y = 44;
+    if (st.boss != null && st.status !== 'won') {
+      const bw = W * 0.8;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(W / 2 - bw / 2, y, bw, 14);
+      ctx.fillStyle = '#ff3c6e'; ctx.fillRect(W / 2 - bw / 2, y, bw * st.boss / 100, 14);
+      ctx.fillStyle = '#ffd24a'; ctx.font = `800 12px system-ui`;
+      ctx.fillText('THE GRAND COLLECTOR', W / 2, y + 17);
+      y += 36;
+    }
+    ctx.font = `700 ${Math.round(Math.min(W * 0.042, 17))}px system-ui`;
+    ctx.fillStyle = '#cfe';
+    const msg = st.status === 'won' ? '🏆 The boss is knocked over! You did it!'
+      : st.status === 'lost' ? '💀 The Grand Collector wins this time.'
+      : st.last || 'Flick the card UP toward the big screen!';
+    wrap(msg, W / 2, y, W * 0.9, 20);
+
+    const b = cardBox();
+    // the deck underneath
+    for (let i = 3; i >= 1; i--) {
+      ctx.save(); ctx.translate(b.cx + i * 3, b.cy + i * 4); ctx.rotate(0.03 * i);
+      ctx.translate(-b.cw / 2, -b.ch / 2); drawBack(ctx, b.cw, b.ch, me.color || '#e0335a'); ctx.restore();
+    }
+    // the card in hand
+    const card = makeCard(hand);
+    const dy = (1 - deal) * H * 0.5;
+    ctx.save();
+    ctx.translate(b.cx + pos.x, b.cy + pos.y + dy);
+    ctx.rotate(pos.r + card.tilt * 0.2);
+    ctx.shadowColor = me.color || '#000'; ctx.shadowBlur = 24;
+    ctx.translate(-b.cw / 2, -b.ch / 2);
+    drawCard(ctx, card, b.cw, b.ch, t);
+    ctx.restore();
+    // cards on their way to the big screen
+    for (const f of flying) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - f.age / 0.8);
+      ctx.translate(f.x, f.y); ctx.rotate(f.r);
+      const s = Math.max(0.2, 1 - f.age);
+      ctx.scale(s, s);
+      ctx.translate(-b.cw / 2, -b.ch / 2);
+      drawCard(ctx, makeCard(f.seed), b.cw, b.ch, t);
+      ctx.restore();
+    }
+    // the hint
+    ctx.textBaseline = 'bottom';
+    ctx.font = `900 ${Math.round(Math.min(W * 0.055, 22))}px system-ui`;
+    ctx.fillStyle = nudge > 0 ? '#ffd24a' : `rgba(255,255,255,${0.55 + 0.25 * Math.sin(t * 4)})`;
+    ctx.fillText(nudge > 0 ? 'Flick it UP, faster!' : '↑ flick to chuck ↑', W / 2, H - 10);
+    requestAnimationFrame(frame);
+  }
+  function wrap(text, x, y, maxW, lh) {
+    const words = text.split(' ');
+    let line = '';
+    let lines = 0;
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW && line) { ctx.fillText(line, x, y); y += lh; line = w; if (++lines >= 2) break; }
+      else line = test;
+    }
+    if (line && lines < 3) ctx.fillText(line, x, y);
+  }
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

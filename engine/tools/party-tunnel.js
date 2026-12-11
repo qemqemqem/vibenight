@@ -82,7 +82,7 @@ server.stdout.on('data', d => {
   if (!printed && text.includes('vibenight is up')) {
     printed = true;
     console.log(`
-  🔥 vibenight is up over https${test ? ' (TEST copy)' : ''}
+  🔥 vibe hearth is up over https${test ? ' (TEST copy)' : ''}
 
   Projector (this laptop only):  http://localhost:${PORT}/host?key=${key}
                                  press Q for the join QR code (it carries the party code)

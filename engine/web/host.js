@@ -384,7 +384,7 @@ function renderIdle() {
     filtered: 'Nothing matches the current settings. Turn on more of Vibes / Toys / Games in ⚙️ Settings.',
     players: 'Waiting for players: scan the QR code and join on your phone.',
   }[state?.idleReason] ?? 'Starting…';
-  setCard(`idle-${state?.idleReason}`, `<div><div class="logo">vibe<span>night</span></div><div class="desc">${why}</div></div>`);
+  setCard(`idle-${state?.idleReason}`, `<div><div class="logo">vibe<span>hearth</span></div><div class="desc">${why}</div></div>`);
   $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
 }
 

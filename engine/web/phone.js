@@ -102,7 +102,7 @@ function onMessage(m) {
 function showNeedCode() {
   net.stop();
   localStorage.removeItem('vn.c');
-  document.body.innerHTML = '<section class="screen" style="text-align:center;padding-top:30vh"><div class="logo">vibe<span>night</span></div><p style="font-size:1.2em">🔒 Scan the QR code on the big screen to join this party.</p></section>';
+  document.body.innerHTML = '<section class="screen" style="text-align:center;padding-top:30vh"><div class="logo">vibe<span>hearth</span></div><p style="font-size:1.2em">🔒 Scan the QR code on the big screen to join this party.</p></section>';
 }
 
 // ---- setup -------------------------------------------------------------------
@@ -162,7 +162,7 @@ function setState(s) {
 
   // now playing
   if (!p) {
-    $('#now-label').textContent = 'vibenight';
+    $('#now-label').textContent = 'vibe hearth';
     $('#now-title').textContent = s.phase === 'idle' ? 'Nothing playing yet' : '…';
     $('#now-sub').textContent = '';
   } else {

@@ -140,6 +140,11 @@ body.cursor #host-controls, body.master #host-controls, body.roster #host-contro
 body.watcher :is(#pin, #skip, #open-library, #open-players, #open-master, #open-access, #unpin, #players) { display: none !important; }
 #host-controls button { font: 700 1.1vw system-ui; color: #fff; background: var(--glass); border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 0.6vw; padding: 0.4em 0.7em; cursor: pointer; backdrop-filter: blur(8px); }
+#unlock { position: fixed; top: calc(1.5vh + 3.2vw); left: 1.2vw; z-index: 55; display: flex; gap: 0.4vw; padding: 0.5vw;
+  background: var(--glass); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 0.6vw; }
+#unlock input, #unlock button { font: 700 1.1vw system-ui; color: #fff; background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 0.4vw; padding: 0.35em 0.6em; }
+#unlock button { cursor: pointer; }
 #host-controls button.on { background: rgba(77, 216, 255, 0.35); }
 /* buttons that don't apply right now grey out rather than vanish, and labels that
    change (skip votes, the phone count) get fixed widths, so nothing shifts */

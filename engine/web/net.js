@@ -27,6 +27,8 @@ export function connect({ hello, onMessage, onStatus }) {
   return {
     send(msg) { if (ws?.readyState === 1) ws.send(JSON.stringify(msg)); },
     stop() { stopped = true; ws?.close(); },
+    // a fresh connection and hello, without the "reconnecting" fuss (e.g. after the key changed)
+    reconnect() { if (ws) { ws.onclose = null; ws.close(); } open(); },
   };
 }
 

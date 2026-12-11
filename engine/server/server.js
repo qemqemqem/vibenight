@@ -50,6 +50,15 @@ export function loadAdminKey(dataDir) {
   return key;
 }
 
+// The projector's 🔓 password: a screen opened without the admin key can unlock the
+// host controls with it. UNLOCK_PASSWORD, else .data/unlock-password; none: no 🔓 button.
+// It lives on the server, not in git, because the repo is public.
+export function loadUnlockPassword(dataDir) {
+  if (process.env.UNLOCK_PASSWORD) return process.env.UNLOCK_PASSWORD;
+  const f = path.join(dataDir, 'unlock-password');
+  return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() || null : null;
+}
+
 // The GitHub repo behind this server, for the phone's "ask for edit access" link and
 // the projector's 🔑 and "Contribute on GitHub!". `configured` is REPO_URL: it wins,
 // and empty turns them off. Otherwise it's the checkout's origin (ssh or https form).
@@ -70,6 +79,7 @@ export function createVibeServer(opts = {}) {
     libraryDir: path.resolve(ENGINE, '..', 'library'),
     dataDir: path.resolve(ENGINE, '..', '.data'),
     adminKey: null,
+    unlockPassword: undefined,   // undefined: UNLOCK_PASSWORD or .data/unlock-password; null: no 🔓
     publicUrl: null,
     piecesOrigin: null,
     repoUrl: undefined,   // REPO_URL; undefined: this checkout's origin
@@ -79,6 +89,7 @@ export function createVibeServer(opts = {}) {
     ...opts,
   };
   config.adminKey ??= loadAdminKey(config.dataDir);
+  if (config.unlockPassword === undefined) config.unlockPassword = loadUnlockPassword(config.dataDir);
   const repoUrl = repoUrlOf(config.repoUrl, path.join(ENGINE, '..'));
   if (config.repoUrl && !repoUrl) config.log(`REPO_URL isn't a GitHub repo (${config.repoUrl}): no edit-access or "Contribute on GitHub!" link, no 🔑 button`);
 

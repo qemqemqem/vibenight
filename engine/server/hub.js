@@ -6,7 +6,8 @@
 // host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate), skip, admin, settings,
 //                  roster { on } (the player list: pushed while it's open), boot { p }
 //                  (skip { on }: a projector's own skip vote, one per connection; on: false takes it back)
-//                  A projector opened without the admin key only watches: hello, hostReady and piece.
+//                  A projector opened without the admin key only watches: hello, hostReady and piece,
+//                  plus unlock { password }, which answers unlocked { key } or a toast.
 // server → all   : welcome, state, library, toast, commit (the commit the server runs, when it changes)
 // server → host  : in (player input), react, roster (admin hosts that asked for it)
 // server → phone : msg (from the piece), vibrate, toast, joinError, booted
@@ -109,6 +110,12 @@ export class Hub {
       // lost (a reconnect, a lead that changed or froze), the piece would sit hidden for
       // the whole readyTimeoutSeconds.
       if (m.t === 'piece' && m.ev === 'ready' && c.hostReady) return this.fromPiece(m);
+      if (m.t === 'unlock') {
+        const pw = this.config.unlockPassword;
+        if (pw && sameCode(String(m.password ?? '').trim(), pw)) this.send(c, { t: 'unlocked', key: this.config.adminKey });
+        else this.send(c, { t: 'toast', text: '🔒 Wrong password' });
+        return;
+      }
       if (!c.admin) return;
       if (m.t === 'admin') return d.admin(m.a, m.slug);
       if (m.t === 'settings') return d.updateSettings(m.patch);
@@ -227,6 +234,7 @@ export class Hub {
       t: 'welcome',
       role: c.role,
       admin: c.admin,
+      ...(c.role === 'host' && !c.admin && this.config.unlockPassword ? { canUnlock: true } : {}),
       ...this.publicInfo(),
       state: this.director.publicState(),
       pieces: this.director.librarySummary(),

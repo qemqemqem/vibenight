@@ -42,6 +42,11 @@ plays the show but only watches: no Pin, Skip, library, player list, settings, �
 (`D` debug, `Q` QR code and `R` reload still work; there `Q` and the **QR** button
 show or hide the code on that screen only).
 
+**🔓 Unlock with a password.** Put a password in `.data/unlock-password` (or set
+`UNLOCK_PASSWORD`) and a watch-only projector gets a 🔓 button. The right password
+gives that screen the admin key, so it has the host controls from then on, reloads
+included. Without a password there's no 🔓. Keep the password out of git: the repo is public.
+
 **Several projectors** can run at once (a second room, a TV by the bar). Each
 runs the piece with the same player input and the same random seed, so games
 stay in step. Phones and results follow the first projector opened with the
@@ -258,6 +263,7 @@ Set these as environment variables.
 | `PUBLIC_URL` | `http://<lan-ip>:7070/` | The URL phones should open. |
 | `PIECES_ORIGIN` | same host, `PIECES_PORT` | Set this when pieces get their own domain. |
 | `ADMIN_KEY` | random, saved in `.data/` | Needed for the projector's host controls and admin phones. |
+| `UNLOCK_PASSWORD` | `.data/unlock-password`, if any | The projector's 🔓 password: unlocks the host controls on a screen opened without the key. |
 | `LIBRARY_DIR` | `./library` | |
 | `DATA_DIR` | `./.data` | Admin key, settings, stats, the synced clone. |
 | `SYNC_REPO` | this repo's `origin` | What `npm run party` clones. |

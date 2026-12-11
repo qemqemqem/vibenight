@@ -14,7 +14,7 @@ import { initForgeStrip } from './forge-host.js';
 const forgeStrip = initForgeStrip();
 
 const params = new URLSearchParams(location.search);
-const key = params.get('key') ?? '';
+let key = params.get('key') ?? '';
 const autostart = params.has('autostart');
 const qrParam = params.has('qr');   // ?qr=1 forces the QR code on for this screen
 let debugOn = params.has('debug');  // ?debug=1 opens the debug overlay
@@ -66,6 +66,8 @@ function onMessage(m) {
       checkBuild(m.build);
       admin = !!m.admin;
       document.body.classList.toggle('watcher', !admin);
+      $('#open-unlock').classList.toggle('hidden', admin || !m.canUnlock);
+      if (admin) closeUnlock();
       joinUrl = m.joinUrl;
       piecesOrigin = m.piecesOrigin || `${location.protocol}//${location.hostname}:${m.piecesPort}`;
       $('#qr img').src = `/qr.svg?u=${encodeURIComponent(joinUrl)}`;
@@ -102,6 +104,14 @@ function onMessage(m) {
     case 'state': setState(m.state); forgeStrip.onState(m.state); break;
     case 'forge': forgeStrip.update(m.forge); break;
     case 'toast': toast(m.text); break;
+    case 'unlocked': {
+      // the password checked out: keep the key in the URL (a reload stays unlocked) and say hello again
+      key = m.key;
+      params.set('key', key);
+      history.replaceState(null, '', `${location.pathname}?${params}`);
+      net.reconnect();
+      break;
+    }
     case 'in':
       if (frame && frame.playId === m.playId) postToPiece({ t: 'in', p: m.p, d: m.d });
       break;
@@ -855,6 +865,22 @@ function syncMute() {
 }
 syncMute();
 
+// ---- 🔓 unlock: a watch-only screen asks for the password --------------------
+function openUnlock() {
+  $('#unlock').classList.remove('hidden');
+  $('#unlock input').value = '';
+  $('#unlock input').focus();
+}
+function closeUnlock() { $('#unlock').classList.add('hidden'); }
+$('#open-unlock').addEventListener('click', () => ($('#unlock').classList.contains('hidden') ? openUnlock() : closeUnlock()));
+$('#unlock-close').addEventListener('click', closeUnlock);
+$('#unlock').addEventListener('submit', e => {
+  e.preventDefault();
+  net.send({ t: 'unlock', password: $('#unlock input').value });
+  $('#unlock input').value = '';
+});
+$('#unlock input').addEventListener('keydown', e => { if (e.key === 'Escape') closeUnlock(); });
+
 // ---- start gate & keys ------------------------------------------------------
 function start() {
   if (started) return;
@@ -867,7 +893,7 @@ $('#go').addEventListener('click', start);
 if (autostart) start();
 
 window.addEventListener('keydown', e => {
-  if (!started || e.target.closest?.('#master input')) return;
+  if (!started || e.target.closest?.('#master input, #unlock')) return;
   if (!admin && !['d', 'q', 'm', 'r', 'Escape'].includes(e.key)) return;   // a watcher: no host controls
   if (e.key === 'ArrowRight' || e.key === 'n') net.send({ t: 'admin', a: 'next' });
   else if (e.key === 'k') (state?.pinned ? unpin() : pinCurrent());

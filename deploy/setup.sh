@@ -26,7 +26,7 @@ export DEBIAN_FRONTEND=noninteractive
 echo "==> packages"
 apt-get update -q
 apt-get upgrade -yq
-apt-get install -yq git curl xz-utils ca-certificates gnupg ufw unattended-upgrades debian-keyring debian-archive-keyring apt-transport-https
+apt-get install -yq git gh curl xz-utils ca-certificates gnupg ufw unattended-upgrades debian-keyring debian-archive-keyring apt-transport-https
 
 echo "==> Node 22 (nodejs.org tarball, sha256-checked)"
 case "$(uname -m)" in x86_64) ARCH=x64 ;; aarch64) ARCH=arm64 ;; *) echo "unsupported arch"; exit 1 ;; esac

@@ -29,10 +29,19 @@ const playId = Number(params.get('play') ?? 0);
 // The sound plays in this frame, out of the projector's reach, so when it says
 // "mute" the SDK suspends every AudioContext the page makes (yours, Tone's,
 // Howler's) and mutes its audio/video elements. This runs before your code does,
-// so it sees the contexts you create.
+// so it sees the contexts you create. While muted, resume() does nothing: pieces
+// that keep calling it (to start sound on the first click) would otherwise let
+// a burst of queued notes out each time, before the suspend below catches up.
 let muted = false;
 const audioContexts = new Set();
 const mutedMedia = new Set();
+const origResume = typeof AudioContext === 'function' ? AudioContext.prototype.resume : null;
+if (origResume) {
+  AudioContext.prototype.resume = function (...args) {
+    if (muted) return Promise.resolve();
+    return origResume.apply(this, args);
+  };
+}
 function trackContext(ac) {
   if (audioContexts.has(ac)) return;
   audioContexts.add(ac);
@@ -63,7 +72,7 @@ function setMuted(on) {
   for (const ac of audioContexts) {
     if (ac.state === 'closed') audioContexts.delete(ac);
     else if (on) ac.suspend();
-    else ac.resume();
+    else origResume.call(ac);
   }
   if (on) {
     for (const m of document.querySelectorAll('audio, video')) {

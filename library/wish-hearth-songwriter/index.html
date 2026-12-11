@@ -47,6 +47,8 @@ const freshLines = new Map();   // line text → 0..1 highlight
 let reveal = 1e9;               // characters of the song shown so far (typewriter)
 let banner = null;              // { title, sub, t, good }
 let ripple = 0;
+let change = null;              // { words, name, color, lines, t }: the card that shows what a request changed
+const CHANGE_SECONDS = 8;
 function songParts(code) {
   const lines = code.split('\n').map(l => l.trimEnd()).filter(l => l.trim());
   const cpsLine = lines.find(l => /^setcps\(/.test(l.trim()));
@@ -243,7 +245,8 @@ async function compose(words, name, playerId) {
       for (const l of song.split('\n')) if (l.trim() && !old.has(l.trim())) freshLines.set(l.trimEnd(), 1);
       reveal = 0;
       ripple = 1;
-      banner = { title: `🎼 ${name}: “${words}”`, sub: 'the songwriter rewrote the song', t: 0, good: true };
+      banner = null;
+      change = { words, name, color: vn.players.find(q => q.id === playerId)?.color ?? '#8dffc6', lines: song.split('\n').map(l => l.trimEnd()).filter(l => l.trim() && !old.has(l.trim())), t: 0 };
       heard.push({ words, name, label: 'rewritten by the songwriter' });
       lineFlash.words = { t: 2, tag: `${name}: the song now follows "${words}"` };
       vn.toPhone(playerId, { text: `🎼 The song now follows "${words}"` });
@@ -316,6 +319,36 @@ function simulate(dt) {
   if (S.pad && s === 0) note('pad', 48);
 }
 
+// Lay a line's tokens out in rows no wider than maxCols, breaking between tokens
+// (a token longer than a row is cut), continuation rows indented.
+function wrapTokens(text, maxCols, indent = 4) {
+  const rows = [[]];
+  let col = 0;
+  for (let tk of tokens(text)) {
+    while (col + tk.t.length > maxCols && col > indent) {
+      if (tk.kind === 'p' && /^\s+$/.test(tk.t)) { tk = null; break; }   // a space at the break just goes
+      if (tk.t.length <= maxCols - indent) { rows.push(Object.assign([], { wrapped: indent })); col = indent; break; }
+      const room = maxCols - col;
+      rows.at(-1).push({ t: tk.t.slice(0, room), kind: tk.kind });
+      tk = { t: tk.t.slice(room), kind: tk.kind };
+      rows.push(Object.assign([], { wrapped: indent })); col = indent;
+    }
+    if (!tk) continue;
+    rows.at(-1).push(tk); col += tk.t.length;
+  }
+  return rows;
+}
+// draws one row; returns where it ended
+function drawTokens(ctx, row, x, y, cw, strCol) {
+  if (row.wrapped) x += row.wrapped * cw;   // continuation rows sit indented under their line
+  for (const tk of row) {
+    ctx.fillStyle = tk.kind === 'str' ? strCol : tk.kind === 'num' ? '#ffd166' : tk.kind === 'fn' ? '#dcdcf5' : '#7c7ca8';
+    ctx.fillText(tk.t, x, y);
+    x += tk.t.length * cw;
+  }
+  return x;
+}
+
 function tokens(text) {
   const out = [], re = /("[^"]*")|(\d*\.?\d+)|([A-Za-z_]+)|(\s+)|(.)/g;
   let m;
@@ -333,7 +366,8 @@ vn.loop((dt, t) => {
   kickGlow *= Math.pow(0.02, dt); bassGlow *= Math.pow(0.05, dt); padGlow *= Math.pow(0.4, dt);
   for (const k in lineGlow) lineGlow[k] *= Math.pow(0.01, dt);
   for (const k in lineFlash) { lineFlash[k].t -= dt / 6; if (lineFlash[k].t <= 0) delete lineFlash[k]; }
-  for (const [k, v] of freshLines) { if (v - dt / 10 <= 0) freshLines.delete(k); else freshLines.set(k, v - dt / 10); }
+  for (const [k, v] of freshLines) { if (v - dt / 20 <= 0) freshLines.delete(k); else freshLines.set(k, v - dt / 20); }
+  if (change && (change.t += dt) > CHANGE_SECONDS) change = null;
   reveal += dt * 180;   // the new song types itself in, ~180 characters a second
   ripple = Math.max(0, ripple - dt / 1.5);
   if (banner && !banner.writing) banner.t += dt;
@@ -376,76 +410,92 @@ vn.loop((dt, t) => {
   if (parts.length > 400) parts.splice(0, parts.length - 400);
   ctx.globalCompositeOperation = 'source-over';
 
-  // the code, big
+  // the code, big: long lines wrap instead of shrinking the font, which only shrinks
+  // (not below ~2% of the screen height) when the whole song wouldn't fit
   const lines = displayLines();
-  const maxChars = Math.max(...lines.map(l => l.text.length));
-  const fs = Math.min(H * 0.06, (W * 0.9) / (maxChars * 0.6));
-  const lh = fs * 1.45, x0 = W * 0.04, y0 = H * 0.07;
-  ctx.font = `600 ${fs}px ${MONO}`;
-  const cw = ctx.measureText('M').width;
-  ctx.fillStyle = 'rgba(5,4,18,0.55)';
-  ctx.fillRect(x0 - fs * 0.6, y0 - fs * 0.5, maxChars * cw + fs * 1.2, lines.length * lh + fs * 0.4);
-  ctx.textBaseline = 'top';
+  const panelW = W * 0.9, maxH = H * 0.72;
+  const x0 = W * 0.04, y0 = H * 0.07;
+  let fs = Math.max(H * 0.034, 14), cw, maxCols, laid;
   let shown = 0;
-  lines.forEach((ln, i) => {
-    const y = y0 + i * lh;
+  const typed = lines.map(ln => {
     // typewriter: song lines appear in order as reveal grows
     let text = ln.text;
     if (song && ln.key === null) { const left = Math.max(0, reveal - shown); shown += text.length; if (left < text.length) text = text.slice(0, Math.floor(left)); }
+    return text;
+  });
+  for (;;) {
+    ctx.font = `600 ${fs}px ${MONO}`;
+    cw = ctx.measureText('M').width;
+    maxCols = Math.max(20, Math.floor(panelW / cw));
+    laid = lines.map((ln, i) => ({ ln, rows: wrapTokens(ln.text, maxCols), typedRows: wrapTokens(typed[i], maxCols) }));
+    const n = laid.reduce((a, l) => a + l.rows.length, 0);
+    if (n * fs * 1.4 + fs * 0.4 <= maxH || fs <= Math.max(H * 0.02, 12)) break;
+    fs *= 0.94;
+  }
+  const lh = fs * 1.4;
+  const totalRows = laid.reduce((a, l) => a + l.rows.length, 0);
+  const usedCols = Math.min(maxCols, Math.max(...lines.map(l => l.text.length)));
+  ctx.fillStyle = 'rgba(5,4,18,0.62)';
+  ctx.fillRect(x0 - fs * 0.6, y0 - fs * 0.5, usedCols * cw + fs * 1.2, totalRows * lh + fs * 0.4);
+  ctx.textBaseline = 'top';
+  const lineY = [];
+  let row = 0;
+  laid.forEach(({ ln, rows, typedRows }, i) => {
+    const y = y0 + row * lh;
+    lineY.push(y);
+    const blockW = Math.min(ln.text.length, maxCols) * cw, blockH = rows.length * lh;
     const fresh = ln.key === null ? (freshLines.get(ln.text.trimEnd()) ?? 0) : 0;
     if (fresh > 0) {
       ctx.fillStyle = `rgba(80,255,170,${0.22 * fresh})`;
-      ctx.fillRect(x0 - fs * 0.4, y - fs * 0.15, ln.text.length * cw + fs * 0.6, lh);
-      ctx.fillStyle = `rgba(80,255,170,${0.9 * fresh})`;
-      ctx.fillRect(x0 - fs * 0.5, y, fs * 0.18, fs * 1.1);
+      ctx.fillRect(x0 - fs * 0.4, y - fs * 0.15, blockW + fs * 0.6, blockH);
+      ctx.fillStyle = `rgba(80,255,170,${0.4 + 0.6 * fresh})`;
+      ctx.fillRect(x0 - fs * 0.5, y - fs * 0.15, fs * 0.18, blockH);
     }
     const glow = ln.key ? (lineGlow[ln.key] || 0) : 0;
     const flash = ln.key && lineFlash[ln.key];
     const col = ln.key ? LAYER_COLOR[ln.key] : '#8f8fb8';
     if (flash) {
       ctx.fillStyle = `rgba(255,209,102,${0.28 * flash.t})`;
-      ctx.fillRect(x0 - fs * 0.4, y - fs * 0.15, ln.text.length * cw + fs * 0.6, lh);
+      ctx.fillRect(x0 - fs * 0.4, y - fs * 0.15, blockW + fs * 0.6, blockH);
     }
     if (ln.key) {
       ctx.fillStyle = col; ctx.globalAlpha = 0.35 + 0.65 * glow;
       ctx.fillRect(x0 - fs * 0.5, y, fs * 0.18, fs * 1.1);
       ctx.globalAlpha = 1;
     }
-    let x = x0;
-    ctx.shadowColor = col; ctx.shadowBlur = glow * fs * 0.8;
-    for (const tk of tokens(text)) {
-      ctx.fillStyle = tk.kind === 'str' ? col : tk.kind === 'num' ? '#ffd166' : tk.kind === 'fn' ? '#dcdcf5' : '#7c7ca8';
-      if (tk.kind === 'str' && glow > 0.05) ctx.fillStyle = mix(col, glow);
-      ctx.fillText(tk.t, x, y);
-      x += tk.t.length * cw;
-    }
+    ctx.shadowColor = fresh ? '#50ffaa' : col; ctx.shadowBlur = Math.max(glow, fresh * 0.5) * fs * 0.8;
+    const strCol = fresh ? mix('#7dffc4', fresh) : glow > 0.05 ? mix(col, glow) : col;
+    let endX = x0;
+    typedRows.forEach((r, j) => { endX = drawTokens(ctx, r, x0, y + j * lh, cw, strCol); });
     ctx.shadowBlur = 0;
-    if (fresh > 0.15 && text === ln.text) {
+    const lastY = y + (typedRows.length - 1) * lh;
+    if (fresh > 0.15 && typed[i] === ln.text) {
       ctx.font = `700 ${fs * 0.5}px system-ui, sans-serif`;
       ctx.fillStyle = `rgba(120,255,190,${Math.min(1, fresh * 1.5)})`;
-      ctx.fillText('✨ new', Math.min(x + fs * 0.6, W * 0.92), y + fs * 0.25);
+      ctx.fillText('✨ new', Math.min(endX + fs * 0.6, W * 0.92), lastY + fs * 0.25);
       ctx.font = `600 ${fs}px ${MONO}`;
     }
     if (flash) {
       ctx.font = `600 ${fs * 0.5}px system-ui, sans-serif`;
       const tw = ctx.measureText(flash.tag).width, a = Math.min(1, flash.t * 2);
-      let tx = x + fs * 0.6;
+      let tx = endX + fs * 0.6;
       if (tx + tw > W * 0.97) {
         tx = W * 0.97 - tw;
         ctx.fillStyle = `rgba(40,30,10,${0.85 * a})`;
-        ctx.fillRect(tx - fs * 0.3, y + fs * 0.1, tw + fs * 0.6, fs * 0.8);
+        ctx.fillRect(tx - fs * 0.3, lastY + fs * 0.1, tw + fs * 0.6, fs * 0.8);
       }
       ctx.fillStyle = `rgba(255,230,170,${a})`;
-      ctx.fillText(flash.tag, tx, y + fs * 0.25);
+      ctx.fillText(flash.tag, tx, lastY + fs * 0.25);
       ctx.font = `600 ${fs}px ${MONO}`;
     }
+    row += rows.length;
   });
 
   // emoji pops flying into their line
   for (let i = pops.length - 1; i >= 0; i--) {
     const p = pops[i]; p.t += dt;
     const li = Math.max(0, lines.findIndex(l => l.key === p.key));
-    const ty = y0 + li * lh + fs * 0.5, tx = x0 + (lines[li]?.text.length || 10) * cw * 0.5;
+    const ty = (lineY[li] ?? y0) + fs * 0.5, tx = x0 + Math.min(lines[li]?.text.length || 10, maxCols) * cw * 0.5;
     const k = Math.min(1, p.t / 0.6), e = 1 - Math.pow(1 - k, 3);
     const sx = W * 0.75, sy = H * 0.85;
     ctx.globalAlpha = p.t < 1 ? 1 : Math.max(0, 1.6 - p.t);
@@ -485,8 +535,57 @@ vn.loop((dt, t) => {
   // status line
   ctx.font = `500 ${fs * 0.42}px system-ui, sans-serif`;
   ctx.fillStyle = 'rgba(200,200,240,0.6)';
-  ctx.fillText(strudel ? (playing ? '▶ live · strudel' : '… warming up') : '♪ visuals only (strudel offline)', x0 - fs * 0.5, y0 + lines.length * lh + fs * 0.4);
+  ctx.fillText(strudel ? (playing ? '▶ live · strudel' : '… warming up') : '♪ visuals only (strudel offline)', x0 - fs * 0.5, y0 + totalRows * lh + fs * 0.4);
+
+  if (change) drawChange(ctx, W, H, change);
 });
+
+// The card in the middle of the screen after the songwriter rewrites the song: the
+// request, who made it, and the lines of Strudel that changed.
+function drawChange(ctx, W, H, ch) {
+  const a = Math.min(1, ch.t / 0.35, (CHANGE_SECONDS - ch.t) / 0.8);
+  if (a <= 0) return;
+  const rise = (1 - Math.min(1, ch.t / 0.35)) * H * 0.03;
+  const cardW = Math.min(W * 0.76, H * 1.55), pad = H * 0.03;
+  const titleFs = H * 0.062, codeFs = H * 0.028;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.font = `600 ${codeFs}px ${MONO}`;
+  const cw = ctx.measureText('M').width;
+  const maxCols = Math.floor((cardW - pad * 2) / cw);
+  let rows = ch.lines.flatMap(l => wrapTokens(l.trim(), maxCols, 2));
+  const more = rows.length > 8;
+  rows = rows.slice(0, more ? 7 : 8);
+  if (!rows.length) rows = [[{ t: '(the same song, played again)', kind: 'p' }]];
+  const codeLh = codeFs * 1.4, codeH = rows.length * codeLh + (more ? codeLh : 0);
+  const cardH = pad * 2 + titleFs * 1.25 + H * 0.055 + codeH;
+  const cx = W / 2, x = cx - cardW / 2, y = Math.max(H * 0.04, H * 0.45 - cardH / 2) + rise;
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = H * 0.04;
+  ctx.fillStyle = 'rgba(6,22,18,0.94)';
+  ctx.beginPath(); ctx.roundRect(x, y, cardW, cardH, H * 0.02); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = ch.color; ctx.lineWidth = Math.max(2, H * 0.003); ctx.stroke();
+  ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+  ctx.font = `800 ${titleFs}px system-ui, sans-serif`;
+  let title = `“${ch.words}”`;
+  while (ctx.measureText(title).width > cardW - pad * 2 && title.length > 8) title = title.slice(0, -3) + '…”';
+  ctx.fillStyle = '#fff'; ctx.shadowColor = ch.color; ctx.shadowBlur = H * 0.02;
+  ctx.fillText(title, cx, y + pad);
+  ctx.shadowBlur = 0;
+  ctx.font = `600 ${H * 0.026}px system-ui, sans-serif`;
+  ctx.fillStyle = '#8dffc6';
+  ctx.fillText(`🎼 ${ch.name}'s request: the songwriter rewrote the song`, cx, y + pad + titleFs * 1.25);
+  ctx.textAlign = 'left';
+  ctx.font = `600 ${codeFs}px ${MONO}`;
+  const cy = y + pad + titleFs * 1.25 + H * 0.055;
+  ctx.fillStyle = 'rgba(80,255,170,0.12)';
+  ctx.fillRect(x + pad * 0.6, cy - codeFs * 0.3, cardW - pad * 1.2, codeH + codeFs * 0.2);
+  ctx.fillStyle = 'rgba(80,255,170,0.9)';
+  ctx.fillRect(x + pad * 0.6, cy - codeFs * 0.3, codeFs * 0.18, codeH + codeFs * 0.2);
+  rows.forEach((r, i) => drawTokens(ctx, r, x + pad, cy + i * codeLh, cw, '#7dffc4'));
+  if (more) { ctx.fillStyle = '#9fc9b8'; ctx.fillText('… and more, in the song', x + pad, cy + rows.length * codeLh); }
+  ctx.restore();
+}
 
 function mix(hex, k) {
   const n = parseInt(hex.slice(1), 16);

@@ -1,8 +1,8 @@
-// Phone page: the remote (rate / skip / linger / queue / react) and the controller.
+// Phone page: the remote (react and vote / skip / linger / queue) and the controller.
 import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 import { accessRequestUrl } from './access.js';
-import { emojiLine } from './emoji.js';
+import { emojiLine, VALUES } from './emoji.js';
 import { initForge } from './forge-phone.js';
 
 const $ = sel => document.querySelector(sel);
@@ -41,7 +41,7 @@ let serverOffset = 0;
 let admin = false;
 let piecesOrigin = '';
 let repoUrl = null;           // the GitHub repo, for the edit-access link (null: no link)
-let mine = { playId: 0, rate: null, skip: false, linger: false };
+let mine = { playId: 0, vote: null, skip: false, linger: false };   // vote: the emoji that is this phone's vote
 let padOpen = false;          // controller view visible
 let padFor = 0;               // playId the controller was built for
 
@@ -152,7 +152,7 @@ function setState(s) {
   state = s;
   serverOffset = s.serverNow - Date.now();
   const p = s.play;
-  if (p && p.playId !== mine.playId) mine = { playId: p.playId, rate: null, skip: false, linger: false };
+  if (p && p.playId !== mine.playId) mine = { playId: p.playId, vote: null, skip: false, linger: false };
 
   // admin: pin / unpin what's playing (the same pin as the projector's library)
   const pinBtn = $('#admin-pin');
@@ -193,7 +193,6 @@ function setState(s) {
   $('#react-hint').textContent = hint ? `✨ ${hint}` : '';
   $('#react-hint').classList.toggle('hidden', !hint);
   $('#reacts').classList.toggle('live', !!hint && s.phase !== 'outro');
-  $('.row.rate').classList.toggle('live', !!hint && s.phase !== 'outro');   // the ratings are reactions too
 
   // votes
   const v = p?.votes;
@@ -201,7 +200,7 @@ function setState(s) {
   $('#linger').textContent = p?.ends === 'self' ? '🔁 Again' : '⏳ Linger';
   $('#skip').classList.toggle('on', mine.skip);
   $('#linger').classList.toggle('on', mine.linger);
-  for (const b of document.querySelectorAll('[data-rate]')) b.classList.toggle('on', b.dataset.rate === mine.rate);
+  for (const b of document.querySelectorAll('[data-react]')) b.classList.toggle('on', b.dataset.react === mine.vote);
 
   // up next: requests, fresh pieces, then the shuffle pick
   const why = u => ({
@@ -225,23 +224,23 @@ function setState(s) {
 }
 
 // ---- remote buttons --------------------------------------------------------------
-// What this phone liked, kept on the phone: 👍 / 😍 ratings and 🔥 reactions.
+// What this phone liked, kept on the phone: pieces it last voted for with a cheer.
 const likes = JSON.parse(store.get('vn.likes') ?? '{}');   // slug → true
 function noteLike(slug, liked) {
   if (!slug) return;
   if (liked) likes[slug] = true; else delete likes[slug];
   store.set('vn.likes', JSON.stringify(likes));
 }
-// Every emoji is a reaction. 😍 Love / 👍 Like / 👎 Meh are also this phone's
-// rating of the piece: the server keeps the latest, and the button stays lit.
+// Every emoji is a reaction and a vote: the last one sent that carries a value
+// (😱 and 💀 don't) is this phone's vote on the piece, and its button stays lit.
 for (const b of document.querySelectorAll('[data-react]')) {
   b.addEventListener('click', () => {
-    net.send({ t: 'react', e: b.dataset.react });
-    if (b.dataset.rate) {
-      mine.rate = b.dataset.rate;
-      noteLike(state?.play?.slug, mine.rate !== 'down');
-      if (state) setState(state);
-    } else if (b.dataset.react === '🔥') noteLike(state?.play?.slug, true);
+    const e = b.dataset.react;
+    net.send({ t: 'react', e });
+    if (!VALUES[e]) return;
+    mine.vote = e;
+    noteLike(state?.play?.slug, VALUES[e] > 0);
+    if (state) setState(state);
   });
 }
 // each skip vote speeds the piece up, enough of them skip it; a second tap takes yours back
@@ -269,7 +268,7 @@ function showBooted(on) {
   if (!on) return;
   closePad();
   padFor = 0;   // after Rejoin puts us back in the game, the controller opens again
-  mine = { playId: state?.play?.playId ?? 0, rate: mine.rate, skip: false, linger: false };   // the votes went
+  mine = { playId: state?.play?.playId ?? 0, vote: mine.vote, skip: false, linger: false };   // the votes went
   if (state) setState(state);
 }
 $('#rejoin').addEventListener('click', () => { net.send({ t: 'rejoin' }); showBooted(false); });
@@ -345,7 +344,7 @@ function renderLibrary() {
       <div class="d">${desc}</div>${fam ? `<div class="fam">${fam}</div>` : ''}
       <div class="acts">${acts.join('')}</div></li>`;
   }).join('') || (libFilter === 'liked'
-    ? '<li class="empty">Nothing yet. Rate a piece 👍 or 😍, or send it a 🔥, and it shows up here.</li>'
+    ? '<li class="empty">Nothing yet. Send a piece 👍, 🔥 or any cheer, and it shows up here.</li>'
     : '<li class="empty">The library is empty — be the first to add something!</li>');
 }
 

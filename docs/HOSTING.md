@@ -79,9 +79,9 @@ top-left and shows every connected phone:
 - **Booted** (see below).
 
 Each row shows when that phone last did something (`now`, `12s`, `5m`, `2h`,
-ticking live): controller input, reactions, ratings, votes, requests, joins.
+ticking live): controller input, reactions, votes, requests, joins.
 Merely being connected doesn't count. It also shows their ⏭ skip and ⏳ linger
-(🔁 again) votes on the current piece, their rating, a pending 🙋 Play next
+(🔁 again) votes on the current piece, the emoji their vote is, a pending 🙋 Play next
 request, their GitHub login and 🔑 for an admin phone. Only keyed projectors
 get the list; watchers and phones never do.
 
@@ -185,14 +185,23 @@ of time, so what they see is what plays.
 1. Someone's **Play next** request, in order, one slot per phone.
 2. **Fresh** pieces: merged or updated since they last played.
 3. A weighted **shuffle** that avoids the last three pieces. The weight goes up
-   with 😍/👍 ratings and lingers, down with 👎 and skips, and up for recently
-   built pieces.
+   with the phones' votes and lingers, down with 👎 and skips, and up for
+   recently built pieces.
 
-A phone's **rating** of a play is the last of 😍 Love, 👍 Like or 👎 Meh it
-tapped during that play: one per phone per play. Those buttons are reactions
-too, so every tap floats on the screen with the sender's name, reaches the piece
-through `vn.onReact` and counts towards the piece's emoji tally, like the other
-eight emoji (each phone can send at most 4 reactions a second).
+**Every emoji is a reaction and a vote.** A phone's vote on a play is the value
+of the last emoji it sent during that play that has one: one vote per phone per
+play, and its button stays lit on the phone.
+
+| Emoji | Vote |
+|---|---|
+| 😍 | +2 |
+| 🔥 ❤️ 👍 👏 🎉 😂 🤯 | +1 |
+| 😱 💀 | none (a reaction only) |
+| 👎 | −1.5 |
+
+The values live in `engine/web/emoji.js`. Every tap also floats on the screen
+with the sender's name and reaches the piece through `vn.onReact` (each phone
+can send at most 4 a second).
 
 Pieces needing more players than there are phones connected are skipped. A
 piece that crashes twice is benched until someone pushes a fix.
@@ -200,7 +209,7 @@ piece that crashes twice is benched until someone pushes a fix.
 ### Pace
 
 Each piece's clock runs faster in a quiet room and slower in a busy one.
-Controller input, reactions, ratings, linger votes and joins all count. A small
+Controller input, reactions, linger votes and joins all count. A small
 label at the right end of the time bar shows the current speed.
 
 ### Skip votes
@@ -271,11 +280,13 @@ Set these as environment variables.
 
 `npm start` serves your own checkout instead, for testing local changes.
 
-Ratings, play counts and every emoji each piece has ever had are kept in
-`.data/stats.json`. The intro box shows a piece's top emoji counts
-(`🔥 212 · 😂 40 · 😍 31`), and the phones' library cards its top three. A
-stats file from before emoji were counted gets each piece's 😍 / 👍 / 👎 seeded
-from its stored ratings.
+Vote totals, play counts and every emoji each piece has ever had are kept in
+`.data/stats.json`. An emoji counts once per phone per play, so mashing it
+doesn't inflate the number. The intro box shows a piece's top emoji counts,
+👎 included (`🔥 212 · 😂 40 · 😍 31`), the phones' library cards its top
+three, and the result box the phones' votes on that play. A stats file from
+before this loads as it was: its 😍 / 👍 / 👎 ratings seed the emoji counts and
+become the vote total, so every piece keeps its rotation weight.
 
 ## On a real server
 

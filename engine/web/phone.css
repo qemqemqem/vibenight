@@ -42,8 +42,6 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 
 .row { display: flex; gap: 0.6em; margin-bottom: 0.8em; }
 .row button { flex: 1; }
-.rate button { font-size: 1.5em; padding: 0.35em; }
-.rate button small { font-size: 0.5em; color: var(--dim); vertical-align: middle; }
 .react button { font-size: 1.4em; padding: 0.35em 0; }
 .count { color: var(--dim); font-size: 0.85em; }
 #queue { list-style: none; margin: 0.6em 0 0.8em; padding: 0; display: grid; gap: 0.5em; }
@@ -110,7 +108,7 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 #settings-reset { width: 100%; margin: 0.4em 0 2em; }
 
 #react-hint { font-size: 0.85em; color: var(--accent2); font-weight: 700; margin: -0.2em 0 0.4em; text-align: center; }
-#reacts.live .react button, .rate.live button { border-color: var(--accent2); box-shadow: 0 0 12px rgba(77, 216, 255, 0.25); }
+#reacts.live .react button { border-color: var(--accent2); box-shadow: 0 0 12px rgba(77, 216, 255, 0.25); }
 
 /* ---- library header: back on the left, Newest / Liked switch ---- */
 .libhead { justify-content: flex-start !important; gap: 0.6em; }

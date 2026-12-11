@@ -263,7 +263,7 @@ if (!inEngine) {
     if (b) buttons[1] = true;
     handleInput(me, { type: 'pad', x, y, a, b, buttons });
   };
-  // Alt+1…8: the eight emoji reactions; Alt+9, 0 and -: 😍 Love, 👍 Like, 👎 Meh
+  // Alt+1…8: the first eight emoji reactions; Alt+9, 0 and -: 😍 👍 👎
   const REACT_KEYS = { Digit1: '🔥', Digit2: '😂', Digit3: '🤯', Digit4: '❤️', Digit5: '👏', Digit6: '😱', Digit7: '🎉', Digit8: '💀', Digit9: '😍', Digit0: '👍', Minus: '👎' };
   window.addEventListener('keydown', e => {
     if (e.altKey && REACT_KEYS[e.code]) { e.preventDefault(); fire('react', REACT_KEYS[e.code], 'Keyboard'); return; }
@@ -429,8 +429,8 @@ const vn = {
   onEnd(fn) { handlers.end.push(fn); },
   /**
    * Emoji reactions from the audience: fn(emoji, name, player), player is null unless the sender has joined.
-   * emoji is one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀 😍 👍 👎 (the last three are also the phone's Love / Like / Meh
-   * rating). More may come: give any emoji you don't know a default.
+   * emoji is one of 🔥 😂 🤯 ❤️ 👏 😱 🎉 💀 😍 👍 👎 (each is also the
+   * phone's vote on the piece). More may come: give any emoji you don't know a default.
    */
   onReact(fn) { handlers.react.push(fn); },
 

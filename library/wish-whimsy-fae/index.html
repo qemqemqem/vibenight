@@ -40,7 +40,21 @@ function layers() {
   if (S.pad) L.push({ key: 'pad', code: `n("<[0,2,4] [3,5,7]>")${sc(3)}.s("sawtooth").attack(.8).release(1.5).lpf(800).gain(.2)` });
   return L;
 }
+// ---------- the muse: Claude (on the server) rewrites the spellsong from a guest's words ----------
+let song = null;      // the muse's current spellsong (Strudel code), once it has written one
+let writing = null;   // { name, words } while a request is with the muse
+const freshLines = new Map();   // trimmed line text → 1..0: new in the latest song, glows then fades
+let change = null;              // { words, name, color, lines, t }: the card that shows what a wish changed
+function songParts(code) {
+  const lines = code.split('\n').map(l => l.trimEnd()).filter(l => l.trim());
+  const cpsLine = lines.find(l => /^setcps\(/.test(l.trim()));
+  return { cpsLine, body: lines.filter(l => l !== cpsLine).join('\n') };
+}
 function displayLines() {
+  if (song) {
+    const said = writing ? `// ✧ singing "${writing.words}" for ${writing.name}…` : heard.length ? `// "${heard.at(-1).words}" · ${heard.at(-1).name}` : '// whisper a wish from your phone';
+    return [{ key: 'words', text: said }, ...song.split('\n').filter(l => l.trim()).map(text => ({ key: null, text }))];
+  }
   const said = heard.length ? heard.slice(-2).map(h => `"${h.words}" · ${h.name}`).join('   ') : 'whisper a wish from your phone';
   return [
     { key: 'words', text: `// ${said}` },
@@ -172,6 +186,11 @@ const visCb = key => (...args) => {
 window.__vnNote = visCb;
 
 function execCode() {
+  if (song) {
+    const { cpsLine, body } = songParts(song);
+    // the semicolon matters: without it `setcps(.4)\n(body)` reads as one call, setcps(.4)(body)
+    return (cpsLine ? cpsLine.replace(/;?\s*$/, ';') + '\n' : '') + `(${body}).onTrigger(__vnNote('mel'), false)`;
+  }
   const body = `stack(${layers().map(l => `(${l.code}).onTrigger(__vnNote('${l.key}'), false)`).join(',\n')})`;
   return (typeof globalThis.setcps === 'function' ? `setcps(${S.cps});\n` : '') + body;
 }
@@ -180,11 +199,47 @@ function queueEval() {
   evalTimer = setTimeout(run, 120);
 }
 async function run() {
-  if (!strudel || !playing) return;
+  if (!strudel || !playing) return true;
   try {
-    if (typeof globalThis.setcps !== 'function') strudel.repl?.setCps?.(S.cps);
+    if (!song && typeof globalThis.setcps !== 'function') strudel.repl?.setCps?.(S.cps);
     await strudel.evaluate(execCode());
-  } catch (e) { console.warn('strudel eval', e); }
+    return true;
+  } catch (e) { console.warn('strudel eval', e); return false; }
+}
+
+// Ask the muse to rewrite the spellsong from the guest's words. If it can't answer
+// (busy, cooldown, no muse on this server), the word list nudges the music instead.
+async function compose(text, name, playerId) {
+  const words = String(text).replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!words) return;
+  if (writing) { vn.toPhone(playerId, { text: '🧚 The glade is still singing the last wish: try again in a moment' }); return; }
+  writing = { words, name };
+  lineFlash.words = { t: 3, tag: `${name}: the glade is listening…` };
+  vn.toPhone(playerId, { text: '🧚 The glade is listening…' });
+  const current = song ?? `setcps(${num(S.cps)})\nstack(\n  ${layers().map(l => l.code).join(',\n  ')}\n)`;
+  const r = await vn.muse({ request: `a whimsical moonlit fairy-glade song: ${words}`, current, by: name });
+  writing = null;
+  if (r.code) {
+    const before = song;
+    song = r.code;
+    if (await run()) {
+      const old = new Set(String(before ?? current).split('\n').map(l => l.trim()));
+      const added = song.split('\n').map(l => l.trimEnd()).filter(l => l.trim() && !old.has(l.trim()));
+      freshLines.clear();
+      for (const l of added) freshLines.set(l.trim(), 1);
+      change = { words, name, color: vn.players.find(q => q.id === playerId)?.color ?? '#ffc6f0', lines: added, t: 0 };
+      heard.push({ words, name, label: 'sung into the spellsong' });
+      if (heard.length > 20) heard.shift();
+      lineFlash.words = { t: 2, tag: `${name}: the spellsong now sings "${words}"` };
+      vn.toPhone(playerId, { text: `🧚 The spellsong now sings "${words}"` });
+      return;
+    }
+    song = before;   // it didn't play: keep the last good song
+  } else console.warn('muse:', r.error);
+  if (r.error === 'cooldown') { vn.toPhone(playerId, { text: '🧚 Give the glade a few seconds, then wish again' }); return; }
+  if (song) { vn.toPhone(playerId, { text: "🧚 That wish didn't take: the spellsong stays" }); return; }
+  const res = hear(words, name);
+  if (res) vn.toPhone(playerId, { text: `🧚 ${res.label}` });
 }
 
 async function loadStrudel() {
@@ -306,13 +361,13 @@ vn.onReact((emoji, name, player) => {
 // words from phones (controller.html sends { words })
 vn.onInput((p, input) => {
   if (input.type !== 'custom' || typeof input.data?.words !== 'string') return;
-  const res = hear(input.data.words, p.name);
-  if (!res) return;
+  const words = input.data.words.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!words) return;
   const f = fae.get(p.id) || addFae(p.id, p.color || '#ffd1f0', p.name);
   f.swoop = 1;
-  spellWord(res.words, f);
+  spellWord(words.toLowerCase(), f);
   burst(f.x * c.width, f.y * c.height, 30, 290);
-  vn.toPhone(p.id, { text: `🧚 ${res.label}` });
+  compose(words, p.name || 'someone', p.id);
 });
 
 // fallback sequencer so the glade dances even before (or without) sound
@@ -336,6 +391,35 @@ function tokens(text) {
   while ((m = re.exec(text))) out.push({ t: m[0], kind: m[1] ? 'str' : m[2] ? 'num' : m[3] ? 'fn' : 'p' });
   return out;
 }
+
+// Lay a line's tokens out in rows no wider than maxCols, breaking between tokens
+// (a token longer than a row is cut), continuation rows indented.
+function wrapTokens(text, maxCols, indent = 4) {
+  const rows = [[]];
+  let col = 0;
+  for (let tk of tokens(text)) {
+    while (col + tk.t.length > maxCols && col > indent) {
+      if (tk.kind === 'p' && /^\s+$/.test(tk.t)) { tk = null; break; }   // a space at the break just goes
+      if (tk.t.length <= maxCols - indent) { rows.push(Object.assign([], { wrapped: indent })); col = indent; break; }
+      const room = maxCols - col;
+      rows.at(-1).push({ t: tk.t.slice(0, room), kind: tk.kind });
+      tk = { t: tk.t.slice(room), kind: tk.kind };
+      rows.push(Object.assign([], { wrapped: indent })); col = indent;
+    }
+    if (!tk) continue;
+    rows.at(-1).push(tk); col += tk.t.length;
+  }
+  return rows;
+}
+function drawTokens(ctx, row, x, y, cw, strCol) {
+  if (row.wrapped) x += row.wrapped * cw;   // continuation rows sit indented under their line
+  for (const tk of row) {
+    ctx.fillStyle = tk.kind === 'str' ? strCol : tk.kind === 'num' ? '#fff2a8' : tk.kind === 'fn' ? '#e6dcff' : '#8a80b8';
+    ctx.fillText(tk.t, x, y);
+    x += tk.t.length * cw;
+  }
+}
+const CHANGE_SECONDS = 8;
 
 function hill(ctx, W, H, base, amp, f1, off, col) {
   ctx.beginPath(); ctx.moveTo(0, H);
@@ -363,6 +447,8 @@ vn.loop((dt, t) => {
   kickGlow *= Math.pow(0.02, dt); bassGlow *= Math.pow(0.05, dt); padGlow *= Math.pow(0.3, dt);
   for (const k in lineGlow) lineGlow[k] *= Math.pow(0.01, dt);
   for (const k in lineFlash) { lineFlash[k].t -= dt / 6; if (lineFlash[k].t <= 0) delete lineFlash[k]; }
+  for (const [k, v] of freshLines) { if (v - dt / 20 <= 0) freshLines.delete(k); else freshLines.set(k, v - dt / 20); }
+  if (change && (change.t += dt) > CHANGE_SECONDS) change = null;
 
   // night sky
   const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -499,47 +585,64 @@ vn.loop((dt, t) => {
   }
   ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.textAlign = 'left';
 
-  // the spell scroll (the live Strudel code), top-left
+  // the spell scroll (the live Strudel code), top-left: big enough to read from the back of
+  // the room; long lines wrap instead of shrinking the font. Lines new in the latest song glow.
   const lines = displayLines();
-  const maxChars = Math.max(...lines.map(l => l.text.length));
-  const fs = Math.min(H * 0.03, (W * 0.5) / (maxChars * 0.6));
-  const lh = fs * 1.45, x0 = W * 0.03, y0 = H * 0.05 + fs * 1.6;
-  ctx.font = `600 ${fs}px ${MONO}`;
-  const cw = ctx.measureText('M').width;
-  ctx.fillStyle = 'rgba(14,8,34,0.6)';
+  const panelW = W * 0.6, maxH = H * 0.52;
+  let fs = Math.max(H * 0.024, 14), cw, maxCols, laid;
+  for (;;) {
+    ctx.font = `600 ${fs}px ${MONO}`;
+    cw = ctx.measureText('M').width;
+    maxCols = Math.max(20, Math.floor(panelW / cw));
+    laid = lines.map(ln => ({ ln, rows: wrapTokens(ln.text, maxCols) }));
+    const rows = laid.reduce((n, l) => n + l.rows.length, 0);
+    if (rows * fs * 1.4 + fs * 2.6 <= maxH || fs <= Math.max(H * 0.0185, 12)) break;
+    fs *= 0.94;
+  }
+  const lh = fs * 1.4, x0 = W * 0.03, y0 = H * 0.04 + fs * 1.6;
+  const totalRows = laid.reduce((n, l) => n + l.rows.length, 0);
+  const usedCols = Math.min(maxCols, Math.max(...lines.map(l => l.text.length)));
+  ctx.fillStyle = 'rgba(14,8,34,0.72)';
   ctx.strokeStyle = 'rgba(201,166,255,0.35)'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.roundRect(x0 - fs * 0.8, H * 0.05 - fs * 0.4, maxChars * cw + fs * 1.6, lines.length * lh + fs * 3.1, fs * 0.8); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(x0 - fs * 0.8, H * 0.04 - fs * 0.4, usedCols * cw + fs * 1.6, totalRows * lh + fs * 2.6, fs * 0.8); ctx.fill(); ctx.stroke();
   ctx.textBaseline = 'top';
   ctx.font = `italic 600 ${fs * 0.95}px ${SERIF}`; ctx.fillStyle = '#e7d4ff';
-  ctx.fillText('✧ the glade’s spellsong ✧', x0, H * 0.05);
+  ctx.fillText('✧ the glade’s spellsong ✧', x0, H * 0.04);
   ctx.font = `600 ${fs}px ${MONO}`;
-  lines.forEach((ln, i) => {
-    const y = y0 + i * lh;
+  const lineY = [];
+  let row = 0;
+  laid.forEach(({ ln, rows }) => {
+    const y = y0 + row * lh;
+    lineY.push(y);
     const glow = ln.key ? (lineGlow[ln.key] || 0) : 0;
     const flash = ln.key && lineFlash[ln.key];
-    const col = ln.key ? LAYER_COLOR[ln.key] : '#9a8fc8';
+    const fresh = ln.key ? 0 : (freshLines.get(ln.text.trim()) || 0);
+    const col = ln.key ? LAYER_COLOR[ln.key] : '#c9a6ff';
+    const blockW = Math.min(ln.text.length, maxCols) * cw;
     if (flash) {
       ctx.fillStyle = `rgba(255,150,220,${0.25 * flash.t})`;
-      ctx.fillRect(x0 - fs * 0.4, y - fs * 0.15, ln.text.length * cw + fs * 0.6, lh);
+      ctx.fillRect(x0 - fs * 0.4, y - fs * 0.15, blockW + fs * 0.6, rows.length * lh);
+    }
+    if (fresh) {
+      // new in the latest song: a gold wash and a bar down the left edge
+      ctx.fillStyle = `rgba(255,214,120,${0.28 * fresh})`;
+      ctx.fillRect(x0 - fs * 0.4, y - fs * 0.15, blockW + fs * 0.6, rows.length * lh);
+      ctx.fillStyle = `rgba(255,214,120,${0.4 + 0.6 * fresh})`;
+      ctx.fillRect(x0 - fs * 0.62, y - fs * 0.15, fs * 0.16, rows.length * lh);
     }
     if (ln.key) {
       ctx.fillStyle = col; ctx.globalAlpha = 0.35 + 0.65 * glow;
       ctx.beginPath(); ctx.arc(x0 - fs * 0.4, y + fs * 0.5, fs * 0.18, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1;
     }
-    let x = x0;
-    ctx.shadowColor = col; ctx.shadowBlur = glow * fs * 0.8;
-    for (const tk of tokens(ln.text)) {
-      ctx.fillStyle = tk.kind === 'str' ? col : tk.kind === 'num' ? '#fff2a8' : tk.kind === 'fn' ? '#e6dcff' : '#8a80b8';
-      if (tk.kind === 'str' && glow > 0.05) ctx.fillStyle = mix(col, glow);
-      ctx.fillText(tk.t, x, y);
-      x += tk.t.length * cw;
-    }
+    ctx.shadowColor = fresh ? '#ffd678' : col; ctx.shadowBlur = Math.max(glow, fresh * 0.6) * fs * 0.8;
+    const strCol = fresh ? mix('#ffe3a0', fresh) : glow > 0.05 ? mix(col, glow) : col;
+    rows.forEach((r, i) => drawTokens(ctx, r, x0, y + i * lh, cw, strCol));
     ctx.shadowBlur = 0;
     if (flash) {
       ctx.font = `600 ${fs * 0.7}px system-ui, sans-serif`;
       const tw = ctx.measureText(flash.tag).width, a = Math.min(1, flash.t * 2);
-      let tx = x + fs * 0.6;
+      let tx = x0 + blockW + fs * 0.6;
       if (tx + tw > W * 0.97) tx = W * 0.97 - tw;
       ctx.fillStyle = `rgba(40,14,48,${0.8 * a})`;
       ctx.fillRect(tx - fs * 0.3, y, tw + fs * 0.6, fs * 1.05);
@@ -547,13 +650,14 @@ vn.loop((dt, t) => {
       ctx.fillText(flash.tag, tx, y + fs * 0.15);
       ctx.font = `600 ${fs}px ${MONO}`;
     }
+    row += rows.length;
   });
 
   // emoji pops flying into their line
   for (let i = pops.length - 1; i >= 0; i--) {
     const p = pops[i]; p.t += dt;
     const li = Math.max(0, lines.findIndex(l => l.key === p.key));
-    const ty = y0 + li * lh + fs * 0.5, tx = x0 + (lines[li]?.text.length || 10) * cw * 0.5;
+    const ty = (lineY[li] ?? y0) + fs * 0.5, tx = x0 + Math.min(lines[li]?.text.length || 10, maxCols) * cw * 0.5;
     const k = Math.min(1, p.t / 0.6), e = 1 - Math.pow(1 - k, 3);
     const sx = W * 0.75, sy = H * 0.85;
     ctx.globalAlpha = p.t < 1 ? 1 : Math.max(0, 1.6 - p.t);
@@ -568,8 +672,60 @@ vn.loop((dt, t) => {
   // status line
   ctx.font = `500 ${fs * 0.6}px system-ui, sans-serif`;
   ctx.fillStyle = 'rgba(220,205,250,0.6)';
-  ctx.fillText(strudel ? (playing ? '♪ the glade is singing · strudel' : '… the fae are tuning up') : '♪ glimmers only (strudel offline)', x0, y0 + lines.length * lh + fs * 0.3);
+  ctx.fillText(strudel ? (playing ? '♪ the glade is singing · strudel' : '… the fae are tuning up') : '♪ glimmers only (strudel offline)', x0, y0 + totalRows * lh + fs * 0.3);
+
+  if (change) drawChange(ctx, W, H, change);
 });
+
+// The card in the middle of the screen after a wish rewrites the song: the wish, who
+// made it, and the lines of Strudel that changed (each wish's own diff, in gold).
+function drawChange(ctx, W, H, ch) {
+  const a = Math.min(1, ch.t / 0.35, (CHANGE_SECONDS - ch.t) / 0.8);
+  if (a <= 0) return;
+  const rise = (1 - Math.min(1, ch.t / 0.35)) * H * 0.03;
+  const cardW = Math.min(W * 0.72, H * 1.5), pad = H * 0.03;
+  const titleFs = H * 0.062, codeFs = H * 0.026;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.font = `600 ${codeFs}px ${MONO}`;
+  const cw = ctx.measureText('M').width;
+  const maxCols = Math.floor((cardW - pad * 2) / cw);
+  let rows = ch.lines.flatMap(l => wrapTokens(l.trim(), maxCols, 2));
+  const more = rows.length > 8;
+  rows = rows.slice(0, more ? 7 : 8);
+  if (!rows.length) rows = [[{ t: '(the same song, sung again)', kind: 'p' }]];
+  const codeLh = codeFs * 1.4;
+  const cardH = pad * 2 + titleFs * 1.25 + H * 0.035 + H * 0.02 + rows.length * codeLh + (more ? codeLh : 0);
+  // above the middle, so it clears the engine's info box in the lower left
+  const cx = W / 2, x = cx - cardW / 2, y = Math.max(H * 0.04, H * 0.42 - cardH / 2) + rise;
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = H * 0.04;
+  ctx.fillStyle = 'rgba(18,9,40,0.92)';
+  ctx.beginPath(); ctx.roundRect(x, y, cardW, cardH, H * 0.02); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = ch.color; ctx.lineWidth = Math.max(2, H * 0.003); ctx.stroke();
+  ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+  // the wish, big
+  ctx.font = `italic 700 ${titleFs}px ${SERIF}`;
+  let title = `“${ch.words}”`;
+  while (ctx.measureText(title).width > cardW - pad * 2 && title.length > 8) title = title.slice(0, -3) + '…”';
+  ctx.fillStyle = '#fff1fb'; ctx.shadowColor = ch.color; ctx.shadowBlur = H * 0.02;
+  ctx.fillText(title, cx, y + pad);
+  ctx.shadowBlur = 0;
+  ctx.font = `600 ${H * 0.026}px system-ui, sans-serif`;
+  ctx.fillStyle = ch.color;
+  ctx.fillText(`🧚 ${ch.name}'s wish changed the spellsong`, cx, y + pad + titleFs * 1.25);
+  // what changed
+  ctx.textAlign = 'left';
+  ctx.font = `600 ${codeFs}px ${MONO}`;
+  const cy = y + pad + titleFs * 1.25 + H * 0.035 + H * 0.02;
+  ctx.fillStyle = 'rgba(255,214,120,0.14)';
+  ctx.fillRect(x + pad * 0.6, cy - codeFs * 0.3, cardW - pad * 1.2, rows.length * codeLh + (more ? codeLh : 0) + codeFs * 0.2);
+  ctx.fillStyle = 'rgba(255,214,120,0.9)';
+  ctx.fillRect(x + pad * 0.6, cy - codeFs * 0.3, codeFs * 0.18, rows.length * codeLh + (more ? codeLh : 0) + codeFs * 0.2);
+  rows.forEach((r, i) => drawTokens(ctx, r, x + pad, cy + i * codeLh, cw, '#ffe3a0'));
+  if (more) { ctx.fillStyle = '#b8a9e0'; ctx.fillText('… and more, in the spellsong', x + pad, cy + rows.length * codeLh); }
+  ctx.restore();
+}
 
 function mix(hex, k) {
   const n = parseInt(hex.slice(1), 16);

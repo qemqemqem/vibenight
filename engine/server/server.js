@@ -17,6 +17,9 @@ import { Director } from './director.js';
 import { Hub } from './hub.js';
 import { Forge } from './forge.js';
 import { Muse } from './muse.js';
+import { Scribe } from './scribe.js';
+import { ScribeAgent } from './scribe-agent.js';
+import { sameCode } from './access-guard.js';
 import { lineageGraph, readLineage } from './lineage.js';
 import { netOf } from './access-guard.js';
 import { Stats } from './stats.js';
@@ -146,6 +149,10 @@ export function createVibeServer(opts = {}) {
   const forge = config.forge ? new Forge({ director, root: path.join(ENGINE, '..'), libraryDir: config.libraryDir, dataDir: config.dataDir, ...config.forge }) : null;
   // the muse (on with the forge, or config.muse): pieces ask Claude to write and rewrite songs
   const muse = config.forge || config.muse ? new Muse({ ...(config.muse ?? {}) }) : null;
+  // the scribe (/transcription, host only): live voice transcription; each finished
+  // transcript goes to an agent that opens PRs (needs config.scribe.githubToken)
+  const scribeAgent = config.scribe?.githubToken ? new ScribeAgent({ dataDir: config.dataDir, token: config.scribe.githubToken, log: config.log, ...(config.scribe.agent ?? {}) }) : null;
+  const scribe = new Scribe({ adminKey: config.adminKey, deepgramKey: config.scribe?.deepgramKey ?? null, dataDir: config.dataDir, agent: scribeAgent, log: config.log, ...(config.scribe?.connect ? { connect: config.scribe.connect } : {}) });
   const hub = new Hub({ director, forge, muse, config, publicInfo: () => ({ ...publicInfo(), build: publicBuild(), commit }) });
   const watchers = [];
   let reloadTimer = null;
@@ -176,6 +183,10 @@ export function createVibeServer(opts = {}) {
       res.writeHead(403, { 'Content-Type': 'text/plain', ...sec });
       return res.end('This page is only available on the host computer.');
     }
+    if (p === '/api/scribe') {
+      if (netOf(req, config).tunneled || !sameCode(url.searchParams.get('key'), config.adminKey)) return json(res, { error: 'needs the admin key' }, 403);
+      return json(res, scribe.status());
+    }
     if (p === '/api/state') return json(res, director.publicState());
     if (p === '/api/library') return json(res, director.librarySummary());
     if (p === '/api/lineage') return json(res, { ...lineageGraph(config.libraryDir, director.librarySummary(), forge?.warmth), piecesOrigin: publicInfo().piecesOrigin, piecesPort: publicInfo().piecesPort, playing: director.play?.slug ?? null, growing: forge ? (forge.publicView().builds ?? []).map(b => ({ text: b.text, byName: b.byName, base: b.remix ? forge.wishes.find(w => w.id === b.id)?.baseSlug ?? null : null, stage: b.stage })) : [] });
@@ -199,13 +210,15 @@ export function createVibeServer(opts = {}) {
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-cache' });
       return res.end(svg);
     }
-    const alias = { '/': '/index.html', '/host': '/host.html', '/dev': '/dev.html', '/lineage': '/lineage.html' };
+    const alias = { '/': '/index.html', '/host': '/host.html', '/dev': '/dev.html', '/lineage': '/lineage.html', '/transcription': '/transcription.html' };
     if (serveFile(req, res, web, alias[p] ?? p, sec)) return;
     res.writeHead(404, { 'Content-Type': 'text/plain' });
     res.end('not found');
   });
   mainServer.on('upgrade', (req, socket, head) => {
-    if (new URL(req.url, 'http://x').pathname === '/ws') hub.handleUpgrade(req, socket, head);
+    const p = new URL(req.url, 'http://x').pathname;
+    if (p === '/ws') hub.handleUpgrade(req, socket, head);
+    else if (p === '/ws/transcribe' && !netOf(req, config).tunneled) scribe.handleUpgrade(req, socket, head);
     else socket.destroy();
   });
 
@@ -298,6 +311,7 @@ export function createVibeServer(opts = {}) {
     return {
       phone: publicInfo().joinUrl,
       host: `${local}/host?key=${config.adminKey}`,
+      transcription: `${local}/transcription?key=${config.adminKey}`,
       dev: `${local}/dev?key=${config.adminKey}`,
       admin: `${publicInfo().joinUrl}${config.partyCode ? '&' : '?'}key=${config.adminKey}`,
       pieces: `http://localhost:${piecesServer.address().port}/`,

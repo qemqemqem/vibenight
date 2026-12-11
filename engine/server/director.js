@@ -19,6 +19,7 @@
 // Time comes from an injected clock so tests can drive it.
 
 import { defaultSettings, validateSettings, SETTINGS } from './settings.js';
+import { VALUES } from '../web/emoji.js';
 
 export const PALETTE = [
   '#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43',
@@ -269,7 +270,7 @@ export class Director {
 
   // ---- pacing -------------------------------------------------------------
   // Any phone engagement counts towards the pace: controller input, reactions,
-  // ratings, linger votes, joins. Skip votes don't.
+  // linger votes, joins. Skip votes don't.
   noteActivity(phoneId, { input = false, pace = true } = {}) {
     const t = this.now();
     const ph = this.phones.get(phoneId);
@@ -370,7 +371,7 @@ export class Director {
     return new Set(this.history.slice(-Math.min(this.cfg.recentWindow, pool.length - 1)));
   }
 
-  // Weighted random pick: ratings, lingers and recency raise a piece's weight.
+  // Weighted random pick: votes, lingers and recency raise a piece's weight.
   shufflePick(pool, exclude = new Set()) {
     const recent = this.recentSet(pool);
     let list = pool.filter(p => !recent.has(p.slug) && !exclude.has(p.slug));
@@ -462,7 +463,8 @@ export class Director {
       voteKeys: new Map(),   // voter id → an opaque number for the screen (see voters())
       voteSeq: 0,
       skippedBy: null,       // who voted it off, once the skip vote passes
-      ratings: new Map(),
+      verdicts: new Map(),   // phone id → the last emoji it sent that carries a vote
+      sent: new Map(),       // phone id → the emoji it has sent this play (each counts once)
       ready: false,
       errors: [],
       notifiedAuthor: false,
@@ -518,7 +520,7 @@ export class Director {
     if (!p || p.finished) return;
     p.finished = true;
     this.stats?.recordPlay(p.slug, {
-      ratings: [...p.ratings.values()],
+      votes: [...p.verdicts.values()].map(e => VALUES[e]),
       skipped: p.reason === 'Skipped',
       lingers: p.linger.size,
       crashed: p.reason === 'Crashed',
@@ -584,18 +586,27 @@ export class Director {
     this.changed();
   }
 
-  // A phone's rating of this play (😍 fire / 👍 up / 👎 down): one per phone, the latest wins.
-  rate(phoneId, value) {
-    if (!this.play || !['fire', 'up', 'down'].includes(value) || this.play.ratings.get(phoneId) === value) return;
-    this.play.ratings.set(phoneId, value);
-    this.changed();
-  }
-
-  // An emoji reaction (the hub has already rate-limited it): it counts towards
-  // the pace, and towards the all-time tally of the piece on screen.
+  // An emoji reaction. Every emoji is also a vote: a phone's vote on this play is
+  // the last emoji it sent that has a value (engine/web/emoji.js), and the button
+  // stays lit on its phone. Each emoji counts once per phone per play towards the
+  // piece's all-time tally, so mashing it doesn't inflate the count. The hub
+  // calls this for every tap, rate-limited or not; the pace is the hub's business.
   react(phoneId, emoji) {
-    this.noteActivity(phoneId);
-    if (this.play) this.stats?.react(this.play.slug, emoji);
+    const p = this.play;
+    if (!p || !(emoji in VALUES)) return;
+    let changed = false;
+    if (VALUES[emoji] !== 0 && p.verdicts.get(phoneId) !== emoji) {
+      p.verdicts.set(phoneId, emoji);
+      changed = true;
+    }
+    const sent = p.sent.get(phoneId) ?? new Set();
+    p.sent.set(phoneId, sent);
+    if (!sent.has(emoji)) {
+      sent.add(emoji);
+      this.stats?.react(p.slug, emoji);
+      changed = true;
+    }
+    if (changed) this.changed();
   }
 
   enqueue(phoneId, slug) {
@@ -835,7 +846,7 @@ export class Director {
         },
         holding: !!p.holdingSince,   // time's up, staying on while the room is still in it (holdWhileActive)
         skippedBy: p.skippedBy,
-        ratings: countRatings(p.ratings),
+        verdicts: countVerdicts(p.verdicts),   // how many phones' vote is each emoji, e.g. { '🔥': 3, '👎': 1 }
         emoji: this.stats?.get(p.slug)?.emoji ?? {},   // every reaction this piece has ever had
         ready: p.ready,
         result: p.result,
@@ -872,7 +883,7 @@ export class Director {
         player: pl ? { index: pl.index, color: pl.color, colorName: pl.colorName } : null,
         skip: !!p?.skip.has(ph.id),
         linger: !!p?.linger.has(ph.id),
-        rating: p?.ratings.get(ph.id) ?? null,
+        verdict: p?.verdicts.get(ph.id) ?? null,
         request: requests.get(ph.id) ?? null,
       });
     }
@@ -933,9 +944,9 @@ export class Director {
   }
 }
 
-function countRatings(map) {
-  const c = { fire: 0, up: 0, down: 0 };
-  for (const v of map.values()) c[v]++;
+function countVerdicts(map) {
+  const c = {};
+  for (const e of map.values()) c[e] = (c[e] ?? 0) + 1;
   return c;
 }
 

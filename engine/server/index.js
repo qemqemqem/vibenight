@@ -9,7 +9,8 @@
 //                                  under a running server; only library/ does.
 //
 // Environment: PORT, PIECES_PORT, PUBLIC_URL, PIECES_ORIGIN, ADMIN_KEY, UNLOCK_PASSWORD,
-//              LIBRARY_DIR, DATA_DIR, SYNC_REPO, REPO_URL
+//              LIBRARY_DIR, DATA_DIR, SYNC_REPO, REPO_URL,
+//              DEEPGRAM_API_KEY, SCRIBE_GITHUB_TOKEN (the /transcription page)
 import path from 'node:path';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -73,6 +74,10 @@ const server = createVibeServer({
   // dev: loop one piece and hold its clock (→ on the projector or "Next now" restarts it)
   // --forge (or FORGE=1): guests' wishes are built into new pieces by a local builder (see forge.js)
   forge: args.forge || env.FORGE === '1' ? { author: env.FORGE_AUTHOR ?? forgeAuthor() } : null,
+  // the scribe (/transcription): Deepgram for live transcription; a GitHub token
+  // (this repo only) lets its agent open PRs. Both are taken out of process.env
+  // below, so forge builders and pieces' tools never inherit them.
+  scribe: { deepgramKey: env.DEEPGRAM_API_KEY || null, githubToken: env.SCRIBE_GITHUB_TOKEN || null },
   director: args.only ? { only: args.only, lobbySeconds: 10, hold: !args.noHold } : {},
 });
 
@@ -80,6 +85,9 @@ function forgeAuthor() {
   try { return execFileSync('git', ['config', 'github.user'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || 'vibenight-forge'; }
   catch { return 'vibenight-forge'; }
 }
+
+delete process.env.DEEPGRAM_API_KEY;
+delete process.env.SCRIBE_GITHUB_TOKEN;
 
 const urls = await server.start();
 const pieces = server.director.librarySummary();
@@ -90,6 +98,7 @@ console.log(`
   Dev view:   ${urls.dev}            (projector + virtual phones side by side)
   Phones:     ${urls.phone}           (the QR code on the projector points here)
   Admin:      ${urls.admin}       (a phone with host controls)
+  Transcribe: ${urls.transcription}   (host only: speak, and an agent opens PRs)
   Pieces:     ${urls.pieces}                  (open a piece standalone)
 `);
 for (const p of pieces.filter(p => !p.valid)) console.log(`  ⚠ ${p.slug}: ${p.errors.join('; ')}`);

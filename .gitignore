@@ -1,3 +1,6 @@
+# secrets (API keys)
+.env
+.env.*
 node_modules/
 .data/
 shots/

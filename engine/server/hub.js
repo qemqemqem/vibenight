@@ -15,11 +15,10 @@
 import { WebSocketServer } from 'ws';
 import { SETTINGS } from './settings.js';
 import { netOf, sameCode } from './access-guard.js';
+import { REACTIONS } from '../web/emoji.js';
 
-// The emoji a phone can send. The last three are also its rating of the piece
-// (Love / Like / Meh): they float and reach the piece like the rest.
-export const REACTIONS = ['🔥', '😂', '🤯', '❤️', '👏', '😱', '🎉', '💀', '😍', '👍', '👎'];
-export const RATINGS = { '😍': 'fire', '👍': 'up', '👎': 'down' };
+// The emoji a phone can send, and what each is worth as a vote, live in engine/web/emoji.js.
+export { REACTIONS };
 const REACTS_PER_SECOND = 4;
 
 export class Hub {
@@ -167,13 +166,13 @@ export class Hub {
         break;
       case 'react': {
         if (!REACTIONS.includes(m.e)) break;
-        // a rating counts even when the tap is over the rate limit: the latest one wins
-        if (RATINGS[m.e]) d.rate(id, RATINGS[m.e]);
+        // the vote and the tally count even over the rate limit: both are once per phone
+        d.react(id, m.e);
         const now = Date.now();
         c.reacts = (c.reacts ?? []).filter(t => now - t < 1000);
         if (c.reacts.length >= REACTS_PER_SECOND) break;
         c.reacts.push(now);
-        d.react(id, m.e);
+        d.noteActivity(id);
         const ph = d.phones.get(id);
         this.toHosts({ t: 'react', e: m.e, name: ph?.name ?? '', p: d.isPlayer(id) ? id : null });
         break;

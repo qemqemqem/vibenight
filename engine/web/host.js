@@ -121,7 +121,6 @@ function onMessage(m) {
     case 'react':
       if (state?.play?.reactions?.floats !== false) floatReaction(m.e, m.name);
       postToPiece({ t: 'react', e: m.e, name: m.name, p: m.p });
-      countReaction(m.e);
       break;
   }
 }
@@ -353,8 +352,8 @@ function render() {
     if (r?.message) body += `<div class="msg">${esc(r.message)}</div>`;
     if (r?.scores) body += `<div class="scores">${r.scores.map(x => `<span style="color:${esc(x.color ?? '#fff')}">${esc(x.name)}</span><b>${esc(x.score)}</b>`).join('')}</div>`;
     if (!body) body = `<div class="big">${esc(p.reason)}</div>`;
-    const t = p.ratings;
-    const tally = t.fire + t.up + t.down ? `<div class="tally">😍 ${t.fire} · 👍 ${t.up} · 👎 ${t.down}</div>` : '';
+    const votes = emojiLine(p.verdicts);   // the phones' votes on this play, e.g. "🔥 3 · 👍 2 · 👎 1"
+    const tally = votes ? `<div class="tally">${esc(votes)}</div>` : '';
     const html = `<div class="kicker">${esc(p.title)}</div>${body}${tally}`;
     if (res.dataset.key !== `${p.playId}`) { res.dataset.key = `${p.playId}`; res.innerHTML = html; }
     res.classList.remove('hidden');
@@ -377,17 +376,11 @@ function render() {
 }
 
 // The piece's all-time emoji counts, on the intro box and the title card. They
-// tick up live: the server counted each reaction before passing it on, and the
-// next state brings its own count.
+// tick up live: a phone's first tap of an emoji in a play counts, and the state
+// that follows brings the new count.
 function renderEmoji() {
   const line = emojiLine(state?.play?.emoji);
   for (const el of document.querySelectorAll('#info .emoji, #card .emoji')) if (el.textContent !== line) el.textContent = line;
-}
-function countReaction(e) {
-  const counts = state?.play?.emoji;
-  if (!counts) return;
-  counts[e] = (counts[e] ?? 0) + 1;
-  renderEmoji();
 }
 
 function setCard(cardKey, html) {
@@ -669,7 +662,6 @@ $('#toggle-debug').addEventListener('click', toggleDebug);
 // ---- player list: who's on a phone, when they last did something, and Boot -------
 // Playing in the current piece first (in their colour), then the other phones
 // (dimmed), then booted ones. The server sends it only while it's open here.
-const RATING = { fire: '😍', up: '👍', down: '👎' };
 function rosterOpen() { return !$('#players').classList.contains('hidden'); }
 function openRoster() {
   if (!admin) return;
@@ -717,7 +709,7 @@ function renderRoster() {
     if (!x.online) meta.push(`<span class="off" data-gone="${x.goneAt}">📴 offline</span>`);
     if (x.skip) meta.push('<span class="skip">⏭ skip</span>');
     if (x.linger) meta.push(`<span class="linger">${r.ends === 'self' ? '🔁 again' : '⏳ linger'}</span>`);
-    if (x.rating) meta.push(RATING[x.rating] ?? '');
+    if (x.verdict) meta.push(esc(x.verdict));   // the emoji their vote is
     if (x.request) meta.push(`<span class="req">🙋 next: ${esc(x.request)}</span>`);
     if (x.booted) meta.push('👢 booted · back when they tap Rejoin');
     const tags = [x.github ? `@${esc(x.github)}` : '', x.admin ? '🔑 admin' : ''].filter(Boolean).join(' · ');

@@ -276,6 +276,13 @@ vn.onReact((emoji, name, player) => { });   // audience reactions: one of 🔥 �
                                     // Give emoji you don't know a default: the set may grow.
                                     // player is the sender if they've joined, else null
                                     // (the engine already floats each one, with the sender's name, over your piece)
+vn.hearing;                         // what the projector hears when its host turns on 🎧 listen (the laptop's
+                                    // sound, e.g. Spotify or a Strudel tab, or a mic): { on, level, bass, mid,
+                                    // treble (0..1, auto-levelled), beat, bpm, spectrum (32 bars 0..1) }.
+                                    // Off (the usual case, and always in CI): on: false and all zeros, so look
+                                    // good without it and let the music add to the piece, not carry it
+vn.onHear(h => { });                // ~30 times a second while listening (once more with on: false when it stops)
+vn.onBeat(h => { });                // each beat it hears: pulse, flash, spawn
 
 vn.loop((dt, t) => { });            // rAF loop; dt in seconds (capped at 0.1)
 vn.serverNow();                     // the server's clock (ms), the same on every projector: time things with it

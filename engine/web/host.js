@@ -10,6 +10,7 @@ import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from '.
 import { accessListUrl, accessCountUrl } from './access.js';
 import { emojiLine } from './emoji.js';
 import { initForgeStrip } from './forge-host.js';
+import { initHearing } from './hearing.js';
 
 const forgeStrip = initForgeStrip();
 
@@ -78,6 +79,7 @@ function onMessage(m) {
       repoUrl = m.repoUrl ?? null;
       syncAccess();
       syncContribute();
+      resumeHearing();
       pieces = m.pieces ?? [];
       skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
       voteSeen = null;                       // the votes already in are old news: no pops for them
@@ -806,6 +808,16 @@ $('#open-master').addEventListener('click', toggleMaster);
 $('#master-close').addEventListener('click', closeMaster);
 $('#toggle-qr').addEventListener('click', toggleQr);
 $('#toggle-mute').addEventListener('click', toggleMute);
+
+// ---- 🎧 listen: pieces react to this laptop's sound or a mic (this screen only; see hearing.js) ----
+const hearing = initHearing({ post: msg => postToPiece(msg), toast, button: $('#toggle-hear'), panel: $('#hear') });
+// after a reload, pick the last source back up (once, on an admin screen that has started)
+let hearingResumed = false;
+function resumeHearing() {
+  if (!admin || !started || hearingResumed) return;
+  hearingResumed = true;
+  hearing.resume();
+}
 $('#master-reset').addEventListener('click', () => net.send({ t: 'settings', patch: defaultsPatch(settingsSchema) }));
 bindSettingsForm($('#master-form'), patch => net.send({ t: 'settings', patch }));
 
@@ -888,6 +900,7 @@ function start() {
   $('#gate').remove();
   try { new AudioContext().resume(); } catch { /* audio unlock is best-effort */ }
   net.send({ t: 'hostReady', visible: isVisible() });
+  resumeHearing();
 }
 $('#go').addEventListener('click', start);
 if (autostart) start();
@@ -909,7 +922,8 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'l') ($('#hostlib').classList.contains('hidden') ? openHostLib() : closeHostLib());
   else if (e.key === 'u') toggleRoster();
   else if (e.key === 'a') openAccess();
-  else if (e.key === 'Escape') { closeMaster(); closeHostLib(); if (rosterOpen()) closeRoster(); }
+  else if (e.key === 'v') hearing.toggle();
+  else if (e.key === 'Escape') { closeMaster(); closeHostLib(); hearing.close(); if (rosterOpen()) closeRoster(); }
   else if (e.key === 'r' && frame) {
     const src = frame.el.src;
     frame.el.src = 'about:blank';

@@ -407,6 +407,7 @@ Rules:
 - Keep it fun for a room of friends: original, kind, nothing scary or rude. If the wish asks for something unsuitable, build a gentle, playful take on its spirit instead.
 - Sound: browsers keep audio suspended until someone clicks the projector, and the click lands outside your frame. Create audio up front, start it in vn.onStart, and keep calling resume() about once a second while the AudioContext is suspended. With @strudel/web (import from https://esm.sh/@strudel/web), call initStrudel({ audioContext: new AudioContext() }): plain initStrudel() closes its own context and stays silent.
 - Make it look great on a projector straight away, even with nobody playing, and make reactions or input visibly change something.
+- If music suits the wish, also react to what the room hears (vn.hearing, vn.onBeat in AGENTS.md): it's often off, so it must look just as good without it.
 - Work fast: aim for a polished small piece, not a big one. When done, reply with one line naming the piece.`;
 }
 

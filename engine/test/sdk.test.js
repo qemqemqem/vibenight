@@ -58,3 +58,23 @@ test('mute: a piece calling resume() while muted stays silent; unmute resumes', 
     assert.equal(ac.state, 'running');
   } finally { delete globalThis.AudioContext; }
 });
+
+test('vn.hearing: off by default, follows the projector, fires onBeat on beats', async () => {
+  const { vn, send } = await loadSdk();
+  assert.equal(vn.hearing.on, false);
+  assert.equal(vn.hearing.level, 0);
+  const heard = [], beats = [];
+  vn.onHear(h => heard.push(h));
+  vn.onBeat(h => beats.push(h));
+  send({ t: 'hear', h: { source: 'system', level: 0.5, bass: 0.8, mid: 0.3, treble: 0.1, beat: false, bpm: 0, spectrum: [0.2] } });
+  send({ t: 'hear', h: { source: 'system', level: 0.7, bass: 1, mid: 0.3, treble: 0.1, beat: true, bpm: 120, spectrum: [0.4] } });
+  assert.equal(vn.hearing.on, true);
+  assert.equal(vn.hearing.bpm, 120);
+  assert.equal(heard.length, 2);
+  assert.equal(beats.length, 1);
+  send({ t: 'hear', h: null });
+  assert.equal(vn.hearing.on, false);
+  assert.equal(heard.length, 3, 'one last update says it stopped');
+  send({ t: 'hear', h: null });
+  assert.equal(heard.length, 3, 'silence while off');
+});

@@ -137,6 +137,23 @@ still the host's instant next.
 - In the library: ⚡ Now plays any piece immediately; Hide and Unhide take pieces in and out of the rotation.
 - ⚙️ Settings.
 
+## 🎧 Let pieces hear the music
+
+Press **V** (or 🎧) on the projector to let pieces react to what the laptop hears: levels, bass / mid / treble,
+beats and a tempo guess (`vn.hearing`, `vn.onBeat`; see AGENTS.md). It's off until you turn it on, only that
+screen listens, and nothing is recorded, played back or sent anywhere: just the numbers go to the piece.
+
+- **This laptop's sound** (Spotify, YouTube, a Strudel tab): Chrome's share picker opens. On Windows pick
+  **Entire screen** and switch on **Also share system audio**, then click **Hide** on the sharing bar. A
+  screen share needs a click each time, so after the projector reloads press V again.
+- **A microphone or audio input**: Chrome asks once, then the panel lists every input. This one comes back
+  by itself after a reload.
+- **No screen share:** install [VB-Cable](https://vb-audio.com/Cable/), set Spotify's output to **CABLE
+  Input** (Windows Settings → Sound → App volume and device preferences), and pick **CABLE Output** in the
+  panel. You won't hear Spotify yourself unless you also tick "Listen to this device" on CABLE Output.
+
+The projector at `http://localhost` already counts as secure, so this works without https.
+
 ## Live settings
 
 Open ⚙️ Settings on the admin phone, or on the projector itself: move the

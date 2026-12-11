@@ -105,6 +105,9 @@ function onMessage(m) {
     case 'in':
       if (frame && frame.playId === m.playId) postToPiece({ t: 'in', p: m.p, d: m.d });
       break;
+    case 'muse':
+      if (frame && frame.playId === m.playId) postToPiece({ t: 'muse', id: m.id, code: m.code, error: m.error });
+      break;
     case 'react':
       if (state?.play?.reactions?.floats !== false) floatReaction(m.e, m.name);
       postToPiece({ t: 'react', e: m.e, name: m.name, p: m.p });
@@ -231,6 +234,9 @@ window.addEventListener('message', ev => {
       break;
     case 'phoneState':
       net.send({ t: 'piece', ev: 'phoneState', playId: frame.playId, p: m.p, d: m.d });
+      break;
+    case 'muse':
+      if (primary) net.send({ t: 'piece', ev: 'muse', playId: frame.playId, id: m.id, request: String(m.request ?? '').slice(0, 200), current: String(m.current ?? '').slice(0, 4000), by: String(m.by ?? '').slice(0, 20), kind: m.kind });
       break;
   }
 });

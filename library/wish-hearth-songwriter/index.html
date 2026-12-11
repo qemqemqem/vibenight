@@ -1,0 +1,439 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Hearth Songwriter</title>
+<style>html,body{margin:0;height:100%;background:#07061a;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+import vn from '/sdk/vibenight.js';
+
+const c = vn.canvas();
+const MONO = 'ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace';
+
+// ---------- the music, as editable state ----------
+const ROOTS = ['C', 'D', 'E', 'F', 'G', 'A'];
+const MODES = ['minor', 'dorian', 'lydian', 'major', 'mixolydian', 'phrygian'];
+const HATS = ['[~ white]*4', 'white*8?', 'white(5,8)', 'white*8', 'white*16'];
+const KICKS = ['c2 ~ c2 ~', 'c2*4', 'c2 [~ c2] c2 c2', 'c2(3,8)', 'c2*2 [c2 c2]'];
+// a slow, warm start: a hearth, not a dance floor
+const S = {
+  cps: 0.36, root: 'A', mode: 'dorian',
+  kick: 'c2 ~ c2 ~', hat: '[~ white]*4', kickOn: true, hatOn: true, hatGain: 0.16,
+  bass: '0 ~ ~ [3 4]', bassSynth: 'triangle', lpf: 600,
+  mel: '0 2 <4 6> ~', melSynth: 'sine', melOct: 4, room: 0.6, ply: false, delay: true,
+  pad: true,
+};
+const LAYER_COLOR = { words: '#ffb84d', cps: '#ffd166', kick: '#ff5d8f', hat: '#e8f1ff', bass: '#3ee0d0', mel: '#b388ff', pad: '#ffb46b' };
+
+const num = v => String(+v.toFixed(2)).replace(/^0\./, '.');
+function layers() {
+  const sc = o => `.scale("${S.root}${o}:${S.mode}")`;
+  const L = [
+    S.kickOn && { key: 'kick', code: `note("${S.kick}").s("sine").decay(.2).gain(.8)` },
+    S.hatOn && { key: 'hat', code: `s("${S.hat}").decay(.04).gain(${num(S.hatGain)})` },
+    { key: 'bass', code: `n("${S.bass}")${sc(2)}.s("${S.bassSynth}").lpf(${S.lpf})` },
+    { key: 'mel', code: `n("${S.mel}")${sc(S.melOct)}.s("${S.melSynth}").room(${num(S.room)})` + (S.ply ? '.ply(2)' : '') + (S.delay ? '.delay(.4)' : '') },
+  ].filter(Boolean);
+  if (S.pad) L.push({ key: 'pad', code: `n("<[0,2,4] [3,5,7]>")${sc(3)}.s("sawtooth").attack(.8).release(1.5).lpf(800).gain(.22)` });
+  return L;
+}
+// ---------- the songwriter: Claude (Sonnet) writes and rewrites the song on request ----------
+let song = null;          // Sonnet's current song (Strudel code), once it has written one
+let writing = null;       // { name, words } while a request is with the muse
+function songParts(code) {
+  const lines = code.split('\n').map(l => l.trimEnd()).filter(l => l.trim());
+  const cpsLine = lines.find(l => /^setcps\(/.test(l.trim()));
+  const body = lines.filter(l => l !== cpsLine).join('\n');
+  return { cpsLine, body };
+}
+function displayLines() {
+  if (song) {
+    const said = writing ? `// 🎼 writing "${writing.words}" for ${writing.name}…` : heard.length ? `// "${heard.at(-1).words}" · ${heard.at(-1).name}` : '// type a feeling on your phone';
+    return [{ key: 'words', text: said }, ...song.split('\n').filter(l => l.trim()).map(text => ({ key: null, text }))];
+  }
+  const said = heard.length ? heard.slice(-2).map(h => `"${h.words}" · ${h.name}`).join('   ') : 'type a feeling on your phone'; 
+  return [
+    { key: 'words', text: `// ${said}` },
+    { key: 'cps', text: `setcps(${num(S.cps)})` },
+    { key: null, text: 'stack(' },
+    ...layers().map(l => ({ key: l.key, text: '  ' + l.code + ',' })),
+    { key: null, text: ')' },
+  ];
+}
+
+// ---------- mutations ----------
+const pick = a => a[Math.floor(vn.random() * a.length)];
+const nextOf = (a, v) => a[(a.indexOf(v) + 1) % a.length];
+function genMelody() {
+  const n = 4 + Math.floor(vn.random() * 3), out = [];
+  for (let i = 0; i < n; i++) {
+    const r = vn.random(), d = () => Math.floor(vn.random() * 9);
+    out.push(r < 0.12 && i ? '~' : r < 0.35 ? `[${d()} ${d()}]` : r < 0.45 ? `<${d()} ${d()}>` : d());
+  }
+  return out.join(' ');
+}
+function genBass() {
+  const steps = [0, 0, 3, 4, 5, 7], out = ['0'];
+  for (let i = 0; i < 3; i++) {
+    const r = vn.random();
+    out.push(r < 0.2 ? '~' : r < 0.45 ? `[${pick(steps)} ${pick(steps)}]` : pick(steps));
+  }
+  return out.join(' ');
+}
+const MUT = {
+  '🔥': () => { S.cps = Math.min(0.85, S.cps + 0.05); S.lpf = Math.min(3200, S.lpf + 400); return [['cps', 'bass'], 'faster + brighter']; },
+  '😂': () => { S.mel = genMelody(); return [['mel'], 'new melody']; },
+  '🤯': () => { S.mode = nextOf(MODES, S.mode); if (S.mode === MODES[0]) S.root = nextOf(ROOTS, S.root); return [['bass', 'mel', 'pad'], `key → ${S.root} ${S.mode}`]; },
+  '❤️': () => { S.melSynth = 'sine'; S.room = Math.min(0.9, S.room + 0.2); S.pad = true; return [['mel', 'pad'], 'warm pad']; },
+  '👏': () => { S.hat = nextOf(HATS, S.hat); return [['hat'], 'new hats']; },
+  '😱': () => { S.ply = !S.ply; return [['mel'], S.ply ? 'stutter!' : 'un-stutter']; },
+  '🎉': () => { S.kick = nextOf(KICKS, S.kick); S.bass = genBass(); return [['kick', 'bass'], 'new groove']; },
+  '💀': () => { S.mode = 'phrygian'; S.melSynth = 'square'; S.cps = Math.max(0.35, S.cps - 0.04); return [['cps', 'mel', 'bass'], 'spooky mode']; },
+  '😍': () => { S.delay = !S.delay; return [['mel'], S.delay ? 'echo on' : 'echo off']; },
+  '👍': () => { S.bass = genBass(); S.bassSynth = nextOf(['sawtooth', 'square', 'triangle'], S.bassSynth); return [['bass'], 'new bassline']; },
+  '👎': () => { S.cps = Math.max(0.35, S.cps - 0.05); S.ply = false; S.lpf = Math.max(400, S.lpf - 400); return [['cps', 'mel', 'bass'], 'chill out']; },
+};
+
+// ---------- words → music ----------
+// Each word the room types nudges the music toward its feeling; any word also becomes a
+// little motif of its own (its letters walk the scale), so every word is heard.
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const MOODS = [
+  { words: ['calm', 'chill', 'slow', 'soft', 'gentle', 'cozy', 'cosy', 'peace', 'peaceful', 'relax', 'still', 'lazy', 'sunday'], label: 'softer, slower',
+    fn: () => { S.cps = clamp(S.cps - 0.05, 0.25, 0.8); S.lpf = clamp(S.lpf - 200, 300, 3200); S.hat = '[~ white]*4'; S.hatGain = 0.12; S.room = clamp(S.room + 0.15, 0, 0.9); return ['cps', 'hat', 'mel']; } },
+  { words: ['hearth', 'fire', 'campfire', 'ember', 'embers', 'warm', 'home', 'candle', 'fireplace', 'together', 'friends', 'hug'], label: 'warm, by the fire',
+    fn: () => { S.pad = true; S.melSynth = 'sine'; S.bassSynth = 'triangle'; S.mode = 'dorian'; S.hat = 'white(5,8)'; S.hatGain = 0.1; S.room = 0.6; S.cps = clamp(S.cps, 0.3, 0.42); return ['pad', 'mel', 'hat']; } },
+  { words: ['dream', 'dreamy', 'float', 'floating', 'space', 'stars', 'star', 'cloud', 'clouds', 'ocean', 'sea', 'water', 'drift', 'ambient', 'mist'], label: 'dreamy, spacious',
+    fn: () => { S.delay = true; S.room = 0.85; S.melSynth = 'sine'; S.pad = true; S.ply = false; S.melOct = 5; S.kickOn = false; return ['mel', 'pad', 'kick']; } },
+  { words: ['rain', 'rainy', 'storm', 'drizzle', 'window', 'cafe', 'café', 'coffee', 'tea', 'autumn', 'fall'], label: 'rain on the window',
+    fn: () => { S.hatOn = true; S.hat = 'white*16?'; S.hatGain = 0.08; S.mode = 'minor'; S.melSynth = 'triangle'; S.delay = true; S.cps = clamp(S.cps - 0.03, 0.25, 0.8); return ['hat', 'mel']; } },
+  { words: ['dance', 'party', 'fast', 'energy', 'hype', 'jump', 'disco', 'club', 'wild', 'run', 'groove', 'funky', 'funk'], label: 'up on its feet',
+    fn: () => { S.cps = clamp(S.cps + 0.08, 0.25, 0.75); S.kickOn = true; S.hatOn = true; S.kick = 'c2*4'; S.hat = 'white*8'; S.hatGain = 0.2; S.bass = genBass(); S.mode = 'mixolydian'; return ['cps', 'kick', 'hat', 'bass']; } },
+  { words: ['dark', 'night', 'midnight', 'moon', 'shadow', 'spooky', 'mystery', 'forest', 'deep', 'cave', 'secret'], label: 'into the dark',
+    fn: () => { S.mode = 'phrygian'; S.root = 'D'; S.lpf = clamp(S.lpf - 150, 300, 3200); S.melSynth = 'triangle'; S.melOct = 3; return ['bass', 'mel']; } },
+  { words: ['happy', 'sun', 'sunny', 'sunrise', 'morning', 'bright', 'joy', 'summer', 'spring', 'bloom', 'flower', 'flowers', 'garden', 'light'], label: 'brighter, sunlit',
+    fn: () => { S.mode = pick(['major', 'lydian']); S.root = pick(['C', 'G', 'F']); S.lpf = clamp(S.lpf + 500, 300, 3200); S.melSynth = 'triangle'; S.melOct = 5; return ['bass', 'mel']; } },
+  { words: ['sad', 'blue', 'lonely', 'miss', 'tears', 'goodbye', 'melancholy'], label: 'tender, a little blue',
+    fn: () => { S.mode = 'minor'; S.cps = clamp(S.cps - 0.04, 0.25, 0.8); S.melSynth = 'sine'; S.delay = true; S.hatOn = false; return ['cps', 'mel', 'hat']; } },
+  { words: ['love', 'heart', 'kind', 'kindness', 'gratitude', 'thanks', 'grateful', 'sweet'], label: 'full of heart',
+    fn: () => { S.mode = 'lydian'; S.pad = true; S.melSynth = 'sine'; S.delay = true; S.room = 0.7; return ['mel', 'pad']; } },
+  { words: ['quiet', 'hush', 'silence', 'whisper', 'sleep', 'sleepy', 'lullaby', 'bed'], label: 'hushed',
+    fn: () => { S.kickOn = false; S.hatOn = false; S.cps = clamp(S.cps - 0.05, 0.25, 0.8); S.room = 0.8; return ['kick', 'hat', 'cps']; } },
+  { words: ['drums', 'beat', 'drum', 'loud', 'kick', 'heartbeat', 'pulse', 'march'], label: 'the beat comes back',
+    fn: () => { S.kickOn = true; S.hatOn = true; S.kick = nextOf(KICKS, S.kick); S.hatGain = 0.18; return ['kick', 'hat']; } },
+  { words: ['jazz', 'jazzy', 'smooth', 'lounge', 'swing', 'wine', 'evening'], label: 'smooth and jazzy',
+    fn: () => { S.mode = 'dorian'; S.mel = '0 <2 4> [6 4] <7 5>'; S.bass = '0 [~ 3] 4 [~ 5]'; S.melSynth = 'triangle'; return ['mel', 'bass']; } },
+  { words: ['epic', 'big', 'hero', 'heroic', 'mountain', 'sky', 'adventure', 'journey', 'rise'], label: 'wide and epic',
+    fn: () => { S.pad = true; S.room = 0.8; S.mode = 'major'; S.bassSynth = 'sawtooth'; S.lpf = clamp(S.lpf + 300, 300, 3200); return ['pad', 'bass']; } },
+];
+// letters walk the scale: a word becomes a motif of its own
+function motifOf(word) {
+  const letters = [...word.toLowerCase()].filter(ch => /[a-z]/.test(ch)).slice(0, 7);
+  if (letters.length < 2) return null;
+  return letters.map((ch, i) => (ch.charCodeAt(0) - 97) % 8).map((d, i, a) => (i && d === a[i - 1] ? '~' : d)).join(' ');
+}
+const heard = [];   // { words, name, label }
+function hear(text, name) {
+  const words = String(text).toLowerCase().replace(/[^a-zà-ÿ0-9' ]+/g, ' ').trim().slice(0, 60);
+  if (!words) return null;
+  const tokens = words.split(/\s+/);
+  const keys = new Set(), labels = [];
+  for (const m of MOODS) {
+    if (tokens.some(t => m.words.includes(t) || m.words.includes(t.replace(/s$/, '')))) { m.fn().forEach(k => keys.add(k)); labels.push(m.label); }
+  }
+  const longest = tokens.reduce((a, b) => (b.length > a.length ? b : a), '');
+  const motif = motifOf(longest);
+  if (motif) { S.mel = motif; keys.add('mel'); }
+  const label = labels.length ? labels.join(' + ') : `"${longest}" became the melody`;
+  heard.push({ words, name: name || 'someone', label });
+  if (heard.length > 20) heard.shift();
+  keys.add('words');
+  for (const k of keys) lineFlash[k] = { t: 1.6, tag: `${name || 'someone'}: ${label}` };
+  queueEval();
+  return label;
+}
+
+const lineFlash = {};   // key → { t, tag }
+const lineGlow = {};    // key → 0..1 note pulse
+const pops = [];
+vn.onReact((emoji, name) => {
+  const fn = MUT[emoji] || pick(Object.values(MUT));
+  const [keys, label] = fn();
+  for (const k of keys) lineFlash[k] = { t: 1, tag: `${emoji} ${name || 'someone'}: ${label}` };
+  pops.push({ emoji, key: keys[0], t: 0 });
+  queueEval();
+});
+// words from phones (controller.html sends { words })
+vn.onInput((p, input) => {
+  if (input.type !== 'custom' || typeof input.data?.words !== 'string') return;
+  compose(String(input.data.words).slice(0, 120), p.name, p.id);
+});
+
+// ---------- Strudel ----------
+// Strudel can swap out (close) its AudioContext and later resume the old one, from
+// its own listeners too: make resume() on a closed context a no-op, not a rejection.
+for (const AC of [globalThis.AudioContext, globalThis.webkitAudioContext]) {
+  const proto = AC?.prototype, orig = proto?.resume;
+  if (!orig || orig.__vnSafe) continue;
+  proto.resume = function () {
+    if (this.state === 'closed') return Promise.resolve();
+    return orig.call(this).catch(e => { if (this.state !== 'closed') throw e; });
+  };
+  proto.resume.__vnSafe = true;
+}
+
+let strudel = null, playing = false, evalTimer = null, lastReal = -1e9, now = 0;
+const visCb = key => (...args) => {
+  const hapI = args.findIndex(a => a && typeof a === 'object' && 'value' in a);
+  const nums = args.filter(a => typeof a === 'number');
+  // newer Strudel: (hap, currentTime, cps, target) · older: (time, hap, currentTime, cps, target)
+  let delay = hapI === 0 ? (nums[2] ?? 0) - (nums[0] ?? 0) : (nums[0] ?? 0) - (nums[1] ?? 0);
+  if (!(delay >= 0 && delay < 1)) delay = 0;
+  const v = args[hapI]?.value || {};
+  lastReal = now;
+  setTimeout(() => note(key, typeof v.note === 'number' ? v.note : 60 + (+v.n || 0)), delay * 1000);
+};
+window.__vnNote = visCb;
+
+function execCode() {
+  if (song) {
+    const { cpsLine, body } = songParts(song);
+    return (cpsLine ? cpsLine + '\n' : '') + `(${body}).onTrigger(__vnNote('mel'), false)`;
+  }
+  const body = `stack(${layers().map(l => `(${l.code}).onTrigger(__vnNote('${l.key}'), false)`).join(',\n')})`;
+  return (typeof globalThis.setcps === 'function' ? `setcps(${S.cps});\n` : '') + body;
+}
+function queueEval() {
+  clearTimeout(evalTimer);
+  evalTimer = setTimeout(run, 120);
+}
+async function run() {
+  if (!strudel || !playing) return true;
+  try {
+    if (!song && typeof globalThis.setcps !== 'function') strudel.repl?.setCps?.(S.cps);
+    await strudel.evaluate(execCode());
+    return true;
+  } catch (e) { console.warn('strudel eval', e); return false; }
+}
+
+// Ask the muse (Sonnet, on the party laptop) to evolve the song; fall back to the word list.
+async function compose(words, name, playerId) {
+  if (writing) { vn.toPhone(playerId, { text: '🎼 One request at a time: yours is next, try again in a moment' }); return; }
+  writing = { words, name };
+  lineFlash.words = { t: 3, tag: `${name}: asked the songwriter` };
+  vn.toPhone(playerId, { text: '🎼 The songwriter is writing…' });
+  const current = song ?? `setcps(${num(S.cps)})\nstack(\n  ${layers().map(l => l.code).join(',\n  ')}\n)`;
+  const r = await vn.muse({ request: words, current, by: name });
+  writing = null;
+  if (r.error === 'cooldown') { vn.toPhone(playerId, { text: '🎼 Give the songwriter a few seconds, then ask again' }); return; }
+  if (r.code) {
+    const before = song;
+    song = r.code;
+    if (await run()) {
+      heard.push({ words, name, label: 'rewritten by the songwriter' });
+      lineFlash.words = { t: 2, tag: `${name}: the song now follows "${words}"` };
+      vn.toPhone(playerId, { text: `🎼 The song now follows "${words}"` });
+      return;
+    }
+    song = before;   // it didn't play: keep the last good song
+  }
+  // no muse (offline, busy or refused): the word list still moves the music
+  const label = hear(words, name);
+  if (label) vn.toPhone(playerId, { text: `🎶 ${label}` });
+}
+
+async function loadStrudel() {
+  try {
+    const m = await import('https://esm.sh/@strudel/web');
+    // @strudel/web 1.4 closes its own default AudioContext inside initStrudel(); hand it a fresh one instead
+    const repl = await m.initStrudel({ audioContext: new AudioContext() });
+    strudel = { evaluate: m.evaluate, hush: m.hush, repl, ctx: m.getAudioContext };
+  } catch (e) { console.warn('strudel unavailable', e); }
+}
+await Promise.race([loadStrudel(), new Promise(r => setTimeout(r, 9000))]);
+
+vn.onStart(() => {
+  playing = true;
+  try {
+    const ac = strudel?.ctx?.();
+    if (ac && ac.state !== 'closed') ac.resume?.()?.catch?.(() => {});
+  } catch {}
+  run();
+});
+// browsers start audio suspended until someone clicks the page: keep trying, so sound starts with the first click anywhere
+setInterval(() => {
+  try { const ac = strudel?.ctx?.(); if (playing && ac?.state === 'suspended') ac.resume().catch(() => {}); } catch {}
+}, 1000);
+vn.onEnd(() => {
+  playing = false;
+  try { strudel?.hush?.(); } catch {}
+});
+
+// ---------- visuals ----------
+const parts = [];
+let kickGlow = 0, bassGlow = 0, padGlow = 0, hue = 250;
+function note(key, midi) {
+  lineGlow[key] = 1;
+  const W = c.width, H = c.height;
+  if (key === 'kick') { kickGlow = 1; parts.push({ type: 'ring', x: W * 0.5, y: H * 0.5, r: 20, life: 1 }); }
+  else if (key === 'hat') parts.push({ type: 'spark', x: Math.random() * W, y: Math.random() * H * 0.9, life: 1 });
+  else if (key === 'bass') { bassGlow = 1; hue = (hue + 2) % 360; }
+  else if (key === 'pad') padGlow = 1;
+  else if (key === 'mel') {
+    const p = ((midi - 48) % 36 + 36) % 36 / 36;
+    parts.push({ type: 'orb', x: W * (0.08 + 0.84 * p), y: H * (0.55 + Math.random() * 0.3), vy: -H * 0.12, r: H * 0.03, hue: 200 + p * 160, life: 1 });
+  }
+}
+
+// fallback sequencer so the screen dances even before (or without) sound
+let simPos = 0, simStep = -1;
+function simulate(dt) {
+  simPos += dt * S.cps * 16;
+  const step = Math.floor(simPos);
+  if (step === simStep) return;
+  simStep = step;
+  const s = step % 16;
+  if (s % 4 === 0 || (S.kick !== 'c2*4' && s === 6)) note('kick', 36);
+  if (S.hat === 'white*16' || s % 2 === 0) note('hat', 90);
+  if ([0, 6, 8, 12].includes(s)) note('bass', 36);
+  if (s % 4 === 0) note('mel', 60 + ((S.mel.match(/\d/g) || ['0'])[(step >> 2) % 4] || 0) * 2);
+  if (S.pad && s === 0) note('pad', 48);
+}
+
+function tokens(text) {
+  const out = [], re = /("[^"]*")|(\d*\.?\d+)|([A-Za-z_]+)|(\s+)|(.)/g;
+  let m;
+  while ((m = re.exec(text))) {
+    out.push({ t: m[0], kind: m[1] ? 'str' : m[2] ? 'num' : m[3] ? 'fn' : 'p' });
+  }
+  return out;
+}
+
+vn.loop((dt, t) => {
+  now = t;
+  const { ctx } = c, W = c.width, H = c.height;
+  if (!playing || now - lastReal > 2.5) simulate(dt);
+
+  kickGlow *= Math.pow(0.02, dt); bassGlow *= Math.pow(0.05, dt); padGlow *= Math.pow(0.4, dt);
+  for (const k in lineGlow) lineGlow[k] *= Math.pow(0.01, dt);
+  for (const k in lineFlash) { lineFlash[k].t -= dt / 6; if (lineFlash[k].t <= 0) delete lineFlash[k]; }
+
+  // background
+  const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
+  g.addColorStop(0, `hsl(${hue}, 60%, ${10 + kickGlow * 10 + padGlow * 6}%)`);
+  g.addColorStop(1, '#05040f');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // bass wave along the bottom
+  ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 16) ctx.lineTo(x, H - H * (0.06 + 0.12 * bassGlow) * (0.7 + 0.3 * Math.sin(x * 0.01 + t * 3)));
+  ctx.lineTo(W, H); ctx.closePath();
+  ctx.fillStyle = `rgba(62,224,208,${0.15 + 0.35 * bassGlow})`; ctx.fill();
+
+  // particles
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p.type === 'ring') {
+      p.r += dt * Math.max(W, H) * 0.6; p.life -= dt * 1.4;
+      ctx.strokeStyle = `rgba(255,93,143,${Math.max(0, p.life) * 0.6})`; ctx.lineWidth = 6 * p.life + 1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke();
+    } else if (p.type === 'spark') {
+      p.life -= dt * 4;
+      ctx.fillStyle = `rgba(230,240,255,${Math.max(0, p.life)})`;
+      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+    } else {
+      p.y += p.vy * dt; p.life -= dt * 0.6;
+      const r = p.r * (1.6 - p.life * 0.6);
+      const og = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 2);
+      og.addColorStop(0, `hsla(${p.hue},90%,70%,${Math.max(0, p.life)})`);
+      og.addColorStop(1, `hsla(${p.hue},90%,50%,0)`);
+      ctx.fillStyle = og; ctx.beginPath(); ctx.arc(p.x, p.y, r * 2, 0, Math.PI * 2); ctx.fill();
+    }
+    if (p.life <= 0) parts.splice(i, 1);
+  }
+  if (parts.length > 400) parts.splice(0, parts.length - 400);
+  ctx.globalCompositeOperation = 'source-over';
+
+  // the code, big
+  const lines = displayLines();
+  const maxChars = Math.max(...lines.map(l => l.text.length));
+  const fs = Math.min(H * 0.06, (W * 0.9) / (maxChars * 0.6));
+  const lh = fs * 1.45, x0 = W * 0.04, y0 = H * 0.07;
+  ctx.font = `600 ${fs}px ${MONO}`;
+  const cw = ctx.measureText('M').width;
+  ctx.fillStyle = 'rgba(5,4,18,0.55)';
+  ctx.fillRect(x0 - fs * 0.6, y0 - fs * 0.5, maxChars * cw + fs * 1.2, lines.length * lh + fs * 0.4);
+  ctx.textBaseline = 'top';
+  lines.forEach((ln, i) => {
+    const y = y0 + i * lh;
+    const glow = ln.key ? (lineGlow[ln.key] || 0) : 0;
+    const flash = ln.key && lineFlash[ln.key];
+    const col = ln.key ? LAYER_COLOR[ln.key] : '#8f8fb8';
+    if (flash) {
+      ctx.fillStyle = `rgba(255,209,102,${0.28 * flash.t})`;
+      ctx.fillRect(x0 - fs * 0.4, y - fs * 0.15, ln.text.length * cw + fs * 0.6, lh);
+    }
+    if (ln.key) {
+      ctx.fillStyle = col; ctx.globalAlpha = 0.35 + 0.65 * glow;
+      ctx.fillRect(x0 - fs * 0.5, y, fs * 0.18, fs * 1.1);
+      ctx.globalAlpha = 1;
+    }
+    let x = x0;
+    ctx.shadowColor = col; ctx.shadowBlur = glow * fs * 0.8;
+    for (const tk of tokens(ln.text)) {
+      ctx.fillStyle = tk.kind === 'str' ? col : tk.kind === 'num' ? '#ffd166' : tk.kind === 'fn' ? '#dcdcf5' : '#7c7ca8';
+      if (tk.kind === 'str' && glow > 0.05) ctx.fillStyle = mix(col, glow);
+      ctx.fillText(tk.t, x, y);
+      x += tk.t.length * cw;
+    }
+    ctx.shadowBlur = 0;
+    if (flash) {
+      ctx.font = `600 ${fs * 0.5}px system-ui, sans-serif`;
+      const tw = ctx.measureText(flash.tag).width, a = Math.min(1, flash.t * 2);
+      let tx = x + fs * 0.6;
+      if (tx + tw > W * 0.97) {
+        tx = W * 0.97 - tw;
+        ctx.fillStyle = `rgba(40,30,10,${0.85 * a})`;
+        ctx.fillRect(tx - fs * 0.3, y + fs * 0.1, tw + fs * 0.6, fs * 0.8);
+      }
+      ctx.fillStyle = `rgba(255,230,170,${a})`;
+      ctx.fillText(flash.tag, tx, y + fs * 0.25);
+      ctx.font = `600 ${fs}px ${MONO}`;
+    }
+  });
+
+  // emoji pops flying into their line
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const p = pops[i]; p.t += dt;
+    const li = Math.max(0, lines.findIndex(l => l.key === p.key));
+    const ty = y0 + li * lh + fs * 0.5, tx = x0 + (lines[li]?.text.length || 10) * cw * 0.5;
+    const k = Math.min(1, p.t / 0.6), e = 1 - Math.pow(1 - k, 3);
+    const sx = W * 0.75, sy = H * 0.85;
+    ctx.globalAlpha = p.t < 1 ? 1 : Math.max(0, 1.6 - p.t);
+    ctx.font = `${fs * (2.4 - e * 0.9)}px system-ui, sans-serif`;
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.fillText(p.emoji, sx + (tx - sx) * e, sy + (ty - sy) * e - Math.sin(e * Math.PI) * H * 0.15);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.globalAlpha = 1;
+    if (p.t > 1.6) pops.splice(i, 1);
+  }
+  if (pops.length > 12) pops.splice(0, pops.length - 12);
+
+  // status line
+  ctx.font = `500 ${fs * 0.42}px system-ui, sans-serif`;
+  ctx.fillStyle = 'rgba(200,200,240,0.6)';
+  ctx.fillText(strudel ? (playing ? '▶ live · strudel' : '… warming up') : '♪ visuals only (strudel offline)', x0 - fs * 0.5, y0 + lines.length * lh + fs * 0.4);
+});
+
+function mix(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = s => Math.round(((n >> s) & 255) + (255 - ((n >> s) & 255)) * k * 0.7);
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+}
+
+vn.ready();
+</script>
+</body>
+</html>

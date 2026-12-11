@@ -125,6 +125,10 @@ function notePresses(id, prev, next) {
   presses.set(id, set);
 }
 
+// vn.muse: replies from the server's muse, by request id
+const museWaiting = new Map();
+let museSeq = 0;
+
 function post(msg) {
   if (inEngine) window.parent.postMessage({ vn: 1, playId, ...msg }, '*');
 }
@@ -178,6 +182,7 @@ window.addEventListener('message', ev => {
       break;
     }
     case 'react': fire('react', m.e, m.name, players.get(m.p) ?? null); break;
+    case 'muse': { const r = museWaiting.get(m.id); if (r) { museWaiting.delete(m.id); r(m.code ? { code: m.code } : { error: m.error ?? 'no answer' }); } break; }
   }
 });
 
@@ -421,6 +426,17 @@ const vn = {
   onReact(fn) { handlers.react.push(fn); },
 
   /** Send a one-off message to a player's phone ('*' = every joined player). Built-in pads show d.text. Max 200 KB. */
+  // Ask the party's muse (Claude) to write or rewrite a Strudel song: resolves { code } or { error }.
+  // Only on servers started with --forge; elsewhere it resolves { error } at once or after 70 s.
+  muse({ request, current = '', by = '' } = {}) {
+    const id = ++museSeq;
+    return new Promise(resolve => {
+      museWaiting.set(id, resolve);
+      if (!inEngine) { museWaiting.delete(id); return resolve({ error: 'not on the projector' }); }
+      post({ t: 'muse', id, request, current, by, kind: 'strudel' });
+      setTimeout(() => { if (museWaiting.delete(id)) resolve({ error: 'no answer' }); }, 70_000);
+    });
+  },
   toPhone(playerId, d) { post({ t: 'toPhone', p: playerId, d: checkSize(d, 'vn.toPhone') }); },
   /**
    * Set what a player's controller should show now ('*' = everyone's shared state).

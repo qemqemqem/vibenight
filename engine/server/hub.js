@@ -22,8 +22,9 @@ export const RATINGS = { '😍': 'fire', '👍': 'up', '👎': 'down' };
 const REACTS_PER_SECOND = 4;
 
 export class Hub {
-  constructor({ director, forge = null, config, publicInfo }) {
+  constructor({ director, forge = null, muse = null, config, publicInfo }) {
     this.director = director;
+    this.muse = muse;
     this.forge = forge;
     forge?.on(() => this.broadcast({ t: 'forge', forge: forge.publicView() }));
     this.config = config;
@@ -238,6 +239,13 @@ export class Hub {
     if (d.play?.playId !== playId) return;
     switch (m.ev) {
       case 'ready': d.pieceReady(playId); break;
+      case 'muse': {
+        // a piece asks Claude for a song (see muse.js); the answer goes to every projector
+        const reply = r => this.toHosts({ t: 'muse', playId, id: m.id, ...r });
+        if (!this.muse) { reply({ error: 'no muse on this server' }); break; }
+        this.muse.compose({ request: m.request, current: m.current, by: m.by, kind: m.kind }).then(reply);
+        break;
+      }
       case 'busy': d.pieceBusy(playId); break;
       case 'end': d.pieceEnded(playId, m.result); break;
       case 'error': d.pieceError(playId, { message: m.message, fatal: !!m.fatal }); break;

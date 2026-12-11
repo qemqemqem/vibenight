@@ -16,6 +16,7 @@ import QRCode from 'qrcode';
 import { Director } from './director.js';
 import { Hub } from './hub.js';
 import { Forge } from './forge.js';
+import { Muse } from './muse.js';
 import { lineageGraph, readLineage } from './lineage.js';
 import { netOf } from './access-guard.js';
 import { Stats } from './stats.js';
@@ -132,7 +133,9 @@ export function createVibeServer(opts = {}) {
   let commit = commitOf();
   // The wish forge (opt-in: config.forge): guests wish, the room votes, a local builder makes the piece.
   const forge = config.forge ? new Forge({ director, root: path.join(ENGINE, '..'), libraryDir: config.libraryDir, dataDir: config.dataDir, ...config.forge }) : null;
-  const hub = new Hub({ director, forge, config, publicInfo: () => ({ ...publicInfo(), build: publicBuild(), commit }) });
+  // the muse (on with the forge, or config.muse): pieces ask Claude to write and rewrite songs
+  const muse = config.forge || config.muse ? new Muse({ ...(config.muse ?? {}) }) : null;
+  const hub = new Hub({ director, forge, muse, config, publicInfo: () => ({ ...publicInfo(), build: publicBuild(), commit }) });
   const watchers = [];
   let reloadTimer = null;
   for (const r of webRoots) {

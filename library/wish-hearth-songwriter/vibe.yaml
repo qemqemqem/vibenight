@@ -1,0 +1,22 @@
+title: Hearth Songwriter
+author: metaversedance
+description: "Wished by M: tell the songwriter what you want to hear (a rainy Tokyo jazz bar at 3am, a campfire singalong) and Claude rewrites the Strudel song on the big screen to match."
+kind: toy
+enabled: true
+
+ends: timer
+seconds: 240
+
+controller: controller.html
+players:
+  min: 0
+  max: 32
+  join: anytime
+
+reactions:
+  hint: Emoji nudge the music too
+  floats: false
+
+intro:
+  style: overlay
+  hint: Tap Play along and ask for a song. The songwriter rewrites the music, line by line, on screen.

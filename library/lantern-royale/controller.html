@@ -42,14 +42,11 @@
     .card:active { background: var(--c); }
     .card:active b, .card:active div { color: #000; }
 
-    #ctl { height: 42%; display: flex; border-top: 1px solid rgba(255,255,255,0.08); }
-    #stick { flex: 1.3; position: relative; display: flex; }
-    #stick .pk-stick { flex: 1; }
-    #side { flex: 1; display: flex; align-items: center; justify-content: center; }
-    #dash { width: min(34vw, 30vh); height: min(34vw, 30vh); border-radius: 50%; border: 4px solid var(--me); font-weight: 900; font-size: 1.3em;
-      background: conic-gradient(color-mix(in srgb, var(--me) 45%, #15112a) var(--p, 100%), #15112a 0); box-shadow: 0 6px 0 #070512; }
-    #dash.down { transform: translateY(4px); box-shadow: 0 2px 0 #070512; }
-    #dash.ready { box-shadow: 0 6px 0 #070512, 0 0 22px var(--me); }
+    #mid { touch-action: none; }
+    #ring, #knob { position: absolute; border-radius: 50%; pointer-events: none; display: none; transform: translate(-50%, -50%); }
+    #ring { width: 130px; height: 130px; border: 2px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.04); }
+    #knob { width: 54px; height: 54px; background: var(--me); opacity: 0.85; box-shadow: 0 0 18px var(--me); }
+    #hint { position: absolute; left: 0; right: 0; bottom: 1.2em; text-align: center; color: #8f86b8; font-size: 0.95em; pointer-events: none; transition: opacity 0.4s; }
   </style>
 </head>
 <body>
@@ -64,25 +61,52 @@
     <div id="warn">⚠ Outside the circle! Get back in</div>
     <div id="onAir">📺 ON SCREEN</div>
     <div id="msg"><b>Lantern Royale</b><span>The match starts after the lobby. Watch the big screen!</span></div>
+    <div id="hint">👆 Drag anywhere to move · your lantern fires on its own</div>
+    <div id="ring"></div><div id="knob"></div>
     <div id="cards"></div>
   </div>
-  <div id="ctl">
-    <div id="stick"></div>
-    <div id="side"><button id="dash" class="ready">DASH</button></div>
-  </div>
   <script type="module">
-    // Stick moves (your sparks aim themselves); DASH is pad a / buttons[0].
-    // Level-up cards send { pick, seq }. Keyboard: arrows/WASD, Z/Space dash, 2/3/4 pick a card.
+    // Touch anywhere and drag to move, like Vampire Survivors: the direction and strength come from how far
+    // the finger has moved from where it went down (a floating stick, as in GameFeed). Your lantern aims itself.
+    // Level-up cards send { pick, seq }. Keyboard: arrows/WASD move, 2/3/4 pick a card.
     import vnc from '/sdk/controller.js';
-    import { padState, joystick, hold, keyboard, playerColor } from '/sdk/padkit.js';
+    import { padState, keyboard, playerColor } from '/sdk/padkit.js';
 
     playerColor();
-    joystick(document.getElementById('stick'), { radius: 60 });
     keyboard();
-    padState.buttons = [false, false, false, false];
-    hold(document.getElementById('dash'), v => { padState.a = v; padState.buttons[0] = v; });
 
     const $ = id => document.getElementById(id);
+    const RANGE = 60; // px of drag for full speed
+    let touchId = null, ox = 0, oy = 0;
+    const mid = $('mid'), ring = $('ring'), knob = $('knob');
+    const place = (el, x, y) => { el.style.left = `${x}px`; el.style.top = `${y}px`; el.style.display = 'block'; };
+    mid.addEventListener('pointerdown', e => {
+      if (touchId !== null || e.target.closest('.card')) return;
+      touchId = e.pointerId; mid.setPointerCapture?.(e.pointerId);
+      const r = mid.getBoundingClientRect();
+      ox = e.clientX - r.left; oy = e.clientY - r.top;
+      place(ring, ox, oy); place(knob, ox, oy);
+      $('hint').style.opacity = 0;
+    });
+    mid.addEventListener('pointermove', e => {
+      if (e.pointerId !== touchId) return;
+      const r = mid.getBoundingClientRect();
+      let dx = e.clientX - r.left - ox, dy = e.clientY - r.top - oy;
+      const d = Math.hypot(dx, dy);
+      if (d > RANGE) { ox += dx * (1 - RANGE / d); oy += dy * (1 - RANGE / d); dx *= RANGE / d; dy *= RANGE / d; place(ring, ox, oy); } // the stick follows a long drag
+      place(knob, ox + dx, oy + dy);
+      const m = Math.hypot(dx, dy) / RANGE;
+      padState.x = m < 0.1 ? 0 : dx / RANGE; padState.y = m < 0.1 ? 0 : dy / RANGE;
+      vnc.pad(padState);
+    });
+    const release = e => {
+      if (e.pointerId !== touchId) return;
+      touchId = null; ring.style.display = knob.style.display = 'none';
+      padState.x = padState.y = 0; vnc.pad(padState);
+    };
+    mid.addEventListener('pointerup', release);
+    mid.addEventListener('pointercancel', release);
+
     let me = '#fff', state = null, shownSeq = -1, hiddenSeq = -1;
     vnc.onPlayer(p => { me = p.color; });
 
@@ -129,8 +153,6 @@
         $('hpFill').style.background = f > 0.5 ? '#7dff8a' : f > 0.25 ? '#ffd23f' : '#ff4f5e';
         $('hpTxt').textContent = `${s.hp} / ${s.max}`;
         $('xpFill').style.width = `${s.xp * 100}%`;
-        $('dash').style.setProperty('--p', `${s.dash * 100}%`);
-        $('dash').classList.toggle('ready', s.dash >= 1);
         msg(null);
       } else if (s.m === 'dead') {
         $('stats').textContent = `🏮 ${s.alive} left`;

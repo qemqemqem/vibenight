@@ -19,8 +19,7 @@ const PVP = 0.5;          // sparks, blades, pulses and the rest hurt rival lant
 const VIEW = 1000;        // world units across the screen at normal zoom
 const CPU_FILL = 4;       // CPU lanterns fill the field up to this many
 const CPU_NAMES = ['Wick', 'Ember', 'Cinder', 'Gloam', 'Flicker', 'Tallow'];
-const BOLT_CD = 1.4, BOLT_SPEED = 520; // the ember bolt: seeks the nearest rival lantern, passes through bugs
-const DASH_CD = 2.8, DASH_T = 0.18, DASH_MUL = 3.4;
+const BOLT_CD = 1.4, BOLT_SPEED = 520; // the ember bolt: seeks the nearest rival lantern, passes through bugs; outrun it
 const SPARK_SPEED = 440, BLADE_R = 50, LR = 15;
 const AUTO_PICK = 12;     // seconds before a human's level-up picks itself
 const MAX_BUGS = 320, MAX_MOTES = 420, MAX_PARTS = 1400, PROP_CELL = 230;
@@ -80,11 +79,11 @@ function newMatch(humans) {
 function makeLantern({ id, name, color }, cpu) {
   const L = {
     id, name, color, cpu, x: 0, y: 0, mx: 0, my: 0, fx: 1, fy: 0, walk: 0,
-    hp: 120, max: 120, spd: 150, dmg: 10, interval: 0.55, multi: 1, pierce: 0, magnet: 75, range: 320, regen: 0, dashMul: 1,
-    sparkSize: 1, crit: 0, twin: 0, blades: 0, pulse: 0, chain: 0, trail: 0, fam: [], comet: 0, nova: 0,
+    hp: 120, max: 120, spd: 150, dmg: 10, interval: 0.55, multi: 1, pierce: 0, magnet: 75, range: 320, regen: 0,
+    sparkSize: 1, crit: 0, twin: 0, blades: 0, pulse: 0, chain: 0, trail: 0, fam: [], comet: 0,
     vamp: 0, ward: 0, wardUp: false, wardT: 0, thorns: 0, frost: 0, xpMul: 1, phoenix: false, phoenixUsed: false,
     fireT: rnd(0.5), boltT: 1 + rnd(), pulseT: 2, chainT: 1.5, trailT: 0, cometT: 2, bladeA: rnd(TAU),
-    inv: 1.5, dashT: 0, dashCd: 0, dashX: 0, dashY: 0, slow: 0, ghostT: 0, ghosts: [], emberT: 0,
+    inv: 1.5, slow: 0, emberT: 0,
     lv: 1, xp: 0, need: 5, ups: {}, choices: [], pending: 0, pickT: 0, seq: 0,
     alive: true, left: false, kills: 0, place: 0, diedAt: 0, killer: null, lastHit: null, lastHitT: -99,
     flash: 0, action: 0, spotAt: -99, bob: rnd(TAU), hitBy: new Map(), ai: { t: 0, wx: rnd(-1, 1), wy: rnd(-1, 1), dir: rnd() < 0.5 ? -1 : 1, wt: 0 },
@@ -493,17 +492,6 @@ function checkEnd() {
   [64, 69, 73, 76, 81].forEach((m, i) => setTimeout(() => vn.tone(440 * 2 ** ((m - 69) / 12), 0.4, { type: 'sine', gain: 0.1 }), 200 + i * 110));
 }
 
-function dash(L) {
-  if (L.dashCd > 0 || !L.alive) return;
-  let dx = L.mx, dy = L.my, d = Math.hypot(dx, dy);
-  if (d < 0.2) { dx = L.fx; dy = L.fy; d = 1; }
-  L.dashX = dx / d; L.dashY = dy / d; L.dashT = DASH_T; L.dashCd = DASH_CD * L.dashMul;
-  L.inv = Math.max(L.inv, 0.28);
-  burst(L.x, L.y + LR * 0.8, 10, '#3a3550', 80, 0.6, 7, { kind: 'smoke' });
-  burst(L.x, L.y, 10, L.color, 140, 0.4, 3, { add: true });
-  if (onScreen(L.x, L.y)) vn.tone(300, 0.08, { type: 'triangle', gain: 0.06, slide: 700 });
-}
-
 function readHuman(L) {
   const pad = vn.pad(L.id);
   let x = pad.x || 0, y = pad.y || 0;
@@ -511,7 +499,6 @@ function readHuman(L) {
   if (m < 0.15) { x = 0; y = 0; } else if (m > 1) { x /= m; y /= m; }
   L.mx = x; L.my = y;
   const pr = vn.presses(L.id);
-  if (pr.has('a') || pr.has('0')) dash(L);
   ['1', '2', '3'].forEach((k, i) => { if (pr.has(k) && L.choices[i]) choose(L, L.choices[i].id); });
 }
 
@@ -559,7 +546,6 @@ function think(L, dt, alive) {
   if (crowd) { gx -= ax / crowd * 0.02 * crowd; gy -= ay / crowd * 0.02 * crowd; }
   const g = Math.hypot(gx, gy);
   L.mx = g > 0.1 ? gx / Math.max(1, g) : 0; L.my = g > 0.1 ? gy / Math.max(1, g) : 0;
-  if (L.dashCd <= 0 && ((L.flash > 0 && rnd() < 0.35) || crowd > 4 || (outside(L) && rnd() < 0.5))) dash(L);
 }
 
 const isLantern = o => !o.T;
@@ -634,14 +620,6 @@ function pulse(L) {
   burst(L.x, L.y, 18, '#7fe9d0', R * 2.2, 0.35, 3, { add: true });
 }
 
-function nova(L) {
-  const R = 70 + 15 * L.nova;
-  blast(L, L.x, L.y, R, L.dmg * (1.5 + 0.5 * L.nova), '#ff5d3a');
-  burst(L.x, L.y, 30, ['#ff5d3a', '#ffb347', '#fff6d8'], R * 3, 0.5, 4, { add: true });
-  burst(L.x, L.y, 5, '#2a1410', 60, 0.9, 16, { kind: 'smoke' });
-  if (onScreen(L.x, L.y)) { shake(4); vn.tone(140, 0.25, { type: 'sawtooth', gain: 0.06, slide: 60 }); }
-}
-
 function chain(L, alive) {
   const hit = new Set(), pts = [lanternPos(L, LR * 1.25)];
   let x = L.x, y = L.y;
@@ -695,19 +673,12 @@ function updateFireflies(L, dt, alive) {
 function updateLantern(L, dt, alive) {
   if (!L.alive) return;
   if (L.cpu) think(L, dt, alive); else readHuman(L);
-  L.inv -= dt; L.flash -= dt; L.dashCd -= dt; L.action = Math.max(0, L.action - dt * 0.35);
+  L.inv -= dt; L.flash -= dt; L.action = Math.max(0, L.action - dt * 0.35);
   if (L.regen) L.hp = Math.min(L.max, L.hp + L.regen * dt);
   if (L.mx || L.my) { const m = Math.hypot(L.mx, L.my); L.fx = L.mx / m; L.fy = L.my / m; }
   const slow = 1 - L.slow; L.slow = 0;
   let vx = L.mx * L.spd * slow, vy = L.my * L.spd * slow;
   L.walk += dt * 11 * Math.hypot(L.mx, L.my);
-  if (L.dashT > 0) {
-    L.dashT -= dt; vx = L.dashX * L.spd * DASH_MUL; vy = L.dashY * L.spd * DASH_MUL;
-    if ((L.ghostT -= dt) <= 0) { L.ghostT = 0.03; L.ghosts.push({ x: L.x, y: L.y, life: 0.3 }); }
-    if (L.dashT <= 0 && L.nova) nova(L);
-  }
-  for (const g of L.ghosts) g.life -= dt;
-  L.ghosts = L.ghosts.filter(g => g.life > 0);
   L.x += vx * dt; L.y += vy * dt;
   const d0 = Math.hypot(L.x, L.y), lim = arenaR * 1.2;
   if (d0 > lim) { L.x *= lim / d0; L.y *= lim / d0; }
@@ -762,7 +733,7 @@ function updateSparks(dt, alive) {
     s.x += s.vx * dt; s.y += s.vy * dt;
     if ((s.life -= dt) <= 0) { s.dead = true; burst(s.x, s.y, 2, s.owner.color, 40, 0.2, 2, { add: true }); continue; }
     if (s.bolt) {
-      if (s.tgt.alive) { // gentle homing: dodgeable with a dash
+      if (s.tgt.alive) { // gentle homing: you can outrun or sidestep it
         const a = Math.atan2(s.tgt.y - s.y, s.tgt.x - s.x), c = Math.atan2(s.vy, s.vx);
         let da = a - c; da = Math.atan2(Math.sin(da), Math.cos(da));
         const n = c + clamp(da, -2.4 * dt, 2.4 * dt);
@@ -921,7 +892,6 @@ function phoneFor(p) {
   const rel = (x, y) => [Math.round(x - L.x), Math.round(y - L.y)];
   return {
     m: 'play', hp: Math.ceil(L.hp), max: Math.round(L.max), lv: L.lv, xp: +(L.xp / L.need).toFixed(2), kills: L.kills, alive, total,
-    dash: L.dashCd <= 0 ? 1 : +clamp(1 - L.dashCd / (DASH_CD * L.dashMul), 0, 1).toFixed(2),
     seq: L.seq, pending: L.pending, kit: kit(L), ward: L.wardUp,
     picks: L.choices.map(u => ({ id: u.id, icon: u.icon, kind: u.kind, name: u.name, desc: u.desc, color: u.color, rank: (L.ups[u.id] ?? 0) + 1, max: u.max })),
     zone: [...rel(zone.x, zone.y), Math.round(zone.r)],
@@ -1052,7 +1022,7 @@ function render(t) {
     }
   }
 
-  // lanterns, with dash afterimages
+  // lanterns
   for (const L of lanterns) {
     if (!L.alive) { // a cold, dark lantern where someone fell
       if (!vis(L.x, L.y)) continue;
@@ -1061,11 +1031,7 @@ function render(t) {
       continue;
     }
     if (!vis(L.x, L.y, 80)) continue;
-    for (const g of L.ghosts) {
-      ctx.globalAlpha = g.life / 0.3 * 0.4; ctx.fillStyle = L.color;
-      ctx.beginPath(); ctx.ellipse(g.x, g.y, LR * 0.85, LR * 1.05, 0, 0, TAU); ctx.fill();
-    }
-    ctx.globalAlpha = L.inv > 0 && Math.floor(t * 16) % 2 && L.dashT <= 0 ? 0.5 : 1;
+    ctx.globalAlpha = L.inv > 0 && Math.floor(t * 16) % 2 ? 0.5 : 1;
     if (L.frost) {
       ctx.strokeStyle = 'rgba(191,232,255,0.25)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(L.x, L.y, 90 + 22 * L.frost, 0, TAU); ctx.stroke();

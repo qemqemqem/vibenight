@@ -19,7 +19,7 @@ players:
 
 intro:
   style: overlay
-  hint: Stick moves, your sparks aim themselves · Dash dodges · pick upgrades on your phone · stay inside the circle
+  hint: Drag anywhere on your phone to move · your lantern fires on its own · stay inside the circle
 
 tags: [survivors, battle-royale, pvp, party, game]
 notes: >
@@ -32,7 +32,7 @@ notes: >
   Snuffed players stay out until the next match and watch the big screen.
   Bestiary (data.js): moths, wisps, slimes that split, beetles, lunging hornets, spitters that keep
   their distance, puffballs that explode (hurting bugs and lanterns), brutes, and an elite Shade every
-  38 s that summons moths and drops a chest (heal, glow and a free upgrade). 26 abilities, incl. chain
-  lightning, ember trail, fireflies, starfall, dash nova, frost aura, glass ward, thorns and a once-only
+  38 s that summons moths and drops a chest (heal, glow and a free upgrade). 24 abilities, incl. chain
+  lightning, ember trail, fireflies, starfall, frost aura, glass ward, thorns and a once-only
   phoenix revive. Art is drawn in code and pre-rendered (art.js); a half-resolution light map carves
   each lantern's light out of the dark.

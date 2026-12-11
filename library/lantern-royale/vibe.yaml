@@ -1,0 +1,38 @@
+# vibe.yaml: tells the engine what your piece is and how to cycle it.
+# Full reference: AGENTS.md at the repo root.
+
+title: Lantern Royale
+author: qemqemqem
+description: Everyone carries a lantern that fires sparks on its own, at shadow bugs and at each other. Eat glow, level up on your phone, and stay inside the shrinking circle. Last lantern burning wins.
+kind: game
+editors: anyone
+
+ends: self
+seconds: 300
+
+controller: controller.html
+players:
+  min: 1
+  max: 16
+  join: lobby
+  lobby_seconds: 20
+
+intro:
+  style: overlay
+  hint: Drag anywhere on your phone to move · your lantern fires on its own · stay inside the circle
+
+tags: [survivors, battle-royale, pvp, party, game]
+notes: >
+  Original PvP survivors-like battle royale. Lanterns auto-fire at the nearest target, bug or rival.
+  Bugs drop glow (XP); level-ups offer three upgrades as cards on the phone (auto-picked after 12 s).
+  A Fortnite-style circle shrinks in five stages, so a match lasts about two and a half minutes.
+  The big screen follows one lantern at a time and pans between players, framing the whole fight once
+  three or four are left. CPU lanterns fill the field up to four. Late joiners drop in at a safe spot
+  inside the circle at about three quarters of the average level, with their level-up picks waiting.
+  Snuffed players stay out until the next match and watch the big screen.
+  Bestiary (data.js): moths, wisps, slimes that split, beetles, lunging hornets, spitters that keep
+  their distance, puffballs that explode (hurting bugs and lanterns), brutes, and an elite Shade every
+  38 s that summons moths and drops a chest (heal, glow and a free upgrade). 24 abilities, incl. chain
+  lightning, ember trail, fireflies, starfall, frost aura, glass ward, thorns and a once-only
+  phoenix revive. Art is drawn in code and pre-rendered (art.js); a half-resolution light map carves
+  each lantern's light out of the dark.

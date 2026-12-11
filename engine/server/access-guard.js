@@ -9,7 +9,13 @@
 // With a party code (PARTY_CODE), phones must carry it (the projector's QR code
 // does) unless they're on this machine. The admin key, the projector and the dev
 // view never work through a tunnel.
-export function netOf(req) {
+//
+// The guard is on only with a party code (npm run party:secure sets one). A server
+// that always sits behind a reverse proxy (the public deploy: Caddy + Cloudflare)
+// has no party code, and there every request looks tunneled, so treating them that
+// way would lock the projector and the host controls out.
+export function netOf(req, { partyCode } = {}) {
+  if (!partyCode) return { tunneled: false, loopback: false };
   const h = req.headers;
   const tunneled = !!(h['cf-connecting-ip'] || h['x-forwarded-for'] || h['x-real-ip'] || h['forwarded'] || h['tailscale-user-login']);
   const a = req.socket?.remoteAddress ?? '';

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Lantern Royale controller</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    body { background: radial-gradient(120% 70% at 50% 0%, #1d1838 0%, #090914 65%, #05050b 100%); }
+    #top { position: relative; z-index: 2; padding: 0.5em 0.8em 0.6em; background: linear-gradient(rgba(4,5,12,0.85), rgba(4,5,12,0.55) 75%, rgba(4,5,12,0)); pointer-events: none; }
+    #row1 { display: flex; align-items: baseline; gap: 0.6em; }
+    #lv { font-weight: 900; font-size: 1.5em; color: var(--me); }
+    #stats { flex: 1; text-align: right; font-size: 0.9em; color: #cfc8ee; white-space: nowrap; }
+    .bar { height: 12px; border-radius: 6px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 5px; position: relative; }
+    .bar > div { height: 100%; transition: width 0.15s; }
+    #hpFill { background: #7dff8a; }
+    #xpFill { background: #9dff9a; opacity: 0.7; }
+    #xpBar { height: 6px; }
+    #hpTxt { position: absolute; inset: 0; font-size: 10px; line-height: 12px; text-align: center; font-weight: 800; color: #071; }
+
+    #mid { position: fixed; inset: 0; z-index: 1; }
+    #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    #msg { position: absolute; left: 0.8em; right: 0.8em; bottom: 4em; text-align: center; padding: 0.8em 1em; pointer-events: none; background: rgba(4,5,12,0.72); border-radius: 1em; }
+    #msg b { display: block; font-size: 2em; font-weight: 900; color: #ffd27a; text-shadow: 0 0 20px rgba(255,180,80,0.5); }
+    #msg span { display: block; margin-top: 0.4em; color: #cfc8ee; }
+    #warn { position: absolute; top: 7.5em; left: 0; right: 0; text-align: center; font-weight: 900; color: #ff7ad9; display: none; }
+    #warn.on { display: block; animation: blink 0.6s infinite alternate; }
+    #onAir { position: absolute; top: 7.5em; right: 0.6em; font-size: 0.8em; font-weight: 800; color: #fff; background: #d0344f; border-radius: 0.4em; padding: 0.15em 0.5em; display: none; }
+    #onAir.on { display: block; }
+    @keyframes blink { to { opacity: 0.4; } }
+
+    #cards { position: absolute; inset: 0.5em; display: none; flex-direction: column; gap: 0.5em; justify-content: center; }
+    #cards.on { display: flex; }
+    #cards h3 { margin: 0; text-align: center; font-size: 1em; color: #ffe9a8; text-shadow: 0 2px 6px #000; }
+    .card { border: 3px solid var(--c); border-radius: 0.8em; background: rgba(14,12,30,0.94); padding: 0.55em 0.8em; text-align: left; touch-action: manipulation; }
+    .card b { color: var(--c); font-size: 1.1em; }
+    .card .ic { font-size: 1.3em; margin-right: 0.3em; }
+    .card .tag { font-size: 0.65em; font-weight: 900; letter-spacing: 0.08em; border-radius: 0.4em; padding: 0.1em 0.4em; margin-left: 0.4em; vertical-align: middle; background: var(--c); color: #000; }
+    #kit { font-size: 0.95em; margin-top: 4px; min-height: 1.2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card i { float: right; font-style: normal; font-size: 0.8em; color: #aaa; }
+    .card div { font-size: 0.9em; color: #ddd; margin-top: 0.15em; }
+    .card:active { background: var(--c); }
+    .card:active b, .card:active div { color: #000; }
+
+    #mid { touch-action: none; }
+    #ring, #knob { position: absolute; border-radius: 50%; pointer-events: none; display: none; transform: translate(-50%, -50%); }
+    #ring { width: 130px; height: 130px; border: 2px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.04); }
+    #knob { width: 54px; height: 54px; background: var(--me); opacity: 0.85; box-shadow: 0 0 18px var(--me); }
+    #hint { position: absolute; left: 0; right: 0; bottom: 1.2em; text-align: center; color: #8f86b8; font-size: 0.95em; pointer-events: none; transition: opacity 0.4s; }
+  </style>
+</head>
+<body>
+  <div id="top">
+    <div id="row1"><div id="lv">Lv 1</div><div id="stats">Waiting for the match…</div></div>
+    <div class="bar"><div id="hpFill" style="width:100%"></div><div id="hpTxt"></div></div>
+    <div class="bar" id="xpBar"><div id="xpFill" style="width:0%"></div></div>
+    <div id="kit"></div>
+  </div>
+  <div id="mid">
+    <canvas id="view"></canvas>
+    <div id="warn">⚠ Outside the circle! Get back in</div>
+    <div id="onAir">📺 ON SCREEN</div>
+    <div id="msg"><b>Lantern Royale</b><span>The match starts after the lobby. Watch the big screen!</span></div>
+    <div id="hint">👆 Drag anywhere to move · your lantern fires on its own</div>
+    <div id="ring"></div><div id="knob"></div>
+    <div id="cards"></div>
+  </div>
+  <script type="module">
+    // Touch anywhere and drag to move, like Vampire Survivors: the direction and strength come from how far
+    // the finger has moved from where it went down (a floating stick, as in GameFeed). Your lantern aims itself.
+    // Level-up cards send { pick, seq }. Keyboard: arrows/WASD move, 2/3/4 pick a card.
+    import vnc from '/sdk/controller.js';
+    import { padState, keyboard, playerColor } from '/sdk/padkit.js';
+    import { startView } from './phone.js';
+
+    playerColor();
+    keyboard();
+    const view = startView(document.getElementById('view'), padState); // your own survivors-style view of the game
+    vnc.onMessage(d => { if (d && d.f) view.onFrame(d); });
+
+    const $ = id => document.getElementById(id);
+    const RANGE = 60; // px of drag for full speed
+    let touchId = null, ox = 0, oy = 0;
+    const mid = $('mid'), ring = $('ring'), knob = $('knob');
+    const place = (el, x, y) => { el.style.left = `${x}px`; el.style.top = `${y}px`; el.style.display = 'block'; };
+    mid.addEventListener('pointerdown', e => {
+      if (touchId !== null || e.target.closest('.card')) return;
+      touchId = e.pointerId; mid.setPointerCapture?.(e.pointerId);
+      const r = mid.getBoundingClientRect();
+      ox = e.clientX - r.left; oy = e.clientY - r.top;
+      place(ring, ox, oy); place(knob, ox, oy);
+      $('hint').style.opacity = 0;
+    });
+    mid.addEventListener('pointermove', e => {
+      if (e.pointerId !== touchId) return;
+      const r = mid.getBoundingClientRect();
+      let dx = e.clientX - r.left - ox, dy = e.clientY - r.top - oy;
+      const d = Math.hypot(dx, dy);
+      if (d > RANGE) { ox += dx * (1 - RANGE / d); oy += dy * (1 - RANGE / d); dx *= RANGE / d; dy *= RANGE / d; place(ring, ox, oy); } // the stick follows a long drag
+      place(knob, ox + dx, oy + dy);
+      const m = Math.hypot(dx, dy) / RANGE;
+      padState.x = m < 0.1 ? 0 : dx / RANGE; padState.y = m < 0.1 ? 0 : dy / RANGE;
+      vnc.pad(padState);
+    });
+    const release = e => {
+      if (e.pointerId !== touchId) return;
+      touchId = null; ring.style.display = knob.style.display = 'none';
+      padState.x = padState.y = 0; vnc.pad(padState);
+    };
+    mid.addEventListener('pointerup', release);
+    mid.addEventListener('pointercancel', release);
+
+    let me = '#fff', state = null, shownSeq = -1, hiddenSeq = -1;
+    vnc.onPlayer(p => { me = p.color; });
+
+    function msg(title, text) {
+      $('msg').style.display = title ? 'block' : 'none';
+      if (!title) return;
+      $('msg').innerHTML = '<b></b><span></span>';
+      $('msg').querySelector('b').textContent = title;
+      $('msg').querySelector('span').textContent = text;
+    }
+
+    function cards(s) {
+      const el = $('cards');
+      const show = s.m === 'play' && s.picks?.length && s.seq !== hiddenSeq;
+      el.classList.toggle('on', !!show);
+      if (!show || shownSeq === s.seq) return;
+      shownSeq = s.seq;
+      el.innerHTML = `<h3>⬆ Level up! Pick one${s.pending > 1 ? ` (${s.pending} waiting)` : ''}</h3>`;
+      for (const u of s.picks) {
+        const b = document.createElement('button');
+        b.className = 'card'; b.style.setProperty('--c', u.color);
+        b.innerHTML = '<i></i><span class="ic"></span><b></b><div></div>';
+        b.querySelector('i').textContent = u.max > 1 && u.max < 99 ? `rank ${u.rank}/${u.max}` : u.rank > 1 ? `rank ${u.rank}` : '';
+        b.querySelector('.ic').textContent = u.icon ?? '';
+        b.querySelector('b').textContent = u.name;
+        if (u.kind === 'weapon' && u.rank === 1 || u.kind === 'rare') { const tg = document.createElement('span'); tg.className = 'tag'; tg.textContent = u.kind === 'rare' ? 'RARE' : 'NEW WEAPON'; b.querySelector('b').after(tg); }
+        b.querySelector('div').textContent = u.desc;
+        b.addEventListener('click', () => { vnc.send({ pick: u.id, seq: s.seq }); vnc.vibrate(25); hiddenSeq = s.seq; el.classList.remove('on'); });
+        el.append(b);
+      }
+    }
+
+    vnc.onState(s => {
+      if (!s || typeof s !== 'object') return;
+      state = s;
+      const play = s.m === 'play';
+      $('warn').classList.toggle('on', play && !!s.out);
+      $('onAir').classList.toggle('on', play && !!s.spot);
+      if (play) {
+        $('lv').textContent = `Lv ${s.lv}`;
+        $('stats').textContent = `${s.kills} KO · 🏮 ${s.alive} left${s.closing ? ' · circle closing!' : s.inT ? ` · circle in ${s.inT}s` : ''}`;
+        const f = Math.max(0, Math.min(1, s.hp / s.max));
+        $('hpFill').style.width = `${f * 100}%`;
+        $('hpFill').style.background = f > 0.5 ? '#7dff8a' : f > 0.25 ? '#ffd23f' : '#ff4f5e';
+        $('hpTxt').textContent = `${s.hp} / ${s.max}`;
+        $('xpFill').style.width = `${s.xp * 100}%`;
+        msg(null);
+      } else if (s.m === 'dead') {
+        $('stats').textContent = `🏮 ${s.alive} left`;
+        $('hpFill').style.width = '0%'; $('hpTxt').textContent = '';
+        msg(`Snuffed! #${s.place}`, `${s.by ? `${s.by} got you. ` : ''}${s.kills} KO. ${s.alive} still burning${s.watch ? ` · watching ${s.watch}` : ''}.`);
+      } else if (s.m === 'over') {
+        msg(s.won ? '🏆 You won!' : `#${s.place} of ${s.total}`, s.won ? `The last lantern burning, with ${s.kills} KO.` : `${s.kills} KO. Next time!`);
+      } else if (s.m === 'wait') {
+        msg('Hang on', 'You will drop in shortly.');
+      } else {
+        msg('Lantern Royale', 'The match starts after the lobby. Drag anywhere to move once it does!');
+      }
+      $('kit').textContent = s.kit ? `${s.kit}${s.ward ? ' · 🛡️ ward up' : ''}` : '';
+      cards(s);
+    });
+
+  </script>
+</body>
+</html>

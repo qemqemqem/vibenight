@@ -205,7 +205,8 @@ window.__vnNote = visCb;
 function execCode() {
   if (song) {
     const { cpsLine, body } = songParts(song);
-    return (cpsLine ? cpsLine + '\n' : '') + `(${body}).onTrigger(__vnNote('mel'), false)`;
+    // the semicolon matters: without it `setcps(.4)\n(body)` reads as one call, setcps(.4)(body)
+    return (cpsLine ? cpsLine.replace(/;?\s*$/, ';') + '\n' : '') + `(${body}).onTrigger(__vnNote('mel'), false)`;
   }
   const body = `stack(${layers().map(l => `(${l.code}).onTrigger(__vnNote('${l.key}'), false)`).join(',\n')})`;
   return (typeof globalThis.setcps === 'function' ? `setcps(${S.cps});\n` : '') + body;

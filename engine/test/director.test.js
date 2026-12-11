@@ -455,6 +455,30 @@ test('a keyed projector leads over watchers; a watcher leads when it is the only
   }
 });
 
+test('a screen someone can see leads over a hidden tab, and the lead moves when that changes', () => {
+  const { d } = setup([piece('a'), piece('b')]);
+  const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });
+  const say = (ws, m) => ws.emit('message', JSON.stringify(m));
+  const connect = (hello, visible) => { const ws = fakeSocket(); hub.onConnection(ws); say(ws, hello); say(ws, { t: 'hostReady', visible }); return ws; };
+  const lead = () => hub.primaryHost()?.ws;
+  try {
+    const hiddenKeyed = connect({ t: 'hello', role: 'host', key: 'k' }, false);
+    assert.equal(lead(), hiddenKeyed, 'a hidden screen still leads when it is the only one');
+    const tv = connect({ t: 'hello', role: 'host' }, true);
+    assert.equal(lead(), tv, 'a visible watcher leads over a hidden keyed tab');
+    const keyedTv = connect({ t: 'hello', role: 'host', key: 'k' });
+    assert.equal(lead(), keyedTv, 'a visible keyed projector (old pages send no flag: visible) leads over a visible watcher');
+    say(keyedTv, { t: 'visible', on: false });
+    assert.equal(lead(), tv, 'when the lead is hidden, the visible screen takes over');
+    say(hiddenKeyed, { t: 'visible', on: true });
+    assert.equal(lead(), hiddenKeyed, 'and a keyed screen coming back into view outranks it');
+    say(keyedTv, { t: 'visible', on: true });
+    assert.equal(lead(), hiddenKeyed, 'an equal rank does not take the lead away');
+  } finally {
+    hub.close();
+  }
+});
+
 test("any started screen's vn.ready() reveals the piece, even when the lead's report is lost", () => {
   const { d } = setup([piece('a'), piece('b')]);
   const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });

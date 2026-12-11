@@ -97,7 +97,8 @@ export class Hub {
     if (!c.role) return;
 
     if (c.role === 'host') {
-      if (m.t === 'hostReady') { c.hostReady = true; this.updateHosts(); return; }
+      if (m.t === 'hostReady') { c.hostReady = true; c.visible = m.visible !== false; this.updateHosts(); return; }
+      if (m.t === 'visible') { c.visible = m.on !== false; this.updateHosts(); return; }
       if (m.t === 'piece' && c === this.primaryHost()) return this.fromPiece(m);
       // vn.ready() from any started screen reveals the piece: if the lead's one report is
       // lost (a reconnect, a lead that changed or froze), the piece would sit hidden for
@@ -250,19 +251,20 @@ export class Hub {
   }
 
   // Every projector shows the piece; the lead is the one whose piece talks to phones
-  // and reports results and errors. The first started keyed projector leads (then the
-  // next oldest keyed one); a keyless watcher leads only while no keyed projector is up.
+  // and reports results and errors, and whose watchdog skips a piece that hangs.
+  // A screen someone can see leads over a hidden tab (a hidden or frozen tab's piece
+  // may not run, and its watchdog is off); then a keyed projector over a keyless
+  // watcher; then the oldest. The lead keeps the lead while nobody outranks it.
   primaryHost() {
-    const p = this.primary;
-    const live = p && this.clients.has(p) && p.hostReady;
-    if (live && p.admin) return p;
-    let firstReady = null;
+    const rank = c => (c.visible !== false ? 2 : 0) + (c.admin ? 1 : 0);
+    let best = null;
     for (const c of this.clients) {
       if (c.role !== 'host' || !c.hostReady) continue;
-      if (c.admin) return (this.primary = c);
-      firstReady ??= c;
+      if (!best || rank(c) > rank(best)) best = c;
     }
-    this.primary = live ? p : firstReady;
+    const p = this.primary;
+    const live = p && this.clients.has(p) && p.hostReady;
+    this.primary = live && best && rank(p) >= rank(best) ? p : best;
     return this.primary;
   }
 

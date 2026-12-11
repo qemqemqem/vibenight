@@ -70,7 +70,7 @@ function onMessage(m) {
       piecesOrigin = m.piecesOrigin || `${location.protocol}//${location.hostname}:${m.piecesPort}`;
       $('#qr img').src = `/qr.svg?u=${encodeURIComponent(joinUrl)}`;
       $('#qr .url').textContent = joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
-      if (started) net.send({ t: 'hostReady' });
+      if (started) net.send({ t: 'hostReady', visible: isVisible() });
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       commit = m.commit ?? null;
       repoUrl = m.repoUrl ?? null;
@@ -215,6 +215,7 @@ window.addEventListener('message', ev => {
       net.send({ t: 'piece', ev: 'ready', playId: frame.playId });
       break;
     case 'end':
+      frame.ended = { result: m.result, at: Date.now() };
       net.send({ t: 'piece', ev: 'end', playId: frame.playId, result: m.result });
       break;
     case 'error':
@@ -239,13 +240,23 @@ window.addEventListener('message', ev => {
 const READY_TIMEOUT = 45_000;   // heavy runtimes (Pyodide, engine exports) take a while
 const HB_TIMEOUT = 8_000;
 setInterval(() => {
+  // Our piece is ready but the server doesn't know (the report was lost in a reconnect): say it again.
+  if (frame?.ready && state?.play?.playId === frame.playId && !state.play.ready) net.send({ t: 'piece', ev: 'ready', playId: frame.playId });
+  // Likewise vn.end(): if the server is still playing this piece a second after it ended, say it again.
+  if (frame?.ended && primary && state?.play?.playId === frame.playId && ['lobby', 'playing'].includes(state.phase)) {
+    if (Date.now() - frame.ended.at >= 1000) net.send({ t: 'piece', ev: 'end', playId: frame.playId, result: frame.ended.result });
+  }
   if (!frame || !primary || document.visibilityState !== 'visible' || state?.paused) return;
   const t = Date.now();
   if (!frame.hello && t - frame.mountedAt > READY_TIMEOUT) fatal('never loaded the vibenight SDK (import /sdk/vibenight.js)');
   else if (frame.hello && !frame.ready && t - frame.mountedAt > READY_TIMEOUT) fatal('never called vn.ready()');
   else if (frame.hello && t - frame.lastHb > HB_TIMEOUT) fatal(`stopped responding for ${HB_TIMEOUT / 1000}s (frozen main thread?)`);
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (frame) frame.lastHb = Date.now(); });
+const isVisible = () => document.visibilityState === 'visible';
+document.addEventListener('visibilitychange', () => {
+  if (frame) frame.lastHb = Date.now();
+  if (started) net.send({ t: 'visible', on: isVisible() });   // a screen someone can see should lead
+});
 
 function fatal(message) {
   if (frame.reported) return;
@@ -847,7 +858,7 @@ function start() {
   started = true;
   $('#gate').remove();
   try { new AudioContext().resume(); } catch { /* audio unlock is best-effort */ }
-  net.send({ t: 'hostReady' });
+  net.send({ t: 'hostReady', visible: isVisible() });
 }
 $('#go').addEventListener('click', start);
 if (autostart) start();

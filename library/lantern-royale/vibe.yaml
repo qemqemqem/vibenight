@@ -30,3 +30,9 @@ notes: >
   three or four are left. CPU lanterns fill the field up to four. Late joiners drop in at a safe spot
   inside the circle at about three quarters of the average level, with their level-up picks waiting.
   Snuffed players stay out until the next match and watch the big screen.
+  Bestiary (data.js): moths, wisps, slimes that split, beetles, lunging hornets, spitters that keep
+  their distance, puffballs that explode (hurting bugs and lanterns), brutes, and an elite Shade every
+  38 s that summons moths and drops a chest (heal, glow and a free upgrade). 26 abilities, incl. chain
+  lightning, ember trail, fireflies, starfall, dash nova, frost aura, glass ward, thorns and a once-only
+  phoenix revive. Art is drawn in code and pre-rendered (art.js); a half-resolution light map carves
+  each lantern's light out of the dark.

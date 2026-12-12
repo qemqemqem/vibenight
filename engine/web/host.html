@@ -52,6 +52,7 @@
     <button id="open-access" class="hidden" title="Edit-access requests on GitHub (A)">🔑 <span class="n"></span></button>
     <button id="toggle-qr" title="Join QR code (Q)">QR</button>
     <button id="toggle-mute" title="Mute this screen (M)">🔊</button>
+    <button id="toggle-hear" title="Listen: pieces react to this laptop's sound or a mic (V)">🎧</button>
     <button id="open-unlock" class="hidden" title="Unlock the host controls with the password">🔓</button>
     <button id="unpin" class="hidden" title="Unpin and go back to rotation (K)">📌 Unpin · back to rotation</button>
     <!-- just under the buttons, on every screen (watch-only too): where to add pieces.
@@ -81,6 +82,8 @@
     <ul id="players-list"></ul>
     <div class="foot">Times are when each phone last did something. <b>Boot</b> takes a phone out of the game and the vote count until its owner taps Rejoin.</div>
   </aside>
+  <!-- 🎧 listen (V): pieces react to this laptop's sound or a mic; admin projectors only (hearing.js) -->
+  <aside id="hear" class="hidden"></aside>
   <section id="hostlib" class="hidden">
     <header>
       <div><div class="label">Library</div><div class="sub">Pick what plays. It stays on screen until you pick another or go back to rotation.</div></div>
@@ -98,7 +101,7 @@
     <div class="gate-inner">
       <div class="logo">vibe<span>hearth</span></div>
       <button id="go">Click to start (turns on sound)</button>
-      <div class="gate-help">Keys: → next · K pin/unpin · X vote skip · D debug · P pause · H hide current · R reload · L library · U players · A edit-access requests · Q QR code · M mute · S settings</div>
+      <div class="gate-help">Keys: → next · K pin/unpin · X vote skip · D debug · P pause · H hide current · R reload · L library · U players · A edit-access requests · Q QR code · M mute · V listen · S settings</div>
     </div>
   </div>
 

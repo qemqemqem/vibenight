@@ -101,7 +101,10 @@ const playSeed = params.has('seed') ? Number(params.get('seed')) : Math.floor(Ma
 if (params.has('seed')) Math.random = mulberry32(playSeed ^ 0x9e3779b9);
 const decisions = mulberry32(playSeed);
 
-const handlers = { start: [], join: [], leave: [], input: [], end: [], message: [], react: [] };
+const handlers = { start: [], join: [], leave: [], input: [], end: [], message: [], react: [], hear: [], beat: [] };
+// What the projector hears (its 🎧 listen: the laptop's sound or a mic), ~30 times a second.
+const SILENT = Object.freeze({ on: false, source: null, level: 0, bass: 0, mid: 0, treble: 0, beat: false, bpm: 0, spectrum: Object.freeze([]) });
+let hearing = SILENT;
 const players = new Map();
 const pads = new Map();
 let phase = 'loading';
@@ -191,6 +194,13 @@ window.addEventListener('message', ev => {
       break;
     }
     case 'react': fire('react', m.e, m.name, players.get(m.p) ?? null); break;
+    case 'hear': {
+      const was = hearing.on;
+      hearing = m.h ? { ...SILENT, ...m.h, on: true } : SILENT;
+      if (hearing.on || was) fire('hear', hearing);
+      if (hearing.beat) fire('beat', hearing);
+      break;
+    }
     case 'muse': { const r = museWaiting.get(m.id); if (r) { museWaiting.delete(m.id); r(m.code ? { code: m.code } : { error: m.error ?? 'no answer' }); } break; }
   }
 });
@@ -433,6 +443,18 @@ const vn = {
    * phone's vote on the piece). More may come: give any emoji you don't know a default.
    */
   onReact(fn) { handlers.react.push(fn); },
+
+  /**
+   * What the projector hears, when its host has 🎧 listening on (the laptop's sound, e.g. Spotify, or a mic):
+   * { on, source: 'system' | 'input' | null, level, bass, mid, treble (0..1, auto-levelled), beat (true on
+   * the update that caught a beat), bpm (a tempo guess, 0 = none yet), spectrum (32 bars 0..1, 40 Hz → 12 kHz) }.
+   * When nobody is listening it's all zeros with on: false, so always look good without it.
+   */
+  get hearing() { return hearing; },
+  /** fn(hearing) about 30 times a second while the projector listens (once more with on: false when it stops). */
+  onHear(fn) { handlers.hear.push(fn); },
+  /** fn(hearing) on each beat the projector hears in the music. */
+  onBeat(fn) { handlers.beat.push(fn); },
 
   /** Send a one-off message to a player's phone ('*' = every joined player). Built-in pads show d.text. Max 200 KB. */
   // Ask the party's muse (Claude) to write or rewrite a Strudel song: resolves { code } or { error }.

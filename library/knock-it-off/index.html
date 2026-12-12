@@ -891,7 +891,7 @@ vn.loop((rawDt) => {
   const want = {
     az: Math.sin(wall * 0.071) * 0.3,
     el: 0.56 + crane * 0.42,
-    d: clamp((R + 5) * 2.5, 28, 36) * (0.82 + crane * 0.18),
+    d: 30 + crane * 6 - clamp(9 - R, 0, 4) * 0.4,          // the whole table stays in frame on a 16:9 screen
     tx: clamp(cx * 0.4, -4, 4), ty: 0, tz: clamp(cz * 0.4, -2.5, 2.5) + 1.2,
   };
   let rate = 0.45; const look = { x: 0, y: 0, z: 0 };

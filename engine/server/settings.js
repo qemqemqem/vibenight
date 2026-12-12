@@ -12,7 +12,6 @@ export const SETTINGS = {
 
   idleRate: { default: 1.75, min: 1, max: 4, step: 0.05, group: 'Pace', label: 'Quiet-room speed (×)', help: 'Clock speed when no phone is interacting.' },
   busyRate: { default: 0.5, min: 0.1, max: 1, step: 0.05, group: 'Pace', label: 'Busy-room speed (×)', help: 'Clock speed with three or more engaged phones.' },
-  phonesSlowdown: { default: 2, min: 1, max: 4, step: 0.25, group: 'Pace', label: 'Slower with phones (÷)', help: 'While any phone is connected, the clock runs this many times slower (on top of the speeds above). 1 = off.' },
   idleEndSeconds: { default: 20, min: 0, max: 120, step: 5, group: 'Pace', label: 'End idle games after (s)', help: 'Self-ending games with players end after this long with no input. 0 = never.' },
   holdWhileActive: { default: false, type: 'bool', group: 'Pace', label: 'Stay while people play', help: "When a piece's time is up, keep it on while anyone is still playing or reacting; move on once the room settles." },
   settleSeconds: { default: 20, min: 5, max: 120, step: 5, group: 'Pace', label: 'Room has settled after (s)', help: 'With "Stay while people play": move on once nobody has played or reacted for this long.' },
@@ -21,7 +20,7 @@ export const SETTINGS = {
   skipFraction: { default: 0.5, min: 0.05, max: 1, step: 0.05, group: 'Votes', label: 'Skip votes needed (share)', help: 'Share of connected phones that must vote skip. 0.5 = half.' },
   skipBoost: { default: 2, min: 0, max: 6, step: 0.25, group: 'Votes', label: 'Skip votes speed up (×)', help: 'Each skip vote speeds the clock: speed × (1 + this × votes / votes needed). 2 = one vote of three makes it 1.7× faster. 0 = votes only skip.' },
   lingerStepSeconds: { default: 15, min: 0, max: 120, step: 5, group: 'Votes', label: 'Linger adds (s per vote)', help: 'Each linger vote adds this much to a timer piece.' },
-  joinBonusSeconds: { default: 30, min: 0, max: 120, step: 5, group: 'Votes', label: 'A newcomer adds (s)', help: 'When a new phone arrives, or someone joins the game, mid-piece: this much more time (once per phone per piece). 0 = off.' },
+  newcomerSeconds: { default: 10, min: 0, max: 120, step: 5, group: 'Votes', label: 'A newcomer adds (s)', help: 'When a new phone arrives, or someone joins the game, mid-piece: this much more time (once per phone per piece). 0 = off.' },
   lingerMax: { default: 1, min: 0, max: 4, step: 0.25, group: 'Votes', label: 'Linger cap (× run length)', help: '1 = lingering can at most double a run.' },
 
   playVibes: { default: true, type: 'bool', group: 'What plays', label: '👀 Vibes', help: 'Just watch: visuals with no phone controls. Vibes only = background mode.' },

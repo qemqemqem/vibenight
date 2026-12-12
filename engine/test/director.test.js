@@ -15,7 +15,7 @@ function piece(slug, extra = {}) {
 function setup(pieces, config = {}) {
   let t = 1_000_000;
   const clock = { now: () => t, advance: s => { t += s * 1000; } };
-  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, idleRate: 1, busyRate: 1, phonesSlowdown: 1, joinBonusSeconds: 0, idleEndSeconds: 0, minSeconds: 1, maxSeconds: 600, ...config } });
+  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, idleRate: 1, busyRate: 1, newcomerSeconds: 0, idleEndSeconds: 0, minSeconds: 1, maxSeconds: 600, ...config } });
   d.setPieces(pieces, { initial: true });
   d.setHostsReady(1);
   // pieces in these tests load instantly: report ready whenever one is loading
@@ -657,18 +657,8 @@ test('pacing: an idle room runs the clock fast, a busy one slow', () => {
   assert.equal(d.paceRate(), 1.75);
 });
 
-test('pacing: with any phone connected the clock runs phonesSlowdown times slower', () => {
-  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b')], { idleRate: 1.75, busyRate: 0.5, phonesSlowdown: 2 });
-  d.tick(); step(0.1);
-  assert.equal(d.paceRate(), 1.75, 'nobody connected: full quiet-room speed');
-  d.phoneConnected('p1');
-  assert.equal(d.paceRate(), 0.88, 'connected but idle: half of 1.75');
-  for (let i = 0; i < 4; i++) d.noteActivity('p1');
-  assert.equal(d.paceRate(), 0.5, 'one engaged phone: half of 1×');
-});
-
-test('a newcomer mid-piece adds joinBonusSeconds, once per phone', () => {
-  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b')], { joinBonusSeconds: 30 });
+test('a newcomer mid-piece adds newcomerSeconds, once per phone', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b')], { newcomerSeconds: 30 });
   d.tick(); step(0.1); step(0.1);
   assert.equal(d.phase, 'playing');
   const before = d.play.total;
@@ -680,9 +670,9 @@ test('a newcomer mid-piece adds joinBonusSeconds, once per phone', () => {
   assert.equal(d.play.total, before + 60);
 });
 
-test('a player joining a game mid-play adds joinBonusSeconds', () => {
+test('a player joining a game mid-play adds newcomerSeconds', () => {
   const g = { ends: 'self', players: { min: 0, max: 4, join: 'anytime' }, controller: 'joystick' };
-  const { d, step } = setup([piece('race', g)], { only: 'race', joinBonusSeconds: 30 });
+  const { d, step } = setup([piece('race', g)], { only: 'race', newcomerSeconds: 30 });
   d.phoneConnected('p1');
   d.tick(); step(0.1); step(0.1);
   assert.equal(d.phase, 'playing');

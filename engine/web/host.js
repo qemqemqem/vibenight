@@ -79,6 +79,7 @@ function onMessage(m) {
       repoUrl = m.repoUrl ?? null;
       syncAccess();
       syncContribute();
+      syncQrRepo();
       resumeHearing();
       pieces = m.pieces ?? [];
       skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
@@ -866,6 +867,17 @@ function syncContribute() {
   const c = $('#contribute');
   c.classList.toggle('hidden', !repoUrl);
   if (repoUrl) Object.assign(c.querySelector('a'), { href: repoUrl, textContent: repoUrl });
+}
+
+// ---- "Add your own games" + the repo under the QR code (inside #qr, so it moves with it) ----
+function syncQrRepo() {
+  const box = $('#qr .add-own');
+  box.classList.toggle('hidden', !repoUrl);
+  if (!repoUrl) return;
+  const short = repoUrl.replace(/^https?:\/\//, '').replace(/\.git$/, '').replace(/\/+$/, '');
+  // a line break may come after any slash, so it wraps as "github.com/owner/" + "repo"
+  box.querySelector('.repo').replaceChildren(...short.split('/').flatMap((s, i, a) =>
+    i < a.length - 1 ? [s + '/', document.createElement('wbr')] : [s]));
 }
 
 // ---- 🔑 edit-access requests: guests ask with a GitHub issue form (the phone links to it) --

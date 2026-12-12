@@ -665,6 +665,8 @@ test('pacing: with any phone connected the clock runs phonesSlowdown times slowe
   assert.equal(d.paceRate(), 0.88, 'connected but idle: half of 1.75');
   for (let i = 0; i < 4; i++) d.noteActivity('p1');
   assert.equal(d.paceRate(), 0.5, 'one engaged phone: half of 1×');
+});
+
 test('a newcomer mid-piece adds joinBonusSeconds, once per phone', () => {
   const { d, step } = setup([piece('a', { seconds: 30 }), piece('b')], { joinBonusSeconds: 30 });
   d.tick(); step(0.1); step(0.1);

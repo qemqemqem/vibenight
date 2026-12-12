@@ -37,7 +37,11 @@ import { Warmth } from './warmth.js';
 
 const MAX_OPEN_PER_PHONE = 2;
 const MAX_OPEN = 40;
-const BUILD_TIMEOUT_MS = 8 * 60_000;
+// How hard the builder works on a wish: Claude Code's --effort (low … max), its turn budget and a time cap.
+// FORGE_EFFORT, FORGE_MAX_TURNS and FORGE_MODEL (unset: Claude Code's default model) override them.
+const BUILD_EFFORT = process.env.FORGE_EFFORT ?? 'xhigh';
+const BUILD_MAX_TURNS = process.env.FORGE_MAX_TURNS ?? '120';
+const BUILD_TIMEOUT_MS = 25 * 60_000;
 
 export class Forge {
   constructor({ director, root, libraryDir, dataDir, author, builder = process.env.FORGE_BUILDER ?? 'claude', parallel = Number(process.env.FORGE_PARALLEL ?? 2), log = console.log }) {
@@ -292,7 +296,9 @@ export class Forge {
         '--permission-mode', 'acceptEdits',
         '--allowedTools', 'Read', 'Write', 'Edit', 'Glob', 'Grep',
         '--disallowedTools', 'Bash', 'WebFetch', 'WebSearch', 'Agent', 'NotebookEdit',
-        '--max-turns', '40',
+        '--max-turns', String(BUILD_MAX_TURNS),
+        '--effort', BUILD_EFFORT,
+        ...(process.env.FORGE_MODEL ? ['--model', process.env.FORGE_MODEL] : []),
       ];
       // The prompt goes in on stdin and no shell is involved, so nothing in a wish is ever parsed as a command.
       const child = spawn(process.env.FORGE_CLAUDE ?? 'claude', args, { cwd: work, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env }, windowsHide: true });
@@ -429,7 +435,9 @@ Rules:
 - Sound: browsers keep audio suspended until someone clicks the projector, and the click lands outside your frame. Create audio up front, start it in vn.onStart, and keep calling resume() about once a second while the AudioContext is suspended. With @strudel/web (import from https://esm.sh/@strudel/web), call initStrudel({ audioContext: new AudioContext() }): plain initStrudel() closes its own context and stays silent.
 - Make it look great on a projector straight away, even with nobody playing, and make reactions or input visibly change something.
 - If music suits the wish, also react to what the room hears (vn.hearing, vn.onBeat in AGENTS.md): it's often off, so it must look just as good without it.
-- Work fast: aim for a polished small piece, not a big one. When done, reply with one line naming the piece.`;
+- Put real effort in: the room is waiting for this, so make it delightful, not a quick sketch. Fulfil the wish generously and with imagination: a striking look, satisfying motion and sound, and something that rewards playing or reacting. Lean towards one rich, polished idea over several thin ones.
+- You can't run the page, so check your work by reading it: walk through index.html (and any controller page) line by line for errors, undefined names and missing vn.ready(), and check vibe.yaml field by field against AGENTS.md. Fix anything you find before you finish.
+- When done, reply with one line naming the piece.`;
 }
 
 function fixPrompt(w, problems) {

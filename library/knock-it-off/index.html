@@ -1,0 +1,943 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Knock It Off</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #07000f; }
+    canvas { display: block; }
+    #hud { position: fixed; inset: 0; pointer-events: none; font-family: system-ui, sans-serif; color: #fff; }
+    #board { position: absolute; left: 1.6vw; top: 1.6vw; font-size: 1.5vw; font-weight: 800; line-height: 1.35;
+             text-shadow: 0 0 .5em #000, 0 0 .2em #000; }
+    #board .row { display: flex; align-items: center; gap: .5em; white-space: nowrap; }
+    #board .dot { width: .8em; height: .8em; border-radius: 50%; box-shadow: 0 0 .6em currentColor; background: currentColor; }
+    #board .sc { min-width: 2em; text-align: right; font-variant-numeric: tabular-nums; }
+    #board .drag { opacity: .6; font-weight: 600; font-size: .75em; }
+    #board .npc { opacity: .45; }
+    #clock { position: absolute; top: 1.2vw; left: 50%; transform: translateX(-50%); font-size: 2.6vw; font-weight: 900;
+             letter-spacing: .08em; color: #6ff; text-shadow: 0 0 .5em #0ff, 0 0 1.2em #f0f; font-variant-numeric: tabular-nums; }
+    #banner { position: absolute; top: 5.2vw; left: 50%; transform: translateX(-50%) scale(.6); opacity: 0; white-space: nowrap;
+              font-size: 4.6vw; font-weight: 900; font-style: italic; letter-spacing: .04em; color: #fff;
+              text-shadow: 0 0 .3em #f0f, 0 0 .8em #f0f, .06em .06em 0 #0ff; transition: opacity .25s, transform .25s; }
+    #banner.on { opacity: 1; transform: translateX(-50%) scale(1); }
+    .pop { position: absolute; font-weight: 900; font-size: 2.6vw; transform: translate(-50%, -50%); white-space: nowrap;
+           text-shadow: 0 0 .3em #000, 0 0 .6em currentColor; animation: pop 1.3s ease-out forwards; }
+    .pop.big { font-size: 5vw; }
+    @keyframes pop { 0% { opacity: 0; margin-top: 0; scale: .4; } 15% { opacity: 1; scale: 1.25; } 30% { scale: 1; }
+                     100% { opacity: 0; margin-top: -7vw; } }
+  </style>
+</head>
+<body>
+<div id="hud"><div id="board"></div><div id="clock"></div><div id="banner"></div></div>
+<script type="module">
+import * as THREE from '/vendor/three.module.min.js';
+import vn from '/sdk/vibenight.js';
+
+// ---------------------------------------------------------------- constants
+const HX = 15, HZ = 9;                 // table half-size (world x, z)
+const GAME_LEN = 95;                   // seconds of play after the lobby
+const CAT_R = 1.15, CAT_S = 1.25, CAT_V = 12;      // CAT_V: top speed at full tilt
+const FLAGS = [
+  ['#e40303', '#ff8c00', '#ffed00', '#008026', '#24408e', '#732982'],   // rainbow
+  ['#5bcefa', '#f5a9b8', '#ffffff', '#f5a9b8', '#5bcefa'],              // trans
+  ['#d60270', '#d60270', '#9b4f96', '#0038a8', '#0038a8'],              // bi
+  ['#ff218c', '#ffd800', '#21b1ff'],                                    // pan
+  ['#d52d00', '#ff9a56', '#ffffff', '#d362a4', '#a30262'],              // lesbian
+  ['#fcf434', '#ffffff', '#9c59d1', '#2c2c2c'],                         // nonbinary
+  ['#333333', '#a3a3a3', '#ffffff', '#800080'],                         // ace
+  ['#ff75a2', '#ffffff', '#be18d6', '#2c2c2c', '#333ebd'],              // genderfluid
+  ['#3da542', '#a7d379', '#ffffff', '#a9a9a9', '#333333'],              // aro
+  ['#078d70', '#98e8c1', '#ffffff', '#7bade2', '#3d1a78'],              // mlm
+  ['#b57edc', '#ffffff', '#4a8123'],                                    // genderqueer
+  ['#ffd800', '#7902aa', '#ffd800'],                                    // intersex
+];
+const DRAG = ['Purrsephone', 'Tabby Slay', 'Lady Hiss', 'Anita Nap', 'Glitter Whiskers', 'Miss Demeanor',
+  'Felicia Fierce', 'Neon Mittens', 'Queen Toebeans', 'Velvet Hairball', 'Catastrophe Jones', 'Disco Biscuits',
+  'Chrome Tuna', 'Sashay Paws', 'Madam Zoomies', 'Hex Kitten'];
+const WIGS = ['#ff4fd8', '#ffe14f', '#4fffe1', '#b44fff', '#ff7a2f', '#f4f4ff', '#3dff6e', '#ff3355'];
+
+// name, radius, mass, points, weight-by-stage [early, mid, late]
+const KINDS = {
+  mug:     { r: 0.55, m: 0.35, pts: 1,  label: 'MUG', snd: 'glass' },
+  phone:   { r: 0.5,  m: 0.25, pts: 1,  label: 'PHONE', snd: 'plastic' },
+  duck:    { r: 0.6,  m: 0.3,  pts: 2,  label: 'RUBBER DUCK', snd: 'duck' },
+  martini: { r: 0.5,  m: 0.25, pts: 2,  label: 'MARTINI', snd: 'glass' },
+  plant:   { r: 0.7,  m: 0.6,  pts: 2,  label: 'BONSAI', snd: 'wood' },
+  laptop:  { r: 0.9,  m: 0.8,  pts: 2,  label: 'LAPTOP', snd: 'plastic' },
+  lamp:    { r: 0.65, m: 0.7,  pts: 3,  label: 'LAVA LAMP', snd: 'glass' },
+  fishbowl:{ r: 0.8,  m: 0.8,  pts: 3,  label: 'FISHBOWL', snd: 'glass' },
+  trophy:  { r: 0.6,  m: 0.9,  pts: 3,  label: 'CEO TROPHY', snd: 'metal' },
+  disco:   { r: 0.85, m: 0.6,  pts: 4,  label: 'DISCO BALL', snd: 'metal' },
+  roomba:  { r: 1.0,  m: 1.2,  pts: 4,  label: 'ROOMBA', snd: 'plastic' },
+  rack:    { r: 1.15, m: 3.2,  pts: 5,  label: 'SERVER RACK', snd: 'metal' },
+  tuna:    { r: 0.8,  m: 0.5,  pts: 8,  label: 'GOLDEN TUNA', snd: 'gold' },
+  boat:    { r: 2.7,  m: 13,   pts: 20, label: "THE CEO'S SUSHI BOAT", snd: 'wood' },
+};
+const STAGES = [
+  ['mug', 'phone', 'duck', 'martini', 'plant', 'mug'],
+  ['mug', 'duck', 'martini', 'laptop', 'lamp', 'fishbowl', 'trophy', 'disco', 'roomba', 'rack'],
+  ['plant', 'laptop', 'lamp', 'fishbowl', 'trophy', 'disco', 'roomba', 'rack', 'rack', 'duck'],
+];
+
+const rnd = () => vn.random();
+const pick = a => a[Math.floor(rnd() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const $ = id => document.getElementById(id);
+
+// ---------------------------------------------------------------- renderer + scene
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+let pixelRatio = Math.min(1.5, devicePixelRatio || 1);
+renderer.setPixelRatio(pixelRatio);
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x12002a, 0.0075);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 900);
+
+function canvasTex(w, h, draw) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// sky
+scene.background = canvasTex(16, 256, (g, w, h) => {
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, '#050010'); gr.addColorStop(0.45, '#1a0038'); gr.addColorStop(0.8, '#5a0a6e'); gr.addColorStop(1, '#ff2f9a');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+});
+
+scene.add(new THREE.HemisphereLight(0x8fd8ff, 0x40104a, 1.1));
+const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(6, 20, 10); scene.add(key);
+const pinkL = new THREE.PointLight(0xff2fd0, 500, 80); pinkL.position.set(-14, 8, -6); scene.add(pinkL);
+const cyanL = new THREE.PointLight(0x2ff0ff, 500, 80); cyanL.position.set(14, 8, 6); scene.add(cyanL);
+
+// ---- the table (everything on it lives in `table`, so the whole thing can sway)
+const table = new THREE.Group(); scene.add(table);
+const topTex = canvasTex(1024, 614, (g, w, h) => {
+  g.fillStyle = '#0a0418'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(0,255,255,.35)'; g.lineWidth = 2;
+  for (let x = 0; x <= w; x += w / 30) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+  for (let y = 0; y <= h; y += h / 18) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  g.fillStyle = 'rgba(255,47,208,.28)'; g.font = '900 150px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('MEOWCORP', w / 2, h / 2);
+  g.font = '700 34px system-ui'; g.fillStyle = 'rgba(0,255,255,.5)';
+  g.fillText('BOARDROOM 200 · DO NOT KNOCK THINGS OFF THE TABLE', w / 2, h / 2 + 110);
+  // hazard stripes round the edge
+  g.lineWidth = 16; g.strokeStyle = 'rgba(255,225,79,.8)'; g.setLineDash([36, 24]); g.strokeRect(10, 10, w - 20, h - 20);
+});
+const slab = new THREE.Mesh(new THREE.BoxGeometry(HX * 2, 0.6, HZ * 2),
+  new THREE.MeshStandardMaterial({ map: topTex, emissiveMap: topTex, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.5 }));
+slab.position.y = -0.3; table.add(slab);
+const under = new THREE.Mesh(new THREE.BoxGeometry(HX * 2 - 1.5, 1.6, HZ * 2 - 1.5), new THREE.MeshBasicMaterial({ color: 0x0b0418 }));
+under.position.y = -1.4; table.add(under);
+const neon = [];
+for (const [w, d, x, z] of [[HX * 2 + .5, .25, 0, HZ + .12], [HX * 2 + .5, .25, 0, -HZ - .12], [.25, HZ * 2 + .5, HX + .12, 0], [.25, HZ * 2 + .5, -HX - .12, 0]]) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, .3, d), new THREE.MeshBasicMaterial({ color: 0xff2fd0 }));
+  m.position.set(x, -0.15, z); table.add(m); neon.push(m);
+}
+
+// ---- the tower under it, and the city far below
+const winTex = canvasTex(128, 256, (g, w, h) => {
+  g.fillStyle = '#05020c'; g.fillRect(0, 0, w, h);
+  const cols = ['#ffd27a', '#7af0ff', '#ff7ad9', '#b89cff'];
+  let s = 7;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let y = 4; y < h; y += 10) for (let x = 4; x < w; x += 10) if (r() < 0.45) { g.fillStyle = cols[Math.floor(r() * 4)]; g.globalAlpha = 0.4 + r() * 0.6; g.fillRect(x, y, 6, 6); }
+});
+winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping;
+const towerTex = winTex.clone(); towerTex.repeat.set(5, 16); towerTex.needsUpdate = true;
+const tower = new THREE.Mesh(new THREE.BoxGeometry(HX * 2 - 4, 260, HZ * 2 - 4),
+  new THREE.MeshBasicMaterial({ map: towerTex, color: 0x9999bb }));
+tower.position.y = -133.2; scene.add(tower);
+
+const cityMat = new THREE.MeshBasicMaterial({ map: winTex });
+const N_BUILD = 260, N_TALL = 18;
+const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMat, N_BUILD + N_TALL);
+{
+  const m = new THREE.Matrix4(), c = new THREE.Color();
+  let s = 99; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < N_BUILD; i++) {
+    const a = r() * Math.PI * 2, d = 34 + r() * 230;
+    const w = 8 + r() * 16, dp = 8 + r() * 16, h = 40 + r() * 190;
+    const top = -30 - r() * 150 - d * 0.15;
+    m.makeScale(w, h, dp); m.setPosition(Math.cos(a) * d, top - h / 2, Math.sin(a) * d * 0.9 - 20);
+    city.setMatrixAt(i, m);
+    c.setHSL(0.72 + r() * 0.25, 0.7, 0.45 + r() * 0.3); city.setColorAt(i, c);
+  }
+  for (let i = 0; i < N_TALL; i++) {            // taller than us: an arc from the left, round the back, to the right
+    const a = Math.PI * (0.92 + 1.16 * (i + r() * 0.6) / N_TALL), d = 62 + r() * 90;
+    const w = 12 + r() * 14, h = 300, top = -6 + r() * 58;
+    m.makeScale(w, h, w); m.setPosition(Math.cos(a) * d, top - h / 2, Math.sin(a) * d - 8);
+    city.setMatrixAt(N_BUILD + i, m);
+    c.setHSL(0.6 + r() * 0.35, 0.8, 0.5 + r() * 0.25); city.setColorAt(N_BUILD + i, c);
+  }
+}
+scene.add(city);
+const streetTex = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#06010f'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#ff2fd0'; g.lineWidth = 5; g.strokeRect(0, 0, w, h);
+  g.strokeStyle = '#2ff0ff'; g.lineWidth = 2; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+});
+streetTex.wrapS = streetTex.wrapT = THREE.RepeatWrapping; streetTex.repeat.set(40, 40);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshBasicMaterial({ map: streetTex }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -262; scene.add(ground);
+
+// flying traffic
+const N_CARS = 70;
+const cars = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 0.5, 0.9), new THREE.MeshBasicMaterial(), N_CARS);
+const carData = [];
+{
+  const c = new THREE.Color();
+  let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < N_CARS; i++) {
+    carData.push({ lane: (r() - 0.5) * 220, y: -25 - r() * 120, off: r() * 400, sp: (8 + r() * 22) * (r() < 0.5 ? 1 : -1), alongX: r() < 0.6 });
+    c.setHSL(r() < 0.5 ? 0.5 : 0.9, 1, 0.6); cars.setColorAt(i, c);
+  }
+}
+scene.add(cars);
+
+// a gratuitous giant hologram cat watching over the city, with opinions
+function holoFace(mode) {
+  return canvasTex(512, 512, (g, w, h) => {
+    g.lineCap = g.lineJoin = 'round'; g.shadowColor = '#ff2fd0'; g.shadowBlur = 26;
+    g.strokeStyle = '#ff7ae6'; g.lineWidth = 12;
+    g.beginPath();                                   // head + ears
+    g.moveTo(92, 250); g.lineTo(84, 70); g.lineTo(200, 150);
+    g.quadraticCurveTo(256, 132, 312, 150); g.lineTo(428, 70); g.lineTo(420, 250);
+    g.quadraticCurveTo(440, 440, 256, 452); g.quadraticCurveTo(72, 440, 92, 250); g.stroke();
+    g.strokeStyle = '#ffb8f0'; g.lineWidth = 6;      // inner ears
+    g.beginPath(); g.moveTo(112, 190); g.lineTo(108, 110); g.lineTo(168, 152); g.moveTo(400, 190); g.lineTo(404, 110); g.lineTo(344, 152); g.stroke();
+    g.shadowColor = '#2ff0ff'; g.strokeStyle = g.fillStyle = '#7af6ff'; g.lineWidth = 10;
+    const eye = (x, shut) => {
+      if (shut) { g.beginPath(); g.moveTo(x - 38, 270); g.quadraticCurveTo(x, 300, x + 38, 270); g.stroke(); return; }
+      const big = mode === 'shock';
+      g.beginPath(); g.ellipse(x, 268, big ? 46 : 38, big ? 52 : 40, 0, 0, 7); g.stroke();
+      g.beginPath(); g.ellipse(x, 268, big ? 26 : 9, big ? 30 : 30, 0, 0, 7); g.fill();
+    };
+    eye(176, false); eye(336, mode === 'wink');
+    g.shadowColor = '#ff2fd0'; g.fillStyle = g.strokeStyle = '#ff7ae6'; g.lineWidth = 8;
+    g.beginPath(); g.moveTo(240, 330); g.lineTo(272, 330); g.lineTo(256, 348); g.closePath(); g.fill();      // nose
+    g.beginPath();
+    if (mode === 'shock') g.ellipse(256, 392, 22, 28, 0, 0, 7);
+    else { g.moveTo(256, 348); g.quadraticCurveTo(250, 384, 216, 376); g.moveTo(256, 348); g.quadraticCurveTo(262, 384, 296, 376); }
+    g.stroke();
+    g.lineWidth = 5; g.beginPath();                  // whiskers
+    for (const sx of [-1, 1]) for (const dy of [-16, 8, 32]) { g.moveTo(256 + sx * 96, 356 + dy * 0.4); g.lineTo(256 + sx * 210, 344 + dy); }
+    g.stroke();
+    g.shadowBlur = 0; g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.45)';
+    for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3);                                                   // scanlines
+  });
+}
+const holoTex = { idle: holoFace('idle'), wink: holoFace('wink'), shock: holoFace('shock') };
+const holo = new THREE.Sprite(new THREE.SpriteMaterial({ map: holoTex.idle, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+holo.scale.setScalar(44); holo.position.set(0, 6, -44);
+scene.add(holo);
+let holoShock = 0;
+
+// holo billboards
+function billboard(text, color, x, y, z, s, ry) {
+  const t = canvasTex(512, 128, (g, w, h) => {
+    g.font = '900 86px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = color; g.shadowBlur = 24; g.fillStyle = color; g.fillText(text, w / 2, h / 2); g.fillText(text, w / 2, h / 2);
+    g.shadowBlur = 0; g.fillStyle = '#fff'; g.globalAlpha = 0.85; g.fillText(text, w / 2, h / 2);
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(4 * s, s), new THREE.MeshBasicMaterial({ map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  m.position.set(x, y, z); m.rotation.y = ry; m.rotation.x = -0.5; scene.add(m); return m;
+}
+const boards = [
+  billboard('BE GAY · KNOCK THINGS', '#ff2fd0', -44, -30, -34, 9, 0.5),
+  billboard('NYA  NYA  NYA', '#2ff0ff', 46, -38, -30, 9, -0.5),
+  billboard('MEOWCORP ♥ YOU', '#ffe14f', -70, -80, -90, 14, 0.4),
+  billboard('SLAY ALL DAY', '#b44fff', -60, -60, 10, 8, 1.2),
+  billboard('9 LIVES · NO REGRETS', '#3dff6e', 62, -66, 6, 8, -1.2),
+];
+
+function fit() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  const k = Math.max(1, (16 / 9) / camera.aspect);
+  camera.userData.k = k;
+  camera.updateProjectionMatrix();
+}
+fit(); addEventListener('resize', fit);
+// The camera rides a crane: az = swing round the table, el = height angle, d = distance, looking at (tx, ty, tz).
+// Steering is turned by `az` (see the pad read), so "tilt right" is always screen-right.
+const cam = { az: 0, el: 0.95, d: 31, tx: 0, ty: 0, tz: 2, roll: 0, lx: 0, ly: 0, lz: 0 };   // lx/ly/lz: where it glances, without moving
+const lookAt = new THREE.Vector3(0, 0, 2.2);
+let introCam = 0, boatCam = 0, fallCam = 0, fallObj = null;
+function placeCamera(c) {
+  const k = camera.userData.k || 1, ce = Math.cos(c.el), d = c.d * k;
+  camera.position.set(c.tx + Math.sin(c.az) * ce * d, c.ty + Math.sin(c.el) * d, c.tz + Math.cos(c.az) * ce * d);
+  lookAt.set(c.tx + c.lx, c.ty + c.ly, c.tz + c.lz); camera.up.set(0, 1, 0); camera.lookAt(lookAt); camera.rotateZ(c.roll);
+}
+
+// ---------------------------------------------------------------- cats
+const cats = new Map();            // id → cat (players and house cats)
+let npcSeq = 0;
+const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.2, ...extra });
+
+function labelSprite(name, color) {
+  const t = canvasTex(512, 128, (g, w, h) => {
+    g.font = '900 68px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = Math.min(w - 40, g.measureText(name).width + 56), x = (w - tw) / 2;
+    g.fillStyle = 'rgba(8,2,20,.82)'; g.strokeStyle = color; g.lineWidth = 8;
+    g.beginPath(); g.roundRect(x, 14, tw, 92, 46); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(w / 2 - 16, 106); g.lineTo(w / 2, 126); g.lineTo(w / 2 + 16, 106); g.fillStyle = color; g.fill();
+    g.fillStyle = '#fff'; g.fillText(name, w / 2, 62, tw - 40);
+  });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, fog: false }));
+  s.scale.set(6.4, 1.6, 1); s.renderOrder = 10; return s;
+}
+
+const EYES = [0x6fffe0, 0xffe14f, 0x9dff5a, 0x7ab8ff, 0xff9a3f];
+function buildCat(color, wigColor, index = 0) {
+  const g = new THREE.Group();
+  const fur = std(color, { emissive: color, emissiveIntensity: 0.28 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 12), fur); body.scale.set(1, 0.8, 1.25); body.position.y = 0.68;
+  // a big head, tipped back so the face looks up at the room
+  const head = new THREE.Group(); head.position.set(0, 1.5, 0.62); head.rotation.x = -0.62;
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.86, 18, 14), fur); skull.scale.set(1.12, 0.92, 1);
+  head.add(skull);
+  const pinkM = new THREE.MeshBasicMaterial({ color: 0xff8ac4 });
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.85, 3), fur); ear.position.set(sx * 0.6, 0.86, 0.02); ear.rotation.set(0, sx > 0 ? 0.5 : -0.5 + Math.PI, -sx * 0.3);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.52, 3), pinkM); inner.position.set(sx * 0.6, 0.82, 0.14); inner.rotation.copy(ear.rotation);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 10), new THREE.MeshBasicMaterial({ color: EYES[index % EYES.length] })); eye.position.set(sx * 0.38, 0.12, 0.74); eye.scale.set(1, 1.2, 0.45);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshBasicMaterial({ color: 0x08020f })); pupil.position.set(sx * 0.38, 0.12, 0.86); pupil.scale.set(0.55, 1.9, 0.4);
+    head.add(ear, inner, eye, pupil);
+    for (const dy of [-0.06, 0.1]) { const wh = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.03, 0.03), new THREE.MeshBasicMaterial({ color: 0xffffff })); wh.position.set(sx * 0.72, -0.2 + dy, 0.62); wh.rotation.z = sx * (dy + 0.02) * 1.6; head.add(wh); }
+  }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), pinkM); nose.position.set(0, -0.14, 0.85); head.add(nose);
+  // the wig: a beehive piled up behind the ears
+  const wigM = std(wigColor, { emissive: wigColor, emissiveIntensity: 0.55, roughness: 0.3 });
+  const wig = new THREE.Group();
+  [[0, 0.72, -0.32, 0.56], [0, 1.28, -0.5, 0.46], [0, 1.74, -0.62, 0.36], [0, 2.08, -0.7, 0.24], [-0.74, 0.1, -0.42, 0.34], [0.74, 0.1, -0.42, 0.34]].forEach(([x, y, z, r]) => {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), wigM); s.position.set(x, y, z); wig.add(s);
+  });
+  // crown (leader only), on top of the wig
+  const crown = new THREE.Group();
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffd84f, emissive: 0xffb000, emissiveIntensity: 0.9, metalness: 0.9, roughness: 0.2 });
+  crown.add(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.2, 10, 1, true), gold));
+  for (let i = 0; i < 5; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.36, 4), gold); sp.position.set(Math.cos(i * 1.257) * 0.33, 0.26, Math.sin(i * 1.257) * 0.33); crown.add(sp); }
+  crown.position.set(0, 2.42, -0.74); crown.visible = false;
+  head.add(wig, crown);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.09, 6, 16), new THREE.MeshBasicMaterial({ color: 0x2ff0ff })); collar.position.set(0, 1.02, 0.5); collar.rotation.x = 1.1;
+  // tail
+  const tail = new THREE.Group(); tail.position.set(0, 0.85, -0.9);
+  for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.17 - i * 0.012, 8, 6), fur); s.position.set(0, i * 0.24, -i * 0.14); tail.add(s); }
+  // paws
+  const pawG = new THREE.SphereGeometry(0.22, 8, 6);
+  const paws = [[-0.42, 0.55], [0.42, 0.55], [-0.42, -0.55], [0.42, -0.55]].map(([x, z]) => { const p = new THREE.Mesh(pawG, fur); p.position.set(x, 0.2, z); g.add(p); return p; });
+  g.add(body, head, collar, tail);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.3, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02;
+  return { g, tail, crown, paws, shadow, wig, head };
+}
+
+function spawnSpot() { return { x: (rnd() - 0.5) * HX * 1.3, z: (rnd() - 0.5) * HZ * 1.2 }; }
+
+function addCat(id, name, color, index, npc = false) {
+  const parts = buildCat(color, WIGS[index % WIGS.length], index);
+  const s = spawnSpot();
+  const cat = { id, name, color, npc, index, ...parts, flag: FLAGS[index % FLAGS.length], drag: DRAG[index % DRAG.length],
+    x: s.x, z: s.z, vx: 0, vz: 0, y: 11, vy: 0, state: 'drop', timer: 0, face: 0, score: 0, knocked: 0, cd: 0, squash: 0,
+    hitBy: null, hitT: -9, loose: 0, trailT: 0, stripe: 0, wob: rnd() * 6, lastSent: '' };
+  cat.label = labelSprite(npc ? name : name.slice(0, 14), color);
+  table.add(cat.g, cat.shadow, cat.label);
+  cats.set(id, cat);
+  return cat;
+}
+function removeCat(id) {
+  const c = cats.get(id); if (!c) return;
+  c.g.removeFromParent(); c.shadow.removeFromParent(); c.label.removeFromParent();
+  cats.delete(id);
+}
+const humans = () => [...cats.values()].filter(c => !c.npc);
+function syncNpcs() {
+  const want = humans().length ? 0 : 2;
+  const npcs = [...cats.values()].filter(c => c.npc);
+  for (let i = npcs.length; i < want; i++) { const n = npcSeq++; addCat('npc' + n, 'House Cat', ['#9aa7c7', '#c79ab8', '#9ac7b0'][n % 3], 20 + n, true); }
+  for (let i = want; i < npcs.length; i++) removeCat(npcs[i].id);
+}
+
+// ---------------------------------------------------------------- trail (flag stripes)
+const N_TRAIL = 1800;
+const trail = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.04, 1), new THREE.MeshBasicMaterial(), N_TRAIL);
+trail.frustumCulled = false; table.add(trail);
+const trailData = Array.from({ length: N_TRAIL }, () => ({ life: 0, x: 0, z: 0, a: 0, w: 0 }));
+let trailHead = 0;
+const tM = new THREE.Matrix4(), tQ = new THREE.Quaternion(), tS = new THREE.Vector3(), tP = new THREE.Vector3(), tC = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0);
+for (let i = 0; i < N_TRAIL; i++) { tM.makeScale(0, 0, 0); trail.setMatrixAt(i, tM); trail.setColorAt(i, tC.set(0)); }
+function dropTrail(cat) {
+  const sp = Math.hypot(cat.vx, cat.vz); if (sp < 2) return;
+  const a = Math.atan2(cat.vx, cat.vz), n = cat.flag.length, wTot = 1.5, w = wTot / n;
+  const px = Math.cos(a), pz = -Math.sin(a);
+  for (let i = 0; i < n; i++) {
+    const d = trailData[trailHead], off = (i - (n - 1) / 2) * w;
+    d.life = 1; d.x = cat.x + px * off; d.z = cat.z + pz * off; d.a = a; d.w = w;
+    trail.setColorAt(trailHead, tC.set(cat.flag[i]));
+    trailHead = (trailHead + 1) % N_TRAIL;
+  }
+  trail.instanceColor.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- items
+const items = [];
+const falling = [];
+const basic = c => new THREE.MeshBasicMaterial({ color: c });
+function buildItem(kind) {
+  const g = new THREE.Group();
+  const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  if (kind === 'mug') {
+    const c = pick([0xffffff, 0xff7ad9, 0x7af0ff, 0xffe14f]);
+    add(new THREE.CylinderGeometry(0.42, 0.36, 0.8, 12), std(c), 0, 0.4);
+    add(new THREE.CylinderGeometry(0.35, 0.35, 0.04, 12), basic(0x3a1c0a), 0, 0.79);
+    const h = add(new THREE.TorusGeometry(0.22, 0.06, 6, 10), std(c), 0.48, 0.4); h.rotation.y = 0;
+  } else if (kind === 'phone') {
+    add(new THREE.BoxGeometry(0.55, 0.08, 0.95), std(0x111118), 0, 0.05);
+    add(new THREE.BoxGeometry(0.47, 0.02, 0.85), basic(pick([0x2ff0ff, 0xff2fd0, 0x3dff6e])), 0, 0.1);
+  } else if (kind === 'plant') {
+    add(new THREE.CylinderGeometry(0.42, 0.3, 0.5, 8), std(0xc45a2a), 0, 0.25);
+    add(new THREE.CylinderGeometry(0.06, 0.08, 0.7, 5), std(0x5a3a1a), 0, 0.8);
+    add(new THREE.IcosahedronGeometry(0.5, 0), std(0x3dff6e, { emissive: 0x1a8a3a, emissiveIntensity: 0.6, flatShading: true }), 0, 1.35);
+    add(new THREE.IcosahedronGeometry(0.3, 0), std(0x3dff6e, { emissive: 0x1a8a3a, emissiveIntensity: 0.6, flatShading: true }), 0.35, 1.05);
+  } else if (kind === 'laptop') {
+    add(new THREE.BoxGeometry(1.4, 0.08, 0.95), std(0x8a8fa0, { metalness: 0.8 }), 0, 0.05);
+    const s = add(new THREE.BoxGeometry(1.4, 0.9, 0.06), std(0x8a8fa0, { metalness: 0.8 }), 0, 0.5, -0.5); s.rotation.x = -0.25;
+    const sc = add(new THREE.PlaneGeometry(1.25, 0.75), basic(pick([0x2ff0ff, 0xff2fd0, 0xffe14f])), 0, 0.5, -0.46); sc.rotation.x = -0.25;
+  } else if (kind === 'lamp') {
+    add(new THREE.CylinderGeometry(0.4, 0.5, 0.3, 10), std(0x666a7a, { metalness: 0.9 }), 0, 0.15);
+    add(new THREE.CylinderGeometry(0.22, 0.4, 1.5, 10), new THREE.MeshBasicMaterial({ color: pick([0xff2fd0, 0xb44fff, 0xff7a2f]), transparent: true, opacity: 0.85 }), 0, 1.05);
+    add(new THREE.SphereGeometry(0.18, 8, 6), basic(0xffffff), 0, 1.1);
+    add(new THREE.CylinderGeometry(0.24, 0.2, 0.25, 10), std(0x666a7a, { metalness: 0.9 }), 0, 1.9);
+  } else if (kind === 'rack') {
+    add(new THREE.BoxGeometry(1.5, 2.8, 1.5), std(0x3a3a55, { metalness: 0.5, roughness: 0.4, emissive: 0x2a1a55, emissiveIntensity: 0.8 }), 0, 1.4);
+    add(new THREE.BoxGeometry(1.6, 0.12, 1.6), basic(0xff2fd0), 0, 2.82); add(new THREE.BoxGeometry(1.6, 0.12, 1.6), basic(0x2ff0ff), 0, 0.06);
+    for (let i = 0; i < 7; i++) add(new THREE.BoxGeometry(0.05, 0.1, 1.3), basic(i % 2 ? 0xff2fd0 : 0xffe14f), 0.76, 0.35 + i * 0.36, 0);
+    for (let i = 0; i < 7; i++) add(new THREE.BoxGeometry(1.3, 0.1, 0.05), basic(i % 2 ? 0x3dff6e : 0x2ff0ff), 0, 0.35 + i * 0.36, 0.76).userData.blink = rnd() * 6;
+  } else if (kind === 'duck') {
+    const y = std(0xffe14f, { emissive: 0xaa8800, emissiveIntensity: 0.4 });
+    const b = add(new THREE.SphereGeometry(0.5, 12, 10), y, 0, 0.42); b.scale.set(1, 0.8, 1.2);
+    add(new THREE.SphereGeometry(0.32, 12, 10), y, 0, 0.98, 0.3);
+    const bk = add(new THREE.ConeGeometry(0.14, 0.3, 6), std(0xff7a2f), 0, 0.94, 0.68); bk.rotation.x = Math.PI / 2;
+    add(new THREE.SphereGeometry(0.05, 6, 6), basic(0x000000), 0.16, 1.08, 0.56); add(new THREE.SphereGeometry(0.05, 6, 6), basic(0x000000), -0.16, 1.08, 0.56);
+  } else if (kind === 'martini') {
+    const gl = new THREE.MeshBasicMaterial({ color: 0x9ff6ff, transparent: true, opacity: 0.55 });
+    add(new THREE.CylinderGeometry(0.32, 0.32, 0.05, 12), gl, 0, 0.03); add(new THREE.CylinderGeometry(0.035, 0.035, 0.8, 6), gl, 0, 0.45);
+    const cup = add(new THREE.ConeGeometry(0.5, 0.5, 14, 1, true), gl, 0, 1.1); cup.rotation.x = Math.PI; cup.material.side = THREE.DoubleSide;
+    add(new THREE.SphereGeometry(0.1, 8, 6), basic(0x7dff3a), 0.1, 1.12, 0);
+    add(new THREE.CylinderGeometry(0.4, 0.4, 0.02, 14), basic(pick([0xff2fd0, 0x3dff6e, 0xffe14f])), 0, 1.25);
+  } else if (kind === 'fishbowl') {
+    add(new THREE.SphereGeometry(0.75, 16, 12), new THREE.MeshBasicMaterial({ color: 0x5fd8ff, transparent: true, opacity: 0.4 }), 0, 0.72);
+    const f = add(new THREE.SphereGeometry(0.2, 8, 6), basic(0xff7a2f), 0, 0.7); f.scale.set(0.6, 0.9, 1.5);
+    const ft = add(new THREE.ConeGeometry(0.16, 0.22, 4), basic(0xff7a2f), 0, 0.7, -0.36); ft.rotation.x = Math.PI / 2;
+    add(new THREE.TorusGeometry(0.42, 0.06, 6, 16), basic(0xffffff), 0, 1.32).rotation.x = Math.PI / 2;
+  } else if (kind === 'trophy') {
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffd84f, emissive: 0xaa7000, emissiveIntensity: 0.7, metalness: 1, roughness: 0.2 });
+    add(new THREE.BoxGeometry(0.7, 0.3, 0.7), std(0x22222c), 0, 0.15); add(new THREE.CylinderGeometry(0.08, 0.12, 0.5, 8), gold, 0, 0.55);
+    add(new THREE.CylinderGeometry(0.45, 0.16, 0.7, 12), gold, 0, 1.15);
+    for (const sx of [-1, 1]) add(new THREE.TorusGeometry(0.2, 0.05, 6, 10), gold, sx * 0.48, 1.2);
+  } else if (kind === 'disco') {
+    add(new THREE.IcosahedronGeometry(0.8, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.12, flatShading: true, emissive: 0x8844ff, emissiveIntensity: 0.35 }), 0, 0.8);
+  } else if (kind === 'roomba') {
+    add(new THREE.CylinderGeometry(0.98, 0.98, 0.3, 20), std(0x1c1c26, { metalness: 0.6 }), 0, 0.17);
+    add(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 16), basic(0x3dff6e), 0, 0.34);
+    add(new THREE.BoxGeometry(0.5, 0.06, 0.12), basic(0xff3355), 0, 0.34, 0.8);
+  } else if (kind === 'tuna') {
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffd84f, emissive: 0xffa000, emissiveIntensity: 0.9, metalness: 1, roughness: 0.15 });
+    const b = add(new THREE.SphereGeometry(0.6, 14, 10), gold, 0, 0.75); b.scale.set(0.55, 0.8, 1.5);
+    const t = add(new THREE.ConeGeometry(0.45, 0.6, 4), gold, 0, 0.75, -1.05); t.rotation.x = Math.PI / 2; t.scale.x = 0.3;
+    add(new THREE.SphereGeometry(0.07, 6, 6), basic(0x000000), 0.26, 0.9, 0.6);
+    add(new THREE.SphereGeometry(0.07, 6, 6), basic(0x000000), -0.26, 0.9, 0.6);
+    const halo = add(new THREE.RingGeometry(0.95, 1.15, 24), new THREE.MeshBasicMaterial({ color: 0xffe14f, transparent: true, opacity: 0.7, side: THREE.DoubleSide }), 0, 0.05); halo.rotation.x = -Math.PI / 2;
+  } else if (kind === 'boat') {
+    const wood = std(0xb8793a, { roughness: 0.7 });
+    const hull = add(new THREE.BoxGeometry(2.6, 0.7, 5), wood, 0, 0.5);
+    const bow = add(new THREE.ConeGeometry(1.3, 1.6, 4), wood, 0, 0.5, 3.2); bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4; bow.scale.z = 0.4;
+    add(new THREE.CylinderGeometry(0.08, 0.08, 3, 6), wood, 0, 2.3, -0.5);
+    add(new THREE.PlaneGeometry(1.8, 1.6), new THREE.MeshBasicMaterial({ color: 0xff2fd0, side: THREE.DoubleSide }), 0, 2.7, -0.45);
+    for (let i = 0; i < 10; i++) {
+      const x = (i % 2 ? 0.6 : -0.6), z = -1.9 + Math.floor(i / 2) * 0.95;
+      add(new THREE.BoxGeometry(0.75, 0.3, 0.5), std(0xffffff), x, 1.0, z);
+      add(new THREE.BoxGeometry(0.8, 0.16, 0.55), std(pick([0xff6a4f, 0xff9a3f, 0xffd0c0, 0xff3355]), { emissive: 0xff3300, emissiveIntensity: 0.25 }), x, 1.22, z);
+    }
+    const halo = add(new THREE.RingGeometry(3.2, 3.5, 40), new THREE.MeshBasicMaterial({ color: 0xff2fd0, transparent: true, opacity: 0.8, side: THREE.DoubleSide }), 0, 0.05); halo.rotation.x = -Math.PI / 2;
+  }
+  return g;
+}
+function spawnItem(kind, at) {
+  const K = KINDS[kind];
+  let x, z, tries = 0;
+  do {
+    x = at?.x ?? (rnd() - 0.5) * (HX * 2 - 5 - K.r * 2); z = at?.z ?? (rnd() - 0.5) * (HZ * 2 - 5 - K.r * 2); at = null;
+  } while (++tries < 8 && items.some(o => Math.hypot(o.x - x, o.z - z) < o.r + K.r + 0.3));
+  const it = { kind, ...K, m: K.m * (K.m > 2 ? 0.45 : 0.65), x, z, vx: 0, vz: 0, y: 8 + rnd() * 2, vy: 0, landed: false, dir: rnd() * 6.28, rot: rnd() * 6.28, spin: 0, last: null, lastT: -9, g: buildItem(kind), hitSnd: 0 };
+  it.g.rotation.y = it.rot; table.add(it.g); items.push(it); return it;
+}
+
+// rings + sparks for impacts and falls
+const fx = [];
+function ring(x, z, color, size = 1) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 28), new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, 0.06, z); table.add(m); fx.push({ m, t: 0, size });
+}
+
+// ---------------------------------------------------------------- HUD
+const hudEl = $('hud'), boardEl = $('board'), clockEl = $('clock'), bannerEl = $('banner');
+let bannerT = 0;
+function banner(text, secs = 2.6) { bannerEl.textContent = text; bannerEl.classList.add('on'); bannerT = secs; }
+const v3 = new THREE.Vector3();
+function pop(text, color, wx, wy, wz, big = false) {
+  v3.set(wx, wy, wz); table.localToWorld(v3); v3.project(camera);
+  const d = document.createElement('div'); d.className = 'pop' + (big ? ' big' : ''); d.textContent = text; d.style.color = color;
+  d.style.left = clamp((v3.x * 0.5 + 0.5) * 100, 6, 94) + '%'; d.style.top = clamp((-v3.y * 0.5 + 0.5) * 100, 12, 90) + '%';
+  hudEl.append(d); setTimeout(() => d.remove(), 1400);
+}
+let boardT = 0;
+function drawBoard() {
+  const list = [...cats.values()].sort((a, b) => b.score - a.score || a.index - b.index).slice(0, 10);
+  boardEl.innerHTML = list.map(c => `<div class="row${c.npc ? ' npc' : ''}"><span class="dot" style="color:${c.color}"></span><span class="sc">${c.score}</span><span>${esc(c.name)}</span>${c.npc ? '' : `<span class="drag">${c.drag}</span>`}</div>`).join('');
+  const lead = humans().sort((a, b) => b.score - a.score)[0];
+  for (const c of cats.values()) c.crown.visible = !!lead && lead.score > 0 && c === lead;
+}
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+function tellPhone(cat) {
+  if (cat.npc) return;
+  const ranked = humans().sort((a, b) => b.score - a.score);
+  const st = { score: cat.score, rank: ranked.indexOf(cat) + 1, of: ranked.length, drag: cat.drag, flag: cat.flag, over: ended };
+  const s = JSON.stringify(st); if (s === cat.lastSent) return;
+  cat.lastSent = s; vn.phoneState(cat.id, st);
+}
+
+// ---------------------------------------------------------------- sound
+// A small synth: oscillators, filtered noise and a "voice" (a saw through a moving band-pass) for the cats.
+let actx = null, nbuf = null, voices = 0, soundOff = false, musicOn = false;
+const sr = Math.random;                    // sound-only variety: never used for game decisions
+function ac() {
+  if (soundOff || vn.phase === 'loading') return null;
+  if (!actx) { try { actx = vn.audio(); nbuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate); const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = sr() * 2 - 1; } catch { actx = null; } }
+  return voices < 28 ? actx : null;
+}
+function env(c, gain, dur, t0, attack = 0.006) {
+  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(gain, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  g.connect(vn.audioOut); return g;
+}
+function fin(src, t0, dur) { voices++; src.onended = () => voices--; src.start(t0); src.stop(t0 + dur + 0.03); }
+function osc(type, f0, f1, dur, gain, when = 0) {
+  const c = ac(); if (!c) return; const t0 = c.currentTime + when, o = c.createOscillator();
+  o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+  o.connect(env(c, gain, dur, t0)); fin(o, t0, dur);
+}
+function noise(dur, gain, ftype, f0, f1, when = 0, q = 0.8) {
+  const c = ac(); if (!c) return; const t0 = c.currentTime + when, n = c.createBufferSource(), f = c.createBiquadFilter();
+  n.buffer = nbuf; n.loop = true; f.type = ftype; f.Q.value = q; f.frequency.setValueAtTime(f0, t0); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+  n.connect(f); f.connect(env(c, gain, dur, t0)); fin(n, t0, dur);
+}
+function vox(f0, f1, f2, dur, gain, when = 0) {     // pitch goes f0 → f1 → f2 while the "mouth" opens and shuts
+  const c = ac(); if (!c) return; const t0 = c.currentTime + when, o = c.createOscillator(), f = c.createBiquadFilter();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f1, t0 + dur * 0.35); o.frequency.linearRampToValueAtTime(f2, t0 + dur);
+  f.type = 'bandpass'; f.Q.value = 4; f.frequency.setValueAtTime(900, t0); f.frequency.linearRampToValueAtTime(2600, t0 + dur * 0.4); f.frequency.linearRampToValueAtTime(1100, t0 + dur);
+  o.connect(f); f.connect(env(c, gain * 2.2, dur, t0, 0.03)); fin(o, t0, dur);
+}
+// cats
+const catPitch = cat => 0.8 + ((cat.index * 7) % 10) * 0.07;
+function meow(cat, kind) {
+  const p = catPitch(cat) * (0.94 + sr() * 0.12);
+  kind ||= ['mew', 'mew', 'mrrp', 'chirp', 'mrow'][Math.floor(sr() * 5)];
+  if (kind === 'mew') vox(520 * p, 900 * p, 480 * p, 0.34, 0.1);
+  else if (kind === 'mrrp') { vox(330 * p, 520 * p, 620 * p, 0.14, 0.09); for (let i = 0; i < 5; i++) osc('triangle', 300 * p + i * 50, 0, 0.03, 0.05, i * 0.028); }
+  else if (kind === 'chirp') { vox(700 * p, 1300 * p, 1000 * p, 0.1, 0.08); vox(800 * p, 1400 * p, 1100 * p, 0.1, 0.08, 0.13); }
+  else if (kind === 'mrow') vox(300 * p, 460 * p, 260 * p, 0.42, 0.1);
+  else if (kind === 'yowl') { vox(1000 * p, 1150 * p, 280 * p, 0.95, 0.12); osc('sine', 1400, 200, 1.0, 0.04); }
+  else if (kind === 'hiss') noise(0.28, 0.09, 'highpass', 3500, 6500);
+}
+// things
+function hitSound(kind, hard) {
+  const g = Math.min(1, 0.25 + hard * 0.05), v = 0.9 + sr() * 0.25;
+  if (kind === 'glass') { osc('sine', (1700 + sr() * 1600) * v, 0, 0.12, 0.05 * g); osc('sine', (2600 + sr() * 1500) * v, 0, 0.07, 0.03 * g); }
+  else if (kind === 'metal') { const b = (180 + sr() * 160); for (const k of [1, 1.47, 2.09, 2.83]) osc('square', b * k, 0, 0.22 + sr() * 0.15, 0.022 * g); }
+  else if (kind === 'plastic') { osc('triangle', 520 * v, 300, 0.05, 0.08 * g); noise(0.04, 0.05 * g, 'bandpass', 2200, 0, 0, 2); }
+  else if (kind === 'wood') { osc('triangle', 210 * v, 150, 0.09, 0.1 * g); noise(0.05, 0.05 * g, 'bandpass', 800, 0, 0, 2); }
+  else if (kind === 'duck') { vox(720 * v, 980 * v, 620 * v, 0.13, 0.07 * g + 0.03); }
+  else if (kind === 'gold') { for (let i = 0; i < 3; i++) osc('sine', 1568 * [1, 1.26, 1.5][i], 0, 0.3, 0.035, i * 0.04); }
+}
+function landSound(it) {
+  if (it.kind === 'boat') { osc('sine', 90, 30, 0.9, 0.3); noise(0.7, 0.2, 'lowpass', 500, 80); osc('sawtooth', 110, 0, 1.1, 0.07, 0.1); osc('sawtooth', 138.6, 0, 1.1, 0.07, 0.1); return; }
+  osc('sine', 150 + 60 / it.m, 60, 0.1, Math.min(0.12, 0.04 + it.m * 0.03)); hitSound(it.snd, 1);
+}
+const PENTA = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22];
+const midi = n => 440 * 2 ** ((n - 69) / 12);
+function scoreChime(pts) {
+  const n = clamp(1 + Math.ceil(pts / 2), 2, 7), root = 69 + [0, 3, 5, 7][Math.floor(sr() * 4)], start = Math.floor(sr() * 3);
+  for (let i = 0; i < n; i++) osc(pts >= 5 ? 'square' : 'triangle', midi(root + PENTA[start + i]), 0, 0.16, pts >= 5 ? 0.05 : 0.07, i * 0.06);
+}
+function fallSound(it, scored) {
+  const big = it.pts >= 5;
+  osc('sine', big ? 700 : 1500 + sr() * 600, big ? 70 : 260, big ? 1.1 : 0.5, 0.07);           // the long way down
+  const d = big ? 1.15 : 0.6 + sr() * 0.2;                                                      // …and the street
+  if (it.snd === 'glass') { noise(0.25, 0.06, 'highpass', 4000, 7000, d); for (let i = 0; i < 4; i++) osc('sine', 2500 + sr() * 3000, 0, 0.1, 0.02, d + i * 0.03); }
+  else if (it.snd === 'duck') vox(900, 1300, 700, 0.16, 0.05, d);
+  else { noise(big ? 0.6 : 0.2, big ? 0.14 : 0.05, 'lowpass', big ? 900 : 1500, 120, d); if (big) for (let i = 0; i < 6; i++) osc('square', i % 2 ? 880 : 660, 0, 0.11, 0.025, d + 0.4 + i * 0.13); }   // car alarm
+  if (scored) scoreChime(it.pts);
+}
+// music: 16 steps a bar; layers arrive with the stages, it climbs a key when the tower sways
+let mStep = 0, mAcc = 0;
+const ROOTS = [45, 41, 48, 43];            // A, F, C, G
+function music(dt) {
+  if (!musicOn) return;
+  mAcc += dt; const len = 60 / 124 / 4;
+  while (mAcc > len) {
+    mAcc -= len;
+    const s = mStep % 16, bar = Math.floor(mStep / 16), tr = (swaying ? 3 : 0) + (didBoat ? 2 : 0), root = ROOTS[bar % 4] + tr;
+    const fill = bar % 4 === 3 && s >= 12, last = t > GAME_LEN - 10;
+    if (s % 4 === 0) { osc('sine', 130, 38, 0.2, 0.32); }
+    if (s === 4 || s === 12 || fill) { noise(0.12, fill ? 0.05 : 0.09, 'bandpass', 1900, 0, 0, 0.9); osc('triangle', 220, 150, 0.06, 0.05); }
+    if (s % 2 === 1 || last) noise(s === 7 ? 0.14 : 0.035, 0.025, 'highpass', 8000);
+    if (s % 2 === 0 || s === 11 || s === 15) osc('sawtooth', midi(root - 12 + ([0, 0, 12, 0, 7, 0, 12, 10][(s >> 1) % 8])), 0, 0.13, 0.075);
+    if (stage >= 1 && (s * 5 + bar * 3) % 7 < 4) osc('square', midi(root + 24 + PENTA[(s * 3 + bar * 5 + (bar >> 2)) % 7]), 0, 0.09, 0.022);
+    if (stage >= 2 && (s === 2 || s === 10 || s === 13)) for (const k of [0, 3, 7, 10]) osc('sawtooth', midi(root + 12 + k), 0, 0.16, 0.014);
+    if (bar % 8 === 7 && s === 15) noise(0.4, 0.04, 'highpass', 2000, 9000);
+    mStep++;
+  }
+}
+
+// ---------------------------------------------------------------- game state
+let started = false, ended = false, t = 0, spawnAcc = 0, swaying = false, swayPh = 0, slowmo = 0, endAt = Infinity;
+let stage = 0, didTuna1 = false, didTuna2 = false, didBoat = false, didSway = false, didLast = false, shake = 0;
+const swayAcc = { x: 0, z: 0 };
+
+function award(cat, pts, label, x, z, big = false) {
+  if (!cat || !cats.has(cat.id)) return;
+  cat.score += pts; cat.knocked++;
+  pop(`+${pts}${big ? ' ' + label + '!' : ''}`, cat.color, x, 1.5, z, big);
+  if (!cat.npc) {
+    vn.toPhone(cat.id, { flash: pts, text: `+${pts} ${label}` });
+    vn.vibrate(cat.id, big ? 200 : 40 + pts * 12);
+    tellPhone(cat);
+  }
+  boardT = 0;
+}
+
+function itemFell(it) {
+  const i = items.indexOf(it); if (i >= 0) items.splice(i, 1);
+  scene.attach(it.g);
+  falling.push({ g: it.g, vx: it.vx * 1.1, vy: 2, vz: it.vz * 1.1, sx: (rnd() - 0.5) * 6, sz: (rnd() - 0.5) * 6, t: 0 });
+  if (it.pts >= 5 && !ended) { fallObj = it.g; fallCam = it.kind === 'boat' ? 2.4 : 1.0; }
+  const by = t - it.lastT < 5 ? it.last : null;
+  const big = it.pts >= 5;
+  ring(clamp(it.x, -HX, HX), clamp(it.z, -HZ, HZ), by ? by.color : 0xffffff, big ? 3 : 1.4);
+  fallSound(it, !!by);
+  if (by) { award(by, it.pts, it.label, clamp(it.x, -HX + 1, HX - 1), clamp(it.z, -HZ + 1, HZ - 1), big); }
+  if (it.kind === 'boat') {
+    slowmo = 2.2; shake = 1; holoShock = 3; vn.busy();
+    banner(by ? `${by.name.toUpperCase()} SANK THE SUSHI BOAT!` : 'THE SUSHI BOAT IS GONE!', 4);
+    if (started && !ended) endAt = Math.min(endAt, t + 4.5);
+  } else if (it.kind === 'tuna' && by) banner(`${by.name.toUpperCase()} GOT THE GOLDEN TUNA`, 2.2);
+}
+
+function catFell(cat) {
+  cat.state = 'fall'; cat.timer = 0; cat.vy = 3;
+  meow(cat, 'yowl'); holoShock = Math.max(holoShock, 0.9);
+  if (!cat.npc) { vn.toPhone(cat.id, { flash: -1, text: 'Whoops! Drone incoming…' }); vn.vibrate(cat.id, 120); }
+  const by = t - cat.hitT < 2.5 ? cat.hitBy : null;
+  if (by && by !== cat) award(by, 2, 'YEET', clamp(cat.x, -HX + 1, HX - 1), clamp(cat.z, -HZ + 1, HZ - 1));
+}
+
+function collide(a, b, ra, rb, ma, mb, rest) {
+  const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), min = ra + rb;
+  if (d >= min || d < 1e-4) return 0;
+  const nx = dx / d, nz = dz / d, over = min - d, tot = ma + mb;
+  a.x -= nx * over * (mb / tot); a.z -= nz * over * (mb / tot);
+  b.x += nx * over * (ma / tot); b.z += nz * over * (ma / tot);
+  const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+  if (rv > 0) return 0.01;
+  const j = -(1 + rest) * rv / (1 / ma + 1 / mb);
+  a.vx -= j * nx / ma; a.vz -= j * nz / ma; b.vx += j * nx / mb; b.vz += j * nz / mb;
+  return -rv;
+}
+
+function npcBrain(cat) {
+  let best = null, bd = 1e9;
+  for (const it of items) { if (!it.landed) continue; const d = Math.hypot(it.x - cat.x, it.z - cat.z) + it.m * 3; if (d < bd) { bd = d; best = it; } }
+  if (!best) return { x: Math.sin(t * 0.7 + cat.wob) * 0.4, y: Math.cos(t * 0.5 + cat.wob) * 0.4 };
+  // push it toward its nearest edge: stand on the far side and drive through
+  const ex = HX - Math.abs(best.x), ez = HZ - Math.abs(best.z);
+  const px = ex < ez ? Math.sign(best.x || 1) : 0, pz = ex < ez ? 0 : Math.sign(best.z || 1);
+  const tx = best.x - px * (best.r + 1.2), tz = best.z - pz * (best.r + 1.2);
+  const behind = (cat.x - best.x) * px + (cat.z - best.z) * pz < 0;
+  let dx = behind ? best.x + px * 3 - cat.x : tx - cat.x, dz = behind ? best.z + pz * 3 - cat.z : tz - cat.z;
+  const d = Math.hypot(dx, dz) || 1;
+  // don't charge off the edge
+  if (Math.abs(cat.x) > HX - 1.6) dx = -Math.sign(cat.x) * d; if (Math.abs(cat.z) > HZ - 1.6) dz = -Math.sign(cat.z) * d;
+  return { x: dx / d * 0.5, y: dz / d * 0.5 };
+}
+
+function step(dt) {
+  // ---- cats
+  for (const cat of cats.values()) {
+    cat.cd -= dt; cat.squash = Math.max(0, cat.squash - dt * 4);
+    if (cat.state === 'drop') {
+      cat.vy -= 40 * dt; cat.y += cat.vy * dt;
+      if (cat.y <= 0) { cat.y = 0; cat.state = 'on'; cat.squash = 1; ring(cat.x, cat.z, cat.color, 1.6); osc('sine', 170, 60, 0.12, 0.1); if (sr() < 0.4) meow(cat, 'mrrp'); }
+      continue;
+    }
+    if (cat.state === 'fall') {
+      cat.vy -= 34 * dt; cat.y += cat.vy * dt; cat.x += cat.vx * dt; cat.z += cat.vz * dt; cat.timer += dt;
+      if (cat.timer > 1.7) { const s = spawnSpot(); Object.assign(cat, { x: s.x * 0.7, z: s.z * 0.7, vx: 0, vz: 0, y: 11, vy: 0, state: 'drop' }); }
+      continue;
+    }
+    let ix = 0, iy = 0, pounce = false;
+    if (cat.npc) { const b = npcBrain(cat); ix = b.x; iy = b.y; }
+    else if (!ended) {
+      const p = vn.pad(cat.id); if (p) { const ca = Math.cos(cam.az), sa = Math.sin(cam.az), px = p.x || 0, py = p.y || 0; ix = px * ca + py * sa; iy = -px * sa + py * ca; }
+      pounce = vn.presses(cat.id).has('a');
+      const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
+    }
+    cat.loose = Math.max(0, cat.loose - dt);                 // just pounced or got bumped: sliding, not gripping
+    const grip = 1 - Math.exp(-(cat.loose > 0 ? 1.2 : 8) * dt);
+    cat.vx += (ix * CAT_V - cat.vx) * grip + swayAcc.x * 0.5 * dt; cat.vz += (iy * CAT_V - cat.vz) * grip + swayAcc.z * 0.5 * dt;
+    if (pounce && cat.cd <= 0) {
+      let dx = ix, dz = iy; if (Math.hypot(dx, dz) < 0.15) { dx = Math.sin(cat.face); dz = Math.cos(cat.face); }
+      const m = Math.hypot(dx, dz) || 1; cat.vx += dx / m * 13; cat.vz += dz / m * 13; cat.cd = 0.9; cat.squash = 1; cat.loose = 0.3;
+      meow(cat); noise(0.12, 0.04, 'bandpass', 600, 2400);
+    }
+    const sp = Math.hypot(cat.vx, cat.vz), max = 24; if (sp > max) { cat.vx *= max / sp; cat.vz *= max / sp; }
+    cat.x += cat.vx * dt; cat.z += cat.vz * dt;
+    // the table has a lip: walking into the edge just stops you. Only a pounce or a shove carries a cat over.
+    if (cat.loose <= 0) {
+      if (Math.abs(cat.x) > HX - 0.5) { cat.x = Math.sign(cat.x) * (HX - 0.5); if (cat.vx * cat.x > 0) cat.vx = 0; }
+      if (Math.abs(cat.z) > HZ - 0.5) { cat.z = Math.sign(cat.z) * (HZ - 0.5); if (cat.vz * cat.z > 0) cat.vz = 0; }
+    }
+    if (Math.abs(cat.x) > HX + 0.2 || Math.abs(cat.z) > HZ + 0.2) catFell(cat);
+    cat.trailT -= dt; if (cat.trailT <= 0) { cat.trailT = 0.035; dropTrail(cat); }
+  }
+  // ---- items
+  for (const it of items) {
+    if (!it.landed) {
+      it.vy -= 45 * dt; it.y += it.vy * dt;
+      if (it.y <= 0) { it.y = 0; it.landed = true; ring(it.x, it.z, 0x6ff0ff, it.r * 1.3); landSound(it); if (it.kind === 'boat') shake = 0.7; }
+      continue;
+    }
+    it.vx += swayAcc.x * dt; it.vz += swayAcc.z * dt;
+    if (it.kind === 'tuna') { it.vx += Math.sin(t * 3.1 + it.rot) * 16 * dt; it.vz += Math.cos(t * 2.3 + it.rot) * 16 * dt;
+      // it's slippery but it doesn't want to leave on its own
+      if (Math.abs(it.x) > HX - 2.5) it.vx -= Math.sign(it.x) * 20 * dt; if (Math.abs(it.z) > HZ - 2.5) it.vz -= Math.sign(it.z) * 20 * dt; }
+    if (it.kind === 'roomba') {      // it vacuums. it turns back at the edge, so it needs a cat's help to leave
+      if (Math.abs(it.x) > HX - 2.6 || Math.abs(it.z) > HZ - 2.6) it.dir = Math.atan2(-it.x, -it.z) + Math.sin(t * 3 + it.rot) * 0.8;
+      it.vx += Math.sin(it.dir) * 9 * dt; it.vz += Math.cos(it.dir) * 9 * dt; it.rot = it.dir;
+    }
+    if (it.kind === 'disco') it.spin = 3;
+    const damp = Math.exp(-(it.kind === 'tuna' ? 0.8 : it.kind === 'disco' ? 0.5 : 1.0) * dt); it.vx *= damp; it.vz *= damp;
+    it.x += it.vx * dt; it.z += it.vz * dt; it.spin *= Math.exp(-2 * dt); it.rot += it.spin * dt; it.hitSnd -= dt;
+  }
+  // ---- collisions
+  const live = [...cats.values()].filter(c => c.state === 'on');
+  for (const cat of live) for (const it of items) {
+    if (!it.landed) continue;
+    const hit = collide(cat, it, CAT_R, it.r, 1.6, it.m, 0.8);
+    if (hit) {
+      it.last = cat; it.lastT = t;
+      if (hit > 2) { it.spin += (rnd() - 0.5) * hit * 1.2; cat.squash = Math.max(cat.squash, 0.6);
+        if (it.hitSnd <= 0) { it.hitSnd = 0.14; hitSound(it.snd, hit); if (it.m > 2) osc('sine', 110, 50, 0.12, 0.08); }
+        if (hit > 9 && !cat.npc) vn.vibrate(cat.id, 20); }
+    }
+  }
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+    const a = live[i], b = live[j], hit = collide(a, b, CAT_R, CAT_R, 1, 1, 0.9);
+    if (hit > 3) { a.hitBy = b; b.hitBy = a; a.hitT = b.hitT = t; a.squash = b.squash = 1; if (hit > 7) a.loose = b.loose = 0.45; osc('triangle', 300, 170, 0.07, 0.08); meow(sr() < 0.5 ? a : b, sr() < 0.5 ? 'hiss' : 'mrow'); ring((a.x + b.x) / 2, (a.z + b.z) / 2, 0xffffff, 0.9); }
+  }
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+    const a = items[i], b = items[j]; if (!a.landed || !b.landed) continue;
+    if (collide(a, b, a.r, b.r, a.m, b.m, 0.3) > 1) {      // pass the credit down a chain of shoves
+      if (a.lastT > b.lastT) { b.last = a.last; b.lastT = a.lastT; } else { a.last = b.last; a.lastT = b.lastT; }
+    }
+  }
+  for (const it of [...items]) if (it.landed && (Math.abs(it.x) > HX || Math.abs(it.z) > HZ)) itemFell(it);
+}
+
+function director(dt) {
+  if (ended) return;
+  const want = Math.min(30, 7 + cats.size * 2);
+  spawnAcc += dt * (started ? 1.1 + stage * 0.45 + cats.size * 0.12 : 0.8);
+  if (spawnAcc > 1 && items.length < want) { spawnAcc = 0; spawnItem(pick(STAGES[started ? stage : 0])); }
+  if (!started) return;
+  stage = t < 25 ? 0 : t < 55 ? 1 : 2;
+  if (!didTuna1 && t > 18) { didTuna1 = true; spawnItem('tuna'); banner('GOLDEN TUNA! +8'); for (let i = 0; i < 8; i++) osc('sine', midi(84 + PENTA[i]), 0, 0.2, 0.04, i * 0.05); }
+  if (!didSway && t > 42) { didSway = true; swaying = true; banner('THE TOWER SWAYS…'); noise(2.2, 0.16, 'lowpass', 90, 400); osc('sawtooth', 70, 45, 1.6, 0.1); for (let i = 0; i < 4; i++) osc('square', 620, 440, 0.3, 0.03, 0.3 + i * 0.4); }
+  if (!didTuna2 && t > 55) { didTuna2 = true; spawnItem('tuna'); spawnItem('tuna'); banner('DOUBLE TUNA!'); for (let i = 0; i < 10; i++) osc('sine', midi(84 + PENTA[i % 8]), 0, 0.18, 0.04, i * 0.04); }
+  if (!didBoat && t > 66) { didBoat = true; spawnItem('boat', { x: 0, z: 0 }); boatCam = 3.2; banner("THE CEO'S SUSHI BOAT! +20", 3.5); }
+  if (!didLast && t > GAME_LEN - 10) { didLast = true; banner('LAST CALL!'); for (let i = 0; i < 3; i++) { osc('sine', 1318, 0, 0.5, 0.07, i * 0.22); osc('sine', 1976, 0, 0.4, 0.03, i * 0.22); } }
+  if (t > Math.min(GAME_LEN, endAt)) finish();
+}
+
+function finish() {
+  if (ended) return; ended = true; musicOn = false; swaying = false;
+  const ranked = humans().sort((a, b) => b.score - a.score);
+  const w = ranked[0];
+  for (const c of ranked) tellPhone(c);
+  [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => osc('square', midi(n), 0, i === 6 ? 0.7 : 0.14, 0.06, i * 0.09));
+  for (const c of ranked.slice(0, 3)) meow(c, 'mew');
+  setTimeout(() => { soundOff = true; }, 1600);
+  vn.end({
+    winner: w && w.score > 0 ? w.name : undefined,
+    message: w && w.score > 0 ? `${w.drag} takes the crown with ${w.knocked} things knocked off` : 'Nothing got knocked off. Suspicious.',
+    scores: ranked.slice(0, 16).map(c => ({ name: c.name, score: c.score, color: c.color })),
+  });
+}
+
+// ---------------------------------------------------------------- engine hooks
+vn.onJoin(p => {
+  if (cats.has(p.id)) return;
+  const c = addCat(p.id, p.name || 'Cat', p.color, p.index ?? cats.size);
+  syncNpcs(); tellPhone(c);
+  vn.toPhone(p.id, { text: `You are ${c.drag}. Tilt to slide!` });
+  boardT = 0;
+});
+vn.onLeave(p => { removeCat(p.id); syncNpcs(); boardT = 0; });
+vn.onStart(() => {
+  started = true; t = 0; musicOn = true; introCam = 3.6; Object.assign(cam, { az: 1.15, el: -0.28, d: 62, tx: 0, ty: -6, tz: 0 });
+  for (const c of cats.values()) { c.score = 0; c.knocked = 0; c.lastSent = ''; tellPhone(c); }
+  banner('KNOCK IT OFF!', 2.5); [57, 60, 64, 69].forEach((n, i) => osc('square', midi(n), 0, 0.12, 0.06, i * 0.07)); boardT = 0;
+});
+vn.onEnd(() => { musicOn = false; setTimeout(() => { soundOff = true; }, 1600); if (!ended) { ended = true; swaying = false; } });
+vn.onReact((emoji) => {
+  if (ended || items.length > 34) return;
+  const it = spawnItem({ '🔥': 'lamp', '💀': 'rack', '😍': 'disco', '❤️': 'disco', '🎉': 'martini', '😂': 'duck', '🤯': 'roomba', '👏': 'trophy', '😱': 'fishbowl' }[emoji] || 'mug');
+  ring(it.x, it.z, 0xffe14f, 1.2);
+});
+
+// ---------------------------------------------------------------- render loop
+let lowT = 0, wall = 0;
+vn.loop((rawDt) => {
+  wall += rawDt;
+  slowmo = Math.max(0, slowmo - rawDt);
+  const dt = rawDt * (slowmo > 0 ? 0.3 : 1);
+  t += dt;
+  if (swaying) { swayPh += dt * 0.55; const amp = Math.min(1, (t - 42) / 6) * 7; swayAcc.x = Math.sin(swayPh) * amp; swayAcc.z = Math.sin(swayPh * 0.63 + 1) * amp * 0.7; }
+  else { swayAcc.x *= 0.95; swayAcc.z *= 0.95; }
+  director(dt);
+  const sub = dt > 0.02 ? 2 : 1; for (let i = 0; i < sub; i++) step(dt / sub);
+  music(rawDt);
+
+  // table sway (purely visual: the push above is what moves things)
+  table.rotation.z = -swayAcc.x * 0.012; table.rotation.x = swayAcc.z * 0.012;
+
+  // cats
+  for (const cat of cats.values()) {
+    const sp = Math.hypot(cat.vx, cat.vz);
+    if (sp > 0.8 && cat.state === 'on') { const a = Math.atan2(cat.vx, cat.vz); let d = a - cat.face; d = Math.atan2(Math.sin(d), Math.cos(d)); cat.face += d * Math.min(1, dt * 12); }
+    cat.g.position.set(cat.x, cat.y, cat.z);
+    cat.g.rotation.set(0, cat.face, 0);
+    if (cat.state === 'fall') { cat.g.rotation.x = cat.timer * 9; cat.g.rotation.z = cat.timer * 5; }
+    if (ended && cat.crown.visible) cat.g.rotation.y = cat.face + wall * 5;
+    const sq = cat.squash; cat.g.scale.set(CAT_S * (1 + sq * 0.25), CAT_S * (1 - sq * 0.3 + Math.sin(wall * 9 + cat.wob) * 0.02), CAT_S * (1 + sq * 0.25));
+    cat.tail.rotation.z = Math.sin(wall * 7 + cat.wob) * 0.5; cat.tail.rotation.x = -0.3 - Math.min(0.8, sp * 0.05);
+    cat.wig.rotation.z = Math.sin(wall * 5 + cat.wob) * 0.07; cat.wig.rotation.x = -Math.min(0.35, sp * 0.02);
+    cat.head.rotation.z = Math.sin(wall * 3 + cat.wob) * 0.08;
+    cat.paws.forEach((p, i) => { p.position.y = 0.2 + Math.max(0, Math.sin(wall * (6 + sp) + i * 1.6)) * Math.min(0.3, sp * 0.03); });
+    cat.shadow.position.set(cat.x, 0.02, cat.z); cat.shadow.visible = cat.state !== 'fall';
+    cat.shadow.scale.setScalar(clamp(1 - cat.y / 20, 0.2, 1));
+    cat.label.position.set(cat.x, Math.max(cat.y, 0) + 5.6, cat.z - 0.6); cat.label.visible = cat.state !== 'fall';
+  }
+  // items
+  for (const it of items) {
+    it.g.position.set(it.x, it.y, it.z); it.g.rotation.y = it.rot;
+    if (it.kind === 'tuna') it.g.position.y += 0.25 + Math.sin(wall * 6) * 0.15;
+  }
+  for (let i = falling.length - 1; i >= 0; i--) {
+    const f = falling[i]; f.t += dt; f.vy -= 30 * dt;
+    f.g.position.x += f.vx * dt; f.g.position.y += f.vy * dt; f.g.position.z += f.vz * dt;
+    f.g.rotation.x += f.sx * dt; f.g.rotation.z += f.sz * dt;
+    if (f.g.position.y < -140) { f.g.removeFromParent(); falling.splice(i, 1); }
+  }
+  // trail
+  for (let i = 0; i < N_TRAIL; i++) {
+    const d = trailData[i]; if (d.life <= 0) continue;
+    d.life -= dt * 0.75;
+    if (d.life <= 0) tM.makeScale(0, 0, 0);
+    else { tQ.setFromAxisAngle(Y, d.a); tM.compose(tP.set(d.x, 0.03, d.z), tQ, tS.set(d.w, 1, 0.55 * Math.min(1, d.life * 2.5))); }
+    trail.setMatrixAt(i, tM);
+  }
+  trail.instanceMatrix.needsUpdate = true;
+  // fx
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i]; f.t += dt * 2.2; const s = f.size * (0.4 + f.t * 2.4); f.m.scale.set(s, s, s); f.m.material.opacity = 1 - f.t;
+    if (f.t >= 1) { f.m.removeFromParent(); f.m.geometry.dispose(); f.m.material.dispose(); fx.splice(i, 1); }
+  }
+  // scenery
+  const hue = (wall * 0.08) % 1; neon.forEach((m, i) => m.material.color.setHSL((hue + i * 0.12) % 1, 1, 0.6));
+  pinkL.color.setHSL((hue + 0.85) % 1, 1, 0.55); cyanL.color.setHSL((hue + 0.5) % 1, 1, 0.55);
+  holoShock = Math.max(0, holoShock - rawDt);
+  const face = holoShock > 0 ? holoTex.shock : (wall % 5) > 4.6 ? holoTex.wink : holoTex.idle;
+  if (holo.material.map !== face) { holo.material.map = face; }
+  holo.position.y = 6 + Math.sin(wall * 0.6) * 2; holo.material.opacity = 0.8 + Math.sin(wall * 13) * 0.08 + (holoShock > 0 ? 0.2 : 0);
+  holo.material.rotation = Math.sin(wall * 0.35) * 0.12;
+  boards.forEach((b, i) => { b.material.opacity = 0.75 + Math.sin(wall * (2 + i) + i) * 0.25; });
+  for (let i = 0; i < N_CARS; i++) {
+    const c = carData[i], u = ((c.off + wall * c.sp) % 400 + 400) % 400 - 200;
+    tM.makeRotationY(c.alongX ? 0 : Math.PI / 2); tM.setPosition(c.alongX ? u : c.lane, c.y, c.alongX ? c.lane : u);
+    cars.setMatrixAt(i, tM);
+  }
+  cars.instanceMatrix.needsUpdate = true;
+
+  // ---- camera
+  // resting behaviour: a slow crane between a low close three-quarter view and a high wide one,
+  // framed on wherever the cats are
+  const on = [...cats.values()].filter(c => c.state === 'on');
+  let cx = 0, cz = 0, R = 9;
+  if (on.length) {
+    for (const c of on) { cx += c.x; cz += c.z; } cx /= on.length; cz /= on.length;
+    R = 0; for (const c of on) R = Math.max(R, Math.hypot(c.x - cx, (c.z - cz) * 1.5));
+  }
+  const crane = 0.5 - 0.5 * Math.cos(wall * 0.115);                      // 0 = low and close … 1 = high and wide, ~55 s a cycle
+  const want = {
+    az: Math.sin(wall * 0.071) * 0.3,
+    el: 0.56 + crane * 0.42,
+    d: 30 + crane * 6 - clamp(9 - R, 0, 4) * 0.4,          // the whole table stays in frame on a 16:9 screen
+    tx: clamp(cx * 0.4, -4, 4), ty: 0, tz: clamp(cz * 0.4, -2.5, 2.5) + 1.2,
+  };
+  let rate = 0.45; const look = { x: 0, y: 0, z: 0 };
+  introCam = Math.max(0, introCam - rawDt); boatCam = Math.max(0, boatCam - rawDt); fallCam = Math.max(0, fallCam - rawDt);
+  if (introCam > 0) rate = 1.5;                                          // the fly-up the tower at the start of a round
+  if (boatCam > 0) { Object.assign(want, { el: 0.5, d: 29, tx: 0, tz: 0.5, ty: 1, az: want.az + 0.2 }); rate = 2.2; }
+  if (fallCam > 0 && fallObj?.parent) {                                  // tip over the edge and watch it go
+    const w = Math.min(0.55, fallCam);                                   // the crane stays put; only the gaze follows it down
+    look.x = (fallObj.position.x - want.tx) * w; look.z = (fallObj.position.z - want.tz) * w; look.y = Math.max(-30, fallObj.position.y) * w;
+  }
+  if (slowmo > 0) want.d *= 0.85;
+  if (ended) {                                                           // steering's off, so a full orbit of the winner is safe
+    const w = [...cats.values()].find(c => c.crown.visible) || on[0];
+    Object.assign(want, { az: cam.az + rawDt * 0.55, el: 0.45, d: 15, tx: w ? w.x : 0, tz: w ? w.z : 0, ty: 1.5 }); rate = 2;
+  }
+  const kk = 1 - Math.exp(-rate * rawDt);
+  for (const key of ['az', 'el', 'd', 'tx', 'ty', 'tz']) cam[key] += (want[key] - cam[key]) * kk;
+  const lk = 1 - Math.exp(-4 * rawDt); cam.lx += (look.x - cam.lx) * lk; cam.ly += (look.y - cam.ly) * lk; cam.lz += (look.z - cam.lz) * lk;
+  cam.roll = -table.rotation.z * 0.8;                                    // the horizon rolls with the swaying tower
+  shake = Math.max(0, shake - rawDt * 1.4);
+  placeCamera(cam);
+  camera.position.x += Math.sin(wall * 71) * shake * 0.8; camera.position.y += Math.sin(wall * 83) * shake * 0.6;
+
+  // HUD
+  bannerT -= rawDt; if (bannerT <= 0) bannerEl.classList.remove('on');
+  boardT -= rawDt; if (boardT <= 0) { boardT = 0.5; drawBoard(); }
+  clockEl.textContent = !started ? 'WARM-UP' : ended ? 'TIME!' : String(Math.max(0, Math.ceil(Math.min(GAME_LEN, endAt) - t)));
+
+  // shed pixels if the machine is struggling
+  if (vn.fps && vn.fps < 24) { lowT += rawDt; if (lowT > 3 && pixelRatio > 0.6) { pixelRatio = Math.max(0.6, pixelRatio - 0.3); renderer.setPixelRatio(pixelRatio); lowT = 0; } } else lowT = 0;
+
+  renderer.render(scene, camera);
+});
+
+// something on the table from the first frame
+syncNpcs();
+for (let i = 0; i < 8; i++) { const it = spawnItem(pick(STAGES[1])); it.y = 0; it.landed = true; }
+placeCamera(cam);
+renderer.render(scene, camera);
+vn.ready();
+</script>
+</body>
+</html>

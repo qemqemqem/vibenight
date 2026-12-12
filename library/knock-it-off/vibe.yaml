@@ -1,0 +1,24 @@
+title: Knock It Off
+author: AlexHagemeister
+description: Drag-queen cats on a megacorp's boardroom table, 200 floors up. Knock everything off.
+kind: game
+
+ends: self
+seconds: 150
+
+controller: controller.html
+players:
+  min: 1
+  max: 16
+  join: lobby
+  lobby_seconds: 15
+
+intro:
+  style: overlay
+  seconds: 10
+  hint: Turn your phone sideways, hold it flat, and tilt to slide. Tap to pounce!
+
+reactions:
+  hint: Each emoji drops a treat on the table
+
+tags: [cats, cyberpunk, tilt, three]

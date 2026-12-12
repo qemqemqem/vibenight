@@ -421,7 +421,7 @@ setInterval(() => {
     return r.width && r.height ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : null;
   };
   const toasts = document.querySelector('#toasts').children.length ? rect('#toasts') : null;
-  const rects = { debug: rect('#debug'), info: rect('#info'), votes: $('#votes').textContent ? rect('#votes') : null, pace: rect('#pace'), result: rect('#result'), toasts };
+  const rects = { debug: rect('#debug'), info: rect('#info'), votes: $('#votes').textContent ? rect('#votes') : null, pace: rect('#pace'), result: rect('#result'), toasts, qr: rect('#qr') };
   const key = JSON.stringify(rects);
   if (key !== lastRects) { lastRects = key; postToPiece({ t: 'overlays', rects }); }
 }, 500);
@@ -807,6 +807,45 @@ $('#hostlib-rotation').addEventListener('click', unpin);
 $('#open-master').addEventListener('click', toggleMaster);
 $('#master-close').addEventListener('click', closeMaster);
 $('#toggle-qr').addEventListener('click', toggleQr);
+
+// ---- drag the QR code anywhere (this screen only; double-click puts it back) ----
+// Kept as fractions of the window, so it stays put across reloads and resizes.
+const QR_POS = 'vn-qr-pos';
+function placeQr() {
+  const el = $('#qr');
+  let pos = null;
+  try { pos = JSON.parse(localStorage.getItem(QR_POS) ?? 'null'); } catch { /* ignore */ }
+  if (!pos) { el.style.left = el.style.top = el.style.right = el.style.bottom = ''; return; }
+  const w = el.offsetWidth, h = el.offsetHeight;
+  const x = Math.max(0, Math.min(innerWidth - w, pos.x * innerWidth));
+  const y = Math.max(0, Math.min(innerHeight - h, pos.y * innerHeight));
+  Object.assign(el.style, { left: `${x}px`, top: `${y}px`, right: 'auto', bottom: 'auto' });
+}
+$('#qr').addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const el = $('#qr');
+  const r = el.getBoundingClientRect();
+  const dx = e.clientX - r.left, dy = e.clientY - r.top;
+  el.setPointerCapture(e.pointerId);
+  el.classList.add('dragging');
+  const move = ev => {
+    localStorage.setItem(QR_POS, JSON.stringify({ x: (ev.clientX - dx) / innerWidth, y: (ev.clientY - dy) / innerHeight }));
+    placeQr();
+  };
+  const up = () => {
+    el.classList.remove('dragging');
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', up);
+    el.removeEventListener('pointercancel', up);
+  };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  e.preventDefault();
+});
+$('#qr').addEventListener('dblclick', () => { localStorage.removeItem(QR_POS); placeQr(); });
+addEventListener('resize', placeQr);
+new ResizeObserver(placeQr).observe($('#qr'));   // it has no size while hidden: place it once it shows
 $('#toggle-mute').addEventListener('click', toggleMute);
 
 // ---- 🎧 listen: pieces react to this laptop's sound or a mic (this screen only; see hearing.js) ----

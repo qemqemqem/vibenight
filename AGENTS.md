@@ -311,7 +311,7 @@ vn.palette;                         // the 12 player colours (they repeat after 
 vn.progress();                      // 0..1 through the run: use this for an on-screen countdown,
                                     // since timeLeft() can grow when the room gets busy
 vn.overlays;                        // where the engine is drawing over you now, in CSS px:
-                                    // { info, votes, pace, result, toasts }, each { x, y, w, h } or null
+                                    // { info, votes, pace, result, toasts, qr }, each { x, y, w, h } or null
 vn.onOverlays(rects => { });        // … and when that changes (e.g. the intro box shrinks to a tag)
 vn.phase;                           // 'loading' | 'intro' | 'lobby' | 'playing' | 'outro'
 vn.inEngine;                        // false when opened standalone
@@ -359,7 +359,7 @@ Rules of thumb:
   - who's voting to skip or linger at the **bottom centre** (`vn.overlays.votes`),
     with a short pop above it for each new vote;
   - a thin time bar along the **bottom edge**, with a small pace label at its right end;
-  - an optional QR code at the **bottom right**;
+  - an optional QR code at the **bottom right** (the host can drag it elsewhere: `vn.overlays.qr`);
   - a result box in the **centre** after `vn.end()`.
 
   `vn.overlays` gives the live rectangles. The top-left and top-centre are yours.

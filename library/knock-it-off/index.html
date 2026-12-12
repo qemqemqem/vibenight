@@ -36,7 +36,7 @@ import vn from '/sdk/vibenight.js';
 // ---------------------------------------------------------------- constants
 const HX = 15, HZ = 9;                 // table half-size (world x, z)
 const GAME_LEN = 95;                   // seconds of play after the lobby
-const CAT_R = 1.15, CAT_S = 1.25;
+const CAT_R = 1.15, CAT_S = 1.25, CAT_V = 12;      // CAT_V: top speed at full tilt
 const FLAGS = [
   ['#e40303', '#ff8c00', '#ffed00', '#008026', '#24408e', '#732982'],   // rainbow
   ['#5bcefa', '#f5a9b8', '#ffffff', '#f5a9b8', '#5bcefa'],              // trans
@@ -344,7 +344,7 @@ function addCat(id, name, color, index, npc = false) {
   const s = spawnSpot();
   const cat = { id, name, color, npc, index, ...parts, flag: FLAGS[index % FLAGS.length], drag: DRAG[index % DRAG.length],
     x: s.x, z: s.z, vx: 0, vz: 0, y: 11, vy: 0, state: 'drop', timer: 0, face: 0, score: 0, knocked: 0, cd: 0, squash: 0,
-    hitBy: null, hitT: -9, trailT: 0, stripe: 0, wob: rnd() * 6, lastSent: '' };
+    hitBy: null, hitT: -9, loose: 0, trailT: 0, stripe: 0, wob: rnd() * 6, lastSent: '' };
   cat.label = labelSprite(npc ? name : name.slice(0, 14), color);
   table.add(cat.g, cat.shadow, cat.label);
   cats.set(id, cat);
@@ -357,7 +357,7 @@ function removeCat(id) {
 }
 const humans = () => [...cats.values()].filter(c => !c.npc);
 function syncNpcs() {
-  const want = Math.max(0, 3 - humans().length);
+  const want = humans().length ? 0 : 2;
   const npcs = [...cats.values()].filter(c => c.npc);
   for (let i = npcs.length; i < want; i++) { const n = npcSeq++; addCat('npc' + n, 'House Cat', ['#9aa7c7', '#c79ab8', '#9ac7b0'][n % 3], 20 + n, true); }
   for (let i = want; i < npcs.length; i++) removeCat(npcs[i].id);
@@ -474,7 +474,7 @@ function spawnItem(kind, at) {
   do {
     x = at?.x ?? (rnd() - 0.5) * (HX * 2 - 5 - K.r * 2); z = at?.z ?? (rnd() - 0.5) * (HZ * 2 - 5 - K.r * 2); at = null;
   } while (++tries < 8 && items.some(o => Math.hypot(o.x - x, o.z - z) < o.r + K.r + 0.3));
-  const it = { kind, ...K, x, z, vx: 0, vz: 0, y: 8 + rnd() * 2, vy: 0, landed: false, dir: rnd() * 6.28, rot: rnd() * 6.28, spin: 0, last: null, lastT: -9, g: buildItem(kind), hitSnd: 0 };
+  const it = { kind, ...K, m: K.m * (K.m > 2 ? 0.45 : 0.65), x, z, vx: 0, vz: 0, y: 8 + rnd() * 2, vy: 0, landed: false, dir: rnd() * 6.28, rot: rnd() * 6.28, spin: 0, last: null, lastT: -9, g: buildItem(kind), hitSnd: 0 };
   it.g.rotation.y = it.rot; table.add(it.g); items.push(it); return it;
 }
 
@@ -697,15 +697,21 @@ function step(dt) {
       pounce = vn.presses(cat.id).has('a');
       const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
     }
-    cat.vx += (ix * 44 + swayAcc.x) * dt; cat.vz += (iy * 44 + swayAcc.z) * dt;
+    cat.loose = Math.max(0, cat.loose - dt);                 // just pounced or got bumped: sliding, not gripping
+    const grip = 1 - Math.exp(-(cat.loose > 0 ? 1.2 : 8) * dt);
+    cat.vx += (ix * CAT_V - cat.vx) * grip + swayAcc.x * 0.5 * dt; cat.vz += (iy * CAT_V - cat.vz) * grip + swayAcc.z * 0.5 * dt;
     if (pounce && cat.cd <= 0) {
       let dx = ix, dz = iy; if (Math.hypot(dx, dz) < 0.15) { dx = Math.sin(cat.face); dz = Math.cos(cat.face); }
-      const m = Math.hypot(dx, dz) || 1; cat.vx += dx / m * 15; cat.vz += dz / m * 15; cat.cd = 0.9; cat.squash = 1;
+      const m = Math.hypot(dx, dz) || 1; cat.vx += dx / m * 13; cat.vz += dz / m * 13; cat.cd = 0.9; cat.squash = 1; cat.loose = 0.3;
       meow(cat); noise(0.12, 0.04, 'bandpass', 600, 2400);
     }
-    const damp = Math.exp(-1.7 * dt); cat.vx *= damp; cat.vz *= damp;
     const sp = Math.hypot(cat.vx, cat.vz), max = 24; if (sp > max) { cat.vx *= max / sp; cat.vz *= max / sp; }
     cat.x += cat.vx * dt; cat.z += cat.vz * dt;
+    // the table has a lip: walking into the edge just stops you. Only a pounce or a shove carries a cat over.
+    if (cat.loose <= 0) {
+      if (Math.abs(cat.x) > HX - 0.5) { cat.x = Math.sign(cat.x) * (HX - 0.5); if (cat.vx * cat.x > 0) cat.vx = 0; }
+      if (Math.abs(cat.z) > HZ - 0.5) { cat.z = Math.sign(cat.z) * (HZ - 0.5); if (cat.vz * cat.z > 0) cat.vz = 0; }
+    }
     if (Math.abs(cat.x) > HX + 0.2 || Math.abs(cat.z) > HZ + 0.2) catFell(cat);
     cat.trailT -= dt; if (cat.trailT <= 0) { cat.trailT = 0.035; dropTrail(cat); }
   }
@@ -725,14 +731,14 @@ function step(dt) {
       it.vx += Math.sin(it.dir) * 9 * dt; it.vz += Math.cos(it.dir) * 9 * dt; it.rot = it.dir;
     }
     if (it.kind === 'disco') it.spin = 3;
-    const damp = Math.exp(-(it.kind === 'tuna' ? 0.8 : it.kind === 'disco' ? 0.7 : 2.0) * dt); it.vx *= damp; it.vz *= damp;
+    const damp = Math.exp(-(it.kind === 'tuna' ? 0.8 : it.kind === 'disco' ? 0.5 : 1.0) * dt); it.vx *= damp; it.vz *= damp;
     it.x += it.vx * dt; it.z += it.vz * dt; it.spin *= Math.exp(-2 * dt); it.rot += it.spin * dt; it.hitSnd -= dt;
   }
   // ---- collisions
   const live = [...cats.values()].filter(c => c.state === 'on');
   for (const cat of live) for (const it of items) {
     if (!it.landed) continue;
-    const hit = collide(cat, it, CAT_R, it.r, 1, it.m, 0.45);
+    const hit = collide(cat, it, CAT_R, it.r, 1.6, it.m, 0.8);
     if (hit) {
       it.last = cat; it.lastT = t;
       if (hit > 2) { it.spin += (rnd() - 0.5) * hit * 1.2; cat.squash = Math.max(cat.squash, 0.6);
@@ -742,7 +748,7 @@ function step(dt) {
   }
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j], hit = collide(a, b, CAT_R, CAT_R, 1, 1, 0.9);
-    if (hit > 3) { a.hitBy = b; b.hitBy = a; a.hitT = b.hitT = t; a.squash = b.squash = 1; osc('triangle', 300, 170, 0.07, 0.08); meow(sr() < 0.5 ? a : b, sr() < 0.5 ? 'hiss' : 'mrow'); ring((a.x + b.x) / 2, (a.z + b.z) / 2, 0xffffff, 0.9); }
+    if (hit > 3) { a.hitBy = b; b.hitBy = a; a.hitT = b.hitT = t; a.squash = b.squash = 1; if (hit > 7) a.loose = b.loose = 0.45; osc('triangle', 300, 170, 0.07, 0.08); meow(sr() < 0.5 ? a : b, sr() < 0.5 ? 'hiss' : 'mrow'); ring((a.x + b.x) / 2, (a.z + b.z) / 2, 0xffffff, 0.9); }
   }
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
     const a = items[i], b = items[j]; if (!a.landed || !b.landed) continue;

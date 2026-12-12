@@ -136,12 +136,16 @@ if (pr.labels.some(l => l.name === SAFETY_LABEL)) {
   }
 }
 
+// Anyone with push access counts as a maintainer, like the logins in .github/MAINTAINERS.
+// (The safety-ok label still counts only from MAINTAINERS: see policy-core.js.)
+const perm = await api(`/collaborators/${encodeURIComponent(author)}/permission`, { allow404: true });
+const pushAccess = ['admin', 'maintain', 'write'].includes(perm?.role_name) || ['admin', 'write'].includes(perm?.permission);
 const maintainers = parseMaintainers(fs.existsSync('.github/MAINTAINERS') ? fs.readFileSync('.github/MAINTAINERS', 'utf8') : '');
 const t0 = performance.now();
 const contents = readChanged();
 // Folders already on main, vibe.yaml or not: this checkout is the base branch.
 const baseFolders = [...slugs].filter(s => SLUG_RE.test(s) && fs.existsSync(path.join('library', s)));
-const result = evaluatePolicy({ author, maintainers, files, base, head, tree, contents, totalFiles: pr.changed_files, baseFolders, safetyLabel });
+const result = evaluatePolicy({ author, maintainers, files, base, head, tree, contents, totalFiles: pr.changed_files, baseFolders, safetyLabel, pushAccess });
 const scanned = Object.values(contents);
 console.error(`safety checks: ${scanned.length} file(s), ${(scanned.reduce((n, b) => n + b.length, 0) / 1024).toFixed(0)} KB, read and checked in ${(performance.now() - t0).toFixed(0)} ms`);
 
@@ -162,7 +166,6 @@ if (result.blocks.length) {
 }
 for (const e of result.errors) lines.push(`- ${e}`);
 for (const n of result.notes) lines.push(`- _note:_ ${n}`);
-if (result.engine && result.ok) lines.push('- Engine changes are never auto-merged; a maintainer merges them by hand.');
 fs.writeFileSync('policy.md', lines.join('\n') + '\n');
 const notes = formatWarns(result.warns);
 fs.writeFileSync('safety-notes.md', notes ? notes + '\n' : '');

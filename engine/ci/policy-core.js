@@ -1,7 +1,8 @@
 // The merge policy for pull requests, as a pure function (tested in engine/test).
 //
 // Rules:
-//  1. Files outside library/ are engine files: only maintainers (.github/MAINTAINERS) may touch them.
+//  1. Files outside library/ are engine files: only maintainers may touch them. A maintainer is
+//     anyone in .github/MAINTAINERS or anyone with push access to the repo (`pushAccess`).
 //  2. Each library/<slug>/ folder needs a valid vibe.yaml.
 //  3. A new piece's author must be the PR author.
 //  4. An existing piece may be changed only by its author, its editors, or anyone if editors has "*".
@@ -13,7 +14,7 @@
 //     passkey or wallet prompts. A maintainer's `safety-ok` label waives these
 //     (and only these): see `safetyLabel` below.
 //
-// Maintainers may do anything, but their engine PRs are not auto-merged.
+// Maintainers may do anything, and their engine PRs auto-merge like pieces once the checks pass.
 import YAML from 'yaml';
 import { parseManifest, canEdit, SLUG_RE, LOGIN_RE } from '../server/manifest.js';
 import { scanFiles, SAFETY_LABEL } from './scan-core.js';
@@ -66,12 +67,13 @@ export function parseMaintainers(text) {
  * @param {{path:string,mode:string,type:string,size?:number}[]} a.tree  PR head tree (recursive)
  * @param {Record<string,string|Buffer>} [a.contents]  changed pages and scripts at the PR head, for the safety checks
  * @param {number} [a.totalFiles]  how many files the PR changes (GitHub lists at most 3000)
+ * @param {boolean} [a.pushAccess]  the author can push to the repo (write, maintain or admin): a maintainer
  * @param {{by:string|null}|null} [a.safetyLabel]  the PR has the safety-ok label, added by `by`
  * @returns {{ok:boolean, errors:string[], notes:string[], blocks:object[], warns:object[], approvedBy:string|null,
  *            slugs:string[], engine:boolean, maintainer:boolean, autoMerge:boolean}}
  *   errors: rule breaks, as sentences; blocks: safety findings that fail the PR; warns: ones that don't
  */
-export function evaluatePolicy({ author, maintainers, files, base, head, tree, contents = {}, totalFiles, baseFolders = [], safetyLabel = null }) {
+export function evaluatePolicy({ author, maintainers, files, base, head, tree, contents = {}, totalFiles, baseFolders = [], safetyLabel = null, pushAccess = false }) {
   const errors = [];
   const notes = [];
   if (totalFiles != null && totalFiles > files.length) {
@@ -79,7 +81,7 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree, c
     errors.push(`This PR changes ${totalFiles} files, but only ${files.length} could be listed to check. Split it into smaller PRs.`);
   }
   const who = author.toLowerCase();
-  const maintainer = maintainers.includes(who);
+  const maintainer = maintainers.includes(who) || pushAccess;
   const slugs = new Set();
   const engineFiles = [];
 
@@ -93,11 +95,12 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree, c
   const engine = engineFiles.length > 0;
   if (engine && !maintainer) {
     const loose = engineFiles.find(p => /^library\/[^/]+$/.test(p));
-    errors.push(`This PR changes engine files (anything outside library/<your-piece>/), which only maintainers can change: ${engineFiles.slice(0, 5).join(', ')}${engineFiles.length > 5 ? ', …' : ''}. ` +
+    errors.push(`This PR changes engine files (anything outside library/<your-piece>/), which only maintainers (anyone with push access) can change: ${engineFiles.slice(0, 5).join(', ')}${engineFiles.length > 5 ? ', …' : ''}. ` +
       (loose ? `Each piece lives in its own folder: move ${loose} into library/<your-piece>/. ` : '') +
       'Take the other changes out of your branch and push again: `git rm --cached <file>` for a file you added, ' +
       '`git checkout upstream/main -- <file>` for one you changed or deleted (`origin/main` if you cloned this repo rather than a fork). ' +
-      'Ideas for the engine are welcome as an issue.');
+      'Or ask for edit access (the link on the phone) and push again: with push access, engine changes are welcome. ' +
+      'Ideas for the engine are welcome as an issue too.');
   }
 
   for (const slug of slugs) {
@@ -203,7 +206,7 @@ export function evaluatePolicy({ author, maintainers, files, base, head, tree, c
     slugs: [...slugs].filter(s => SLUG_RE.test(s) && tree.some(e => e.path.startsWith(`library/${s}/`))),
     engine,
     maintainer,
-    autoMerge: ok && !engine,
+    autoMerge: ok,
   };
 }
 

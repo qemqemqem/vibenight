@@ -13,8 +13,9 @@ itself once the checks pass, and a minute later it's on the big screen. A push
 to your fork alone shows up nowhere: only a PR into qemqemqem/vibenight does.
 
 **If you're adding or changing a piece, work only inside `library/<your-slug>/`.**
-Everything else (the engine) belongs to the maintainers listed in
-`.github/MAINTAINERS`. CI refuses PRs that touch it.
+Everything else is the engine. Anyone with push access to qemqemqem/vibenight
+(the phone's "Ask for edit access" link) may change it too, and those PRs merge
+themselves once the checks pass; from anyone else, CI refuses them.
 
 A piece can be written in anything that runs in a browser: JavaScript,
 TypeScript or JSX with no build step; any framework (React, Svelte, Vue…) or
@@ -507,7 +508,8 @@ Your controller page lives for the whole play: "← Remote" only hides it, and
 ## How CI decides
 
 `vibenight/policy` (engine/ci/policy-core.js):
-- Every changed file is under `library/<slug>/`.
+- Every changed file is under `library/<slug>/`, unless the PR author has push access or is in
+  `.github/MAINTAINERS`: they may change the engine (and its smoke test runs their engine).
 - A new piece's `author` is the PR author.
 - An existing piece is changed only by its author or `editors`, and only the author changes `author`/`editors`.
   That holds even if its vibe.yaml on main is broken: the owner is read from its `author:` line,

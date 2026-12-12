@@ -1,5 +1,6 @@
-# GitHub logins allowed to change engine files (anything outside library/).
-# Maintainers' engine PRs are checked but never auto-merged.
-# To deputize someone, add their login here in a PR.
+# GitHub logins allowed to change engine files (anything outside library/) and to
+# approve the safety check with the `safety-ok` label. Anyone with push access to
+# the repo may change the engine too, without being listed here. Engine PRs merge
+# themselves once the checks pass.
 qemqemqem
 metaversedance

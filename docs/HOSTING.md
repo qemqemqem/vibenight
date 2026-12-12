@@ -318,7 +318,8 @@ vibenight.limitcycle.ai behind Cloudflare, set up by one script
 statuses that branch protection requires:
 
 - **`vibenight/policy`** (`engine/ci/policy-core.js`):
-  - every file is under `library/<slug>/`;
+  - every file is under `library/<slug>/`, unless the author has push access or is
+    in `.github/MAINTAINERS`;
   - a new piece's author is the PR author;
   - existing pieces are changed only by their author or `editors`, even when
     main's vibe.yaml is broken (the owner is read from its `author:` line; with
@@ -348,9 +349,10 @@ statuses that branch protection requires:
 - **`vibenight/smoke`** (`engine/ci/smoke.js`): the piece loads in a headless
   projector with fake phones and doesn't crash, freeze or stay blank.
 
-Library-only PRs that pass are squash-merged by the workflow. Engine changes
-need a login in `.github/MAINTAINERS` (deputize someone by adding theirs) and
-are merged by hand.
+PRs that pass are squash-merged by the workflow, engine changes included. Engine
+changes need push access to the repo or a login in `.github/MAINTAINERS`. A PR
+that changes `.github/workflows/` can't be merged with the workflow's token, so
+merge that one by hand.
 
 **When the safety check is wrong**, a maintainer adds the `safety-ok` label to
 the PR (`gh pr edit <n> --add-label safety-ok`). That reruns the gate, the

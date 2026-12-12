@@ -39,7 +39,15 @@
     #gate { position: absolute; inset: 0; z-index: 5; background: rgba(10,4,24,.97); display: flex; flex-direction: column; align-items: center;
             justify-content: center; gap: .8em; padding: 1em; text-align: center; }
     #gate h1 { margin: 0; font-size: 1.9em; font-style: italic; color: #ff4fd8; text-shadow: 0 0 .5em #f0f; }
-    #gate p { margin: 0; font-size: 1.05em; line-height: 1.35; opacity: .9; }
+    #gate { gap: .45em; }
+    #gate ol { margin: 0; padding: 0 0 0 1.3em; text-align: left; font-size: 1em; line-height: 1.4; }
+    #you { font-size: 1.15em; font-weight: 800; }
+    #you b { color: var(--me, #f0f); text-shadow: 0 0 .5em var(--me, #f0f); text-transform: uppercase; }
+    #allow { font-size: .85em; opacity: .75; }
+    #demo { display: inline-block; font-style: normal; animation: tip 1.6s ease-in-out infinite; }
+    @keyframes tip { 0%, 100% { transform: rotate(-90deg) rotate3d(1, 0, 0, 35deg); } 50% { transform: rotate(-90deg) rotate3d(1, 0, 0, -35deg) rotate3d(0, 1, 0, 30deg); } }
+    #who { font-size: .9em; font-weight: 700; opacity: .8; }
+    #who b { color: var(--me, #f0f); text-transform: uppercase; }
     #go { padding: .9em 1.5em; font-size: 1.45em; font-weight: 900; border: 0; border-radius: 20px; background: var(--me, #ff4fd8); color: #000;
           box-shadow: 0 0 1.2em var(--me, #ff4fd8); }
     #thumb { background: none; border: 0; color: #9cf; font-size: 1em; text-decoration: underline; padding: .5em; }
@@ -55,6 +63,7 @@
   <div id="flag"></div>
   <div id="side">
     <div id="drag">&nbsp;</div>
+    <div id="who"></div>
     <div id="score">Tilt to slide · knock stuff off</div>
     <div id="msg"></div>
     <button id="pbtn">POUNCE</button>
@@ -66,9 +75,15 @@
     <div id="hint">TAP = POUNCE<small>hold the phone flat, tilt to slide</small></div>
   </div>
   <div id="gate">
-    <h1>KNOCK IT OFF</h1>
-    <p>Hold your phone <b>sideways and flat</b>, like a tray.<br>Tilt it to slide your cat. Tap to pounce.</p>
+    <h1><span id="demo">📱</span> KNOCK IT OFF</h1>
+    <div id="you">Find your cat on the big screen</div>
+    <ol>
+      <li>Hold your phone <b>sideways and flat</b>, like a tray</li>
+      <li><b>Tilt</b> to slide your cat · <b>tap</b> to pounce</li>
+      <li>Shove things <b>off the table</b> to score</li>
+    </ol>
     <button id="go">TAP TO PLAY 🐾</button>
+    <div id="allow">If your phone asks about motion, tap <b>Allow</b></div>
     <button id="thumb">or steer with your thumb</button>
   </div>
   <div id="flash"></div>
@@ -208,6 +223,14 @@
   const stickEnd = e => { if (e.pointerId !== stickId) return; stickId = null; padState.x = 0; padState.y = 0; showDot(0, 0); send(); };
   play.addEventListener('pointerup', stickEnd);
   play.addEventListener('pointercancel', stickEnd);
+
+  // ---- which cat is mine?
+  vnc.onPlayer(pl => {
+    if (!pl?.colorName) return;
+    const c = String(pl.colorName).replace(/[^\w -]/g, '');
+    if ($('you')) $('you').innerHTML = `You're the <b>${c}</b> cat on the big screen`;
+    $('who').innerHTML = `the <b>${c}</b> cat`;
+  });
 
   // ---- what the game tells us
   vnc.onState(s => {

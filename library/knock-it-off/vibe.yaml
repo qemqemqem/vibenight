@@ -16,7 +16,7 @@ players:
 intro:
   style: overlay
   seconds: 10
-  hint: Hold your phone flat and tilt to slide. Tap to pounce. Shove stuff off the edge!
+  hint: Turn your phone sideways, hold it flat, and tilt to slide. Tap to pounce!
 
 reactions:
   hint: Each emoji drops a treat on the table

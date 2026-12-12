@@ -8,41 +8,42 @@
   <style>
     html, body { height: 100%; margin: 0; overflow: hidden; background: #0a0418; color: #fff; font-family: system-ui, sans-serif;
                  -webkit-user-select: none; user-select: none; touch-action: none; }
-    body { display: flex; flex-direction: column; }
-    #flag { height: 14px; display: flex; flex: none; }
+    /* Everything lives in #root. On a phone held upright, #root is turned a quarter-turn so the
+       controller is always landscape: you turn the phone sideways to read it. */
+    #root { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    #root.wide { flex-direction: row; }
+    #flag { flex: none; display: flex; height: 12px; }
+    #root.wide #flag { height: auto; width: 14px; flex-direction: column; }
     #flag i { flex: 1; }
-    #who { flex: none; text-align: center; padding: .5em .4em .2em; }
-    #drag { font-size: 1.5em; font-weight: 900; font-style: italic; color: var(--me, #f0f); text-shadow: 0 0 .5em var(--me, #f0f); }
-    #score { font-size: 1.05em; font-weight: 700; opacity: .85; margin-top: .15em; }
-    #msg { min-height: 1.4em; font-size: 1em; font-weight: 700; text-align: center; color: #6ff; padding: .2em; }
+    #side { flex: none; display: flex; flex-direction: column; gap: .35em; padding: .5em; text-align: center; }
+    #root.wide #side { width: 34%; justify-content: center; }
+    #drag { font-size: 1.45em; font-weight: 900; font-style: italic; color: var(--me, #f0f); text-shadow: 0 0 .5em var(--me, #f0f); }
+    #score { font-size: 1.05em; font-weight: 700; opacity: .85; }
+    #msg { min-height: 1.3em; font-size: .95em; font-weight: 700; color: #6ff; }
+    #side button { padding: .7em .3em; border-radius: 12px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.08);
+                   color: #fff; font-size: .95em; font-weight: 700; }
+    #pbtn { display: none; background: var(--me, #f0f) !important; color: #000 !important; font-size: 1.3em !important; font-weight: 900 !important; padding: .9em .3em !important; }
+    #root.stick #pbtn { display: block; }
+    #root.stick #zero { display: none; }
     #play { flex: 1; position: relative; margin: .5em; border-radius: 22px; border: 3px solid var(--me, #f0f); overflow: hidden;
-            background: radial-gradient(circle at 50% 45%, #2a0a4a, #0a0418 75%); display: flex; }
-    #level { position: absolute; left: 50%; top: 42%; width: 46vmin; height: 46vmin; margin: -23vmin 0 0 -23vmin; border-radius: 50%;
+            background: radial-gradient(circle at 50% 45%, #2a0a4a, #0a0418 75%); }
+    #level { position: absolute; left: 50%; top: 44%; width: 44vmin; height: 44vmin; margin: -22vmin 0 0 -22vmin; border-radius: 50%;
              border: 2px dashed rgba(255,255,255,.35); pointer-events: none; }
     #level::after { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: rgba(255,255,255,.5); }
     #dot { position: absolute; left: 50%; top: 50%; width: 15vmin; height: 15vmin; margin: -7.5vmin; border-radius: 50%;
            background: var(--me, #f0f); box-shadow: 0 0 6vmin var(--me, #f0f); display: grid; place-items: center; font-size: 8vmin; }
-    #pounce { position: absolute; left: 0; right: 0; bottom: 5%; text-align: center; font-size: 1.5em; font-weight: 900; letter-spacing: .08em;
-              opacity: .8; pointer-events: none; }
-    #pounce small { display: block; font-size: .55em; font-weight: 600; opacity: .7; letter-spacing: 0; }
+    #hint { position: absolute; left: 0; right: 0; bottom: 5%; text-align: center; font-size: 1.3em; font-weight: 900; letter-spacing: .06em;
+            opacity: .8; pointer-events: none; }
+    #hint small { display: block; font-size: .6em; font-weight: 600; opacity: .7; letter-spacing: 0; }
     #play.hit { background: var(--me, #f0f); }
-    #stick { flex: 1; display: none; }
-    body.stick #stick { display: flex; }
-    body.stick #level, body.stick #pounce { display: none; }
-    #pbtn { display: none; margin: 0 .5em .6em; padding: 1em; border: 0; border-radius: 18px; background: var(--me, #f0f); color: #000;
-            font-size: 1.4em; font-weight: 900; }
-    body.stick #pbtn { display: block; }
-    #bar { flex: none; display: flex; gap: .5em; padding: 0 .5em .6em; }
-    #bar button { flex: 1; padding: .7em .3em; border-radius: 12px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.08);
-                  color: #fff; font-size: .95em; font-weight: 700; }
-    #gate { position: fixed; inset: 0; z-index: 5; background: rgba(10,4,24,.96); display: flex; flex-direction: column; align-items: center;
-            justify-content: center; gap: 1.1em; padding: 1.5em; text-align: center; }
-    #gate h1 { margin: 0; font-size: 2em; font-style: italic; color: #ff4fd8; text-shadow: 0 0 .5em #f0f; }
-    #gate p { margin: 0; font-size: 1.1em; line-height: 1.4; opacity: .9; }
-    #go { padding: 1.1em 1.6em; font-size: 1.5em; font-weight: 900; border: 0; border-radius: 20px; background: var(--me, #ff4fd8); color: #000;
+    #gate { position: absolute; inset: 0; z-index: 5; background: rgba(10,4,24,.97); display: flex; flex-direction: column; align-items: center;
+            justify-content: center; gap: .8em; padding: 1em; text-align: center; }
+    #gate h1 { margin: 0; font-size: 1.9em; font-style: italic; color: #ff4fd8; text-shadow: 0 0 .5em #f0f; }
+    #gate p { margin: 0; font-size: 1.05em; line-height: 1.35; opacity: .9; }
+    #go { padding: .9em 1.5em; font-size: 1.45em; font-weight: 900; border: 0; border-radius: 20px; background: var(--me, #ff4fd8); color: #000;
           box-shadow: 0 0 1.2em var(--me, #ff4fd8); }
-    #thumb { background: none; border: 0; color: #9cf; font-size: 1em; text-decoration: underline; padding: .6em; }
-    #flash { position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0; display: grid; place-items: center; font-size: 5em; font-weight: 900;
+    #thumb { background: none; border: 0; color: #9cf; font-size: 1em; text-decoration: underline; padding: .5em; }
+    #flash { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; display: grid; place-items: center; font-size: 5em; font-weight: 900;
              color: #000; background: var(--me, #f0f); }
     #flash.on { animation: fl .6s ease-out; }
     #flash.bad { background: #ff3355; }
@@ -50,55 +51,73 @@
   </style>
 </head>
 <body>
+<div id="root">
   <div id="flag"></div>
-  <div id="who"><div id="drag">&nbsp;</div><div id="score">Tilt to slide · knock stuff off</div></div>
-  <div id="msg"></div>
+  <div id="side">
+    <div id="drag">&nbsp;</div>
+    <div id="score">Tilt to slide · knock stuff off</div>
+    <div id="msg"></div>
+    <button id="pbtn">POUNCE</button>
+    <button id="zero">Re-centre tilt</button>
+    <button id="swap">Use thumb stick</button>
+  </div>
   <div id="play">
     <div id="level"><div id="dot">🐱</div></div>
-    <div id="pounce">TAP = POUNCE<small>hold the phone flat, tilt to slide</small></div>
-    <div id="stick"></div>
+    <div id="hint">TAP = POUNCE<small>hold the phone flat, tilt to slide</small></div>
   </div>
-  <button id="pbtn">POUNCE</button>
-  <div id="bar"><button id="zero">Re-centre tilt</button><button id="swap">Use thumb stick</button></div>
   <div id="gate">
     <h1>KNOCK IT OFF</h1>
-    <p>Hold your phone <b>flat like a tray</b>.<br>Tilt it to slide your cat. Tap to pounce.</p>
+    <p>Hold your phone <b>sideways and flat</b>, like a tray.<br>Tilt it to slide your cat. Tap to pounce.</p>
     <button id="go">TAP TO PLAY 🐾</button>
     <button id="thumb">or steer with your thumb</button>
   </div>
   <div id="flash"></div>
+</div>
 <script type="module">
   import vnc from '/sdk/controller.js';
-  import { padState, joystick, keyboard, playerColor } from '/sdk/padkit.js';
+  import { padState, keyboard, playerColor } from '/sdk/padkit.js';
 
   const $ = id => document.getElementById(id);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const root = $('root');
   playerColor();
   keyboard();                       // desktop testing: arrows/WASD + Z
-  joystick($('stick'));             // thumb-stick fallback (hidden in tilt mode)
   const send = () => vnc.pad(padState);
+  const note = text => { $('msg').textContent = text; };
+
+  // ---- always landscape -------------------------------------------------------------
+  // If the page is upright on a touch screen (rotation lock, or the phone just hasn't turned),
+  // draw everything a quarter-turn clockwise: it reads correctly with the phone's top to the left.
+  let forced = false;
+  function layout() {
+    forced = matchMedia('(pointer: coarse)').matches && innerHeight > innerWidth;
+    if (forced) Object.assign(root.style, { width: innerHeight + 'px', height: innerWidth + 'px', transformOrigin: 'top left', transform: 'rotate(90deg) translateY(-100%)' });
+    else Object.assign(root.style, { width: '100%', height: '100%', transform: 'none' });
+    root.classList.toggle('wide', forced || innerWidth > innerHeight);
+    tilt.zero = null;
+  }
 
   // ---- tilt: the phone held flat is a tray, and the cat is a marble on it ------------
-  // World "up" in the device's own axes is (-sin γ cos β, sin β, cos β cos γ); its part
-  // along the screen is which way is uphill, so the marble rolls the opposite way.
+  // We need "which way is up" in the phone's own axes (x = its right edge, y = its top edge).
+  // devicemotion's gravity reading gives it directly (and is the one iPhones allow in the
+  // engine's controller frame); deviceorientation is the fallback. The marble rolls downhill.
   // Zeroed on however the phone is held when tilt comes on, so "flat-ish" is enough.
   const FULL = 0.36;                // sin of the tilt that gives full speed (about 21°)
-  const DEAD = 0.10, SMOOTH_MS = 70;
-  const tilt = { on: false, seen: false, zero: null, x: 0, y: 0, last: 0, listening: false, raw: [0, 0] };
-  const needsPermission = typeof window.DeviceOrientationEvent?.requestPermission === 'function';
+  const DEAD = 0.10, SMOOTH_MS = 90;
+  const tilt = { on: false, seen: false, motion: false, zero: null, x: 0, y: 0, last: 0, listening: false };
+  const webkit = typeof window.DeviceMotionEvent?.requestPermission === 'function' || typeof window.DeviceOrientationEvent?.requestPermission === 'function';
+  // how far the page is turned from the phone's natural way up, anticlockwise (our own quarter-turn counts)
   const screenAngle = () => {
+    if (forced) return 90;
     const a = typeof window.orientation === 'number' ? window.orientation : screen.orientation?.angle ?? 0;
     return ((a % 360) + 360) % 360;
   };
-  function onOrient(e) {
-    if (e.beta == null || e.gamma == null) return;
+  function up(ux, uy) {             // the along-the-screen part of "up", in the phone's axes
     tilt.seen = true;
-    const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180, th = screenAngle() * Math.PI / 180;
-    const ux = -Math.sin(g) * Math.cos(b), uy = Math.sin(b);
-    const right = -(ux * Math.cos(th) - uy * Math.sin(th));      // + = rolls toward the screen's right edge
-    const down = ux * Math.sin(th) + uy * Math.cos(th);          // + = rolls toward the screen's bottom edge
-    tilt.raw = [right, down];
     if (!tilt.on) return;
+    const th = screenAngle() * Math.PI / 180;
+    const right = -(ux * Math.cos(th) - uy * Math.sin(th));      // + = rolls toward the right as you look at it
+    const down = ux * Math.sin(th) + uy * Math.cos(th);          // + = rolls toward you
     if (!tilt.zero) tilt.zero = [right, down];
     let x = (right - tilt.zero[0]) / FULL, y = (down - tilt.zero[1]) / FULL;
     const m = Math.hypot(x, y);
@@ -107,33 +126,53 @@
     const now = performance.now(), k = tilt.last ? 1 - Math.exp(-(now - tilt.last) / SMOOTH_MS) : 1;
     tilt.last = now;
     tilt.x += (x - tilt.x) * k; tilt.y += (y - tilt.y) * k;
-    if (Math.abs(tilt.x) < 0.02 && Math.abs(tilt.y) < 0.02 && !x && !y) { tilt.x = 0; tilt.y = 0; }
+    if (!x && !y && Math.abs(tilt.x) < 0.03 && Math.abs(tilt.y) < 0.03) { tilt.x = 0; tilt.y = 0; }
     padState.x = +tilt.x.toFixed(2); padState.y = +tilt.y.toFixed(2);
-    $('dot').style.transform = `translate(${(tilt.x * 15).toFixed(1)}vmin, ${(tilt.y * 15).toFixed(1)}vmin)`;
+    showDot(tilt.x, tilt.y);
     send();
   }
+  function onMotion(e) {
+    const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
+    const g = Math.hypot(a.x, a.y, a.z); if (g < 2) return;
+    tilt.motion = true;
+    const s = webkit ? -1 : 1;      // iPhones report gravity with the opposite sign to everyone else
+    up(s * a.x / g, s * a.y / g);
+  }
+  function onOrient(e) {
+    if (tilt.motion || e.beta == null || e.gamma == null) return;
+    const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+    up(-Math.sin(g) * Math.cos(b), Math.sin(b));
+  }
+  const showDot = (x, y) => { $('dot').style.transform = `translate(${(x * 14).toFixed(1)}vmin, ${(y * 14).toFixed(1)}vmin)`; };
   const rezero = () => { tilt.zero = null; };
-  screen.orientation?.addEventListener?.('change', rezero);
-  addEventListener('orientationchange', rezero);
+  screen.orientation?.addEventListener?.('change', layout);
+  addEventListener('orientationchange', layout);
+  addEventListener('resize', layout);
+  layout();
 
   function setMode(m) {
     tilt.on = m === 'tilt'; tilt.zero = null; tilt.x = tilt.y = 0; tilt.last = 0;
-    document.body.classList.toggle('stick', !tilt.on);
+    root.classList.toggle('stick', !tilt.on);
     $('swap').textContent = tilt.on ? 'Use thumb stick' : 'Use tilt';
-    $('zero').style.visibility = tilt.on ? 'visible' : 'hidden';
-    padState.x = 0; padState.y = 0; send();
-    dispatchEvent(new Event('resize'));          // lets the stick find its centre now it's visible
+    $('hint').innerHTML = tilt.on ? 'TAP = POUNCE<small>hold the phone flat, tilt to slide</small>' : 'DRAG TO STEER<small>anywhere in this box</small>';
+    padState.x = 0; padState.y = 0; showDot(0, 0); send();
   }
-  function note(text) { $('msg').textContent = text; }
   function startTilt() {
-    // iOS: ask right inside the tap, before anything is awaited
-    const ask = needsPermission ? DeviceOrientationEvent.requestPermission() : Promise.resolve('granted');
-    ask.then(answer => {
-      if (answer !== 'granted') { setMode('stick'); note('No motion access, so use your thumb'); return; }
-      if (!tilt.listening) { tilt.listening = true; addEventListener('deviceorientation', onOrient); }
-      setMode('tilt');
-      setTimeout(() => { if (!tilt.seen && tilt.on) { setMode('stick'); note('No tilt sensor here, so use your thumb'); } }, 1500);
-    }, () => { setMode('stick'); note('Tilt isn’t allowed here, so use your thumb'); });
+    // iPhones: ask right inside the tap, before anything is awaited. Motion first: it's the one that's allowed in this frame.
+    const ask = [];
+    for (const E of [window.DeviceMotionEvent, window.DeviceOrientationEvent]) {
+      if (typeof E?.requestPermission === 'function') { try { ask.push(E.requestPermission().catch(err => 'error: ' + (err?.message || err))); } catch (err) { ask.push(Promise.resolve('error: ' + err.message)); } }
+    }
+    Promise.all(ask).then(answers => {
+      if (ask.length && !answers.includes('granted')) {
+        setMode('stick');
+        note(`Motion access: ${answers.join(' / ')}. Using your thumb. To retry: close this tab, open the link again, tap Allow.`);
+        return;
+      }
+      if (!tilt.listening) { tilt.listening = true; addEventListener('devicemotion', onMotion); addEventListener('deviceorientation', onOrient); }
+      setMode('tilt'); note('');
+      setTimeout(() => { if (!tilt.seen && tilt.on) { setMode('stick'); note(`No tilt readings here${answers.length ? ' (' + answers.join(' / ') + ')' : ''}, so use your thumb`); } }, 1500);
+    });
   }
   // (No wake lock: the engine's controller frame doesn't allow it. Tapping to pounce keeps the screen on.)
 
@@ -142,14 +181,33 @@
   $('swap').addEventListener('click', () => { if (tilt.on) setMode('stick'); else startTilt(); });
   $('zero').addEventListener('click', () => { rezero(); note('Centred!'); vnc.vibrate(15); });
 
-  // ---- pounce: tap anywhere on the play area (tilt mode), or the big button (stick mode)
+  // ---- pounce: tap the play area (tilt mode) or the big button (stick mode)
   function pounce() {
     padState.a = true; padState.buttons = [true]; send();
     $('play').classList.add('hit'); vnc.vibrate(15);
     setTimeout(() => { padState.a = false; padState.buttons = [false]; send(); $('play').classList.remove('hit'); }, 90);
   }
-  $('play').addEventListener('pointerdown', () => { if (tilt.on) pounce(); });
   $('pbtn').addEventListener('pointerdown', e => { e.preventDefault(); pounce(); });
+
+  // ---- thumb stick: drag anywhere in the play area. Pointer positions are in page pixels, so
+  // when we've turned the page ourselves, turn the drag too.
+  let stickId = null, sx = 0, sy = 0;
+  const play = $('play');
+  play.addEventListener('pointerdown', e => {
+    if (tilt.on) { pounce(); return; }
+    if (stickId !== null) return;
+    stickId = e.pointerId; sx = e.clientX; sy = e.clientY; play.setPointerCapture?.(e.pointerId);
+  });
+  play.addEventListener('pointermove', e => {
+    if (e.pointerId !== stickId) return;
+    let dx = (e.clientX - sx) / 60, dy = (e.clientY - sy) / 60;
+    if (forced) [dx, dy] = [dy, -dx];
+    const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+    padState.x = +dx.toFixed(2); padState.y = +dy.toFixed(2); showDot(dx, dy); send();
+  });
+  const stickEnd = e => { if (e.pointerId !== stickId) return; stickId = null; padState.x = 0; padState.y = 0; showDot(0, 0); send(); };
+  play.addEventListener('pointerup', stickEnd);
+  play.addEventListener('pointercancel', stickEnd);
 
   // ---- what the game tells us
   vnc.onState(s => {

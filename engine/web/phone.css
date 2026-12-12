@@ -153,5 +153,9 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .forge-tree { display: block; text-align: center; color: var(--accent2); margin-top: 0.6em; text-decoration: none; font-size: 0.9em; }
 .wishlist .and { display: block; color: #ffd9a8; font-size: 0.92em; }
 .wishlist .and small { display: inline; }
+/* wishes can be any length: long ones are clipped to a few lines here, sent whole */
+.wishlist .wish > div > span:first-child, .wishlist .and, .forge-building > div > small:not(.stage) {
+  overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+#wish-compose textarea { max-height: 50vh; }
 #lib-list .fam { color: #ffd9a8; font-size: 0.85em; margin-top: 0.35em; }
 #lib-list .fam b { color: #fff; }

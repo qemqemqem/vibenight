@@ -56,7 +56,6 @@ export function initForge({ net, me, getState, isAdmin }) {
     base = from;
     const play = getState()?.play;
     $('#wish-head').textContent = base ? `Remix "${base.title}"` : mode === 'and' ? `Yes, and… "${w.text.slice(0, 40)}"` : mode === 'remix' && play ? `Remix "${play.title}"` : 'Make a wish';
-    $('#wish-text').maxLength = mode === 'and' ? 80 : 200;
     $('#wish-text').placeholder = mode === 'and'
       ? 'e.g. …and they sing when someone laughs'
       : mode === 'remix'

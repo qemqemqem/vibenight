@@ -192,7 +192,7 @@ export function createVibeServer(opts = {}) {
       if (req.method !== 'POST' || netOf(req, config).tunneled || !sameCode(url.searchParams.get('key'), config.adminKey)) return json(res, { error: 'needs the admin key' }, 403);
       if (!forge) return json(res, { error: 'the forge is off: start the server with --forge' }, 409);
       let body = '';
-      for await (const c of req) { body += c; if (body.length > 8000) return json(res, { error: 'too long' }, 413); }
+      for await (const c of req) { body += c; if (body.length > 64 * 1024) return json(res, { error: 'too long' }, 413); }   // a wish of any sensible length fits
       let m = {};
       try { m = JSON.parse(body); } catch { /* empty */ }
       const r = forge.jarWish(m.text, { next: !!m.next });

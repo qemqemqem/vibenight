@@ -7,6 +7,7 @@ export function initForgeStrip() {
   const el = document.createElement('aside');
   el.id = 'forge-strip';
   el.className = 'hidden';
+  el.style.overflowWrap = 'anywhere';   // a long unbroken word in a wish wraps instead of spilling out
   document.body.appendChild(el);
   let forge = null;
   let play = null;
@@ -29,10 +30,13 @@ export function initForgeStrip() {
     }
     el.className = '';
     el.innerHTML = [
-      credit ? `<div class="debut">${esc(credit.byName)} wished for this${credit.baseTitle ? `, grown from <i>${esc(credit.baseTitle)}</i>` : ''}<small>“${esc(credit.text)}”</small></div>` : '',
-      ...builds.slice(0, 3).map(b => `<div class="building"><span class="spark">🕯</span><div><small>being made for ${esc(b.byName)}${b.remix ? `, from ${esc(b.baseTitle)}` : ''}</small><span>${esc(b.text)}</span></div></div>`),
+      credit ? `<div class="debut">${esc(credit.byName)} wished for this${credit.baseTitle ? `, grown from <i>${esc(credit.baseTitle)}</i>` : ''}<small>“${esc(clip(credit.text))}”</small></div>` : '',
+      ...builds.slice(0, 3).map(b => `<div class="building"><span class="spark">🕯</span><div><small>being made for ${esc(b.byName)}${b.remix ? `, from ${esc(b.baseTitle)}` : ''}</small><span>${esc(clip(b.text))}</span></div></div>`),
     ].join('');
   }
 
   return { update, onState };
 }
+
+// Wishes can be any length; the strip shows the start of a long one.
+const clip = (s, n = 140) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);

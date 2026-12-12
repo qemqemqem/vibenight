@@ -248,7 +248,7 @@ window.addEventListener('message', ev => {
       net.send({ t: 'piece', ev: 'phoneState', playId: frame.playId, p: m.p, d: m.d });
       break;
     case 'muse':
-      if (primary) net.send({ t: 'piece', ev: 'muse', playId: frame.playId, id: m.id, request: String(m.request ?? '').slice(0, 200), current: String(m.current ?? '').slice(0, 4000), by: String(m.by ?? '').slice(0, 20), kind: m.kind });
+      if (primary) net.send({ t: 'piece', ev: 'muse', playId: frame.playId, id: m.id, request: String(m.request ?? ''), current: String(m.current ?? '').slice(0, 4000), by: String(m.by ?? '').slice(0, 20), kind: m.kind });
       break;
   }
 });

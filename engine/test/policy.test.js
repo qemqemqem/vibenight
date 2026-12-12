@@ -50,11 +50,22 @@ test('a file loose in library/ is told to move into a folder', () => {
   assert.match(r.errors[0], /move library\/ants\.html into library\/<your-piece>\//);
 });
 
-test('maintainers may change the engine, but it does not auto-merge', () => {
+test('maintainers may change the engine, and it auto-merges', () => {
   const r = run({ author: 'Boss', files: [{ filename: 'engine/server/hub.js', status: 'modified' }], base: {}, head: {} });
   assert.ok(r.ok);
   assert.ok(r.engine);
-  assert.ok(!r.autoMerge);
+  assert.ok(r.autoMerge);
+});
+
+test('anyone with push access may change the engine, and it auto-merges', () => {
+  const r = run({ pushAccess: true, files: [{ filename: 'engine/server/hub.js', status: 'modified' }], base: {}, head: {} });
+  assert.ok(r.ok && r.engine && r.autoMerge, r.errors.join('\n'));
+  assert.ok(r.maintainer);
+});
+
+test('push access alone does not make the safety-ok label count', () => {
+  const r = run({ pushAccess: true, safetyLabel: { by: 'alice' } });
+  assert.equal(r.approvedBy, null);
 });
 
 test('only the owner can edit an existing piece', () => {

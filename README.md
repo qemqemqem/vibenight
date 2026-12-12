@@ -118,7 +118,8 @@ can be a plain `git clone https://github.com/qemqemqem/vibenight`.
 
 ### The rules
 
-- **Stay in your folder.** Only touch `library/<your-thing>/`. Everything else is the engine.
+- **Stay in your folder.** Only touch `library/<your-thing>/`. Everything else is the engine,
+  which only people with push access can change.
 - **Sign it.** `author:` in your `vibe.yaml` is your GitHub login, the account
   that opens the PR. `npm run new` fills it in.
 - **Your piece is yours.** Only you can change it, unless you list friends under

@@ -1,13 +1,15 @@
 name: vibe-gate
 
-# Checks every pull request; merges library-only PRs that pass.
+# Checks every pull request; merges the ones that pass.
 #
 # Runs on pull_request_target, so the workflow and engine code that run are the
 # BASE branch's copies: a PR can't edit its own checks. The PR's files are only
 # read. The policy step reads them through the GitHub API and, for its safety
 # checks, as data from the fetched PR commit; the smoke test serves them to a
 # headless browser. Node never imports anything from the PR, except for
-# maintainers' engine PRs (trusted, and never auto-merged).
+# maintainers' engine PRs (trusted: MAINTAINERS or push access), whose engine
+# the smoke test runs. They merge like pieces once both checks pass. (A PR that
+# changes .github/workflows can't be merged with this token: merge it by hand.)
 #
 # Results are commit statuses on the PR head, which branch protection requires:
 #   vibenight/policy   ownership, vibe.yaml, folder rules, safety checks (engine/ci/policy-core.js, scan-core.js)
@@ -104,7 +106,7 @@ jobs:
         run: |
           # pr/head was fetched in the policy step
           if [ "$ENGINE" = true ]; then
-            # A maintainer's engine PR: test the PR's engine itself.
+            # A maintainer's engine PR (trusted): test the PR's engine itself.
             git checkout --force --detach pr/head
             npm ci
           else

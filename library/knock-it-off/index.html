@@ -130,6 +130,8 @@ const topTex = canvasTex(1024, 614, (g, w, h) => {
 const slab = new THREE.Mesh(new THREE.BoxGeometry(HX * 2, 0.6, HZ * 2),
   new THREE.MeshStandardMaterial({ map: topTex, emissiveMap: topTex, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.5 }));
 slab.position.y = -0.3; table.add(slab);
+const under = new THREE.Mesh(new THREE.BoxGeometry(HX * 2 - 1.5, 1.6, HZ * 2 - 1.5), new THREE.MeshBasicMaterial({ color: 0x0b0418 }));
+under.position.y = -1.4; table.add(under);
 const neon = [];
 for (const [w, d, x, z] of [[HX * 2 + .5, .25, 0, HZ + .12], [HX * 2 + .5, .25, 0, -HZ - .12], [.25, HZ * 2 + .5, HX + .12, 0], [.25, HZ * 2 + .5, -HX - .12, 0]]) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, .3, d), new THREE.MeshBasicMaterial({ color: 0xff2fd0 }));
@@ -148,11 +150,11 @@ winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping;
 const towerTex = winTex.clone(); towerTex.repeat.set(5, 16); towerTex.needsUpdate = true;
 const tower = new THREE.Mesh(new THREE.BoxGeometry(HX * 2 - 4, 260, HZ * 2 - 4),
   new THREE.MeshBasicMaterial({ map: towerTex, color: 0x9999bb }));
-tower.position.y = -130.7; scene.add(tower);
+tower.position.y = -133.2; scene.add(tower);
 
 const cityMat = new THREE.MeshBasicMaterial({ map: winTex });
-const N_BUILD = 260;
-const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMat, N_BUILD);
+const N_BUILD = 260, N_TALL = 18;
+const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMat, N_BUILD + N_TALL);
 {
   const m = new THREE.Matrix4(), c = new THREE.Color();
   let s = 99; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -163,6 +165,13 @@ const city = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMat, N_
     m.makeScale(w, h, dp); m.setPosition(Math.cos(a) * d, top - h / 2, Math.sin(a) * d * 0.9 - 20);
     city.setMatrixAt(i, m);
     c.setHSL(0.72 + r() * 0.25, 0.7, 0.45 + r() * 0.3); city.setColorAt(i, c);
+  }
+  for (let i = 0; i < N_TALL; i++) {            // taller than us: an arc from the left, round the back, to the right
+    const a = Math.PI * (0.92 + 1.16 * (i + r() * 0.6) / N_TALL), d = 62 + r() * 90;
+    const w = 12 + r() * 14, h = 300, top = -6 + r() * 58;
+    m.makeScale(w, h, w); m.setPosition(Math.cos(a) * d, top - h / 2, Math.sin(a) * d - 8);
+    city.setMatrixAt(N_BUILD + i, m);
+    c.setHSL(0.6 + r() * 0.35, 0.8, 0.5 + r() * 0.25); city.setColorAt(N_BUILD + i, c);
   }
 }
 scene.add(city);
@@ -223,7 +232,7 @@ function holoFace(mode) {
 }
 const holoTex = { idle: holoFace('idle'), wink: holoFace('wink'), shock: holoFace('shock') };
 const holo = new THREE.Sprite(new THREE.SpriteMaterial({ map: holoTex.idle, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-holo.scale.setScalar(50); holo.position.set(33, -44, -58);
+holo.scale.setScalar(44); holo.position.set(0, 6, -44);
 scene.add(holo);
 let holoShock = 0;
 
@@ -250,11 +259,20 @@ function fit() {
   renderer.setSize(w, h);
   camera.aspect = w / h;
   const k = Math.max(1, (16 / 9) / camera.aspect);
-  camera.userData.base = new THREE.Vector3(0, 25 * k, 20 * k);
+  camera.userData.k = k;
   camera.updateProjectionMatrix();
 }
 fit(); addEventListener('resize', fit);
+// The camera rides a crane: az = swing round the table, el = height angle, d = distance, looking at (tx, ty, tz).
+// Steering is turned by `az` (see the pad read), so "tilt right" is always screen-right.
+const cam = { az: 0, el: 0.95, d: 31, tx: 0, ty: 0, tz: 2, roll: 0, lx: 0, ly: 0, lz: 0 };   // lx/ly/lz: where it glances, without moving
 const lookAt = new THREE.Vector3(0, 0, 2.2);
+let introCam = 0, boatCam = 0, fallCam = 0, fallObj = null;
+function placeCamera(c) {
+  const k = camera.userData.k || 1, ce = Math.cos(c.el), d = c.d * k;
+  camera.position.set(c.tx + Math.sin(c.az) * ce * d, c.ty + Math.sin(c.el) * d, c.tz + Math.cos(c.az) * ce * d);
+  lookAt.set(c.tx + c.lx, c.ty + c.ly, c.tz + c.lz); camera.up.set(0, 1, 0); camera.lookAt(lookAt); camera.rotateZ(c.roll);
+}
 
 // ---------------------------------------------------------------- cats
 const cats = new Map();            // id → cat (players and house cats)
@@ -608,6 +626,7 @@ function itemFell(it) {
   const i = items.indexOf(it); if (i >= 0) items.splice(i, 1);
   scene.attach(it.g);
   falling.push({ g: it.g, vx: it.vx * 1.1, vy: 2, vz: it.vz * 1.1, sx: (rnd() - 0.5) * 6, sz: (rnd() - 0.5) * 6, t: 0 });
+  if (it.pts >= 5 && !ended) { fallObj = it.g; fallCam = it.kind === 'boat' ? 2.4 : 1.0; }
   const by = t - it.lastT < 5 ? it.last : null;
   const big = it.pts >= 5;
   ring(clamp(it.x, -HX, HX), clamp(it.z, -HZ, HZ), by ? by.color : 0xffffff, big ? 3 : 1.4);
@@ -674,7 +693,7 @@ function step(dt) {
     let ix = 0, iy = 0, pounce = false;
     if (cat.npc) { const b = npcBrain(cat); ix = b.x; iy = b.y; }
     else if (!ended) {
-      const p = vn.pad(cat.id); if (p) { ix = p.x || 0; iy = p.y || 0; }
+      const p = vn.pad(cat.id); if (p) { const ca = Math.cos(cam.az), sa = Math.sin(cam.az), px = p.x || 0, py = p.y || 0; ix = px * ca + py * sa; iy = -px * sa + py * ca; }
       pounce = vn.presses(cat.id).has('a');
       const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
     }
@@ -744,7 +763,7 @@ function director(dt) {
   if (!didTuna1 && t > 18) { didTuna1 = true; spawnItem('tuna'); banner('GOLDEN TUNA! +8'); for (let i = 0; i < 8; i++) osc('sine', midi(84 + PENTA[i]), 0, 0.2, 0.04, i * 0.05); }
   if (!didSway && t > 42) { didSway = true; swaying = true; banner('THE TOWER SWAYS…'); noise(2.2, 0.16, 'lowpass', 90, 400); osc('sawtooth', 70, 45, 1.6, 0.1); for (let i = 0; i < 4; i++) osc('square', 620, 440, 0.3, 0.03, 0.3 + i * 0.4); }
   if (!didTuna2 && t > 55) { didTuna2 = true; spawnItem('tuna'); spawnItem('tuna'); banner('DOUBLE TUNA!'); for (let i = 0; i < 10; i++) osc('sine', midi(84 + PENTA[i % 8]), 0, 0.18, 0.04, i * 0.04); }
-  if (!didBoat && t > 66) { didBoat = true; spawnItem('boat', { x: 0, z: 0 }); banner("THE CEO'S SUSHI BOAT! +20", 3.5); }
+  if (!didBoat && t > 66) { didBoat = true; spawnItem('boat', { x: 0, z: 0 }); boatCam = 3.2; banner("THE CEO'S SUSHI BOAT! +20", 3.5); }
   if (!didLast && t > GAME_LEN - 10) { didLast = true; banner('LAST CALL!'); for (let i = 0; i < 3; i++) { osc('sine', 1318, 0, 0.5, 0.07, i * 0.22); osc('sine', 1976, 0, 0.4, 0.03, i * 0.22); } }
   if (t > Math.min(GAME_LEN, endAt)) finish();
 }
@@ -774,7 +793,7 @@ vn.onJoin(p => {
 });
 vn.onLeave(p => { removeCat(p.id); syncNpcs(); boardT = 0; });
 vn.onStart(() => {
-  started = true; t = 0; musicOn = true;
+  started = true; t = 0; musicOn = true; introCam = 3.6; Object.assign(cam, { az: 1.15, el: -0.28, d: 62, tx: 0, ty: -6, tz: 0 });
   for (const c of cats.values()) { c.score = 0; c.knocked = 0; c.lastSent = ''; tellPhone(c); }
   banner('KNOCK IT OFF!', 2.5); [57, 60, 64, 69].forEach((n, i) => osc('square', midi(n), 0, 0.12, 0.06, i * 0.07)); boardT = 0;
 });
@@ -786,7 +805,6 @@ vn.onReact((emoji) => {
 });
 
 // ---------------------------------------------------------------- render loop
-const q = new THREE.Quaternion(), camPos = new THREE.Vector3();
 let lowT = 0, wall = 0;
 vn.loop((rawDt) => {
   wall += rawDt;
@@ -850,7 +868,7 @@ vn.loop((rawDt) => {
   holoShock = Math.max(0, holoShock - rawDt);
   const face = holoShock > 0 ? holoTex.shock : (wall % 5) > 4.6 ? holoTex.wink : holoTex.idle;
   if (holo.material.map !== face) { holo.material.map = face; }
-  holo.position.y = -44 + Math.sin(wall * 0.6) * 2; holo.material.opacity = 0.8 + Math.sin(wall * 13) * 0.08 + (holoShock > 0 ? 0.2 : 0);
+  holo.position.y = 6 + Math.sin(wall * 0.6) * 2; holo.material.opacity = 0.8 + Math.sin(wall * 13) * 0.08 + (holoShock > 0 ? 0.2 : 0);
   holo.material.rotation = Math.sin(wall * 0.35) * 0.12;
   boards.forEach((b, i) => { b.material.opacity = 0.75 + Math.sin(wall * (2 + i) + i) * 0.25; });
   for (let i = 0; i < N_CARS; i++) {
@@ -860,13 +878,42 @@ vn.loop((rawDt) => {
   }
   cars.instanceMatrix.needsUpdate = true;
 
-  // camera: a slow drift, a shake on big moments, a push-in for the slow-mo
+  // ---- camera
+  // resting behaviour: a slow crane between a low close three-quarter view and a high wide one,
+  // framed on wherever the cats are
+  const on = [...cats.values()].filter(c => c.state === 'on');
+  let cx = 0, cz = 0, R = 9;
+  if (on.length) {
+    for (const c of on) { cx += c.x; cz += c.z; } cx /= on.length; cz /= on.length;
+    R = 0; for (const c of on) R = Math.max(R, Math.hypot(c.x - cx, (c.z - cz) * 1.5));
+  }
+  const crane = 0.5 - 0.5 * Math.cos(wall * 0.115);                      // 0 = low and close … 1 = high and wide, ~55 s a cycle
+  const want = {
+    az: Math.sin(wall * 0.071) * 0.3,
+    el: 0.56 + crane * 0.42,
+    d: clamp((R + 5) * 2.5, 28, 36) * (0.82 + crane * 0.18),
+    tx: clamp(cx * 0.4, -4, 4), ty: 0, tz: clamp(cz * 0.4, -2.5, 2.5) + 1.2,
+  };
+  let rate = 0.45; const look = { x: 0, y: 0, z: 0 };
+  introCam = Math.max(0, introCam - rawDt); boatCam = Math.max(0, boatCam - rawDt); fallCam = Math.max(0, fallCam - rawDt);
+  if (introCam > 0) rate = 1.5;                                          // the fly-up the tower at the start of a round
+  if (boatCam > 0) { Object.assign(want, { el: 0.5, d: 29, tx: 0, tz: 0.5, ty: 1, az: want.az + 0.2 }); rate = 2.2; }
+  if (fallCam > 0 && fallObj?.parent) {                                  // tip over the edge and watch it go
+    const w = Math.min(0.55, fallCam);                                   // the crane stays put; only the gaze follows it down
+    look.x = (fallObj.position.x - want.tx) * w; look.z = (fallObj.position.z - want.tz) * w; look.y = Math.max(-30, fallObj.position.y) * w;
+  }
+  if (slowmo > 0) want.d *= 0.85;
+  if (ended) {                                                           // steering's off, so a full orbit of the winner is safe
+    const w = [...cats.values()].find(c => c.crown.visible) || on[0];
+    Object.assign(want, { az: cam.az + rawDt * 0.55, el: 0.45, d: 15, tx: w ? w.x : 0, tz: w ? w.z : 0, ty: 1.5 }); rate = 2;
+  }
+  const kk = 1 - Math.exp(-rate * rawDt);
+  for (const key of ['az', 'el', 'd', 'tx', 'ty', 'tz']) cam[key] += (want[key] - cam[key]) * kk;
+  const lk = 1 - Math.exp(-4 * rawDt); cam.lx += (look.x - cam.lx) * lk; cam.ly += (look.y - cam.ly) * lk; cam.lz += (look.z - cam.lz) * lk;
+  cam.roll = -table.rotation.z * 0.8;                                    // the horizon rolls with the swaying tower
   shake = Math.max(0, shake - rawDt * 1.4);
-  const zoom = slowmo > 0 ? 0.86 : 1;
-  camPos.copy(camera.userData.base).multiplyScalar(zoom);
-  camPos.x += Math.sin(wall * 0.23) * 1.6 + (Math.sin(wall * 71) * shake) * 0.8; camPos.y += Math.sin(wall * 83) * shake * 0.6;
-  camera.position.lerp(camPos, Math.min(1, rawDt * 4));
-  camera.lookAt(lookAt);
+  placeCamera(cam);
+  camera.position.x += Math.sin(wall * 71) * shake * 0.8; camera.position.y += Math.sin(wall * 83) * shake * 0.6;
 
   // HUD
   bannerT -= rawDt; if (bannerT <= 0) bannerEl.classList.remove('on');
@@ -882,7 +929,7 @@ vn.loop((rawDt) => {
 // something on the table from the first frame
 syncNpcs();
 for (let i = 0; i < 8; i++) { const it = spawnItem(pick(STAGES[1])); it.y = 0; it.landed = true; }
-camera.position.copy(camera.userData.base); camera.lookAt(lookAt);
+placeCamera(cam);
 renderer.render(scene, camera);
 vn.ready();
 </script>

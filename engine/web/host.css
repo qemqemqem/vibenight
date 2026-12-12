@@ -149,6 +149,7 @@ body.watcher :is(#pin, #skip, #open-library, #open-players, #open-master, #open-
 /* buttons that don't apply right now grey out rather than vanish, and labels that
    change (skip votes, the phone count) get fixed widths, so nothing shifts */
 #host-controls button:disabled { opacity: 0.35; cursor: default; }
+#volume { width: 7vw; accent-color: #4dd8ff; align-self: center; cursor: pointer; }
 #skip { min-width: 7.6em; }
 #open-players .n { display: inline-block; min-width: 1.3em; text-align: left; }
 #open-access .n { display: inline-block; min-width: 1.3em; text-align: left; color: var(--dim); }

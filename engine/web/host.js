@@ -219,7 +219,7 @@ window.addEventListener('message', ev => {
     case 'hello': {
       frame.hello = true;
       const p = state.play;
-      frame.el.contentWindow.postMessage({ vn: 1, t: 'init', phase: state.phase, players: p.players, info: pieceInfo(p), muted }, piecesOrigin);
+      frame.el.contentWindow.postMessage({ vn: 1, t: 'init', phase: state.phase, players: p.players, info: pieceInfo(p), muted, volume }, piecesOrigin);
       frame.phaseSent = state.phase;
       break;
     }
@@ -877,6 +877,25 @@ function syncMute() {
 }
 syncMute();
 
+// ---- volume: this screen only, like mute -------------------------------------
+// The slider scales every piece's sound (the SDK puts a gain in front of the
+// speakers in each frame). Kept across reloads; - and = nudge it by 10%.
+let volume = Math.max(0, Math.min(1, Number(localStorage.getItem('vn-volume') ?? 1)));
+if (!Number.isFinite(volume)) volume = 1;
+function setVolume(v) {
+  volume = Math.round(Math.max(0, Math.min(1, v)) * 100) / 100;
+  localStorage.setItem('vn-volume', String(volume));
+  for (const f of document.querySelectorAll('#stage iframe')) f.contentWindow?.postMessage({ vn: 1, t: 'volume', v: volume }, piecesOrigin);
+  syncVolume();
+}
+function syncVolume() {
+  const el = $('#volume');
+  el.value = String(Math.round(volume * 100));
+  el.title = `Sound on this screen: ${Math.round(volume * 100)}% (- / =)`;
+}
+$('#volume').addEventListener('input', e => setVolume(Number(e.target.value) / 100));
+syncVolume();
+
 // ---- 🔓 unlock: a watch-only screen asks for the password --------------------
 function openUnlock() {
   $('#unlock').classList.remove('hidden');
@@ -906,8 +925,8 @@ $('#go').addEventListener('click', start);
 if (autostart) start();
 
 window.addEventListener('keydown', e => {
-  if (!started || e.target.closest?.('#master input, #unlock')) return;
-  if (!admin && !['d', 'q', 'm', 'r', 'Escape'].includes(e.key)) return;   // a watcher: no host controls
+  if (!started || e.target.closest?.('#master input, #unlock, #volume')) return;
+  if (!admin && !['d', 'q', 'm', 'r', '-', '=', 'Escape'].includes(e.key)) return;   // a watcher: no host controls
   if (e.key === 'ArrowRight' || e.key === 'n') net.send({ t: 'admin', a: 'next' });
   else if (e.key === 'k') (state?.pinned ? unpin() : pinCurrent());
   else if (e.key === 'x') toggleSkip();
@@ -916,6 +935,8 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });
   else if (e.key === 'q') toggleQr();
   else if (e.key === 'm') toggleMute();
+  else if (e.key === '-') setVolume(volume - 0.1);
+  else if (e.key === '=' || e.key === '+') setVolume(volume + 0.1);
   else if (e.key === 't') window.open('/lineage', 'vibenight-lineage');   // the forge's story and family tree
   else if (e.key === 'e') window.open('/lineage?story=1', 'vibenight-lineage');   // the ending ritual: the night's story, big
   else if (e.key === 's') toggleMaster();

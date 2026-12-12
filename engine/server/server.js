@@ -187,6 +187,17 @@ export function createVibeServer(opts = {}) {
       if (netOf(req, config).tunneled || !sameCode(url.searchParams.get('key'), config.adminKey)) return json(res, { error: 'needs the admin key' }, 403);
       return json(res, scribe.status());
     }
+    // a wish spoken into the jar (/transcription): host only, like the scribe
+    if (p === '/api/jar-wish') {
+      if (req.method !== 'POST' || netOf(req, config).tunneled || !sameCode(url.searchParams.get('key'), config.adminKey)) return json(res, { error: 'needs the admin key' }, 403);
+      if (!forge) return json(res, { error: 'the forge is off: start the server with --forge' }, 409);
+      let body = '';
+      for await (const c of req) { body += c; if (body.length > 8000) return json(res, { error: 'too long' }, 413); }
+      let m = {};
+      try { m = JSON.parse(body); } catch { /* empty */ }
+      const r = forge.jarWish(m.text, { next: !!m.next });
+      return json(res, r, r.error ? 400 : 200);
+    }
     if (p === '/api/state') return json(res, director.publicState());
     if (p === '/api/library') return json(res, director.librarySummary());
     if (p === '/api/lineage') return json(res, { ...lineageGraph(config.libraryDir, director.librarySummary(), forge?.warmth), piecesOrigin: publicInfo().piecesOrigin, piecesPort: publicInfo().piecesPort, playing: director.play?.slug ?? null, growing: forge ? (forge.publicView().builds ?? []).map(b => ({ text: b.text, byName: b.byName, base: b.remix ? forge.wishes.find(w => w.id === b.id)?.baseSlug ?? null : null, stage: b.stage })) : [] });

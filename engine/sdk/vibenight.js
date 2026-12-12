@@ -66,6 +66,76 @@ if (typeof HTMLMediaElement === 'function') {
     return mediaPlay.apply(this, args);
   };
 }
+// ---- volume: a projector's sound slider (that screen only) ------------------
+// Every AudioContext's `destination` is really a gain node in front of the
+// speakers, so all of a page's sound (yours, Tone's, Howler's) passes through
+// it; audio/video elements get their volume scaled. Pieces don't see the
+// difference: an element's volume still reads back what the piece set.
+let volume = 1;
+const volumeGains = new WeakMap();   // context → its master gain
+const realDest = (() => {
+  const P = typeof AudioContext === 'function' ? AudioContext.prototype : null;
+  let d = P;
+  while (d && !Object.getOwnPropertyDescriptor(d, 'destination')) d = Object.getPrototypeOf(d);
+  const get = d && Object.getOwnPropertyDescriptor(d, 'destination').get;
+  if (!P || !get) return null;
+  Object.defineProperty(P, 'destination', {
+    configurable: true,
+    get() {
+      const dest = get.call(this);
+      let g = volumeGains.get(this);
+      if (!g) {
+        try {
+          g = this.createGain();
+          g.gain.value = volume;
+          g.connect(dest);
+          // libraries read these off the destination
+          for (const k of ['maxChannelCount']) Object.defineProperty(g, k, { get: () => dest[k] });
+          volumeGains.set(this, g);
+          trackContext(this);
+        } catch { return dest; }
+      }
+      return g;
+    },
+  });
+  return get;
+})();
+const mediaVolume = typeof HTMLMediaElement === 'function' ? Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume') : null;
+const wantedVolume = new WeakMap();   // element → the volume the piece asked for
+if (mediaVolume) {
+  Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+    configurable: true,
+    get() { return wantedVolume.get(this) ?? mediaVolume.get.call(this); },
+    set(v) {
+      wantedVolume.set(this, v);
+      mediaVolume.set.call(this, Math.max(0, Math.min(1, v * volume)));
+    },
+  });
+}
+function applyMediaVolume(m) {
+  if (!mediaVolume) return;
+  const want = wantedVolume.get(m) ?? mediaVolume.get.call(m);
+  wantedVolume.set(m, want);
+  mediaVolume.set.call(m, Math.max(0, Math.min(1, want * volume)));
+}
+function setVolume(v) {
+  v = Math.max(0, Math.min(1, Number(v)));
+  if (!Number.isFinite(v) || v === volume) return;
+  volume = v;
+  for (const ac of audioContexts) {
+    const g = volumeGains.get(ac);
+    if (g && ac.state !== 'closed') g.gain.setTargetAtTime(v, ac.currentTime, 0.03);
+  }
+  for (const m of document.querySelectorAll('audio, video')) applyMediaVolume(m);
+}
+if (typeof HTMLMediaElement === 'function') {
+  const mediaPlay2 = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function (...args) {
+    if (volume !== 1) applyMediaVolume(this);
+    return mediaPlay2.apply(this, args);
+  };
+}
+
 function setMuted(on) {
   if (on === muted) return;
   muted = on;
@@ -169,6 +239,7 @@ window.addEventListener('message', ev => {
     case 'init':
       info = { ...info, ...m.info };
       setMuted(!!m.muted);
+      if (m.volume != null) setVolume(m.volume);
       for (const p of m.players ?? []) addPlayer(p);
       if (m.phase === 'playing') begin();
       else phase = m.phase;
@@ -181,6 +252,7 @@ window.addEventListener('message', ev => {
       break;
     case 'clock': info = { ...info, ...m.info }; break;
     case 'mute': setMuted(!!m.on); break;
+    case 'volume': setVolume(m.v); break;
     case 'overlays':
       overlays = m.rects;
       for (const fn of overlayHandlers) { try { fn(overlays); } catch (e) { reportError(e, false); } }

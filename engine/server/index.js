@@ -36,6 +36,9 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
+// Keys like DEEPGRAM_API_KEY can live in a .env file at the repo root (gitignored), one KEY=value per line.
+// Variables already set in the environment win over the file.
+try { if (typeof process.loadEnvFile === 'function') process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* no .env: fine */ }
 const env = process.env;
 const dataDir = path.resolve(env.DATA_DIR ?? path.join(ROOT, '.data'));
 let libraryDir = path.resolve(env.LIBRARY_DIR ?? path.join(ROOT, 'library'));

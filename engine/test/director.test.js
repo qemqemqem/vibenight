@@ -15,7 +15,7 @@ function piece(slug, extra = {}) {
 function setup(pieces, config = {}) {
   let t = 1_000_000;
   const clock = { now: () => t, advance: s => { t += s * 1000; } };
-  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, idleRate: 1, busyRate: 1, idleEndSeconds: 0, minSeconds: 1, maxSeconds: 600, ...config } });
+  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, idleRate: 1, busyRate: 1, phonesSlowdown: 1, idleEndSeconds: 0, minSeconds: 1, maxSeconds: 600, ...config } });
   d.setPieces(pieces, { initial: true });
   d.setHostsReady(1);
   // pieces in these tests load instantly: report ready whenever one is loading
@@ -655,6 +655,16 @@ test('pacing: an idle room runs the clock fast, a busy one slow', () => {
   // activity ages out
   clock.advance(9); 
   assert.equal(d.paceRate(), 1.75);
+});
+
+test('pacing: with any phone connected the clock runs phonesSlowdown times slower', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b')], { idleRate: 1.75, busyRate: 0.5, phonesSlowdown: 2 });
+  d.tick(); step(0.1);
+  assert.equal(d.paceRate(), 1.75, 'nobody connected: full quiet-room speed');
+  d.phoneConnected('p1');
+  assert.equal(d.paceRate(), 0.88, 'connected but idle: half of 1.75');
+  for (let i = 0; i < 4; i++) d.noteActivity('p1');
+  assert.equal(d.paceRate(), 0.5, 'one engaged phone: half of 1×');
 });
 
 test('pacing: an untouched 30 s visual is over in about 17 s', () => {

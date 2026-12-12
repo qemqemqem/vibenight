@@ -58,19 +58,25 @@ const WIGS = ['#ff4fd8', '#ffe14f', '#4fffe1', '#b44fff', '#ff7a2f', '#f4f4ff', 
 
 // name, radius, mass, points, weight-by-stage [early, mid, late]
 const KINDS = {
-  mug:    { r: 0.55, m: 0.35, pts: 1,  label: 'MUG' },
-  phone:  { r: 0.5,  m: 0.25, pts: 1,  label: 'PHONE' },
-  plant:  { r: 0.7,  m: 0.6,  pts: 2,  label: 'BONSAI' },
-  laptop: { r: 0.9,  m: 0.8,  pts: 2,  label: 'LAPTOP' },
-  lamp:   { r: 0.65, m: 0.7,  pts: 3,  label: 'LAVA LAMP' },
-  rack:   { r: 1.15, m: 3.2,  pts: 5,  label: 'SERVER RACK' },
-  tuna:   { r: 0.8,  m: 0.5,  pts: 8,  label: 'GOLDEN TUNA' },
-  boat:   { r: 2.7,  m: 13,   pts: 20, label: "THE CEO'S SUSHI BOAT" },
+  mug:     { r: 0.55, m: 0.35, pts: 1,  label: 'MUG', snd: 'glass' },
+  phone:   { r: 0.5,  m: 0.25, pts: 1,  label: 'PHONE', snd: 'plastic' },
+  duck:    { r: 0.6,  m: 0.3,  pts: 2,  label: 'RUBBER DUCK', snd: 'duck' },
+  martini: { r: 0.5,  m: 0.25, pts: 2,  label: 'MARTINI', snd: 'glass' },
+  plant:   { r: 0.7,  m: 0.6,  pts: 2,  label: 'BONSAI', snd: 'wood' },
+  laptop:  { r: 0.9,  m: 0.8,  pts: 2,  label: 'LAPTOP', snd: 'plastic' },
+  lamp:    { r: 0.65, m: 0.7,  pts: 3,  label: 'LAVA LAMP', snd: 'glass' },
+  fishbowl:{ r: 0.8,  m: 0.8,  pts: 3,  label: 'FISHBOWL', snd: 'glass' },
+  trophy:  { r: 0.6,  m: 0.9,  pts: 3,  label: 'CEO TROPHY', snd: 'metal' },
+  disco:   { r: 0.85, m: 0.6,  pts: 4,  label: 'DISCO BALL', snd: 'metal' },
+  roomba:  { r: 1.0,  m: 1.2,  pts: 4,  label: 'ROOMBA', snd: 'plastic' },
+  rack:    { r: 1.15, m: 3.2,  pts: 5,  label: 'SERVER RACK', snd: 'metal' },
+  tuna:    { r: 0.8,  m: 0.5,  pts: 8,  label: 'GOLDEN TUNA', snd: 'gold' },
+  boat:    { r: 2.7,  m: 13,   pts: 20, label: "THE CEO'S SUSHI BOAT", snd: 'wood' },
 };
 const STAGES = [
-  ['mug', 'mug', 'phone', 'phone', 'plant'],
-  ['mug', 'phone', 'plant', 'laptop', 'laptop', 'lamp', 'rack'],
-  ['mug', 'plant', 'laptop', 'lamp', 'lamp', 'rack', 'rack'],
+  ['mug', 'phone', 'duck', 'martini', 'plant', 'mug'],
+  ['mug', 'duck', 'martini', 'laptop', 'lamp', 'fishbowl', 'trophy', 'disco', 'roomba', 'rack'],
+  ['plant', 'laptop', 'lamp', 'fishbowl', 'trophy', 'disco', 'roomba', 'rack', 'rack', 'duck'],
 ];
 
 const rnd = () => vn.random();
@@ -183,20 +189,43 @@ const carData = [];
 }
 scene.add(cars);
 
-// a gratuitous giant hologram cat watching over the city
-const holo = new THREE.Group();
-{
-  const mat = new THREE.MeshBasicMaterial({ color: 0xff4fd8, wireframe: true, transparent: true, opacity: 0.55 });
-  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), mat); head.scale.set(1.15, 0.95, 1);
-  const earL = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.8, 5), mat); earL.position.set(-0.62, 0.95, 0); earL.rotation.z = 0.3;
-  const earR = earL.clone(); earR.position.x = 0.62; earR.rotation.z = -0.3;
-  const eyeM = new THREE.MeshBasicMaterial({ color: 0x6ff });
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), eyeM); eyeL.position.set(-0.38, 0.12, 0.95); eyeL.scale.set(0.6, 1.2, 0.5);
-  const eyeR = eyeL.clone(); eyeR.position.x = 0.38;
-  holo.add(head, earL, earR, eyeL, eyeR); holo.userData.eyes = [eyeL, eyeR];
-  holo.scale.setScalar(15); holo.position.set(34, -40, -62);
+// a gratuitous giant hologram cat watching over the city, with opinions
+function holoFace(mode) {
+  return canvasTex(512, 512, (g, w, h) => {
+    g.lineCap = g.lineJoin = 'round'; g.shadowColor = '#ff2fd0'; g.shadowBlur = 26;
+    g.strokeStyle = '#ff7ae6'; g.lineWidth = 12;
+    g.beginPath();                                   // head + ears
+    g.moveTo(92, 250); g.lineTo(84, 70); g.lineTo(200, 150);
+    g.quadraticCurveTo(256, 132, 312, 150); g.lineTo(428, 70); g.lineTo(420, 250);
+    g.quadraticCurveTo(440, 440, 256, 452); g.quadraticCurveTo(72, 440, 92, 250); g.stroke();
+    g.strokeStyle = '#ffb8f0'; g.lineWidth = 6;      // inner ears
+    g.beginPath(); g.moveTo(112, 190); g.lineTo(108, 110); g.lineTo(168, 152); g.moveTo(400, 190); g.lineTo(404, 110); g.lineTo(344, 152); g.stroke();
+    g.shadowColor = '#2ff0ff'; g.strokeStyle = g.fillStyle = '#7af6ff'; g.lineWidth = 10;
+    const eye = (x, shut) => {
+      if (shut) { g.beginPath(); g.moveTo(x - 38, 270); g.quadraticCurveTo(x, 300, x + 38, 270); g.stroke(); return; }
+      const big = mode === 'shock';
+      g.beginPath(); g.ellipse(x, 268, big ? 46 : 38, big ? 52 : 40, 0, 0, 7); g.stroke();
+      g.beginPath(); g.ellipse(x, 268, big ? 26 : 9, big ? 30 : 30, 0, 0, 7); g.fill();
+    };
+    eye(176, false); eye(336, mode === 'wink');
+    g.shadowColor = '#ff2fd0'; g.fillStyle = g.strokeStyle = '#ff7ae6'; g.lineWidth = 8;
+    g.beginPath(); g.moveTo(240, 330); g.lineTo(272, 330); g.lineTo(256, 348); g.closePath(); g.fill();      // nose
+    g.beginPath();
+    if (mode === 'shock') g.ellipse(256, 392, 22, 28, 0, 0, 7);
+    else { g.moveTo(256, 348); g.quadraticCurveTo(250, 384, 216, 376); g.moveTo(256, 348); g.quadraticCurveTo(262, 384, 296, 376); }
+    g.stroke();
+    g.lineWidth = 5; g.beginPath();                  // whiskers
+    for (const sx of [-1, 1]) for (const dy of [-16, 8, 32]) { g.moveTo(256 + sx * 96, 356 + dy * 0.4); g.lineTo(256 + sx * 210, 344 + dy); }
+    g.stroke();
+    g.shadowBlur = 0; g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.45)';
+    for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 3);                                                   // scanlines
+  });
 }
+const holoTex = { idle: holoFace('idle'), wink: holoFace('wink'), shock: holoFace('shock') };
+const holo = new THREE.Sprite(new THREE.SpriteMaterial({ map: holoTex.idle, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+holo.scale.setScalar(50); holo.position.set(33, -44, -58);
 scene.add(holo);
+let holoShock = 0;
 
 // holo billboards
 function billboard(text, color, x, y, z, s, ry) {
@@ -233,56 +262,70 @@ let npcSeq = 0;
 const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.2, ...extra });
 
 function labelSprite(name, color) {
-  const t = canvasTex(384, 96, (g, w, h) => {
-    g.font = '900 54px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 10; g.strokeStyle = '#000'; g.strokeText(name, w / 2, h / 2, w - 20);
-    g.fillStyle = color; g.fillText(name, w / 2, h / 2, w - 20);
+  const t = canvasTex(512, 128, (g, w, h) => {
+    g.font = '900 68px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = Math.min(w - 40, g.measureText(name).width + 56), x = (w - tw) / 2;
+    g.fillStyle = 'rgba(8,2,20,.82)'; g.strokeStyle = color; g.lineWidth = 8;
+    g.beginPath(); g.roundRect(x, 14, tw, 92, 46); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(w / 2 - 16, 106); g.lineTo(w / 2, 126); g.lineTo(w / 2 + 16, 106); g.fillStyle = color; g.fill();
+    g.fillStyle = '#fff'; g.fillText(name, w / 2, 62, tw - 40);
   });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, fog: false }));
-  s.scale.set(4.4, 1.1, 1); s.renderOrder = 10; return s;
+  s.scale.set(6.4, 1.6, 1); s.renderOrder = 10; return s;
 }
 
-function buildCat(color, wigColor) {
+const EYES = [0x6fffe0, 0xffe14f, 0x9dff5a, 0x7ab8ff, 0xff9a3f];
+function buildCat(color, wigColor, index = 0) {
   const g = new THREE.Group();
-  const fur = std(color, { emissive: color, emissiveIntensity: 0.25 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.8, 16, 12), fur); body.scale.set(1, 0.82, 1.3); body.position.y = 0.75;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 12), fur); head.position.set(0, 1.35, 0.85);
-  const earG = new THREE.ConeGeometry(0.22, 0.42, 4);
-  const earL = new THREE.Mesh(earG, fur); earL.position.set(-0.32, 1.9, 0.85);
-  const earR = new THREE.Mesh(earG, fur); earR.position.set(0.32, 1.9, 0.85);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.2, 0.3), new THREE.MeshBasicMaterial({ color: 0x2ff0ff })); visor.position.set(0, 1.45, 1.3);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff7ab8 })); nose.position.set(0, 1.25, 1.42);
-  // the wig: a towering beehive
-  const wigM = std(wigColor, { emissive: wigColor, emissiveIntensity: 0.5, roughness: 0.3 });
+  const fur = std(color, { emissive: color, emissiveIntensity: 0.28 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 12), fur); body.scale.set(1, 0.8, 1.25); body.position.y = 0.68;
+  // a big head, tipped back so the face looks up at the room
+  const head = new THREE.Group(); head.position.set(0, 1.5, 0.62); head.rotation.x = -0.62;
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.86, 18, 14), fur); skull.scale.set(1.12, 0.92, 1);
+  head.add(skull);
+  const pinkM = new THREE.MeshBasicMaterial({ color: 0xff8ac4 });
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.85, 3), fur); ear.position.set(sx * 0.6, 0.86, 0.02); ear.rotation.set(0, sx > 0 ? 0.5 : -0.5 + Math.PI, -sx * 0.3);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.52, 3), pinkM); inner.position.set(sx * 0.6, 0.82, 0.14); inner.rotation.copy(ear.rotation);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 10), new THREE.MeshBasicMaterial({ color: EYES[index % EYES.length] })); eye.position.set(sx * 0.38, 0.12, 0.74); eye.scale.set(1, 1.2, 0.45);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshBasicMaterial({ color: 0x08020f })); pupil.position.set(sx * 0.38, 0.12, 0.86); pupil.scale.set(0.55, 1.9, 0.4);
+    head.add(ear, inner, eye, pupil);
+    for (const dy of [-0.06, 0.1]) { const wh = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.03, 0.03), new THREE.MeshBasicMaterial({ color: 0xffffff })); wh.position.set(sx * 0.72, -0.2 + dy, 0.62); wh.rotation.z = sx * (dy + 0.02) * 1.6; head.add(wh); }
+  }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), pinkM); nose.position.set(0, -0.14, 0.85); head.add(nose);
+  // the wig: a beehive piled up behind the ears
+  const wigM = std(wigColor, { emissive: wigColor, emissiveIntensity: 0.55, roughness: 0.3 });
   const wig = new THREE.Group();
-  [[0, 1.85, 0.7, 0.42], [0, 2.3, 0.62, 0.36], [0, 2.68, 0.56, 0.28], [-0.4, 1.55, 0.6, 0.26], [0.4, 1.55, 0.6, 0.26]].forEach(([x, y, z, r]) => {
+  [[0, 0.72, -0.32, 0.56], [0, 1.28, -0.5, 0.46], [0, 1.74, -0.62, 0.36], [0, 2.08, -0.7, 0.24], [-0.74, 0.1, -0.42, 0.34], [0.74, 0.1, -0.42, 0.34]].forEach(([x, y, z, r]) => {
     const s = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), wigM); s.position.set(x, y, z); wig.add(s);
   });
+  // crown (leader only), on top of the wig
+  const crown = new THREE.Group();
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffd84f, emissive: 0xffb000, emissiveIntensity: 0.9, metalness: 0.9, roughness: 0.2 });
+  crown.add(new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.2, 10, 1, true), gold));
+  for (let i = 0; i < 5; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.36, 4), gold); sp.position.set(Math.cos(i * 1.257) * 0.33, 0.26, Math.sin(i * 1.257) * 0.33); crown.add(sp); }
+  crown.position.set(0, 2.42, -0.74); crown.visible = false;
+  head.add(wig, crown);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.09, 6, 16), new THREE.MeshBasicMaterial({ color: 0x2ff0ff })); collar.position.set(0, 1.02, 0.5); collar.rotation.x = 1.1;
   // tail
-  const tail = new THREE.Group(); tail.position.set(0, 0.9, -0.95);
-  for (let i = 0; i < 5; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.17 - i * 0.015, 8, 6), fur); s.position.set(0, i * 0.26, -i * 0.12); tail.add(s); }
+  const tail = new THREE.Group(); tail.position.set(0, 0.85, -0.9);
+  for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.17 - i * 0.012, 8, 6), fur); s.position.set(0, i * 0.24, -i * 0.14); tail.add(s); }
   // paws
   const pawG = new THREE.SphereGeometry(0.22, 8, 6);
-  const paws = [[-0.45, 0.6], [0.45, 0.6], [-0.45, -0.6], [0.45, -0.6]].map(([x, z]) => { const p = new THREE.Mesh(pawG, fur); p.position.set(x, 0.2, z); g.add(p); return p; });
-  // crown (leader only)
-  const crown = new THREE.Group();
-  const gold = new THREE.MeshStandardMaterial({ color: 0xffd84f, emissive: 0xffb000, emissiveIntensity: 0.8, metalness: 0.9, roughness: 0.2 });
-  crown.add(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 10, 1, true), gold));
-  for (let i = 0; i < 5; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.3, 4), gold); sp.position.set(Math.cos(i * 1.257) * 0.28, 0.2, Math.sin(i * 1.257) * 0.28); crown.add(sp); }
-  crown.position.set(0, 3.05, 0.56); crown.visible = false;
-  g.add(body, head, earL, earR, visor, nose, wig, tail, crown);
+  const paws = [[-0.42, 0.55], [0.42, 0.55], [-0.42, -0.55], [0.42, -0.55]].map(([x, z]) => { const p = new THREE.Mesh(pawG, fur); p.position.set(x, 0.2, z); g.add(p); return p; });
+  g.add(body, head, collar, tail);
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.3, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02;
-  return { g, tail, crown, paws, shadow, wig };
+  return { g, tail, crown, paws, shadow, wig, head };
 }
 
 function spawnSpot() { return { x: (rnd() - 0.5) * HX * 1.3, z: (rnd() - 0.5) * HZ * 1.2 }; }
 
 function addCat(id, name, color, index, npc = false) {
-  const parts = buildCat(color, WIGS[index % WIGS.length]);
+  const parts = buildCat(color, WIGS[index % WIGS.length], index);
   const s = spawnSpot();
   const cat = { id, name, color, npc, index, ...parts, flag: FLAGS[index % FLAGS.length], drag: DRAG[index % DRAG.length],
-    x: s.x, z: s.z, vx: 0, vz: 0, y: 16, vy: 0, state: 'drop', timer: 0, face: 0, score: 0, knocked: 0, cd: 0, squash: 0,
+    x: s.x, z: s.z, vx: 0, vz: 0, y: 11, vy: 0, state: 'drop', timer: 0, face: 0, score: 0, knocked: 0, cd: 0, squash: 0,
     hitBy: null, hitT: -9, trailT: 0, stripe: 0, wob: rnd() * 6, lastSent: '' };
   cat.label = labelSprite(npc ? name : name.slice(0, 14), color);
   table.add(cat.g, cat.shadow, cat.label);
@@ -357,6 +400,34 @@ function buildItem(kind) {
     add(new THREE.BoxGeometry(1.6, 0.12, 1.6), basic(0xff2fd0), 0, 2.82); add(new THREE.BoxGeometry(1.6, 0.12, 1.6), basic(0x2ff0ff), 0, 0.06);
     for (let i = 0; i < 7; i++) add(new THREE.BoxGeometry(0.05, 0.1, 1.3), basic(i % 2 ? 0xff2fd0 : 0xffe14f), 0.76, 0.35 + i * 0.36, 0);
     for (let i = 0; i < 7; i++) add(new THREE.BoxGeometry(1.3, 0.1, 0.05), basic(i % 2 ? 0x3dff6e : 0x2ff0ff), 0, 0.35 + i * 0.36, 0.76).userData.blink = rnd() * 6;
+  } else if (kind === 'duck') {
+    const y = std(0xffe14f, { emissive: 0xaa8800, emissiveIntensity: 0.4 });
+    const b = add(new THREE.SphereGeometry(0.5, 12, 10), y, 0, 0.42); b.scale.set(1, 0.8, 1.2);
+    add(new THREE.SphereGeometry(0.32, 12, 10), y, 0, 0.98, 0.3);
+    const bk = add(new THREE.ConeGeometry(0.14, 0.3, 6), std(0xff7a2f), 0, 0.94, 0.68); bk.rotation.x = Math.PI / 2;
+    add(new THREE.SphereGeometry(0.05, 6, 6), basic(0x000000), 0.16, 1.08, 0.56); add(new THREE.SphereGeometry(0.05, 6, 6), basic(0x000000), -0.16, 1.08, 0.56);
+  } else if (kind === 'martini') {
+    const gl = new THREE.MeshBasicMaterial({ color: 0x9ff6ff, transparent: true, opacity: 0.55 });
+    add(new THREE.CylinderGeometry(0.32, 0.32, 0.05, 12), gl, 0, 0.03); add(new THREE.CylinderGeometry(0.035, 0.035, 0.8, 6), gl, 0, 0.45);
+    const cup = add(new THREE.ConeGeometry(0.5, 0.5, 14, 1, true), gl, 0, 1.1); cup.rotation.x = Math.PI; cup.material.side = THREE.DoubleSide;
+    add(new THREE.SphereGeometry(0.1, 8, 6), basic(0x7dff3a), 0.1, 1.12, 0);
+    add(new THREE.CylinderGeometry(0.4, 0.4, 0.02, 14), basic(pick([0xff2fd0, 0x3dff6e, 0xffe14f])), 0, 1.25);
+  } else if (kind === 'fishbowl') {
+    add(new THREE.SphereGeometry(0.75, 16, 12), new THREE.MeshBasicMaterial({ color: 0x5fd8ff, transparent: true, opacity: 0.4 }), 0, 0.72);
+    const f = add(new THREE.SphereGeometry(0.2, 8, 6), basic(0xff7a2f), 0, 0.7); f.scale.set(0.6, 0.9, 1.5);
+    const ft = add(new THREE.ConeGeometry(0.16, 0.22, 4), basic(0xff7a2f), 0, 0.7, -0.36); ft.rotation.x = Math.PI / 2;
+    add(new THREE.TorusGeometry(0.42, 0.06, 6, 16), basic(0xffffff), 0, 1.32).rotation.x = Math.PI / 2;
+  } else if (kind === 'trophy') {
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffd84f, emissive: 0xaa7000, emissiveIntensity: 0.7, metalness: 1, roughness: 0.2 });
+    add(new THREE.BoxGeometry(0.7, 0.3, 0.7), std(0x22222c), 0, 0.15); add(new THREE.CylinderGeometry(0.08, 0.12, 0.5, 8), gold, 0, 0.55);
+    add(new THREE.CylinderGeometry(0.45, 0.16, 0.7, 12), gold, 0, 1.15);
+    for (const sx of [-1, 1]) add(new THREE.TorusGeometry(0.2, 0.05, 6, 10), gold, sx * 0.48, 1.2);
+  } else if (kind === 'disco') {
+    add(new THREE.IcosahedronGeometry(0.8, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.12, flatShading: true, emissive: 0x8844ff, emissiveIntensity: 0.35 }), 0, 0.8);
+  } else if (kind === 'roomba') {
+    add(new THREE.CylinderGeometry(0.98, 0.98, 0.3, 20), std(0x1c1c26, { metalness: 0.6 }), 0, 0.17);
+    add(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 16), basic(0x3dff6e), 0, 0.34);
+    add(new THREE.BoxGeometry(0.5, 0.06, 0.12), basic(0xff3355), 0, 0.34, 0.8);
   } else if (kind === 'tuna') {
     const gold = new THREE.MeshStandardMaterial({ color: 0xffd84f, emissive: 0xffa000, emissiveIntensity: 0.9, metalness: 1, roughness: 0.15 });
     const b = add(new THREE.SphereGeometry(0.6, 14, 10), gold, 0, 0.75); b.scale.set(0.55, 0.8, 1.5);
@@ -385,7 +456,7 @@ function spawnItem(kind, at) {
   do {
     x = at?.x ?? (rnd() - 0.5) * (HX * 2 - 5 - K.r * 2); z = at?.z ?? (rnd() - 0.5) * (HZ * 2 - 5 - K.r * 2); at = null;
   } while (++tries < 8 && items.some(o => Math.hypot(o.x - x, o.z - z) < o.r + K.r + 0.3));
-  const it = { kind, ...K, x, z, vx: 0, vz: 0, y: 14 + rnd() * 4, vy: 0, landed: false, rot: rnd() * 6.28, spin: 0, last: null, lastT: -9, g: buildItem(kind), hitSnd: 0 };
+  const it = { kind, ...K, x, z, vx: 0, vz: 0, y: 8 + rnd() * 2, vy: 0, landed: false, dir: rnd() * 6.28, rot: rnd() * 6.28, spin: 0, last: null, lastT: -9, g: buildItem(kind), hitSnd: 0 };
   it.g.rotation.y = it.rot; table.add(it.g); items.push(it); return it;
 }
 
@@ -425,22 +496,96 @@ function tellPhone(cat) {
 }
 
 // ---------------------------------------------------------------- sound
-let musicOn = false, beat = 0, beatAcc = 0;
-const tone = (f, d, o) => { if (musicOn || o?.always) try { vn.tone(f, d, o); } catch {} };
-const BASS = [55, 55, 82.4, 55, 65.4, 65.4, 98, 73.4];
+// A small synth: oscillators, filtered noise and a "voice" (a saw through a moving band-pass) for the cats.
+let actx = null, nbuf = null, voices = 0, soundOff = false, musicOn = false;
+const sr = Math.random;                    // sound-only variety: never used for game decisions
+function ac() {
+  if (soundOff || vn.phase === 'loading') return null;
+  if (!actx) { try { actx = vn.audio(); nbuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate); const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = sr() * 2 - 1; } catch { actx = null; } }
+  return voices < 28 ? actx : null;
+}
+function env(c, gain, dur, t0, attack = 0.006) {
+  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(gain, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  g.connect(vn.audioOut); return g;
+}
+function fin(src, t0, dur) { voices++; src.onended = () => voices--; src.start(t0); src.stop(t0 + dur + 0.03); }
+function osc(type, f0, f1, dur, gain, when = 0) {
+  const c = ac(); if (!c) return; const t0 = c.currentTime + when, o = c.createOscillator();
+  o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+  o.connect(env(c, gain, dur, t0)); fin(o, t0, dur);
+}
+function noise(dur, gain, ftype, f0, f1, when = 0, q = 0.8) {
+  const c = ac(); if (!c) return; const t0 = c.currentTime + when, n = c.createBufferSource(), f = c.createBiquadFilter();
+  n.buffer = nbuf; n.loop = true; f.type = ftype; f.Q.value = q; f.frequency.setValueAtTime(f0, t0); if (f1) f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+  n.connect(f); f.connect(env(c, gain, dur, t0)); fin(n, t0, dur);
+}
+function vox(f0, f1, f2, dur, gain, when = 0) {     // pitch goes f0 → f1 → f2 while the "mouth" opens and shuts
+  const c = ac(); if (!c) return; const t0 = c.currentTime + when, o = c.createOscillator(), f = c.createBiquadFilter();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t0); o.frequency.linearRampToValueAtTime(f1, t0 + dur * 0.35); o.frequency.linearRampToValueAtTime(f2, t0 + dur);
+  f.type = 'bandpass'; f.Q.value = 4; f.frequency.setValueAtTime(900, t0); f.frequency.linearRampToValueAtTime(2600, t0 + dur * 0.4); f.frequency.linearRampToValueAtTime(1100, t0 + dur);
+  o.connect(f); f.connect(env(c, gain * 2.2, dur, t0, 0.03)); fin(o, t0, dur);
+}
+// cats
+const catPitch = cat => 0.8 + ((cat.index * 7) % 10) * 0.07;
+function meow(cat, kind) {
+  const p = catPitch(cat) * (0.94 + sr() * 0.12);
+  kind ||= ['mew', 'mew', 'mrrp', 'chirp', 'mrow'][Math.floor(sr() * 5)];
+  if (kind === 'mew') vox(520 * p, 900 * p, 480 * p, 0.34, 0.1);
+  else if (kind === 'mrrp') { vox(330 * p, 520 * p, 620 * p, 0.14, 0.09); for (let i = 0; i < 5; i++) osc('triangle', 300 * p + i * 50, 0, 0.03, 0.05, i * 0.028); }
+  else if (kind === 'chirp') { vox(700 * p, 1300 * p, 1000 * p, 0.1, 0.08); vox(800 * p, 1400 * p, 1100 * p, 0.1, 0.08, 0.13); }
+  else if (kind === 'mrow') vox(300 * p, 460 * p, 260 * p, 0.42, 0.1);
+  else if (kind === 'yowl') { vox(1000 * p, 1150 * p, 280 * p, 0.95, 0.12); osc('sine', 1400, 200, 1.0, 0.04); }
+  else if (kind === 'hiss') noise(0.28, 0.09, 'highpass', 3500, 6500);
+}
+// things
+function hitSound(kind, hard) {
+  const g = Math.min(1, 0.25 + hard * 0.05), v = 0.9 + sr() * 0.25;
+  if (kind === 'glass') { osc('sine', (1700 + sr() * 1600) * v, 0, 0.12, 0.05 * g); osc('sine', (2600 + sr() * 1500) * v, 0, 0.07, 0.03 * g); }
+  else if (kind === 'metal') { const b = (180 + sr() * 160); for (const k of [1, 1.47, 2.09, 2.83]) osc('square', b * k, 0, 0.22 + sr() * 0.15, 0.022 * g); }
+  else if (kind === 'plastic') { osc('triangle', 520 * v, 300, 0.05, 0.08 * g); noise(0.04, 0.05 * g, 'bandpass', 2200, 0, 0, 2); }
+  else if (kind === 'wood') { osc('triangle', 210 * v, 150, 0.09, 0.1 * g); noise(0.05, 0.05 * g, 'bandpass', 800, 0, 0, 2); }
+  else if (kind === 'duck') { vox(720 * v, 980 * v, 620 * v, 0.13, 0.07 * g + 0.03); }
+  else if (kind === 'gold') { for (let i = 0; i < 3; i++) osc('sine', 1568 * [1, 1.26, 1.5][i], 0, 0.3, 0.035, i * 0.04); }
+}
+function landSound(it) {
+  if (it.kind === 'boat') { osc('sine', 90, 30, 0.9, 0.3); noise(0.7, 0.2, 'lowpass', 500, 80); osc('sawtooth', 110, 0, 1.1, 0.07, 0.1); osc('sawtooth', 138.6, 0, 1.1, 0.07, 0.1); return; }
+  osc('sine', 150 + 60 / it.m, 60, 0.1, Math.min(0.12, 0.04 + it.m * 0.03)); hitSound(it.snd, 1);
+}
+const PENTA = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22];
+const midi = n => 440 * 2 ** ((n - 69) / 12);
+function scoreChime(pts) {
+  const n = clamp(1 + Math.ceil(pts / 2), 2, 7), root = 69 + [0, 3, 5, 7][Math.floor(sr() * 4)], start = Math.floor(sr() * 3);
+  for (let i = 0; i < n; i++) osc(pts >= 5 ? 'square' : 'triangle', midi(root + PENTA[start + i]), 0, 0.16, pts >= 5 ? 0.05 : 0.07, i * 0.06);
+}
+function fallSound(it, scored) {
+  const big = it.pts >= 5;
+  osc('sine', big ? 700 : 1500 + sr() * 600, big ? 70 : 260, big ? 1.1 : 0.5, 0.07);           // the long way down
+  const d = big ? 1.15 : 0.6 + sr() * 0.2;                                                      // …and the street
+  if (it.snd === 'glass') { noise(0.25, 0.06, 'highpass', 4000, 7000, d); for (let i = 0; i < 4; i++) osc('sine', 2500 + sr() * 3000, 0, 0.1, 0.02, d + i * 0.03); }
+  else if (it.snd === 'duck') vox(900, 1300, 700, 0.16, 0.05, d);
+  else { noise(big ? 0.6 : 0.2, big ? 0.14 : 0.05, 'lowpass', big ? 900 : 1500, 120, d); if (big) for (let i = 0; i < 6; i++) osc('square', i % 2 ? 880 : 660, 0, 0.11, 0.025, d + 0.4 + i * 0.13); }   // car alarm
+  if (scored) scoreChime(it.pts);
+}
+// music: 16 steps a bar; layers arrive with the stages, it climbs a key when the tower sways
+let mStep = 0, mAcc = 0;
+const ROOTS = [45, 41, 48, 43];            // A, F, C, G
 function music(dt) {
   if (!musicOn) return;
-  beatAcc += dt; const step = 60 / 122 / 2;
-  while (beatAcc > step) {
-    beatAcc -= step;
-    if (beat % 2 === 0) tone(110, 0.16, { type: 'sine', gain: 0.3, slide: 38 });
-    else tone(7000, 0.03, { type: 'square', gain: 0.02 });
-    tone(BASS[Math.floor(beat / 4) % 8] * (beat % 4 === 3 ? 2 : 1), 0.14, { type: 'sawtooth', gain: 0.07 });
-    if (swaying && beat % 8 === 6) tone(880, 0.1, { type: 'square', gain: 0.04, slide: 440 });
-    beat++;
+  mAcc += dt; const len = 60 / 124 / 4;
+  while (mAcc > len) {
+    mAcc -= len;
+    const s = mStep % 16, bar = Math.floor(mStep / 16), tr = (swaying ? 3 : 0) + (didBoat ? 2 : 0), root = ROOTS[bar % 4] + tr;
+    const fill = bar % 4 === 3 && s >= 12, last = t > GAME_LEN - 10;
+    if (s % 4 === 0) { osc('sine', 130, 38, 0.2, 0.32); }
+    if (s === 4 || s === 12 || fill) { noise(0.12, fill ? 0.05 : 0.09, 'bandpass', 1900, 0, 0, 0.9); osc('triangle', 220, 150, 0.06, 0.05); }
+    if (s % 2 === 1 || last) noise(s === 7 ? 0.14 : 0.035, 0.025, 'highpass', 8000);
+    if (s % 2 === 0 || s === 11 || s === 15) osc('sawtooth', midi(root - 12 + ([0, 0, 12, 0, 7, 0, 12, 10][(s >> 1) % 8])), 0, 0.13, 0.075);
+    if (stage >= 1 && (s * 5 + bar * 3) % 7 < 4) osc('square', midi(root + 24 + PENTA[(s * 3 + bar * 5 + (bar >> 2)) % 7]), 0, 0.09, 0.022);
+    if (stage >= 2 && (s === 2 || s === 10 || s === 13)) for (const k of [0, 3, 7, 10]) osc('sawtooth', midi(root + 12 + k), 0, 0.16, 0.014);
+    if (bar % 8 === 7 && s === 15) noise(0.4, 0.04, 'highpass', 2000, 9000);
+    mStep++;
   }
 }
-const meow = (hi = 1) => { tone(520 * hi, 0.22, { type: 'sawtooth', gain: 0.09, slide: 880 * hi }); setTimeout(() => tone(880 * hi, 0.25, { type: 'sawtooth', gain: 0.08, slide: 420 * hi }), 140); };
 
 // ---------------------------------------------------------------- game state
 let started = false, ended = false, t = 0, spawnAcc = 0, swaying = false, swayPh = 0, slowmo = 0, endAt = Infinity;
@@ -466,10 +611,10 @@ function itemFell(it) {
   const by = t - it.lastT < 5 ? it.last : null;
   const big = it.pts >= 5;
   ring(clamp(it.x, -HX, HX), clamp(it.z, -HZ, HZ), by ? by.color : 0xffffff, big ? 3 : 1.4);
-  tone(big ? 500 : 900, big ? 0.9 : 0.35, { type: 'sine', gain: 0.1, slide: big ? 60 : 180 });
-  if (by) { award(by, it.pts, it.label, clamp(it.x, -HX + 1, HX - 1), clamp(it.z, -HZ + 1, HZ - 1), big); tone(660, 0.08, { type: 'square', gain: 0.07 }); setTimeout(() => tone(990, 0.12, { type: 'square', gain: 0.07 }), 70); }
+  fallSound(it, !!by);
+  if (by) { award(by, it.pts, it.label, clamp(it.x, -HX + 1, HX - 1), clamp(it.z, -HZ + 1, HZ - 1), big); }
   if (it.kind === 'boat') {
-    slowmo = 2.2; shake = 1; vn.busy();
+    slowmo = 2.2; shake = 1; holoShock = 3; vn.busy();
     banner(by ? `${by.name.toUpperCase()} SANK THE SUSHI BOAT!` : 'THE SUSHI BOAT IS GONE!', 4);
     if (started && !ended) endAt = Math.min(endAt, t + 4.5);
   } else if (it.kind === 'tuna' && by) banner(`${by.name.toUpperCase()} GOT THE GOLDEN TUNA`, 2.2);
@@ -477,7 +622,7 @@ function itemFell(it) {
 
 function catFell(cat) {
   cat.state = 'fall'; cat.timer = 0; cat.vy = 3;
-  meow(0.8 + rnd() * 0.5);
+  meow(cat, 'yowl'); holoShock = Math.max(holoShock, 0.9);
   if (!cat.npc) { vn.toPhone(cat.id, { flash: -1, text: 'Whoops! Drone incoming…' }); vn.vibrate(cat.id, 120); }
   const by = t - cat.hitT < 2.5 ? cat.hitBy : null;
   if (by && by !== cat) award(by, 2, 'YEET', clamp(cat.x, -HX + 1, HX - 1), clamp(cat.z, -HZ + 1, HZ - 1));
@@ -518,12 +663,12 @@ function step(dt) {
     cat.cd -= dt; cat.squash = Math.max(0, cat.squash - dt * 4);
     if (cat.state === 'drop') {
       cat.vy -= 40 * dt; cat.y += cat.vy * dt;
-      if (cat.y <= 0) { cat.y = 0; cat.state = 'on'; cat.squash = 1; ring(cat.x, cat.z, cat.color, 1.6); tone(180, 0.12, { type: 'sine', gain: 0.12, slide: 70 }); }
+      if (cat.y <= 0) { cat.y = 0; cat.state = 'on'; cat.squash = 1; ring(cat.x, cat.z, cat.color, 1.6); osc('sine', 170, 60, 0.12, 0.1); if (sr() < 0.4) meow(cat, 'mrrp'); }
       continue;
     }
     if (cat.state === 'fall') {
       cat.vy -= 34 * dt; cat.y += cat.vy * dt; cat.x += cat.vx * dt; cat.z += cat.vz * dt; cat.timer += dt;
-      if (cat.timer > 1.7) { const s = spawnSpot(); Object.assign(cat, { x: s.x * 0.7, z: s.z * 0.7, vx: 0, vz: 0, y: 15, vy: 0, state: 'drop' }); }
+      if (cat.timer > 1.7) { const s = spawnSpot(); Object.assign(cat, { x: s.x * 0.7, z: s.z * 0.7, vx: 0, vz: 0, y: 11, vy: 0, state: 'drop' }); }
       continue;
     }
     let ix = 0, iy = 0, pounce = false;
@@ -537,7 +682,7 @@ function step(dt) {
     if (pounce && cat.cd <= 0) {
       let dx = ix, dz = iy; if (Math.hypot(dx, dz) < 0.15) { dx = Math.sin(cat.face); dz = Math.cos(cat.face); }
       const m = Math.hypot(dx, dz) || 1; cat.vx += dx / m * 15; cat.vz += dz / m * 15; cat.cd = 0.9; cat.squash = 1;
-      meow(1 + (cat.index % 5) * 0.12);
+      meow(cat); noise(0.12, 0.04, 'bandpass', 600, 2400);
     }
     const damp = Math.exp(-1.7 * dt); cat.vx *= damp; cat.vz *= damp;
     const sp = Math.hypot(cat.vx, cat.vz), max = 24; if (sp > max) { cat.vx *= max / sp; cat.vz *= max / sp; }
@@ -549,14 +694,19 @@ function step(dt) {
   for (const it of items) {
     if (!it.landed) {
       it.vy -= 45 * dt; it.y += it.vy * dt;
-      if (it.y <= 0) { it.y = 0; it.landed = true; ring(it.x, it.z, 0x6ff0ff, it.r * 1.3); tone(140 + 200 / it.m, 0.08, { type: 'triangle', gain: 0.06 }); if (it.kind === 'boat') { shake = 0.7; tone(60, 0.6, { type: 'sawtooth', gain: 0.2, slide: 30 }); } }
+      if (it.y <= 0) { it.y = 0; it.landed = true; ring(it.x, it.z, 0x6ff0ff, it.r * 1.3); landSound(it); if (it.kind === 'boat') shake = 0.7; }
       continue;
     }
     it.vx += swayAcc.x * dt; it.vz += swayAcc.z * dt;
     if (it.kind === 'tuna') { it.vx += Math.sin(t * 3.1 + it.rot) * 16 * dt; it.vz += Math.cos(t * 2.3 + it.rot) * 16 * dt;
       // it's slippery but it doesn't want to leave on its own
       if (Math.abs(it.x) > HX - 2.5) it.vx -= Math.sign(it.x) * 20 * dt; if (Math.abs(it.z) > HZ - 2.5) it.vz -= Math.sign(it.z) * 20 * dt; }
-    const damp = Math.exp(-(it.kind === 'tuna' ? 0.8 : 2.0) * dt); it.vx *= damp; it.vz *= damp;
+    if (it.kind === 'roomba') {      // it vacuums. it turns back at the edge, so it needs a cat's help to leave
+      if (Math.abs(it.x) > HX - 2.6 || Math.abs(it.z) > HZ - 2.6) it.dir = Math.atan2(-it.x, -it.z) + Math.sin(t * 3 + it.rot) * 0.8;
+      it.vx += Math.sin(it.dir) * 9 * dt; it.vz += Math.cos(it.dir) * 9 * dt; it.rot = it.dir;
+    }
+    if (it.kind === 'disco') it.spin = 3;
+    const damp = Math.exp(-(it.kind === 'tuna' ? 0.8 : it.kind === 'disco' ? 0.7 : 2.0) * dt); it.vx *= damp; it.vz *= damp;
     it.x += it.vx * dt; it.z += it.vz * dt; it.spin *= Math.exp(-2 * dt); it.rot += it.spin * dt; it.hitSnd -= dt;
   }
   // ---- collisions
@@ -567,13 +717,13 @@ function step(dt) {
     if (hit) {
       it.last = cat; it.lastT = t;
       if (hit > 2) { it.spin += (rnd() - 0.5) * hit * 1.2; cat.squash = Math.max(cat.squash, 0.6);
-        if (it.hitSnd <= 0) { it.hitSnd = 0.12; tone(200 + 260 / it.m + rnd() * 60, 0.07, { type: 'square', gain: Math.min(0.1, 0.02 + hit * 0.006) }); }
+        if (it.hitSnd <= 0) { it.hitSnd = 0.14; hitSound(it.snd, hit); if (it.m > 2) osc('sine', 110, 50, 0.12, 0.08); }
         if (hit > 9 && !cat.npc) vn.vibrate(cat.id, 20); }
     }
   }
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j], hit = collide(a, b, CAT_R, CAT_R, 1, 1, 0.9);
-    if (hit > 3) { a.hitBy = b; b.hitBy = a; a.hitT = b.hitT = t; a.squash = b.squash = 1; tone(320, 0.06, { type: 'triangle', gain: 0.07, slide: 200 }); ring((a.x + b.x) / 2, (a.z + b.z) / 2, 0xffffff, 0.9); }
+    if (hit > 3) { a.hitBy = b; b.hitBy = a; a.hitT = b.hitT = t; a.squash = b.squash = 1; osc('triangle', 300, 170, 0.07, 0.08); meow(sr() < 0.5 ? a : b, sr() < 0.5 ? 'hiss' : 'mrow'); ring((a.x + b.x) / 2, (a.z + b.z) / 2, 0xffffff, 0.9); }
   }
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
     const a = items[i], b = items[j]; if (!a.landed || !b.landed) continue;
@@ -591,11 +741,11 @@ function director(dt) {
   if (spawnAcc > 1 && items.length < want) { spawnAcc = 0; spawnItem(pick(STAGES[started ? stage : 0])); }
   if (!started) return;
   stage = t < 25 ? 0 : t < 55 ? 1 : 2;
-  if (!didTuna1 && t > 18) { didTuna1 = true; spawnItem('tuna'); banner('GOLDEN TUNA! +8'); tone(1200, 0.4, { type: 'sine', gain: 0.1, slide: 2400 }); }
-  if (!didSway && t > 42) { didSway = true; swaying = true; banner('THE TOWER SWAYS…'); tone(90, 1.2, { type: 'sawtooth', gain: 0.14, slide: 45 }); }
-  if (!didTuna2 && t > 55) { didTuna2 = true; spawnItem('tuna'); spawnItem('tuna'); banner('DOUBLE TUNA!'); }
+  if (!didTuna1 && t > 18) { didTuna1 = true; spawnItem('tuna'); banner('GOLDEN TUNA! +8'); for (let i = 0; i < 8; i++) osc('sine', midi(84 + PENTA[i]), 0, 0.2, 0.04, i * 0.05); }
+  if (!didSway && t > 42) { didSway = true; swaying = true; banner('THE TOWER SWAYS…'); noise(2.2, 0.16, 'lowpass', 90, 400); osc('sawtooth', 70, 45, 1.6, 0.1); for (let i = 0; i < 4; i++) osc('square', 620, 440, 0.3, 0.03, 0.3 + i * 0.4); }
+  if (!didTuna2 && t > 55) { didTuna2 = true; spawnItem('tuna'); spawnItem('tuna'); banner('DOUBLE TUNA!'); for (let i = 0; i < 10; i++) osc('sine', midi(84 + PENTA[i % 8]), 0, 0.18, 0.04, i * 0.04); }
   if (!didBoat && t > 66) { didBoat = true; spawnItem('boat', { x: 0, z: 0 }); banner("THE CEO'S SUSHI BOAT! +20", 3.5); }
-  if (!didLast && t > GAME_LEN - 10) { didLast = true; banner('LAST CALL!'); }
+  if (!didLast && t > GAME_LEN - 10) { didLast = true; banner('LAST CALL!'); for (let i = 0; i < 3; i++) { osc('sine', 1318, 0, 0.5, 0.07, i * 0.22); osc('sine', 1976, 0, 0.4, 0.03, i * 0.22); } }
   if (t > Math.min(GAME_LEN, endAt)) finish();
 }
 
@@ -604,7 +754,9 @@ function finish() {
   const ranked = humans().sort((a, b) => b.score - a.score);
   const w = ranked[0];
   for (const c of ranked) tellPhone(c);
-  tone(523, 0.15, { type: 'square', gain: 0.1, always: true }); setTimeout(() => tone(784, 0.4, { type: 'square', gain: 0.1, always: true }), 160);
+  [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => osc('square', midi(n), 0, i === 6 ? 0.7 : 0.14, 0.06, i * 0.09));
+  for (const c of ranked.slice(0, 3)) meow(c, 'mew');
+  setTimeout(() => { soundOff = true; }, 1600);
   vn.end({
     winner: w && w.score > 0 ? w.name : undefined,
     message: w && w.score > 0 ? `${w.drag} takes the crown with ${w.knocked} things knocked off` : 'Nothing got knocked off. Suspicious.',
@@ -624,12 +776,12 @@ vn.onLeave(p => { removeCat(p.id); syncNpcs(); boardT = 0; });
 vn.onStart(() => {
   started = true; t = 0; musicOn = true;
   for (const c of cats.values()) { c.score = 0; c.knocked = 0; c.lastSent = ''; tellPhone(c); }
-  banner('KNOCK IT OFF!', 2.5); meow(1.2); boardT = 0;
+  banner('KNOCK IT OFF!', 2.5); [57, 60, 64, 69].forEach((n, i) => osc('square', midi(n), 0, 0.12, 0.06, i * 0.07)); boardT = 0;
 });
-vn.onEnd(() => { musicOn = false; if (!ended) { ended = true; swaying = false; } });
+vn.onEnd(() => { musicOn = false; setTimeout(() => { soundOff = true; }, 1600); if (!ended) { ended = true; swaying = false; } });
 vn.onReact((emoji) => {
   if (ended || items.length > 34) return;
-  const it = spawnItem(emoji === '🔥' ? 'lamp' : emoji === '💀' ? 'rack' : emoji === '😍' || emoji === '❤️' ? 'plant' : 'mug');
+  const it = spawnItem({ '🔥': 'lamp', '💀': 'rack', '😍': 'disco', '❤️': 'disco', '🎉': 'martini', '😂': 'duck', '🤯': 'roomba', '👏': 'trophy', '😱': 'fishbowl' }[emoji] || 'mug');
   ring(it.x, it.z, 0xffe14f, 1.2);
 });
 
@@ -660,11 +812,12 @@ vn.loop((rawDt) => {
     if (ended && cat.crown.visible) cat.g.rotation.y = cat.face + wall * 5;
     const sq = cat.squash; cat.g.scale.set(CAT_S * (1 + sq * 0.25), CAT_S * (1 - sq * 0.3 + Math.sin(wall * 9 + cat.wob) * 0.02), CAT_S * (1 + sq * 0.25));
     cat.tail.rotation.z = Math.sin(wall * 7 + cat.wob) * 0.5; cat.tail.rotation.x = -0.3 - Math.min(0.8, sp * 0.05);
-    cat.wig.rotation.z = Math.sin(wall * 5 + cat.wob) * 0.06 - clamp(cat.vx * 0.01, -0.2, 0.2);
+    cat.wig.rotation.z = Math.sin(wall * 5 + cat.wob) * 0.07; cat.wig.rotation.x = -Math.min(0.35, sp * 0.02);
+    cat.head.rotation.z = Math.sin(wall * 3 + cat.wob) * 0.08;
     cat.paws.forEach((p, i) => { p.position.y = 0.2 + Math.max(0, Math.sin(wall * (6 + sp) + i * 1.6)) * Math.min(0.3, sp * 0.03); });
     cat.shadow.position.set(cat.x, 0.02, cat.z); cat.shadow.visible = cat.state !== 'fall';
     cat.shadow.scale.setScalar(clamp(1 - cat.y / 20, 0.2, 1));
-    cat.label.position.set(cat.x, Math.max(cat.y, 0) + 5.2, cat.z - 0.4); cat.label.visible = cat.state !== 'fall';
+    cat.label.position.set(cat.x, Math.max(cat.y, 0) + 5.6, cat.z - 0.6); cat.label.visible = cat.state !== 'fall';
   }
   // items
   for (const it of items) {
@@ -694,8 +847,11 @@ vn.loop((rawDt) => {
   // scenery
   const hue = (wall * 0.08) % 1; neon.forEach((m, i) => m.material.color.setHSL((hue + i * 0.12) % 1, 1, 0.6));
   pinkL.color.setHSL((hue + 0.85) % 1, 1, 0.55); cyanL.color.setHSL((hue + 0.5) % 1, 1, 0.55);
-  holo.rotation.y = Math.sin(wall * 0.4) * 0.5; holo.rotation.x = -0.5 + Math.sin(wall * 0.27) * 0.08;
-  const blink = (wall % 4) > 3.85 ? 0.1 : 1.2; holo.userData.eyes.forEach(e => e.scale.y = blink);
+  holoShock = Math.max(0, holoShock - rawDt);
+  const face = holoShock > 0 ? holoTex.shock : (wall % 5) > 4.6 ? holoTex.wink : holoTex.idle;
+  if (holo.material.map !== face) { holo.material.map = face; }
+  holo.position.y = -44 + Math.sin(wall * 0.6) * 2; holo.material.opacity = 0.8 + Math.sin(wall * 13) * 0.08 + (holoShock > 0 ? 0.2 : 0);
+  holo.material.rotation = Math.sin(wall * 0.35) * 0.12;
   boards.forEach((b, i) => { b.material.opacity = 0.75 + Math.sin(wall * (2 + i) + i) * 0.25; });
   for (let i = 0; i < N_CARS; i++) {
     const c = carData[i], u = ((c.off + wall * c.sp) % 400 + 400) % 400 - 200;

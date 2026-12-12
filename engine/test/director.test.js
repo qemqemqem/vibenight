@@ -15,7 +15,7 @@ function piece(slug, extra = {}) {
 function setup(pieces, config = {}) {
   let t = 1_000_000;
   const clock = { now: () => t, advance: s => { t += s * 1000; } };
-  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, idleRate: 1, busyRate: 1, phonesSlowdown: 1, idleEndSeconds: 0, minSeconds: 1, maxSeconds: 600, ...config } });
+  const d = new Director({ now: clock.now, rng: () => 0, config: { transitionSeconds: 4, noticeSeconds: 4, resultSeconds: 4, idleRate: 1, busyRate: 1, phonesSlowdown: 1, joinBonusSeconds: 0, idleEndSeconds: 0, minSeconds: 1, maxSeconds: 600, ...config } });
   d.setPieces(pieces, { initial: true });
   d.setHostsReady(1);
   // pieces in these tests load instantly: report ready whenever one is loading
@@ -665,6 +665,30 @@ test('pacing: with any phone connected the clock runs phonesSlowdown times slowe
   assert.equal(d.paceRate(), 0.88, 'connected but idle: half of 1.75');
   for (let i = 0; i < 4; i++) d.noteActivity('p1');
   assert.equal(d.paceRate(), 0.5, 'one engaged phone: half of 1×');
+test('a newcomer mid-piece adds joinBonusSeconds, once per phone', () => {
+  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b')], { joinBonusSeconds: 30 });
+  d.tick(); step(0.1); step(0.1);
+  assert.equal(d.phase, 'playing');
+  const before = d.play.total;
+  d.phoneConnected('p1');
+  assert.equal(d.play.total, before + 30, 'a new phone arriving');
+  d.phoneDisconnected('p1'); d.phoneConnected('p1');
+  assert.equal(d.play.total, before + 30, 'a reconnect adds nothing');
+  d.phoneConnected('p2');
+  assert.equal(d.play.total, before + 60);
+});
+
+test('a player joining a game mid-play adds joinBonusSeconds', () => {
+  const g = { ends: 'self', players: { min: 0, max: 4, join: 'anytime' }, controller: 'joystick' };
+  const { d, step } = setup([piece('race', g)], { only: 'race', joinBonusSeconds: 30 });
+  d.phoneConnected('p1');
+  d.tick(); step(0.1); step(0.1);
+  assert.equal(d.phase, 'playing');
+  const before = d.play.total;
+  assert.equal(d.join('p1'), null);
+  assert.equal(d.play.total, before + 30);
+  d.leave('p1'); d.join('p1');
+  assert.equal(d.play.total, before + 30, 'rejoining adds nothing');
 });
 
 test('pacing: an untouched 30 s visual is over in about 17 s', () => {

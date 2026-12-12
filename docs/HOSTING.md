@@ -179,6 +179,7 @@ whether a merge has reached the server.
 | Slower with phones | 2 | While any phone is connected, the clock runs this many times slower. 1 = off. |
 | End idle games after | 20 s | Self-ending games with players end after this long without input; 0 = never. |
 | **Votes** | | |
+| A newcomer adds | 30 s | A new phone arriving, or someone joining the game, mid-piece adds this much time (once per phone per piece). 0 = off. |
 | Skip votes needed | 0.5 | Share of connected phones that must vote skip. |
 | Skip votes speed up | 2 | Each skip vote speeds the clock: × (1 + this × votes / votes needed). 0 = votes only skip. |
 | Linger adds | 15 s | Time each linger vote adds to a timer piece. |

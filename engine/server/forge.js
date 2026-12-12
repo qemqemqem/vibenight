@@ -36,6 +36,7 @@ import { readLineage, writeLineage } from './lineage.js';
 import { Warmth } from './warmth.js';
 
 const MAX_TEXT = 200;
+const MAX_JAR_TEXT = 400;   // spoken wishes run longer than typed ones
 const MAX_OPEN_PER_PHONE = 2;
 const MAX_OPEN = 40;
 const BUILD_TIMEOUT_MS = 8 * 60_000;
@@ -146,6 +147,23 @@ export class Forge {
     if (!w) return;
     if (w.votes.has(phoneId)) w.votes.delete(phoneId); else w.votes.add(phoneId);
     this.changed();
+  }
+
+  // A wish spoken into the jar (/transcription): credited to "the jar"; with next, it builds before the rest.
+  jarWish(text, { next = false } = {}) {
+    text = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_JAR_TEXT);
+    if (text.length < 3) return { error: 'Too short to wish for.' };
+    const w = {
+      id: `w${Date.now().toString(36)}${(++this.seq).toString(36)}`,
+      text, remix: false, baseSlug: null, baseTitle: null,
+      by: 'jar', byName: 'the jar', votes: new Set(['jar']), status: 'open', createdAt: Date.now(),
+      ...(next ? { forced: Date.now() } : {}),
+    };
+    this.wishes.push(w);
+    this.log(`forge: the jar wished "${text}"${next ? ' (builds next)' : ''}`);
+    this.changed();
+    if (next) this.maybeBuild();
+    return { id: w.id, text, next };
   }
 
   admin(a, id) {

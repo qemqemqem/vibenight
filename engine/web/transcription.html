@@ -61,6 +61,15 @@
 
   #msg { position: fixed; top: 1rem; right: 1rem; max-width: 40vw; padding: .6em 1em; border-radius: 8px; background: #26262b; color: var(--fg); display: none; }
   #msg.show { display: block; }
+
+  /* 🫙 jar mode: listen only while it's loud (the lid is open) */
+  #jar { padding: 0 5vw 1.2vh; color: var(--dim); font-size: 1rem; display: none; align-items: center; gap: 1rem; }
+  body.jar #jar { display: flex; }
+  body.on #jar { color: #ffd9db; }
+  #jar .meter { position: relative; flex: 0 0 30vw; height: 14px; border-radius: 7px; background: #1d1d21; overflow: hidden; }
+  #jar .meter i { position: absolute; inset: 0 auto 0 0; background: #3ecf8e; }
+  #jar .meter i.loud { background: #ffd23f; }
+  #jar .meter b { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #fff; }
 </style>
 </head>
 <body>
@@ -70,6 +79,7 @@
 </header>
 <main><div id="lines"></div></main>
 <div id="hint">Press <kbd>Space</kbd> (or tap) to start transcribing. It turns itself off after 90 s.</div>
+<div id="jar"><span>🫙</span><div class="meter"><i></i><b></b></div><span id="jar-text"></span></div>
 <section id="agent"></section>
 <div id="countdown"><div><b id="count">10</b><span>Stopping soon: press SPACE to keep going</span></div></div>
 <div id="msg"></div>
@@ -91,6 +101,8 @@ let state = 'off';        // off | starting | on | saving
 let ws = null, stream = null, recorder = null;
 let deadline = 0;
 let finals = [], interim = '';
+let scribeStatus = null;   // from /api/scribe: { deepgram, agent }
+let localRec = null;       // no Deepgram key: Chrome's own speech recognition, for testing (nothing is sent)
 
 function flash(text, ms = 5000) {
   $('msg').textContent = text;
@@ -118,6 +130,7 @@ function setState(s) {
 
 async function start() {
   if (!key) return flash('This page needs the admin key: open /transcription?key=…', 8000);
+  if (scribeStatus && !scribeStatus.deepgram) return startLocal();
   setState('starting');
   finals = []; interim = ''; render();
   deadline = performance.now() + SESSION_S * 1000;
@@ -145,8 +158,59 @@ async function start() {
   }
 }
 
-function stop() {
+// No Deepgram key on the server: transcribe with Chrome's built-in speech recognition so the mic, the
+// clicker and the jar can be tried. Shows the words here only; nothing is saved or sent to the agent.
+function startLocal() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return flash("No Deepgram key on the server, and this browser can't transcribe on its own. Use Chrome.", 8000);
+  finals = []; interim = ''; render();
+  deadline = performance.now() + SESSION_S * 1000;
+  const r = new SR();
+  r.continuous = true;
+  r.interimResults = true;
+  r.lang = navigator.language || 'en-US';
+  r.onresult = e => {
+    interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const res = e.results[i];
+      if (res.isFinal) { const t = res[0].transcript.trim(); if (t) finals.push(t); }
+      else interim += res[0].transcript;
+    }
+    render();
+  };
+  r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') flash(`Speech recognition: ${e.error}`, 6000); };
+  r.onend = () => { if (localRec === r) { try { r.start(); } catch { /* restarting */ } } };   // Chrome stops after a silence: keep going
+  localRec = r;
+  try { r.start(); } catch (e) { localRec = null; return flash(`Couldn't start speech recognition: ${e.message}`, 8000); }
+  setState('on');
+  flash('No Deepgram key: Chrome transcribes here. When it stops, the words become a Forge wish.', 5000);
+}
+
+// What was said becomes a Forge wish, credited to "the jar". FORGE_NEXT (vn-jar-next = 1) would build it before the others.
+const FORGE_NEXT = localStorage.getItem('vn-jar-next') === '1';   // off: jar wishes wait for fire votes like phone wishes
+async function toForge(text) {
+  try {
+    const r = await fetch(`/api/jar-wish?key=${encodeURIComponent(key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, next: FORGE_NEXT }) });
+    const out = await r.json();
+    if (!r.ok) return flash(`The Forge didn't take it: ${out.error ?? r.status}`, 8000);
+    flash(`✨ Wished into the Forge${out.next ? ', building next' : ''}: “${out.text.slice(0, 120)}”`, 8000);
+  } catch (e) { flash(`Couldn't reach the Forge: ${e.message}`, 8000); }
+}
+
+function stop(byJar = false) {
   if (state !== 'on' && state !== 'starting') return;
+  if (localRec) {
+    if (!byJar) jar.waitQuiet = true;
+    const r = localRec;
+    localRec = null;
+    r.onend = null;
+    try { r.stop(); } catch { /* already stopped */ }
+    setState('off');
+    if (finals.length) toForge(finals.join(' '));
+    else flash('Nothing was heard, so nothing was wished.', 4000);
+    return;
+  }
+  if (!byJar) jar.waitQuiet = true;   // stopped by hand: don't restart until the jar goes quiet
   setState('saving');
   if (recorder && recorder.state !== 'inactive') recorder.stop();   // its onstop tells the server to flush
   else if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'stop' }));
@@ -169,6 +233,7 @@ function onServer(m) {
   else if (m.t === 'error') flash(m.text, 8000);
   else if (m.t === 'saved') {
     interim = ''; render();
+    if (finals.length) toForge(finals.join(' '));
     flash(m.lines ? `Saved ${m.lines} lines to ${m.file}${m.run ? ' · sent to the agent' : ''}` : 'Nothing was heard, so nothing was sent.');
     cleanup();
     setState('off');
@@ -181,14 +246,165 @@ function toggle() {
   else if (state === 'on' && body.classList.contains('warn')) deadline = performance.now() + SESSION_S * 1000;   // re-up
   else if (state === 'on' || state === 'starting') stop();
 }
+// Space, or a presentation clicker (they send PageDown / PageUp, arrows, B or .): one press toggles
+const TOGGLE_KEYS = new Set(['Space', 'PageDown', 'PageUp', 'ArrowRight', 'ArrowLeft', 'KeyB', 'Period']);
 addEventListener('keydown', e => {
-  if (e.code !== 'Space') return;
+  if (e.code === 'KeyJ') return jarToggle();
+  if (jar.on && e.code === 'KeyC') return jarClapToggle();
+  if (jar.on && (e.code === 'Minus' || e.code === 'Equal')) { e.preventDefault(); return jarClinkNudge(e.code === 'Equal' ? 2 : -2); }
+  if (jar.on && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) { e.preventDefault(); return jarNudge(e.code === 'ArrowUp' ? 2 : -2); }
+  if (jar.on && (e.code === 'BracketLeft' || e.code === 'BracketRight')) { e.preventDefault(); return jarStartNudge(e.code === 'BracketRight' ? 100 : -100); }
+  if (!TOGGLE_KEYS.has(e.code)) return;
   e.preventDefault();
   if (!e.repeat) toggle();
 });
 addEventListener('pointerdown', e => { if (!e.target.closest('a, #agent')) toggle(); });
 
+// ---- 🫙 jar mode (J): the mic sits in a jar. Lid open = loud = transcribe; lid closed = quiet = stop and send.
+// Only the volume is measured here; nothing is sent anywhere until it's loud enough to start a session.
+// Threshold in dBFS: ↑ / ↓ move it by 2 dB, and it's kept on this computer.
+// Only the voice band (300–3400 Hz) is measured, and starting needs sustained sound: 60% of the last
+// startMs ([ / ] change it) above the line. So a clank or the lid going on doesn't start it; talking does.
+const JAR_HOLD_MS = 5000;   // this long below the line stops it (pauses in talk are shorter)
+const jar = {
+  on: localStorage.getItem('vn-jar') === '1',
+  threshold: Number(localStorage.getItem('vn-jar-threshold') ?? -30),
+  ctx: null, analyser: null, stream: null, buf: null,
+  db: -100, lastLoud: 0, waitQuiet: false, retryAt: 0,
+  hist: [], quietUntil: 0, startMs: Number(localStorage.getItem('vn-jar-start') ?? 800),
+  // 👏 clap mode (C): two sharp clinks (the lid's rim tapped on the jar) start it; quiet (lid closed) stops it
+  clap: localStorage.getItem('vn-jar-clap') !== '0',
+  clinkDb: Number(localStorage.getItem('vn-jar-clink') ?? -25),
+  raw: null, rawBuf: null, rawDb: -100, rawBg: -70, lastClink: 0, clinks: [], clinkFlash: 0,
+};
+const CLINK_RISE_DB = 12;     // a clink jumps this far above the background in one frame
+const CLINK_DEBOUNCE_MS = 120; // one clink rings for a few frames: count it once
+const CLINK_GAP_MS = [150, 1000];   // two clinks this far apart make a double
+async function jarArm() {
+  if (jar.analyser) return true;
+  try {
+    // raw signal: no auto-gain, or the closed jar would get turned back up
+    jar.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    jar.ctx = new AudioContext();
+    await jar.ctx.resume();
+    jar.analyser = jar.ctx.createAnalyser();
+    jar.analyser.fftSize = 2048;
+    // voice band only, so thumps and clanks count for less: source → high-pass 300 Hz → low-pass 3400 Hz → analyser
+    const hp = new BiquadFilterNode(jar.ctx, { type: 'highpass', frequency: 300 });
+    const lp = new BiquadFilterNode(jar.ctx, { type: 'lowpass', frequency: 3400 });
+    const src = jar.ctx.createMediaStreamSource(jar.stream);
+    src.connect(hp).connect(lp).connect(jar.analyser);   // measured only, never played
+    jar.buf = new Float32Array(jar.analyser.fftSize);
+    // clinks are sharp and bright: measure them above 2 kHz, where voice is much quieter
+    jar.raw = jar.ctx.createAnalyser();
+    jar.raw.fftSize = 512;   // short window: a clink is a few milliseconds
+    src.connect(new BiquadFilterNode(jar.ctx, { type: 'highpass', frequency: 2000 })).connect(jar.raw);
+    jar.rawBuf = new Float32Array(jar.raw.fftSize);
+    return true;
+  } catch (e) { flash(`Jar mode needs the mic: ${e.message}`, 8000); return false; }
+}
+function jarDisarm() {
+  jar.stream?.getTracks().forEach(t => t.stop());
+  jar.ctx?.close().catch(() => {});
+  Object.assign(jar, { stream: null, ctx: null, analyser: null, buf: null, db: -100, raw: null, rawBuf: null, clinks: [] });
+}
+async function jarToggle() {
+  if (jar.on && !jar.analyser) { if (await jarArm()) flash('🫙 Jar mode on: open the lid to talk, close it to send', 3000); return; }   // after a reload: J arms it
+  jar.on = !jar.on;
+  localStorage.setItem('vn-jar', jar.on ? '1' : '0');
+  if (jar.on && !(await jarArm())) jar.on = false;
+  if (!jar.on) jarDisarm();
+  jar.waitQuiet = state !== 'off';
+  body.classList.toggle('jar', jar.on);
+  flash(jar.on ? '🫙 Jar mode on: open the lid to talk, close it to send' : '🫙 Jar mode off', 3000);
+}
+function jarNudge(d) {
+  jar.threshold = Math.max(-90, Math.min(-5, jar.threshold + d));
+  localStorage.setItem('vn-jar-threshold', String(jar.threshold));
+}
+function jarStartNudge(d) {
+  jar.startMs = Math.max(300, Math.min(2500, jar.startMs + d));
+  localStorage.setItem('vn-jar-start', String(jar.startMs));
+}
+function jarClapToggle() {
+  jar.clap = !jar.clap;
+  localStorage.setItem('vn-jar-clap', jar.clap ? '1' : '0');
+  jar.clinks = [];
+  flash(jar.clap ? '👏 Clap mode: tap the lid on the jar twice to start; close the lid to send' : '🗣 Voice mode: talking into the open jar starts it', 4000);
+}
+function jarClinkNudge(d) {
+  jar.clinkDb = Math.max(-60, Math.min(-3, jar.clinkDb + d));
+  localStorage.setItem('vn-jar-clink', String(jar.clinkDb));
+}
+// true on the frame that completes a double clink
+function jarClinks(now) {
+  jar.raw.getFloatTimeDomainData(jar.rawBuf);
+  let sq = 0;
+  for (const v of jar.rawBuf) sq += v * v;
+  const db = 20 * Math.log10(Math.sqrt(sq / jar.rawBuf.length) + 1e-9);
+  jar.rawDb = db;
+  const clink = db > jar.clinkDb && db - jar.rawBg > CLINK_RISE_DB && now - jar.lastClink > CLINK_DEBOUNCE_MS;
+  if (!clink && now - jar.lastClink > CLINK_DEBOUNCE_MS) jar.rawBg += (db - jar.rawBg) * 0.05;   // background, without the clinks
+  if (!clink) return false;
+  jar.lastClink = now;
+  jar.clinkFlash = now;
+  jar.clinks = jar.clinks.filter(t => now - t <= CLINK_GAP_MS[1]);
+  const pair = jar.clinks.some(t => now - t >= CLINK_GAP_MS[0]);
+  jar.clinks = pair ? [] : [...jar.clinks, now];
+  return pair;
+}
+function jarTick(now) {
+  if (!jar.on) return;
+  if (!jar.analyser) { $('jar-text').textContent = 'Press J to start listening for the lid'; return; }
+  jar.analyser.getFloatTimeDomainData(jar.buf);
+  let sq = 0;
+  for (const v of jar.buf) sq += v * v;
+  const db = 20 * Math.log10(Math.sqrt(sq / jar.buf.length) + 1e-9);
+  // sustained sound: 60% of the last startMs above the line (gaps between words are fine, a short clank isn't)
+  jar.hist.push({ t: now, loud: db > jar.threshold });
+  while (jar.hist.length && now - jar.hist[0].t > jar.startMs) jar.hist.shift();
+  const filled = jar.hist.length && now - jar.hist[0].t >= jar.startMs * 0.9;
+  const sustained = filled && jar.hist.filter(h => h.loud).length / jar.hist.length >= 0.6;
+  jar.db = db > jar.db ? db : jar.db + (db - jar.db) * 0.15;   // fast up, slower down
+  const loud = jar.db > jar.threshold;
+  if (loud) jar.lastLoud = now;
+  if (!loud && now - jar.lastLoud > JAR_HOLD_MS) jar.waitQuiet = false;
+  const double = jarClinks(now);
+  if (jar.clap) {
+    if (double && state === 'off' && now > jar.retryAt) { jar.retryAt = now + 2000; jar.lastLoud = now; start(); }
+    else if (state === 'on' && now - jar.lastLoud > JAR_HOLD_MS) { stop(true); jar.hist = []; }
+    else if (state === 'on' && now - jar.lastLoud < 1000) deadline = now + SESSION_S * 1000;
+  }
+  else if (state === 'off' && !jar.waitQuiet && sustained && now > jar.quietUntil && now > jar.retryAt) {
+    jar.retryAt = now + 5000;   // if the server turns it down, try again in 5 s, not every frame
+    start();
+  }
+  else if (state === 'on' && now - jar.lastLoud > JAR_HOLD_MS) {
+    stop(true);
+    jar.quietUntil = now + 1500;   // the lid going on right after can't restart it
+    jar.hist = [];
+  }
+  else if (state === 'on' && now - jar.lastLoud < 1000) deadline = now + SESSION_S * 1000;   // lid open: keep going
+  const pos = v => `${Math.max(0, Math.min(100, (v + 90) / 85 * 100))}%`;
+  const bar = document.querySelector('#jar .meter i');
+  bar.style.width = pos(jar.db);
+  bar.classList.toggle('loud', loud);
+  document.querySelector('#jar .meter b').style.left = pos(jar.threshold);
+  const rang = now - jar.clinkFlash < 500 ? ' 🔔' : '';
+  if (jar.clap) {
+    $('jar-text').textContent = `👏 clap mode${rang} · clink ${Math.round(jar.rawDb)} dB, counts above ${jar.clinkDb} dB (- = to change) · voice ${Math.round(jar.db)} dB, line ${jar.threshold} dB (↑ ↓) · ${
+      state === 'starting' ? 'starting…' : state === 'saving' ? 'sending…' : state === 'on' ? (loud ? 'listening: close the lid to send' : `quiet: sending in ${Math.ceil((JAR_HOLD_MS - (now - jar.lastLoud)) / 1000)} s`)
+      : jar.clinks.some(t => now - t <= CLINK_GAP_MS[1]) ? 'one clink… once more' : 'tap the lid on the jar twice to start'} · C for voice mode · J off`;
+    return;
+  }
+  $('jar-text').textContent = `${Math.round(jar.db)} dB · starts above ${jar.threshold} dB (↑ ↓ to move the line) · needs ${(jar.startMs / 1000).toFixed(1)} s of sound ([ ] to change) · ${
+    state === 'starting' ? 'starting…' : state === 'saving' ? 'sending…' : state === 'on' ? (loud ? 'lid open: listening' : `quiet: sending in ${Math.ceil((JAR_HOLD_MS - (now - jar.lastLoud)) / 1000)} s`)
+    : jar.waitQuiet ? 'close the lid to re-arm' : 'lid closed: waiting'} · C for clap mode · J turns jar mode off`;
+}
+body.classList.toggle('jar', jar.on);   // after a reload it waits for J (the browser wants a key press before it listens)
+
 function tick() {
+  jarTick(performance.now());
   if (state === 'on') {
     const left = Math.max(0, (deadline - performance.now()) / 1000);
     $('clock').textContent = `${Math.floor(left / 60)}:${String(Math.ceil(left) % 60).padStart(2, '0')}`;
@@ -207,6 +423,7 @@ async function poll() {
     const r = await fetch(`/api/scribe?key=${encodeURIComponent(key)}`);
     if (!r.ok) { $('agent').innerHTML = '<h2>Agent</h2><p class="what">The admin key was refused.</p>'; return; }
     const s = await r.json();
+    scribeStatus = s;
     const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const warn = !s.deepgram ? '<p class="what">⚠️ No DEEPGRAM_API_KEY on the server: transcription will fail.</p>'
       : !s.agent ? '<p class="what">⚠️ No SCRIBE_GITHUB_TOKEN on the server: transcripts are saved, but no agent runs.</p>' : '';

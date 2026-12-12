@@ -149,12 +149,21 @@ export class Director {
   // ---- phones & hosts -----------------------------------------------------
   phoneConnected(id, profile) {
     // a phone opening the page for the first time counts as active; a reconnect doesn't
+    const isNew = !this.phones.has(id);
     const ph = this.phones.get(id) ?? { id, name: 'Guest', github: '', sockets: 0, lastActive: this.now(), booted: null };
     ph.sockets += 1;
     ph.goneAt = 0;
     if (profile) this.setProfile(id, profile, ph);
     this.phones.set(id, ph);
+    if (isNew) this.welcome(id);
     this.changed();
+  }
+  // Someone new mid-piece (a phone arriving, or joining the game): more time, once per phone per play.
+  welcome(phoneId) {
+    const p = this.play;
+    if (!p || this.phase !== 'playing' || p.welcomed.has(phoneId)) return;
+    p.welcomed.add(phoneId);
+    if (this.cfg.joinBonusSeconds > 0) p.total += this.cfg.joinBonusSeconds;
   }
   phoneDisconnected(id) {
     const ph = this.phones.get(id);
@@ -463,6 +472,7 @@ export class Director {
       players: new Map(),
       skip: new Set(),       // voter ids (phones, or host:<n> for projectors), in vote order
       linger: new Set(),
+      welcomed: new Set(),   // phones that have added the newcomer time this play
       voteKeys: new Map(),   // voter id → an opaque number for the screen (see voters())
       voteSeq: 0,
       skippedBy: null,       // who voted it off, once the skip vote passes
@@ -643,6 +653,7 @@ export class Director {
       color: PALETTE[index % PALETTE.length],
       colorName: PALETTE_NAMES[index % PALETTE.length],
     });
+    this.welcome(phoneId);
     if (this.phase === 'lobby' && p.players.size >= max) this.enterPlaying();
     else this.changed();
     return null;

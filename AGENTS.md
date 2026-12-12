@@ -227,6 +227,11 @@ back. `vn.pace` and `vn.timeLeft()` include the speed-up.
 votes still speed that cap up, so a long game nobody likes ends sooner; your
 game's own timing is untouched.
 
+**Newcomers add time:** when a new phone arrives, or someone joins your game,
+while you're playing, the engine adds 30 s to your clock (once per phone per
+play; the host's "A newcomer adds" setting). For a self-ending game that raises
+its time cap.
+
 **Idle end:** a self-ending game with players (`ends: self` plus a `players`
 block) ends after **20 s with no controller input from any player**. Call
 `vn.busy()` during reveals or scoreboards when nobody is expected to press anything. A warning

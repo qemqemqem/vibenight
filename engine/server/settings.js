@@ -21,6 +21,7 @@ export const SETTINGS = {
   skipFraction: { default: 0.5, min: 0.05, max: 1, step: 0.05, group: 'Votes', label: 'Skip votes needed (share)', help: 'Share of connected phones that must vote skip. 0.5 = half.' },
   skipBoost: { default: 2, min: 0, max: 6, step: 0.25, group: 'Votes', label: 'Skip votes speed up (×)', help: 'Each skip vote speeds the clock: speed × (1 + this × votes / votes needed). 2 = one vote of three makes it 1.7× faster. 0 = votes only skip.' },
   lingerStepSeconds: { default: 15, min: 0, max: 120, step: 5, group: 'Votes', label: 'Linger adds (s per vote)', help: 'Each linger vote adds this much to a timer piece.' },
+  joinBonusSeconds: { default: 30, min: 0, max: 120, step: 5, group: 'Votes', label: 'A newcomer adds (s)', help: 'When a new phone arrives, or someone joins the game, mid-piece: this much more time (once per phone per piece). 0 = off.' },
   lingerMax: { default: 1, min: 0, max: 4, step: 0.25, group: 'Votes', label: 'Linger cap (× run length)', help: '1 = lingering can at most double a run.' },
 
   playVibes: { default: true, type: 'bool', group: 'What plays', label: '👀 Vibes', help: 'Just watch: visuals with no phone controls. Vibes only = background mode.' },

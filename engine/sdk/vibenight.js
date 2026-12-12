@@ -184,7 +184,7 @@ let readySent = false;
 
 const emptyPad = () => ({ type: 'pad', x: 0, y: 0, a: false, b: false, buttons: [] });
 const presses = new Map();   // player id → Set of newly pressed 'up'|'down'|'left'|'right'|'a'|'b'|'0'..'5'
-let overlays = { info: null, votes: null, pace: null, result: null, toasts: null };
+let overlays = { info: null, votes: null, pace: null, result: null, toasts: null, qr: null };
 const overlayHandlers = [];
 
 function notePresses(id, prev, next) {

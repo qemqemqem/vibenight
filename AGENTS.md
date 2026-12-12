@@ -213,7 +213,9 @@ and slows to 0.5× when the room is busy (three or more engaged phones, more in
 a big room). So `seconds` is the length at 1×: a 30 s visual nobody touches is
 gone in about 17 s, and a 60 s piece in a busy room can run about 2 minutes. A small indicator by the time
 bar shows the pace. `vn.timeLeft()` follows the current pace, and `vn.pace` is
-the speed itself.
+the speed itself. While any phone is connected, all of these run at half speed
+(the host's "Slower with phones" setting), so with phones in the room a 30 s
+visual nobody touches lasts about 34 s.
 
 **Skip votes:** phones, and the projector's ⏭ Skip button, vote to skip. Each
 vote speeds the clock up on top of the pace, by 1 + 2 × votes / needed (one vote
@@ -288,7 +290,8 @@ vn.onBeat(h => { });                // each beat it hears: pulse, flash, spawn
 vn.loop((dt, t) => { });            // rAF loop; dt in seconds (capped at 0.1)
 vn.serverNow();                     // the server's clock (ms), the same on every projector: time things with it
 vn.timeLeft();                      // real seconds until the engine moves on, at the current pace
-vn.pace;                            // clock speed: 1.75 quiet room … 1 … 0.5 busy room, × any skip-vote speed-up
+vn.pace;                            // clock speed: 1.75 quiet room … 1 … 0.5 busy room, halved while phones are
+                                    // connected, × any skip-vote speed-up
 vn.toPhone(p.id, { text: 'Lap 2/3' });   // a one-off message: built-in pads show `text` (≤ 80 chars); your own page gets
                                     // any data ('*' = every joined player). Max 200 KB.
 vn.phoneState(p.id, { screen: 'vote', choices: [a, b] });   // what this player's controller should show NOW:

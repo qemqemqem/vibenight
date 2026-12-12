@@ -9,7 +9,8 @@
 //
 // The clock is paced by the room: it runs fast (idleRate) when no phone is doing
 // anything, at 1x with one engaged phone, and slows towards busyRate as more
-// phones join in. A self-ending game with players also ends once nobody has
+// phones join in. While any phone is connected, all of that is divided by
+// phonesSlowdown (default 2: half speed). A self-ending game with players also ends once nobody has
 // touched a controller for idleEndSeconds. Skip votes (phones, and each open
 // projector) speed the clock up on top of that, × (1 + skipBoost × votes / needed),
 // and at `needed` votes the piece is skipped.
@@ -321,7 +322,9 @@ export class Director {
     const s = this.activity(t);
     const busyAt = Math.max(3, 0.3 * this.connectedPhones());   // "busy" grows with the room
     const r = s <= 1 ? idleRate + (1 - idleRate) * s : 1 - (1 - busyRate) * Math.min(1, (s - 1) / (busyAt - 1));
-    return Math.max(busyRate, Math.min(idleRate, r));
+    // With anyone connected, everything runs slower still (phonesSlowdown, 2 = half speed).
+    const slow = this.connectedPhones() > 0 ? this.cfg.phonesSlowdown : 1;
+    return Math.max(busyRate, Math.min(idleRate, r)) / slow;
   }
 
   // Each skip vote speeds the piece up: one vote of three, at skipBoost 2, is 1.67×.

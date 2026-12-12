@@ -176,6 +176,7 @@ whether a merge has reached the server.
 | **Pace** | | |
 | Quiet-room speed | 1.75× | Clock speed when no phone is interacting. |
 | Busy-room speed | 0.5× | Clock speed with three or more engaged phones. |
+| Slower with phones | 2 | While any phone is connected, the clock runs this many times slower. 1 = off. |
 | End idle games after | 20 s | Self-ending games with players end after this long without input; 0 = never. |
 | **Votes** | | |
 | Skip votes needed | 0.5 | Share of connected phones that must vote skip. |

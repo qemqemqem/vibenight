@@ -142,10 +142,13 @@ function motifOf(word) {
   return letters.map((ch, i) => (ch.charCodeAt(0) - 97) % 8).map((d, i, a) => (i && d === a[i - 1] ? '~' : d)).join(' ');
 }
 const heard = [];   // { words, name, label }
+// a request can be any length; on screen it's shortened so it fits its line
+const clip = (s, n = 60) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 function hear(text, name) {
-  const words = String(text).toLowerCase().replace(/[^a-zà-ÿ0-9' ]+/g, ' ').trim().slice(0, 60);
-  if (!words) return null;
-  const tokens = words.split(/\s+/);
+  const all = String(text).toLowerCase().replace(/[^a-zà-ÿ0-9' ]+/g, ' ').trim();
+  if (!all) return null;
+  const words = clip(all);
+  const tokens = all.split(/\s+/);
   const keys = new Set(), labels = [];
   for (const m of MOODS) {
     if (tokens.some(t => m.words.includes(t) || m.words.includes(t.replace(/s$/, '')))) { m.fn().forEach(k => keys.add(k)); labels.push(m.label); }
@@ -175,7 +178,7 @@ vn.onReact((emoji, name) => {
 // words from phones (controller.html sends { words })
 vn.onInput((p, input) => {
   if (input.type !== 'custom' || typeof input.data?.words !== 'string') return;
-  compose(String(input.data.words).slice(0, 120), p.name, p.id);
+  compose(String(input.data.words).replace(/\s+/g, ' ').trim(), p.name, p.id);
 });
 
 // ---------- Strudel ----------
@@ -227,14 +230,16 @@ async function run() {
 }
 
 // Ask the muse (Sonnet, on the party laptop) to evolve the song; fall back to the word list.
-async function compose(words, name, playerId) {
+async function compose(wish, name, playerId) {
+  if (!wish) return;
+  const words = clip(wish);   // what the screen and phone show; the muse hears all of it
   if (writing) { vn.toPhone(playerId, { text: '🎼 One request at a time: yours is next, try again in a moment' }); return; }
   writing = { words, name };
   banner = { title: `🎼 ${name} asked for “${words}”`, sub: 'the songwriter is writing…', t: 0, writing: true };
   lineFlash.words = { t: 3, tag: `${name}: asked the songwriter` };
   vn.toPhone(playerId, { text: '🎼 The songwriter is writing…' });
   const current = song ?? `setcps(${num(S.cps)})\nstack(\n  ${layers().map(l => l.code).join(',\n  ')}\n)`;
-  const r = await vn.muse({ request: words, current, by: name });
+  const r = await vn.muse({ request: wish, current, by: name });
   writing = null;
   if (r.error === 'cooldown') { banner = null; vn.toPhone(playerId, { text: '🎼 Give the songwriter a few seconds, then ask again' }); return; }
   if (r.code) {
@@ -256,7 +261,7 @@ async function compose(words, name, playerId) {
     banner = { title: `🎼 ${name}: “${words}”`, sub: "that one didn't play, so the song stays", t: 0, good: false };
   }
   // no muse (offline, busy or refused): the word list still moves the music
-  const label = hear(words, name);
+  const label = hear(wish, name);
   if (!banner || banner.writing) banner = { title: `🎶 ${name}: “${words}”`, sub: label ? `nudged the music: ${label}` : 'the song stays as it is', t: 0, good: !!label };
   if (label) { ripple = 0.7; vn.toPhone(playerId, { text: `🎶 ${label}` }); }
 }

@@ -135,10 +135,13 @@ function motifOf(word) {
   return letters.map(ch => (ch.charCodeAt(0) - 97) % 8).map((d, i, a) => (i && d === a[i - 1] ? '~' : d)).join(' ');
 }
 const heard = [];   // { words, name, label }
+// a wish can be any length; on screen it's shortened so it fits its line
+const clip = (s, n = 60) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 function hear(text, name) {
-  const words = String(text).toLowerCase().replace(/[^a-zà-ÿ0-9' ]+/g, ' ').trim().slice(0, 60);
-  if (!words) return null;
-  const tokens = words.split(/\s+/);
+  const all = String(text).toLowerCase().replace(/[^a-zà-ÿ0-9' ]+/g, ' ').trim();
+  if (!all) return null;
+  const words = clip(all);
+  const tokens = all.split(/\s+/);
   const keys = new Set(), labels = [];
   for (const m of MOODS) {
     if (tokens.some(t => m.words.includes(t) || m.words.includes(t.replace(/s$/, '')))) { m.fn().forEach(k => keys.add(k)); labels.push(m.label); }
@@ -210,14 +213,15 @@ async function run() {
 // Ask the muse to rewrite the spellsong from the guest's words. If it can't answer
 // (busy, cooldown, no muse on this server), the word list nudges the music instead.
 async function compose(text, name, playerId) {
-  const words = String(text).replace(/\s+/g, ' ').trim().slice(0, 60);
-  if (!words) return;
+  const wish = String(text).replace(/\s+/g, ' ').trim();   // the muse hears all of it
+  if (!wish) return;
+  const words = clip(wish);                                  // what the screen and phone show
   if (writing) { vn.toPhone(playerId, { text: '🧚 The glade is still singing the last wish: try again in a moment' }); return; }
   writing = { words, name };
   lineFlash.words = { t: 3, tag: `${name}: the glade is listening…` };
   vn.toPhone(playerId, { text: '🧚 The glade is listening…' });
   const current = song ?? `setcps(${num(S.cps)})\nstack(\n  ${layers().map(l => l.code).join(',\n  ')}\n)`;
-  const r = await vn.muse({ request: `a whimsical moonlit fairy-glade song: ${words}`, current, by: name });
+  const r = await vn.muse({ request: `a whimsical moonlit fairy-glade song: ${wish}`, current, by: name });
   writing = null;
   if (r.code) {
     const before = song;
@@ -238,7 +242,7 @@ async function compose(text, name, playerId) {
   } else console.warn('muse:', r.error);
   if (r.error === 'cooldown') { vn.toPhone(playerId, { text: '🧚 Give the glade a few seconds, then wish again' }); return; }
   if (song) { vn.toPhone(playerId, { text: "🧚 That wish didn't take: the spellsong stays" }); return; }
-  const res = hear(words, name);
+  const res = hear(wish, name);
   if (res) vn.toPhone(playerId, { text: `🧚 ${res.label}` });
 }
 
@@ -361,11 +365,11 @@ vn.onReact((emoji, name, player) => {
 // words from phones (controller.html sends { words })
 vn.onInput((p, input) => {
   if (input.type !== 'custom' || typeof input.data?.words !== 'string') return;
-  const words = input.data.words.replace(/\s+/g, ' ').trim().slice(0, 60);
+  const words = input.data.words.replace(/\s+/g, ' ').trim();
   if (!words) return;
   const f = fae.get(p.id) || addFae(p.id, p.color || '#ffd1f0', p.name);
   f.swoop = 1;
-  spellWord(words.toLowerCase(), f);
+  spellWord(clip(words).toLowerCase(), f);
   burst(f.x * c.width, f.y * c.height, 30, 290);
   compose(words, p.name || 'someone', p.id);
 });

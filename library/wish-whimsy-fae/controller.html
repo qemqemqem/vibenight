@@ -16,7 +16,7 @@
     button { font: inherit; font-weight: 800; border: 0; border-radius: 14px; padding: 0 18px; background: linear-gradient(90deg, #ff9ad5, #b98bff); color: #1d0b2a; }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; }
     .chip { font: inherit; font-size: 15px; font-weight: 600; padding: 9px 13px; border-radius: 999px; background: #211638; color: #f0e2ff; border: 1px solid #4a2f6a; }
-    #heard { color: #ffc6f0; font-size: 15px; min-height: 1.4em; }
+    #heard { color: #ffc6f0; font-size: 15px; min-height: 1.4em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   </style>
 </head>
 <body>
@@ -24,7 +24,7 @@
     <h1>🧚 Whisper a wish to the glade</h1>
     <p>Your fairy carries it to the mushroom ring. The words float up in the moonlight and the spellsong on the big screen changes to match.</p>
     <div class="row">
-      <input id="w" maxlength="60" autocomplete="off" autocapitalize="off" placeholder="moonlit dew, pixie dance…">
+      <input id="w" autocomplete="off" autocapitalize="off" placeholder="moonlit dew, pixie dance…">
       <button id="go" type="button">Cast</button>
     </div>
     <div class="chips" id="chips"></div>

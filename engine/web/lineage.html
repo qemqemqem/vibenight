@@ -88,7 +88,7 @@
     <h3 id="compose-title">Remix</h3>
     <p>Say how it should grow. It's made behind the scenes while everyone keeps playing, then plays when it's ready, with your name on it.</p>
     <input id="compose-name" maxlength="20" placeholder="Your name" class="hidden">
-    <textarea id="compose-text" maxlength="200" rows="3" placeholder="e.g. make it slower and warmer, add rain, everyone is a firefly"></textarea>
+    <textarea id="compose-text" rows="3" placeholder="e.g. make it slower and warmer, add rain, everyone is a firefly"></textarea>
     <div class="acts"><button class="cancel" id="compose-cancel">Cancel</button><button class="send" id="compose-send">🎛 Grow it</button></div>
   </div></div>
   <div id="note" class="hidden"></div>
@@ -138,7 +138,7 @@
       // ---- what's being made right now, behind the scenes ----
       const growing = data.growing ?? [];
       $('#growing').classList.toggle('hidden', !growing.length);
-      $('#growing-list').innerHTML = growing.map(g => `<li>🌱 <b>${esc(g.byName)}</b>${g.base && bySlug.get(g.base) ? ` is growing <b>${esc(bySlug.get(g.base).title)}</b> into` : ' wished for'} “${esc(g.text)}” <small>· ${esc(g.stage ?? 'starting')}…</small></li>`).join('');
+      $('#growing-list').innerHTML = growing.map(g => `<li>🌱 <b>${esc(g.byName)}</b>${g.base && bySlug.get(g.base) ? ` is growing <b>${esc(bySlug.get(g.base).title)}</b> into` : ' wished for'} “${esc(g.text.length > 200 ? `${g.text.slice(0, 199)}…` : g.text)}” <small>· ${esc(g.stage ?? 'starting')}…</small></li>`).join('');
       const growingFrom = new Map();
       for (const g of growing) if (g.base) growingFrom.set(g.base, (growingFrom.get(g.base) ?? 0) + 1);
 

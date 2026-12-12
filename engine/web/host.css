@@ -115,6 +115,10 @@ body.cursor { cursor: default; }
 #qr.dragging { cursor: grabbing; }
 #qr img { width: 7vw; height: 7vw; display: block; border-radius: 0.4vw; background: #fff; }
 #qr .url { font-size: 0.7vw; color: var(--dim); margin-top: 0.3vw; max-width: 9vw; overflow-wrap: anywhere; }
+/* "Add your own games" + the repo, under the join URL: secondary to the QR, wraps at the slashes */
+#qr .add-own { margin: 0.35vw auto 0; padding-top: 0.3vw; border-top: 1px solid rgba(255, 255, 255, 0.12); max-width: 9vw; line-height: 1.25; }
+#qr .add-own .lead { font-size: 0.75vw; color: var(--fg); opacity: 0.85; }
+#qr .add-own .repo { font-size: 0.7vw; color: var(--dim); overflow-wrap: anywhere; }
 
 /* ---- toasts, reactions, pause ---- */
 #toasts { position: fixed; top: 2vh; right: 2vw; display: flex; flex-direction: column; gap: 0.6vw; align-items: flex-end; pointer-events: none; }

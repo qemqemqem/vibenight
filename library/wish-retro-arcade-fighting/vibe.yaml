@@ -1,0 +1,35 @@
+# vibe.yaml: tells the engine what your piece is and how to cycle it.
+# Full reference: AGENTS.md at the repo root.
+
+title: Hair Flip Fury
+author: qemqemqem
+description: "Wished by Nad: impossibly glamorous fighters brawl on a neon rooftop, and every special move ends in a slow-motion hair flip."
+kind: game
+enabled: true
+
+ends: self
+seconds: 300
+
+controller: controller.html
+buttons: [Punch, Kick, Special]
+players:
+  min: 1
+  max: 16
+  join: lobby
+  lobby_seconds: 15
+
+intro:
+  style: overlay
+  seconds: 10
+  hint: "Winner stays on! Stick moves (up jumps, hold away to block) · Punch · Kick · Special ends in a hair flip"
+
+reactions:
+  hint: "🔥 powers up the LEFT fighter · ❤️ powers up the RIGHT fighter"
+
+tags: [fighting, arcade, retro, pixel-art, game, party]
+notes: >
+  An original pixel-art arcade fighter. Two fight at a time, winner stays on (up to 3 wins in a row),
+  everyone else waits in line: their phone shows their place and two big cheer buttons. A late joiner
+  goes to the back of the line, or straight into the fight if a CPU is playing. 1 player fights the
+  CPU; nobody joined = a CPU demo. Reactions fill the hype meters: 50 = a special, 100 = a super.
+  With no hype, Special strikes a pose instead (and earns some).

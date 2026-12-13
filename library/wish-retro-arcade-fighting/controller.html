@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Hair Flip Fury controller</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    :root { --fire: #ff8a1e; --love: #ff4fa8; --hype: 0; }
+    body { background: radial-gradient(130% 80% at 50% 0%, #3a0f5c 0%, #160832 55%, #07031a 100%); font-family: ui-monospace, "Courier New", monospace; }
+    #hud { padding: 0.55em 0.9em 0.5em; border-bottom: 2px solid color-mix(in srgb, var(--me) 60%, transparent); }
+    #title { font-weight: 900; font-size: 1.25em; letter-spacing: 0.06em; color: #fff; text-shadow: 0 0 10px var(--me), 2px 2px 0 #12061e;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; }
+    #text { font-size: 0.82em; color: #d8c8f8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.1em; margin-top: 0.15em; }
+    #bars { display: none; gap: 0.5em; margin-top: 0.45em; }
+    body.fight #bars { display: flex; }
+    .bar { flex: 1; height: 0.7em; background: #2a0c32; border: 2px solid #12061e; position: relative; overflow: hidden; }
+    .bar i { position: absolute; inset: 0 auto 0 0; width: 100%; background: linear-gradient(#fff6b8, #ffd84a 40%, #c8901a); transition: width 0.15s; }
+    .bar.hype i { background: linear-gradient(90deg, var(--side), #fff0a0); }
+    .bar label { position: absolute; left: 0.3em; top: -0.05em; font-size: 0.55em; font-weight: 900; color: #12061e; }
+
+    #pad { flex: 1; display: none; position: relative; overflow: hidden; }
+    body.fight #pad { display: flex; }
+    #stickZone { flex: 1; position: relative; display: flex; }
+    #stickZone .pk-stick { flex: 1; }
+    #hint { position: absolute; left: 0; right: 0; bottom: 0.5em; text-align: center; font-size: 0.68em; color: #9a86c8; line-height: 1.4; pointer-events: none; padding: 0 0.4em; }
+    #btnZone { flex: 1.1; position: relative; }
+    .fb { position: absolute; border-radius: 50%; border: 3px solid var(--me); background: radial-gradient(circle at 35% 30%, #3a2460, #170c2e);
+      color: #fff; font: inherit; font-weight: 900; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 6px 0 #07031a; touch-action: none; padding: 0; letter-spacing: 0.04em; }
+    .fb span { font-size: 0.6em; font-weight: 700; opacity: 0.8; margin-top: 0.2em; letter-spacing: 0; }
+    .fb.down { background: var(--me); color: #12061e; transform: translateY(4px); box-shadow: 0 2px 0 #07031a, 0 0 24px var(--me); }
+    #bSpc { border-color: var(--side); background:
+      linear-gradient(to top, color-mix(in srgb, var(--side) 70%, transparent) calc(var(--hype) * 100%), transparent calc(var(--hype) * 100%)),
+      radial-gradient(circle at 35% 30%, #3a2460, #170c2e); }
+    #bSpc.ready { animation: glow 0.6s ease-in-out infinite alternate; }
+    @keyframes glow { from { box-shadow: 0 6px 0 #07031a, 0 0 6px var(--side); } to { box-shadow: 0 6px 0 #07031a, 0 0 30px var(--side); } }
+
+    #cheer { flex: 1; display: none; flex-direction: column; gap: 0.8em; padding: 0.9em; }
+    body.queue #cheer, body.done #cheer { display: flex; }
+    #place { text-align: center; font-weight: 900; font-size: 3.2em; color: var(--me); text-shadow: 3px 3px 0 #12061e, 0 0 18px var(--me); line-height: 1; }
+    #place small { display: block; font-size: 0.28em; color: #d8c8f8; text-shadow: none; letter-spacing: 0.1em; margin-top: 0.3em; }
+    #cheerRow { flex: 1; display: flex; gap: 0.8em; }
+    .cb { flex: 1; border-radius: 1em; border: 3px solid; font: inherit; font-weight: 900; color: #fff; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 0.3em; touch-action: manipulation; box-shadow: 0 6px 0 #07031a; letter-spacing: 0.05em; }
+    .cb em { font-style: normal; font-size: 3em; line-height: 1; transition: transform 0.08s; }
+    .cb b { font-size: 0.9em; }
+    .cb small { font-size: 0.65em; opacity: 0.75; font-weight: 700; }
+    #cFire { border-color: var(--fire); background: radial-gradient(circle at 50% 35%, #6a2a0a, #2a0c10); }
+    #cLove { border-color: var(--love); background: radial-gradient(circle at 50% 35%, #6a0a3a, #2a0820); }
+    .cb.pop em { transform: scale(1.35) rotate(-8deg); }
+    .cb:active { transform: translateY(3px); box-shadow: 0 3px 0 #07031a; }
+    body.done #cheerRow { display: none; }
+  </style>
+</head>
+<body class="queue">
+  <div id="hud">
+    <div id="title">HAIR FLIP FURY</div>
+    <div id="text">Getting the rooftop ready…</div>
+    <div id="bars">
+      <div class="bar" id="hpBar"><i></i><label>HP</label></div>
+      <div class="bar hype" id="hypeBar"><i></i><label>HYPE</label></div>
+    </div>
+  </div>
+  <div id="pad">
+    <div id="stickZone"><div id="hint">Stick: move · up jumps · down crouches<br>Hold away from them to block<br>Down + Punch / Kick: uppercut / sweep</div></div>
+    <div id="btnZone">
+      <button class="fb" id="bPun">PUNCH<span>tap ×3 combo</span></button>
+      <button class="fb" id="bKik">KICK</button>
+      <button class="fb" id="bSpc">SPECIAL<span id="spcSub">pose</span></button>
+    </div>
+  </div>
+  <div id="cheer">
+    <div id="place">#?<small>IN LINE</small></div>
+    <div id="cheerRow">
+      <button class="cb" id="cFire"><em>🔥</em><b>HYPE LEFT</b><small>powers up the left fighter</small></button>
+      <button class="cb" id="cLove"><em>❤️</em><b>HYPE RIGHT</b><small>powers up the right fighter</small></button>
+    </div>
+  </div>
+  <script type="module">
+    // Fighting: stick + Punch (button 0) / Kick (button 1) / Special (button 2).
+    // Waiting in line: two cheer buttons that power up the fighters, like 🔥 and ❤️ reactions.
+    import vnc from '/sdk/controller.js';
+    import { padState, joystick, hold, keyboard, playerColor } from '/sdk/padkit.js';
+
+    const $ = id => document.getElementById(id);
+    playerColor();
+    joystick($('stickZone'), { radius: 64 });
+    keyboard();
+    padState.buttons = [false, false, false];
+    const bind = (id, i) => hold($(id), v => {
+      padState.buttons[i] = v;
+      if (i === 0) padState.a = v;
+      if (i === 1) padState.b = v;
+    });
+    bind('bPun', 0); bind('bKik', 1); bind('bSpc', 2);
+
+    for (const [id, kind] of [['cFire', 'fire'], ['cLove', 'heart']]) {
+      const b = $(id);
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        vnc.send({ cheer: kind });
+        vnc.vibrate(10);
+        b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+        setTimeout(() => b.classList.remove('pop'), 120);
+      });
+    }
+
+    // three buttons in an arc that fits the zone
+    const zone = $('btnZone');
+    function layout() {
+      const { width: w, height: h } = zone.getBoundingClientRect();
+      if (!w || !h) return;
+      const portrait = h > w * 1.2;
+      const S = portrait ? Math.min(w * 0.27, h * 0.12) : Math.min(h * 0.22, w * 0.15);
+      const spots = portrait
+        ? { bPun: [0.36, 0.62, 1.0], bKik: [0.7, 0.42, 1.0], bSpc: [0.66, 0.8, 0.95] }
+        : { bPun: [0.28, 0.66, 1.0], bKik: [0.55, 0.36, 1.0], bSpc: [0.8, 0.68, 1.0] };
+      for (const [id, [x, y, k]] of Object.entries(spots)) {
+        const b = $(id), d = 2 * S * k;
+        Object.assign(b.style, { width: `${d}px`, height: `${d}px`, left: `${x * w - d / 2}px`, top: `${y * h - d / 2}px`, fontSize: `${Math.max(11, d * 0.15)}px` });
+      }
+    }
+    layout();
+    addEventListener('resize', layout);
+    new ResizeObserver(layout).observe(zone);
+
+    vnc.onState(s => {
+      if (!s || typeof s !== 'object') return;
+      const role = s.role || 'queue';
+      if (document.body.className !== role) {
+        document.body.className = role;
+        // the stick measured its zone while hidden: re-centre it once it shows
+        requestAnimationFrame(() => dispatchEvent(new Event('resize')));
+      }
+      if (s.title) $('title').textContent = s.title;
+      $('text').textContent = s.text || '';
+      if (s.role === 'fight') {
+        const side = s.side === 'R' ? 'var(--love)' : 'var(--fire)';
+        document.documentElement.style.setProperty('--side', side);
+        document.documentElement.style.setProperty('--hype', Math.min(1, (s.hype ?? 0) / 100));
+        $('hpBar').querySelector('i').style.width = `${s.hp ?? 100}%`;
+        $('hypeBar').querySelector('i').style.width = `${s.hype ?? 0}%`;
+        const ready = (s.hype ?? 0) >= 50;
+        $('bSpc').classList.toggle('ready', ready);
+        $('spcSub').textContent = (s.hype ?? 0) >= 100 ? 'SUPER!' : ready ? 'ready!' : 'pose';
+      } else if (s.role === 'queue') {
+        $('place').innerHTML = s.pos <= 1 ? `NEXT!<small>YOU'RE UP AFTER THIS BOUT</small>` : `#${s.pos}<small>IN LINE · YOU'LL BE ${s.char ?? ''}</small>`;
+      } else if (s.role === 'done') {
+        $('place').innerHTML = s.title === 'YOU WON THE ROOFTOP!' ? '👑<small>CHAMPION OF THE ROOFTOP</small>' : 'GG!<small>THANKS FOR FIGHTING</small>';
+      }
+    });
+  </script>
+</body>
+</html>

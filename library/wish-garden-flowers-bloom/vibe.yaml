@@ -1,0 +1,25 @@
+title: Flattery Gets You Flowers
+author: qemqemqem
+description: "Wished by Nad: a shy garden that only blooms when you compliment it. Send enough love and the whole meadow bursts into spring."
+kind: toy
+enabled: true
+
+ends: timer
+seconds: 60
+
+controller: controller.html
+players:
+  min: 0
+  max: 24
+  join: anytime
+
+intro:
+  style: overlay
+  seconds: 12
+  hint: Send ❤️ 😍 👏 🎉 👍, or fly your butterfly to a bud and sweet-talk it. A flurry of love brings spring!
+
+reactions:
+  hint: Kind emoji make flowers bloom · a flurry brings spring
+  floats: false
+
+tags: [garden, flowers, spring, reactions, wish]

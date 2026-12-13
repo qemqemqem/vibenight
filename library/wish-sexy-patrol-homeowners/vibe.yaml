@@ -1,0 +1,31 @@
+title: Intergalactic Sexy Patrol vs. The Homeowners
+author: qemqemqem
+description: "Wished by Anna with Alex: raypunk space glamazons with bubble guns vs. the HOA, fighting over a lawn floating in space. Glitter it or mow it!"
+kind: game
+enabled: true
+
+ends: self
+seconds: 200
+
+controller: controller.html
+players:
+  min: 1
+  max: 16
+  join: lobby
+  lobby_seconds: 15
+
+intro:
+  style: overlay
+  seconds: 12
+  hint: Teams are picked for you. Stick moves and aims, hold Blast to shoot, Special to dash or leaf-blow. Paint the most lawn!
+
+reactions:
+  hint: Each emoji drops a care package that splats paint for the team behind
+
+tags: [team, paint, shooter, space, absurd, party]
+notes: >
+  Built from Anna's wish (three times!) and Alex's "yes, and" at the 2026-12-11 party.
+  Two teams paint a floating suburban lawn: the Patrol glitters it pink with bubble blasters,
+  the Homeowners mow it into perfect stripes with citation-firing leaf blowers. Three hits trap
+  you (a bubble, or red tape and a citation) until you wiggle free or a teammate touches you.
+  Bots fill each side up to three; late joiners land on the side with fewer people, taking a bot's place.

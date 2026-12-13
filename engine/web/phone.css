@@ -129,6 +129,17 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 #booted p { color: var(--dim); line-height: 1.4; }
 #rejoin { width: 100%; font-size: 1.3em; margin-top: 0.6em; }
 
+/* ---- after a play: rate it, then play on or go back (closes itself) ---- */
+#rate { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; padding: 1.5em;
+  background: rgba(7, 7, 12, 0.97); text-align: center; }
+.rate-inner { width: 100%; max-width: 380px; }
+#rate .title { margin: 0.2em 0 0.9em; overflow-wrap: anywhere; }
+#rate .react button { font-size: 2.4em; padding: 0.3em 0; }
+#rate-next, #rate-back { width: 100%; font-size: 1.2em; margin-top: 0.6em; }
+#rate .bar { margin-top: 1.4em; }
+#rate .bar .fill { width: 100%; }
+@keyframes rate-countdown { from { width: 100%; } to { width: 0; } }
+
 /* the forge */
 .forge-acts { margin: 0.7em 0 0.4em; }
 .forge-acts button { font-size: 0.95em; }

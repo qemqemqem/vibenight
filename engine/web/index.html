@@ -130,6 +130,20 @@
     <div id="pad-body"></div>
   </section>
 
+  <!-- after a play this phone was in: rate it, then on to the next game or back (closes itself after 15 s) -->
+  <section id="rate" class="hidden">
+    <div class="rate-inner">
+      <div class="label">How was it?</div>
+      <div class="title" id="rate-title"></div>
+      <div class="row react">
+        <button data-rate="😍">😍</button><button data-rate="👍">👍</button><button data-rate="👎">👎</button>
+      </div>
+      <button id="rate-next" class="primary">🎮 Play next game</button>
+      <button id="rate-back">← Go back</button>
+      <div class="bar"><div class="fill" id="rate-timer"></div></div>
+    </div>
+  </section>
+
   <!-- the host booted this phone from the projector's player list: it counts for nothing until Rejoin -->
   <section id="booted" class="hidden">
     <div class="booted-inner">

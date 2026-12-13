@@ -48,6 +48,16 @@ export class Stats {
     this.save();
   }
 
+  // A phone's vote on a play already recorded changes (a rating sent after the
+  // play ended): before is its old vote's value, or null if it had none.
+  revote(slug, before, after) {
+    const s = this.entry(slug);
+    if (before != null) { s.score -= before; s.voters -= 1; }
+    s.score += after;
+    s.voters += 1;
+    this.save();
+  }
+
   // An emoji sent to a piece (the director counts each phone once per emoji per play).
   react(slug, emoji) {
     const e = this.entry(slug).emoji;

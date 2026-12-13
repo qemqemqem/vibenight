@@ -221,6 +221,15 @@ The values live in `engine/web/emoji.js`. Every tap also floats on the screen
 with the sender's name and reaches the piece through `vn.onReact` (each phone
 can send at most 4 a second).
 
+**After a play, its players rate it.** Once the play is over and its controller
+has closed, each phone that played it gets a sheet: 😍 👍 👎 (their vote so far
+is lit), then **Play next game** (join the next play that takes players, now or
+when one comes up) or **Go back**. It closes itself after 15 s. A rating there
+replaces the phone's vote on that play, even though the play has finished.
+
+**Votes can be taken back.** A second tap on ⏭ Skip or ⏳ Linger (🔁 Again)
+withdraws it, and a linger vote takes back the seconds it added.
+
 Pieces needing more players than there are phones connected are skipped. A
 piece that crashes twice is benched until someone pushes a fix.
 

@@ -469,6 +469,7 @@ export class Director {
       players: new Map(),
       skip: new Set(),       // voter ids (phones, or host:<n> for projectors), in vote order
       linger: new Set(),
+      lingerAdded: new Map(),   // voter id → the seconds its linger vote added (taken back with the vote)
       welcomed: new Set(),   // phones that have added the newcomer time this play
       voteKeys: new Map(),   // voter id → an opaque number for the screen (see voters())
       voteSeq: 0,
@@ -529,6 +530,7 @@ export class Director {
     const p = this.play;
     if (!p || p.finished) return;
     p.finished = true;
+    this.lastPlay = p;   // phones can still rate it for a while (rate())
     this.stats?.recordPlay(p.slug, {
       votes: [...p.verdicts.values()].map(e => VALUES[e]),
       skipped: p.reason === 'Skipped',
@@ -554,7 +556,7 @@ export class Director {
       p.linger.add(voterId);
       if (p.manifest.ends === 'timer' && this.phase === 'playing') {
         const add = Math.min(this.cfg.lingerStepSeconds, p.base * this.cfg.lingerMax - p.extended);
-        if (add > 0) { p.total += add; p.extended += add; }
+        if (add > 0) { p.total += add; p.extended += add; p.lingerAdded.set(voterId, add); }
       }
       this.changed();
     }
@@ -578,11 +580,24 @@ export class Director {
     }));
   }
 
-  // Take a skip vote back (a second tap on Skip, or a projector closing).
+  // Take a vote back: a second tap on Skip or Linger, or a projector closing.
+  // A linger vote takes back the seconds it added, though never the time already
+  // played: a piece past its old end ends now.
   unvote(voterId, kind) {
     const p = this.play;
-    if (kind !== 'skip' || !p || this.phase === 'outro' || this.phase === 'idle') return;
-    if (p.skip.delete(voterId)) this.retime();
+    if (!p || this.phase === 'outro' || this.phase === 'idle') return;
+    if (kind === 'skip') {
+      if (p.skip.delete(voterId)) this.retime();
+    } else if (kind === 'linger' && p.linger.delete(voterId)) {
+      const added = p.lingerAdded.get(voterId) ?? 0;
+      p.lingerAdded.delete(voterId);
+      if (added && this.phase === 'playing') {
+        this.advanceClock(this.now());
+        p.total = Math.max(p.progress, p.total - added);
+        p.extended -= added;
+      }
+      this.changed();
+    }
   }
 
   // Skip votes changed: the clock speed follows straight away.
@@ -594,6 +609,28 @@ export class Director {
       p.rate = this.paceRate(t);
     }
     this.changed();
+  }
+
+  // A rating from the phone's sheet after a play it was in (😍 👍 👎): a vote on
+  // the play it names. On the play still running it's an ordinary reaction. On
+  // the one that just finished, whose votes are already in the stats, it changes
+  // this phone's vote there. Anything older is gone.
+  rate(phoneId, playId, emoji) {
+    if (!VALUES[emoji]) return;
+    if (this.play && this.play.playId === playId && !this.play.finished) return this.react(phoneId, emoji);
+    const p = this.lastPlay;
+    if (!p || p.playId !== playId) return;
+    const before = p.verdicts.get(phoneId);
+    if (before !== emoji) {
+      p.verdicts.set(phoneId, emoji);
+      this.stats?.revote(p.slug, before ? VALUES[before] : null, VALUES[emoji]);
+    }
+    const sent = p.sent.get(phoneId) ?? new Set();
+    p.sent.set(phoneId, sent);
+    if (!sent.has(emoji)) {
+      sent.add(emoji);
+      this.stats?.react(p.slug, emoji);
+    }
   }
 
   // An emoji reaction. Every emoji is also a vote: a phone's vote on this play is

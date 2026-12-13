@@ -1,0 +1,17 @@
+title: Keep It Roaring
+author: qemqemqem
+description: "Wished by XandaBear: Keep It Warm, escalated. Every emoji piles another log on, and the whole room builds the campfire into something enormous."
+kind: vibe
+enabled: true
+
+ends: timer
+seconds: 60
+
+reactions:
+  hint: Every emoji piles a log on the fire. Keep them coming and it grows!
+  floats: false
+
+intro:
+  style: overlay
+  hint: "Send emoji to pile on logs: bonfire, inferno, a pillar of light. Stop and it dies down."
+tags: [fire, cozy, reactions]

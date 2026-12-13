@@ -1,0 +1,26 @@
+title: Night of the Living Drag
+author: qemqemqem
+description: "Wished by Ash: one fabulous queen struts a neon club maze for glitter while zombie clubbers hunt her wig. Cocktails turn the tables!"
+kind: game
+enabled: true
+
+ends: self
+seconds: 300
+
+controller: dpad
+buttons: [Strut]
+players:
+  min: 1
+  max: 8
+  join: lobby
+  lobby_seconds: 15
+
+intro:
+  style: overlay
+  seconds: 10
+  hint: Each round one player is the queen and the rest are zombies. Steer with the d-pad, tap Strut to dash.
+
+reactions:
+  hint: Your emoji light up the dance floor and rain confetti
+
+tags: [maze, chase, drag, zombies, cyberpunk, pixel-art]

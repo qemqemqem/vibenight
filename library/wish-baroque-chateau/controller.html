@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Gilded Ladder</title>
+<link rel="stylesheet" href="/sdk/padkit.css">
+<style>
+  :root {
+    --serif: "Didot", "Bodoni 72", "Playfair Display", "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", P052, Georgia, "Noto Serif", serif;
+    --gold: #d9b04f; --gold-hi: #fff1b8; --ink: #3a2210; --cream: #fbf3e2; --me: #e79ab2;
+  }
+  html, body { height: 100%; margin: 0; }
+  html { background: #efdcc0; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 14px; box-sizing: border-box;
+    font-family: var(--serif); color: var(--ink); user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    background:
+      radial-gradient(circle at 20% 15%, rgba(255,255,255,.55) 0 2px, transparent 3px) 0 0 / 34px 34px,
+      radial-gradient(circle at 70% 65%, rgba(217,176,79,.18) 0 3px, transparent 4px) 0 0 / 34px 34px,
+      linear-gradient(180deg, #f8eedd, #efdcc0);
+    box-shadow: inset 0 0 0 4px #b88a2e, inset 0 0 0 7px #f6e2a6, inset 0 0 30px rgba(120,70,20,.35);
+  }
+  #top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  #who { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; min-width: 0; }
+  #who i { width: 14px; height: 14px; border-radius: 50%; background: var(--me); box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--gold); flex: none; }
+  #who span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #attire { flex: none; font: italic 600 14px var(--serif); color: var(--ink); background: #fff8ea; border: 2px solid var(--gold);
+    border-radius: 999px; padding: 4px 12px; }
+  #rank { text-align: center; padding: 8px 10px 10px; border-radius: 14px; background: linear-gradient(180deg, #2c140a, #1a0b04);
+    color: #f6e2b0; box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 5px #2c140a, inset 0 0 0 6px rgba(217,176,79,.5); }
+  #rank .k { font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: #cfae62; }
+  #rank .t { font-size: clamp(26px, 9vw, 36px); font-style: italic; font-weight: 700; line-height: 1.1;
+    background: linear-gradient(180deg, #fff3c4, #e0b65a 60%, #b8862c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #pips { display: flex; justify-content: center; gap: 5px; margin: 4px 0 2px; }
+  #pips b { width: 10px; height: 10px; transform: rotate(45deg); background: rgba(217,176,79,.22); border: 1px solid rgba(217,176,79,.6); }
+  #pips b.on { background: linear-gradient(135deg, #fff3c4, #d9b04f); box-shadow: 0 0 6px rgba(255,220,120,.8); }
+  #rank .s { font-size: 13px; color: #d8c49a; font-style: italic; min-height: 1em; }
+  #guest { min-height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px;
+    padding: 8px 10px; border-radius: 14px; background: rgba(255,252,244,.75); box-shadow: inset 0 0 0 2px rgba(217,176,79,.7); position: relative; overflow: hidden; }
+  #guest .small { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: #8a6a3a; }
+  #guest .name { font-size: clamp(20px, 6.6vw, 27px); font-style: italic; font-weight: 700; line-height: 1.1; }
+  #guest .ribbon { display: inline-block; padding: 3px 14px; border-radius: 4px; background: #a8405f; color: #fff6e6; font-style: italic; font-size: 16px;
+    box-shadow: inset 0 0 0 1.5px #e2bb5e; }
+  #guest .ribbon.scandal { background: #6e1230; }
+  #guest .ribbon.queen { background: #2a4a9a; }
+  #guest .why { font-size: 15px; line-height: 1.3; }
+  #guest .verdict { font-size: clamp(26px, 8.5vw, 34px); font-weight: 800; font-style: italic; line-height: 1; }
+  #guest .good { color: #2f7a5a; } #guest .first { color: #a8761c; } #guest .bad { color: #a31d3f; } #guest .meh { color: #7a6a5a; }
+  #bar { position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: linear-gradient(90deg, #d9b04f, #fff1b8); transform-origin: left; }
+  #bar.hurry { background: linear-gradient(90deg, #c23a5c, #ff9ab4); }
+  #acts { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .act { flex: 1; min-height: 60px; display: flex; align-items: center; gap: 14px; padding: 0 16px; border: 0; border-radius: 18px; text-align: left;
+    font-family: var(--serif); color: var(--ink); position: relative;
+    box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 0 6px rgba(255,255,255,.55), 0 4px 0 rgba(110,70,20,.35), 0 8px 16px rgba(80,40,10,.2);
+    transition: transform .08s, filter .25s, opacity .25s; }
+  .act:active { transform: translateY(3px) scale(.985); }
+  .act svg { width: 58px; height: 58px; flex: none; filter: drop-shadow(0 2px 2px rgba(60,30,10,.3)); }
+  .act .l { display: flex; flex-direction: column; gap: 2px; }
+  .act .l b { font-size: clamp(25px, 8vw, 32px); font-style: italic; line-height: 1; }
+  .act .l span { font-size: 14px; opacity: .8; font-style: italic; }
+  #curtsy { background: linear-gradient(110deg, #f6c7d4, #fde9ef 45%, #e8a0b6); }
+  #fan { background: linear-gradient(110deg, #b6e0d1, #e9f8f2 45%, #94cdb9); }
+  #snub { background: linear-gradient(110deg, #cdb8e6, #f1e9fb 45%, #b39ad6); }
+  body.rest .act { filter: saturate(.75); }
+  body.open .act { animation: glow 1s ease-in-out infinite alternate; }
+  @keyframes glow { to { box-shadow: inset 0 0 0 3px #fff1b8, inset 0 0 0 6px rgba(255,255,255,.7), 0 4px 0 rgba(110,70,20,.35), 0 0 18px rgba(255,210,110,.9); } }
+  body.locked .act { opacity: .35; animation: none; }
+  body.locked .act.mine { opacity: 1; box-shadow: inset 0 0 0 4px #b8862c, inset 0 0 0 8px #fff1b8, 0 0 20px rgba(255,200,90,.9); }
+  .pulse { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .4; } }
+  .pop { animation: pop .35s cubic-bezier(.2,1.6,.4,1) both; }
+  @keyframes pop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+</style>
+</head>
+<body class="rest">
+<div id="top"><div id="who"><i></i><span>Courtier</span></div><button id="attire">👗 Gown</button></div>
+<div id="rank"><div class="k">Your rank</div><div class="t">Nobody</div><div id="pips"></div><div class="s"></div></div>
+<div id="guest"></div>
+<div id="acts">
+  <button class="act" id="curtsy" data-a="curtsy">
+    <svg viewBox="0 0 60 60"><ellipse cx="30" cy="57" rx="20" ry="2.5" fill="rgba(90,40,30,.25)"/>
+      <path d="M26 30 C20 38 9 46 8 56 Q30 60 52 56 C51 46 40 38 34 30 Z" fill="#d96f8f" stroke="#7a2944" stroke-width="1.2"/>
+      <path d="M30 31 L20 55 Q30 57 40 55 Z" fill="#fff6ea"/>
+      <path d="M26 30 L27 21 L33 21 L34 30 Z" fill="#a8405f"/>
+      <circle cx="28" cy="16" r="5" fill="#f8e3d5"/><ellipse cx="28.5" cy="7.5" rx="6" ry="7" fill="#f4f1ea" stroke="#b8b4c8" stroke-width=".8"/>
+      <path d="M33 4 q4 -2 5 2 q-3 1 -5 -2" fill="#d96f8f"/></svg>
+    <span class="l"><b>Curtsy</b><span>to a guest at or above you</span></span>
+  </button>
+  <button class="act" id="fan" data-a="fan">
+    <svg viewBox="0 0 60 60"><path d="M30 52 L6 26 A34 34 0 0 1 54 26 Z" fill="#e9f8f2" stroke="#2f6a5a" stroke-width="1.5"/>
+      <g stroke="#7aa89a" stroke-width="1.2"><path d="M30 52 L6 26"/><path d="M30 52 L12 18"/><path d="M30 52 L21 13"/><path d="M30 52 L30 11"/><path d="M30 52 L39 13"/><path d="M30 52 L48 18"/><path d="M30 52 L54 26"/></g>
+      <path d="M6 26 A34 34 0 0 1 54 26" fill="none" stroke="#d9b04f" stroke-width="3"/>
+      <circle cx="17" cy="24" r="2.5" fill="#f4a9bd"/><circle cx="30" cy="20" r="3" fill="#f4a9bd"/><circle cx="43" cy="24" r="2.5" fill="#f4a9bd"/>
+      <circle cx="30" cy="52" r="3" fill="#d9b04f"/></svg>
+    <span class="l"><b>Flutter fan</b><span>at a guest beneath you</span></span>
+  </button>
+  <button class="act" id="snub" data-a="snub">
+    <svg viewBox="0 0 60 60"><path d="M4 30 C6 18 22 18 30 26 C38 18 54 18 56 30 C54 42 38 40 30 34 C22 40 6 42 4 30 Z" fill="#1a1014" stroke="#d9b04f" stroke-width="2"/>
+      <ellipse cx="17" cy="29" rx="7" ry="3.6" fill="#f4d7e0"/><ellipse cx="43" cy="29" rx="7" ry="3.6" fill="#f4d7e0"/>
+      <path d="M50 22 C56 10 52 4 58 2 C58 12 56 18 52 24 Z" fill="#d62845"/></svg>
+    <span class="l"><b>Snub</b><span>a masked scandal</span></span>
+  </button>
+</div>
+<script type="module">
+  import vnc from '/sdk/controller.js';
+  import { playerColor } from '/sdk/padkit.js';
+
+  const TITLES = ['Nobody', 'Chevalier', 'Baron·ne', 'Comte·sse', 'Marquis·e', 'Duc·hesse', 'Prince·sse', 'Royal Favourite'];
+  const LABEL = { curtsy: 'Curtsy', fan: 'Flutter', snub: 'Snub' };
+  const $ = s => document.querySelector(s);
+  const guest = $('#guest');
+  const pips = $('#pips');
+  for (let i = 0; i < TITLES.length; i++) pips.append(document.createElement('b'));
+  const h = (tag, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const ord = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+
+  playerColor();
+  let S = { s: 'lobby', tier: 0, title: 'Nobody' };
+  let picked = null;       // { a, gi } our own tap, until the screen confirms
+  let deadline = 0, win = 3000;
+  let rendered = '';
+  let attire = 'gown';
+
+  vnc.onPlayer(p => {
+    $('#who span').textContent = p.name;
+    if (p.color) document.documentElement.style.setProperty('--me', p.color);
+  });
+  vnc.onReady(() => vnc.send({ t: 'hello' }));
+  vnc.onState(d => {
+    if (!d || typeof d.s !== 'string') return;
+    if (d.gi !== S.gi) picked = null;
+    S = d;
+    if (S.attire) attire = S.attire;
+    if (S.s === 'window') { deadline = performance.now() + (S.ends ?? 0); win = S.win || 3000; }
+    render();
+  });
+
+  for (const b of document.querySelectorAll('.act')) {
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const a = b.dataset.a;
+      vnc.vibrate(22);
+      if (S.s === 'window' && !S.mine && !picked) picked = { a, gi: S.gi };
+      vnc.send({ t: 'act', a });
+      render(true);
+    });
+  }
+  $('#attire').addEventListener('click', () => {
+    attire = attire === 'gown' ? 'coat' : 'gown';
+    vnc.send({ t: 'attire', v: attire });
+    render(true);
+  });
+
+  function mine() { return S.mine ?? (S.s === 'window' && picked?.gi === S.gi ? picked.a : null); }
+
+  function render(force = false) {
+    $('#attire').textContent = attire === 'gown' ? '👗 Gown' : '🎩 Frock coat';
+    $('#rank .t').textContent = S.title ?? TITLES[S.tier ?? 0];
+    [...pips.children].forEach((p, i) => p.classList.toggle('on', i <= (S.tier ?? 0)));
+    $('#rank .s').textContent = S.rank && (S.grace || S.tier) ? `${ord(S.rank)} of ${S.of} at court · ${S.grace ?? 0} grace`
+      : S.s === 'lobby' ? 'Everyone arrives a Nobody' : 'Climb the ladder!';
+    const m = mine();
+    document.body.classList.toggle('open', S.s === 'window' && !m);
+    document.body.classList.toggle('locked', S.s === 'window' && !!m);
+    document.body.classList.toggle('rest', S.s !== 'window' && S.s !== 'lobby');
+    for (const b of document.querySelectorAll('.act')) b.classList.toggle('mine', b.dataset.a === m);
+    const key = JSON.stringify([S.s, S.gi, S.guest, S.res, m, S.winner, S.double]);
+    if (!force && key === rendered) return;
+    rendered = key;
+    guest.replaceChildren();
+    const add = (...els) => guest.append(...els);
+    switch (S.s) {
+      case 'lobby':
+        add(h('div', 'small', 'The soirée is about to begin'), h('div', 'name', 'Practise your manners!'),
+          h('div', 'why', 'Tap below: your courtier copies you on the big screen.'));
+        break;
+      case 'opening':
+        add(h('div', 'small', 'The doors open'), h('div', 'name pop', 'The soirée begins!'), h('div', 'why', 'Watch the big screen for each guest.'));
+        break;
+      case 'idle':
+      case 'doors':
+        add(h('div', 'small', S.finale ? 'The final guest' : `Guest ${S.gi} of ${S.gn}${S.double ? ' · double favour!' : ''}`), h('div', 'name pulse', 'Announcing…'));
+        break;
+      case 'window': {
+        const g = S.guest ?? {};
+        add(h('div', 'small', S.finale ? 'The final guest' : `Guest ${S.gi} of ${S.gn}${S.double ? ' · double favour!' : ''}`), h('div', 'name pop', g.name ?? ''));
+        add(h('div', `ribbon ${g.kind === 'scandal' ? 'scandal' : g.kind === 'queen' ? 'queen' : ''}`, g.title ?? ''));
+        if (m) add(h('div', 'why', `Your ${LABEL[m].toLowerCase()} is noted…`));
+        const bar = h('div');
+        bar.id = 'bar';
+        guest.append(bar);
+        break;
+      }
+      case 'verdict': {
+        const r = S.res;
+        if (!r) { add(h('div', 'small', 'The court murmurs…'), h('div', 'name', S.guest?.name ?? '')); break; }
+        const cls = r.ok === true ? (r.first ? 'first' : 'good') : r.ok === false ? 'bad' : 'meh';
+        const arrow = r.delta > 0 ? ` ▲${r.delta}` : r.delta < 0 ? ` ▼${-r.delta}` : '';
+        add(h('div', `verdict ${cls} pop`, (r.ok === false ? 'Faux pas! ' : '') + r.label + arrow), h('div', 'why', r.why));
+        if (r.delta) add(h('div', 'small', `Now: ${r.title}`));
+        break;
+      }
+      case 'crowning':
+      case 'over': {
+        const won = S.winner && S.rank === 1;
+        add(h('div', 'small', 'The Queen has chosen'), h('div', 'verdict first pop', won ? '👑 Royal Favourite!' : S.winner ? `👑 ${S.winner}` : 'The soirée is over'));
+        if (S.rank) add(h('div', 'why', won ? `You end the evening as ${S.title}. Magnificent.` : `You end the evening ${ord(S.rank)} of ${S.of}, as ${S.title}.`));
+        break;
+      }
+      default:
+        add(h('div', 'name', 'The Gilded Ladder'));
+    }
+  }
+
+  (function tick() {
+    requestAnimationFrame(tick);
+    const bar = document.getElementById('bar');
+    if (!bar) return;
+    const left = Math.max(0, deadline - performance.now());
+    bar.style.transform = `scaleX(${(left / win).toFixed(4)})`;
+    bar.classList.toggle('hurry', left < win * 0.3);
+  })();
+
+  render(true);
+
+  // Opened directly in a browser: a sample moment, so the page can be styled.
+  if (!vnc.inPhone) {
+    S = { s: 'window', gi: 4, gn: 14, tier: 3, title: 'Comte·sse', rank: 2, of: 4, grace: 380, ends: 3000, win: 3000,
+      guest: { name: "Duchesse d'Éclair", title: 'Duc·hesse', kind: 'noble' } };
+    deadline = performance.now() + 3000;
+    render(true);
+  }
+</script>
+</body>
+</html>

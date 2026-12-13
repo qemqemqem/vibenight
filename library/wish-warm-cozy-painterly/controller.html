@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Fireside Yarns</title>
+<link rel="stylesheet" href="/sdk/padkit.css">
+<style>
+  :root { --ember: #ffb257; --ink: #f8ecd8; --dim: #b8b0d4; }
+  html, body { background: radial-gradient(130% 70% at 50% 108%, #4a2326 0%, #1b1838 48%, #0b0d26 100%); color: var(--ink); }
+  .serif { font-family: Georgia, "Iowan Old Style", Palatino, "DejaVu Serif", serif; }
+  #top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 14px 3px; font-size: 12px; font-weight: 800;
+    letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
+  #top b { color: var(--ember); }
+  #view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; padding: 4px 12px 12px; overflow-y: auto; touch-action: pan-y; }
+  .bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; flex: none; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff7a3c, var(--ember)); transform-origin: left; border-radius: 3px; }
+  .bar.hurry i { background: #ff6a4a; }
+  .phrase { flex: none; text-align: center; font-size: clamp(17px, 5.4vw, 24px); font-style: italic; line-height: 1.25; min-height: 2.6em;
+    display: flex; align-items: center; justify-content: center; padding: 2px 4px; }
+  .phrase b { color: var(--me); font-style: normal; font-weight: 700; }
+  .phrase .gap { display: inline-block; width: 2.6em; height: 0.2em; margin: 0 0.1em; border-bottom: 2px dashed rgba(255, 255, 255, 0.32); vertical-align: 0.1em; }
+  .sec { flex: none; display: flex; flex-direction: column; gap: 4px; }
+  .lab { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; font-weight: 800; letter-spacing: 0.13em;
+    text-transform: uppercase; color: var(--dim); padding: 0 2px; }
+  .lab b { color: var(--ink); font-size: 13px; letter-spacing: 0.04em; text-transform: none; }
+  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .chip { border: 2px solid rgba(255, 255, 255, 0.13); background: rgba(255, 255, 255, 0.06); border-radius: 12px;
+    min-height: clamp(38px, 6.3vh, 54px); padding: 4px 8px; font-weight: 700; font-size: clamp(14px, 4.3vw, 18px); line-height: 1.1;
+    color: var(--ink); touch-action: manipulation; transition: transform 0.08s, background 0.2s; }
+  .chip:active { transform: scale(0.96); }
+  .chip.on { background: var(--me); border-color: var(--me); color: #140f24; box-shadow: 0 0 16px color-mix(in srgb, var(--me) 60%, transparent); }
+  .status { flex: none; text-align: center; font-size: 14px; font-weight: 700; color: var(--dim); padding: 2px 0; }
+  .status.done { color: var(--ember); }
+  .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 0 6px; }
+  .glyph { font-size: clamp(44px, 15vw, 70px); line-height: 1; }
+  .mid { font-size: clamp(20px, 6.4vw, 28px); font-weight: 800; line-height: 1.2; }
+  .small { font-size: 15px; color: var(--dim); font-weight: 600; line-height: 1.4; max-width: 30em; }
+  .tale-line { font-size: clamp(16px, 4.8vw, 20px); font-style: italic; line-height: 1.4; color: #f3e3c6; max-width: 26em; }
+  .kick { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ember); }
+  .mine { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  .mine span { padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--me) 22%, transparent); border: 1.5px solid var(--me);
+    font-weight: 700; font-size: 15px; }
+  .mine span.fill { border-style: dashed; opacity: 0.75; }
+  .log { margin-top: 4px; border: 0; border-radius: 16px; padding: 14px 22px; font-size: clamp(17px, 5vw, 21px); font-weight: 800;
+    color: #2a1408; background: linear-gradient(180deg, #ffc985, #ff9a4d); box-shadow: 0 4px 0 #a2521f, 0 0 26px rgba(255, 150, 70, 0.35);
+    touch-action: manipulation; }
+  .log:active { transform: translateY(3px); box-shadow: 0 1px 0 #a2521f, 0 0 26px rgba(255, 150, 70, 0.35); }
+  .log.cool { filter: saturate(0.5) brightness(0.8); }
+  .tip { font-size: 12.5px; color: var(--dim); opacity: 0.85; }
+  @keyframes pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .pop { animation: pop 0.35s cubic-bezier(.2, 1.5, .4, 1); }
+</style>
+</head>
+<body>
+<div id="top"><span id="where">Fireside Yarns</span><span id="ready"></span></div>
+<div id="view"></div>
+<script type="module">
+  import vnc from '/sdk/controller.js';
+  import { playerColor } from '/sdk/padkit.js';
+  import { CATS, CAT_LABELS, article, thirdPerson } from './story.js';
+
+  playerColor();
+  const view = document.getElementById('view');
+  const where = document.getElementById('where');
+  const readyEl = document.getElementById('ready');
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+
+  // Everything shown comes from the big screen's latest phoneState for this player, which the
+  // server re-delivers whenever this page (re)loads. Our own taps show at once and are resent
+  // until the screen confirms them.
+  let S = { s: 'wait' };
+  let deadline = 0;
+  const pending = {};          // k → { i, ch, at }: a tap the screen hasn't echoed yet
+  let rendered = '';
+
+  const h = (tag, cls = '', text = '') => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== '') e.textContent = text;
+    return e;
+  };
+
+  vnc.onReady(() => vnc.send({ t: 'hello' }));     // asks for a fresh state: a stored one's timer is stale
+  vnc.onState(d => {
+    if (!d || typeof d.s !== 'string') return;
+    S = d;
+    if (S.s === 'pick') deadline = performance.now() + (S.ends ?? 0);
+    for (const k of Object.keys(pending)) {
+      if (S.s !== 'pick' || pending[k].ch !== S.ch || S.mine?.[k] === pending[k].i) delete pending[k];
+    }
+    render();
+  });
+
+  // a tap lost in a connection blip is sent again until the screen has it
+  setInterval(() => {
+    if (S.s !== 'pick') return;
+    for (const [k, p] of Object.entries(pending)) {
+      if (performance.now() - p.at < 1500) continue;
+      p.at = performance.now();
+      vnc.send({ t: 'pick', ch: p.ch, k, i: p.i });
+    }
+  }, 500);
+
+  const mine = k => (pending[k] && pending[k].ch === S.ch ? pending[k].i : S.mine?.[k] ?? null);
+  const word = k => { const i = mine(k); return i == null ? null : S.hand?.[k]?.[i] ?? null; };
+
+  function choose(k, i) {
+    if (S.s !== 'pick' || performance.now() > deadline + 400) return;
+    pending[k] = { i, ch: S.ch, at: performance.now() };
+    vnc.send({ t: 'pick', ch: S.ch, k, i });
+    vnc.vibrate(15);
+    render();
+  }
+
+  function header() {
+    if (S.s !== 'pick') readyEl.textContent = '';
+    if (S.s === 'pick' || S.s === 'listen' || S.s === 'late') {
+      where.replaceChildren(`Chapter `, h('b', '', ROMAN[(S.ch ?? 1) - 1] ?? String(S.ch)), ` of ${ROMAN[(S.of ?? 3) - 1] ?? S.of}`);
+    } else where.textContent = 'Fireside Yarns';
+  }
+
+  // "a soggy moose that dances wistfully", with gaps for words not picked yet
+  function phrase() {
+    const el = h('div', 'phrase serif');
+    const gap = () => h('span', 'gap');
+    const adj = word('adj'), noun = word('noun'), verb = word('verb'), adv = word('adv');
+    const line = h('span');
+    line.append(adj ? `${article(adj)} ` : 'a ', adj ? h('b', '', adj) : gap(), ' ', noun ? h('b', '', noun) : gap(),
+      ' that ', verb ? h('b', '', thirdPerson(verb)) : gap(), ' ', adv ? h('b', '', adv) : gap());
+    el.append(line);
+    return el;
+  }
+
+  function logButton() {
+    const b = h('button', 'log', '🪵 Toss a log on the fire');
+    b.addEventListener('click', () => {
+      vnc.send({ t: 'log' });
+      vnc.vibrate(25);
+      b.classList.add('cool');
+      setTimeout(() => b.classList.remove('cool'), 900);
+    });
+    return b;
+  }
+
+  function wordsList(words) {
+    const box = h('div', 'mine');
+    for (const w of words ?? []) {
+      const s = h('span', w.fill ? 'fill' : '', w.k === 'verb' ? `to ${w.w}` : w.w);
+      if (w.fill) s.title = 'the fire chose this one for you';
+      box.append(s);
+    }
+    return box;
+  }
+
+  function render() {
+    header();
+    const key = JSON.stringify([S.s, S.ch, S.title, S.hand, S.line, S.words, S.role, S.tale, CATS.map(mine)]);
+    if (key === rendered) { if (S.s === 'pick') updateStatus(); return; }
+    rendered = key;
+    view.replaceChildren();
+    if (S.s === 'pick') return renderPick();
+    const box = h('div', 'center');
+    switch (S.s) {
+      case 'wait':
+        box.append(h('div', 'glyph', '🔥'), h('div', 'mid', 'Find a seat by the fire'),
+          h('div', 'small', 'The tale begins soon. Each chapter you’ll pick four words, and the fire turns everyone’s into one story.'),
+          logButton());
+        break;
+      case 'listen':
+        box.append(h('div', 'kick', `Chapter ${ROMAN[S.ch - 1] ?? S.ch} · ${S.title ?? ''}`), h('div', 'glyph', '📖'));
+        if (S.line) box.append(h('div', 'tale-line serif pop', `“${S.line}”`));
+        else box.append(h('div', 'mid', 'The fire is telling the tale…'));
+        box.append(h('div', 'small', 'Your words this chapter:'), wordsList(S.words), logButton(),
+          h('div', 'tip', 'Tap ← Remote to send reactions: each one is a shooting star.'));
+        break;
+      case 'late':
+        box.append(h('div', 'glyph', '👋'), h('div', 'mid', 'You’re by the fire!'),
+          h('div', 'small', 'The fire is mid-chapter. Your words join the next one.'));
+        if (S.line) box.append(h('div', 'tale-line serif', `“${S.line}”`));
+        box.append(logButton());
+        break;
+      case 'end':
+        box.append(h('div', 'glyph', '✨'), h('div', 'kick', 'The End'), h('div', 'mid serif', S.tale ?? ''));
+        if (S.moral) box.append(h('div', 'tale-line serif', S.moral));
+        if (S.role) box.append(h('div', 'small', `You brought the ${S.role} to the fire.`));
+        box.append(logButton());
+        break;
+      default:
+        box.append(h('div', 'mid', 'Fireside Yarns'));
+    }
+    view.append(box);
+  }
+
+  let bar = null, statusEl = null;
+  function renderPick() {
+    bar = h('div', 'bar');
+    bar.append(h('i'));
+    view.append(bar, phrase());
+    for (const k of CATS) {
+      const sec = h('div', 'sec');
+      const lab = h('div', 'lab');
+      lab.append(h('b', '', CAT_LABELS[k].ask), h('span', '', CAT_LABELS[k].name));
+      const chips = h('div', 'chips');
+      (S.hand?.[k] ?? []).forEach((w, i) => {
+        const b = h('button', `chip${mine(k) === i ? ' on' : ''}`, k === 'verb' ? `to ${w}` : w);
+        b.addEventListener('pointerdown', e => { e.preventDefault(); choose(k, i); });
+        b.addEventListener('click', e => { e.preventDefault(); if (mine(k) !== i) choose(k, i); });
+        chips.append(b);
+      });
+      sec.append(lab, chips);
+      view.append(sec);
+    }
+    statusEl = h('div', 'status');
+    view.append(statusEl);
+    updateStatus();
+  }
+
+  function updateStatus() {
+    if (!statusEl) return;
+    const n = CATS.filter(k => mine(k) != null).length;
+    const txt = n === 4 ? '✓ Your words are in the fire. Change them until time’s up.' : `Pick one of each (${n}/4)`;
+    const r = S.total ? `${S.ready ?? 0}/${S.total} ready` : '';
+    if (readyEl.textContent !== r) readyEl.textContent = r;
+    if (statusEl.textContent !== txt) statusEl.textContent = txt;
+    statusEl.classList.toggle('done', n === 4);
+  }
+
+  (function tick() {
+    requestAnimationFrame(tick);
+    if (!bar || !bar.isConnected) return;
+    const left = Math.max(0, deadline - performance.now());
+    bar.firstChild.style.transform = `scaleX(${(left / (S.win || 30000)).toFixed(4)})`;
+    bar.classList.toggle('hurry', left < 5000);
+  })();
+
+  render();
+
+  // Opened directly in a browser: a sample chapter, so the page can be styled.
+  if (!vnc.inPhone) {
+    S = { s: 'pick', ch: 2, of: 3, title: 'The Trouble', ends: 24000, win: 30000, ready: 2, total: 4,
+      hand: { adj: ['soggy', 'philosophical', 'slightly damp', 'radiant'], noun: ['moose', 'grandfather clock', 'teapot', 'yeti'],
+        verb: ['dance', 'philosophize', 'tiptoe', 'hum'], adv: ['wistfully', 'like nobody was watching', 'backwards', 'in slow motion'] },
+      mine: { adj: 0, noun: 1, verb: null, adv: null } };
+    deadline = performance.now() + 24000;
+    render();
+  }
+</script>
+</body>
+</html>

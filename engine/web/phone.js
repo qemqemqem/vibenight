@@ -3,6 +3,7 @@ import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 import { accessRequestUrl } from './access.js';
 import { emojiLine, VALUES } from './emoji.js';
+import { byline } from './byline.js';
 import { initForge } from './forge-phone.js';
 
 const $ = sel => document.querySelector(sel);
@@ -176,7 +177,7 @@ function setState(s) {
     const labels = { intro: 'Up next', lobby: 'Joining now', playing: 'Now playing', outro: 'Just played' };
     $('#now-label').textContent = labels[s.phase] ?? '';
     $('#now-title').textContent = p.title;
-    $('#now-sub').textContent = `by @${p.author}` + (p.players.length ? ` · ${p.players.length} playing` : '');
+    $('#now-sub').textContent = `by ${byline(p)}` + (p.players.length ? ` · ${p.players.length} playing` : '');
   }
 
   // join button: open for the whole play (a lobby only gathers the starting set), up to max players
@@ -413,15 +414,14 @@ function renderLibrary() {
     if (admin && p.valid) acts.push(`<button data-play="${esc(p.slug)}">⚡ Now</button>`);
     if (admin) acts.push(p.hidden ? `<button data-unhide="${esc(p.slug)}">Unhide</button>` : `<button data-hide="${esc(p.slug)}">Hide</button>`);
     const desc = p.valid ? esc(p.description) : `⚠️ ${esc(p.errors.join('; '))}`;
-    // its family: what it grew from and who wished it, and what grew from it
+    // its family: what it grew from, and what grew from it (who wished it is its byline)
     const fam = [
       p.lineage?.parentTitle ? `🌱 grown from <b>${esc(p.lineage.parentTitle)}</b>` : p.lineage ? '🌱 a new wish' : '',
-      p.lineage?.wishedBy ? `wished by ${esc(p.lineage.wishedBy)}` : '',
       p.remixes ? `🌿 ${p.remixes} remix${p.remixes === 1 ? '' : 'es'}` : '',
     ].filter(Boolean).join(' · ');
     if (forgeUi?.on() && p.valid) acts.push(`<button data-remixbase="${esc(p.slug)}" data-title="${esc(p.title)}">🎛 Remix</button>`);
     return `<li class="card ${p.valid ? '' : 'bad'}">
-      <div class="art">${art}<div class="art-title"><b>${esc(p.title)}</b><span>@${esc(p.author)}</span></div></div>
+      <div class="art">${art}<div class="art-title"><b>${esc(p.title)}</b><span>${esc(byline({ author: p.author, wishedBy: p.lineage?.wishedBy }))}</span></div></div>
       <div class="tags">${tags.join('')}${st}</div>
       <div class="d">${desc}</div>${fam ? `<div class="fam">${fam}</div>` : ''}
       <div class="acts">${acts.join('')}</div></li>`;

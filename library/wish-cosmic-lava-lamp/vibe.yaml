@@ -1,0 +1,22 @@
+title: Cosmic Lava Lamp
+author: qemqemqem
+description: "Wished by Nad: tiny galaxies drift up a lava lamp, collide, merge and split again."
+kind: toy
+enabled: true
+
+ends: timer
+seconds: 60
+
+controller: touchpad
+players:
+  min: 0
+  join: anytime
+
+intro:
+  style: overlay
+  hint: Touch your pad to make a warm gravity well and herd galaxies together
+
+reactions:
+  hint: Each emoji births a new tiny galaxy (🤯 heats the whole lamp)
+
+tags: [particles, space, ambient]

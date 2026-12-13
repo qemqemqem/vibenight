@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Aurora Catnap</title>
+  <style>html,body{margin:0;background:#02030a;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+  import vn from '/sdk/vibenight.js';
+
+  const c = vn.canvas();
+  const TAU = Math.PI * 2;
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ---------- state ----------
+  let wake = 0;            // 0 asleep … 1 wide awake
+  let wakeHold = 0;        // seconds to stay awake
+  let puff = 0;            // fur puff
+  let jumpY = 0, jumpV = 0;
+  let shake = 0, flash = 0, flashHue = 0;
+  let purrBoost = 0;       // happy purring from nice reactions
+  let wiggle = 0;          // tail wiggle from 😂
+  let startled = 0;
+  let banner = null;       // { text, life }
+  let hueShift = 0;
+  const waves = [];
+  const zees = [];
+  const sparks = [];
+  let waveTimer = 0, zTimer = 0;
+
+  const stars = Array.from({ length: 160 }, () => ({
+    x: Math.random(), y: Math.random() * 0.85, s: Math.random() * 1.6 + 0.3, p: Math.random() * TAU,
+  }));
+
+  const SHOCK = new Set(['😱', '🤯', '💀']);
+  const REACT_HUE = { '🔥': 20, '😂': 50, '❤️': 335, '👏': 190, '🎉': 285, '😍': 320, '👍': 140, '👎': 230 };
+
+  // ---------- audio ----------
+  const ac = vn.audio();
+  const out = vn.audioOut;
+  const master = ac.createGain(); master.gain.value = 0; master.connect(out);
+  // purr: low rumbly noise, fluttered at ~26 Hz
+  const noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+  { const d = noiseBuf.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { b = (b + 0.04 * (Math.random() * 2 - 1)) / 1.04; d[i] = b * 3.5; } }
+  const noise = ac.createBufferSource(); noise.buffer = noiseBuf; noise.loop = true;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220;
+  const flutter = ac.createGain(); flutter.gain.value = 0.5;
+  const lfo = ac.createOscillator(); lfo.frequency.value = 26;
+  const lfoDepth = ac.createGain(); lfoDepth.gain.value = 0.5;
+  lfo.connect(lfoDepth).connect(flutter.gain);
+  const purrVol = ac.createGain(); purrVol.gain.value = 0;
+  noise.connect(lp).connect(flutter).connect(purrVol).connect(master);
+  // dreamy pad
+  const padVol = ac.createGain(); padVol.gain.value = 0.035; padVol.connect(master);
+  const pads = [220, 277.18, 329.63, 415.3].map((f, i) => {
+    const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.detune.value = (i - 1.5) * 4;
+    const g = ac.createGain(); g.gain.value = 0.25; o.connect(g).connect(padVol); return { o, g };
+  });
+  let audioOn = false;
+  setInterval(() => { if (ac.state === 'suspended') ac.resume(); }, 1000);
+  vn.onStart(() => {
+    if (audioOn) return; audioOn = true;
+    try { noise.start(); lfo.start(); pads.forEach(p => p.o.start()); } catch {}
+    master.gain.setTargetAtTime(0.9, ac.currentTime, 1.5);
+  });
+  vn.onEnd(() => master.gain.setTargetAtTime(0, ac.currentTime, 0.8));
+
+  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
+  function chime(hue) {
+    const n = SCALE[Math.floor(Math.random() * SCALE.length)];
+    vn.tone(440 * Math.pow(2, n / 12), 0.5, { type: 'sine', gain: 0.05 });
+  }
+  function dramaSound() {
+    if (!audioOn) return;
+    vn.tone(130, 0.6, { type: 'sawtooth', gain: 0.07, slide: 98 });
+    vn.tone(155, 0.6, { type: 'sawtooth', gain: 0.05, slide: 116 });
+    setTimeout(() => vn.tone(520, 0.35, { type: 'triangle', gain: 0.08, slide: 1100 }), 90);
+    setTimeout(() => vn.tone(1100, 0.25, { type: 'triangle', gain: 0.06, slide: 700 }), 380);
+    // hiss
+    const t = ac.currentTime;
+    const src = ac.createBufferSource(); src.buffer = noiseBuf;
+    const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2500;
+    const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    src.connect(hp).connect(g).connect(master); src.start(t, Math.random()); src.stop(t + 0.8);
+  }
+
+  // ---------- events ----------
+  function addWave(hue, strength = 1) {
+    waves.push({ r: 0, life: 1, hue, strength });
+    if (waves.length > (vn.fps && vn.fps < 30 ? 8 : 18)) waves.shift();
+  }
+
+  function shock(emoji, name) {
+    const wasAsleep = wake < 0.5;
+    wakeHold = 3.2; puff = 1; jumpV = -1.6 - Math.random() * 0.4;
+    shake = 1; flash = 1; flashHue = emoji === '💀' ? 270 : emoji === '🤯' ? 30 : 330;
+    startled++;
+    const lines = ['😱 {n} startled the cat!', '🙀 {n} woke the cat!!', '⚡ {n}?! WHO DARES', '{n} interrupted a VERY important nap'];
+    banner = { text: lines[Math.floor(Math.random() * lines.length)].replace('{n}', name || 'Someone'), life: 2.6 };
+    for (let i = 0; i < 3; i++) addWave(flashHue + i * 40, 2.2);
+    for (let i = 0; i < 60; i++) {
+      const a = Math.random() * TAU, s = 0.8 + Math.random() * 2.4;
+      sparks.push({ x: 0.9, y: -0.6, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 0.6, life: 1, hue: flashHue + Math.random() * 120 });
+    }
+    if (wasAsleep || Math.random() < 0.5) dramaSound();
+  }
+
+  vn.onReact((emoji, name) => {
+    if (SHOCK.has(emoji)) return shock(emoji, name);
+    const hue = REACT_HUE[emoji] ?? (emoji.codePointAt(0) * 37) % 360;
+    addWave(hue, 1.6);
+    purrBoost = Math.min(1.5, purrBoost + 0.5);
+    if (emoji === '😂') wiggle = 1;
+    if (emoji === '🎉' || emoji === '🔥') {
+      for (let i = 0; i < 25; i++) {
+        const a = Math.random() * TAU, s = 0.5 + Math.random() * 1.5;
+        sparks.push({ x: 0, y: -0.2, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 0.8, life: 1, hue: hue + Math.random() * 60 });
+      }
+    }
+    if (audioOn) chime(hue);
+  });
+
+  vn.onBeat(h => { addWave(hueShift + 160 + Math.random() * 80, 0.8 + h.bass); });
+
+  // ---------- drawing helpers ----------
+  const ctx = c.ctx;
+  function glowPoly(pts, closed, hue, w, alpha = 1) {
+    const n = pts.length - (closed ? 0 : 1);
+    const passes = [[w * 7, 0.06], [w * 3, 0.16], [w, 0.85]];
+    ctx.lineCap = 'round';
+    for (const [lw, a] of passes) {
+      ctx.lineWidth = lw;
+      for (let i = 0; i < n; i += 1) {
+        const p = pts[i], q = pts[(i + 1) % pts.length];
+        ctx.strokeStyle = `hsla(${hue + (i / n) * 140},95%,${a > 0.5 ? 78 : 60}%,${a * alpha})`;
+        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+      }
+    }
+  }
+  function polyPath(pts) {
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+  }
+  function blob(cx, cy, rx, ry, fur, t, seed, n = 72) {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      const spike = Math.pow(Math.abs(Math.sin(a * 14 + seed)), 3);
+      const k = 1 + 0.015 * Math.sin(a * 5 + t * 1.3 + seed) + fur * (0.06 + 0.22 * spike);
+      pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]);
+    }
+    return pts;
+  }
+  function quad(p0, p1, p2, n = 32, wig = 0, t = 0) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, v = 1 - u;
+      let x = v * v * p0[0] + 2 * v * u * p1[0] + u * u * p2[0];
+      let y = v * v * p0[1] + 2 * v * u * p1[1] + u * u * p2[1];
+      x += Math.sin(t * 9 + u * 6) * wig * u * 0.15;
+      y += Math.cos(t * 7 + u * 5) * wig * u * 0.1;
+      pts.push([x, y]);
+    }
+    return pts;
+  }
+  const S = (pts, s, ox, oy) => pts.map(([x, y]) => [ox + x * s, oy + y * s]);
+
+  // ---------- aurora curtains ----------
+  function curtains(t, W, H, boost) {
+    const bands = [
+      { y: 0.12, h: 0.42, hue: 140, sp: 0.13, amp: 0.07 },
+      { y: 0.2, h: 0.36, hue: 200, sp: -0.09, amp: 0.09 },
+      { y: 0.06, h: 0.3, hue: 290, sp: 0.07, amp: 0.05 },
+    ];
+    const N = 110, sw = W / N + 1;
+    for (let b = 0; b < bands.length; b++) {
+      const B = bands[b];
+      const hue = B.hue + hueShift + flash * (flashHue - B.hue) * 0.6;
+      const h = H * B.h * (1 + boost * 0.4);
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, `hsla(${hue + 60},90%,65%,0)`);
+      g.addColorStop(0.55, `hsla(${hue + 20},90%,60%,0.5)`);
+      g.addColorStop(0.92, `hsla(${hue},95%,65%,0.9)`);
+      g.addColorStop(1, `hsla(${hue},95%,70%,0)`);
+      ctx.fillStyle = g;
+      for (let i = 0; i < N; i++) {
+        const u = i / N;
+        const y = H * (B.y + B.amp * Math.sin(u * 5 + t * B.sp * 6 + b) + 0.03 * Math.sin(u * 13 - t * 0.7 + b * 2));
+        const a = 0.06 + 0.16 * Math.pow(0.5 + 0.5 * Math.sin(u * 23 + t * (0.6 + b * 0.2) + Math.sin(u * 7 + t * 0.3) * 2), 3);
+        ctx.globalAlpha = clamp(a * (1 + boost + flash * 1.5), 0, 1);
+        ctx.save(); ctx.translate(u * W, y); ctx.fillRect(0, 0, sw, h); ctx.restore();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- main loop ----------
+  vn.loop((dt, t) => {
+    const W = c.width, H = c.height;
+    const hear = vn.hearing;
+    const bass = hear.on ? hear.bass : 0;
+
+    // dynamics
+    if (wakeHold > 0) { wakeHold -= dt; wake = lerp(wake, 1, 1 - Math.exp(-dt * 14)); }
+    else wake = Math.max(0, wake - dt * 0.45);
+    puff = Math.max(0, puff - dt * (wakeHold > 0 ? 0.25 : 0.9));
+    jumpV += 6 * dt; jumpY += jumpV * dt;
+    if (jumpY > 0) { jumpY = 0; jumpV = jumpV > 0.3 ? -jumpV * 0.3 : 0; }
+    shake = Math.max(0, shake - dt * 2.2);
+    flash = Math.max(0, flash - dt * 1.6);
+    purrBoost = Math.max(0, purrBoost - dt * 0.15);
+    wiggle = Math.max(0, wiggle - dt * 0.5);
+    hueShift = (hueShift + dt * 6) % 360;
+    if (banner && (banner.life -= dt) <= 0) banner = null;
+    const sleep = 1 - wake;
+    const breath = 0.5 + 0.5 * Math.sin(t * 1.5);
+
+    // purr waves while asleep
+    waveTimer -= dt * sleep * (1 + purrBoost);
+    if (waveTimer <= 0) { waveTimer = 1.3; addWave(hueShift + 120 + Math.sin(t * 0.4) * 90, 0.9 + purrBoost * 0.4); }
+    zTimer -= dt * sleep;
+    if (zTimer <= 0 && sleep > 0.7) { zTimer = 1.6; zees.push({ x: 1.15, y: -0.35, life: 1, s: 0.6 + Math.random() * 0.5, ph: Math.random() * TAU }); }
+
+    // audio follows the cat
+    if (audioOn) {
+      const pv = sleep * (0.35 + 0.65 * breath) * (0.6 + purrBoost * 0.4);
+      purrVol.gain.setTargetAtTime(pv * 0.9, ac.currentTime, 0.12);
+      lfo.frequency.setTargetAtTime(24 + purrBoost * 4, ac.currentTime, 0.3);
+      padVol.gain.setTargetAtTime(0.03 + wake * 0.02, ac.currentTime, 0.3);
+      pads.forEach((p, i) => p.o.detune.setTargetAtTime((i - 1.5) * 4 + wake * (i % 2 ? 60 : -60), ac.currentTime, 0.1));
+    }
+
+    // sky
+    ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#030414'); sky.addColorStop(0.6, '#071029'); sky.addColorStop(1, '#0b0a22');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+    const sx = (Math.random() - 0.5) * shake * 30, sy = (Math.random() - 0.5) * shake * 30;
+    ctx.translate(sx, sy);
+
+    ctx.globalCompositeOperation = 'lighter';
+    for (const s of stars) {
+      ctx.fillStyle = `rgba(220,230,255,${0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.7 + s.p))})`;
+      ctx.fillRect(s.x * W, s.y * H, s.s, s.s);
+    }
+    curtains(t, W, H, bass * 0.8 + purrBoost * 0.2);
+
+    // the cat's world
+    const sc = Math.min(W, H) * 0.2;
+    const cx = W * 0.52, cy = H * 0.66 + jumpY * sc;
+
+    // purr waves
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const w = waves[i];
+      w.r += dt * sc * (1.4 + w.strength * 0.6); w.life -= dt * 0.28;
+      if (w.life <= 0) { waves.splice(i, 1); continue; }
+      const pts = [];
+      const R = sc * 1.1 + w.r;
+      for (let k = 0; k < 48; k++) {
+        const a = (k / 48) * TAU;
+        const rr = R * (1 + 0.04 * Math.sin(a * 6 + t * 3 + i) + 0.02 * Math.sin(a * 11 - t * 5));
+        pts.push([cx + Math.cos(a) * rr * 1.35, cy + Math.sin(a) * rr * 0.6]);
+      }
+      glowPoly(pts, true, w.hue, 2 + w.strength * 1.5, w.life * w.life * 0.8);
+    }
+
+    // ground glow
+    const gg = ctx.createRadialGradient(cx, H * 0.66 + sc * 0.6, 0, cx, H * 0.66 + sc * 0.6, sc * 2.6);
+    gg.addColorStop(0, `hsla(${hueShift + 180},80%,55%,${0.22 + 0.1 * breath * sleep})`);
+    gg.addColorStop(1, 'hsla(0,0%,0%,0)');
+    ctx.fillStyle = gg; ctx.fillRect(cx - sc * 3, H * 0.66 - sc * 2, sc * 6, sc * 5);
+
+    // ---- cat geometry (unit space) ----
+    const br = sleep * 0.04 * breath;
+    const bodyY = lerp(0.15, -0.15, wake);
+    const body = blob(0, bodyY, lerp(1.05, 0.9, wake), lerp(0.5, 0.68, wake) * (1 + br), puff, t, 0.3);
+    const hx = lerp(0.95, 0.85, wake), hy = lerp(0.12, -0.85, wake) + br * 2;
+    const hr = lerp(0.42, 0.46, wake);
+    const head = blob(hx, hy, hr * 1.08, hr * 0.95, puff * 0.8, t, 1.7, 56);
+    const tilt = lerp(0.35, 0, wake) + Math.sin(t * 0.5) * 0.03 * sleep;
+    const earH = lerp(0.3, 0.5, wake), earW = 0.17;
+    const ear = side => {
+      const base = side < 0 ? -2.05 : -1.05;
+      const a1 = base + tilt - 0.22, a2 = base + tilt + 0.22, am = base + tilt + side * 0.05;
+      const twitch = side > 0 ? Math.max(0, Math.sin(t * 0.9) - 0.96) * 6 * sleep : 0;
+      return [
+        [hx + Math.cos(a1) * hr * 0.92, hy + Math.sin(a1) * hr * 0.92],
+        [hx + Math.cos(am - twitch * 0.3) * (hr + earH), hy + Math.sin(am - twitch * 0.3) * (hr + earH)],
+        [hx + Math.cos(a2) * hr * 0.92, hy + Math.sin(a2) * hr * 0.92],
+      ];
+    };
+    const tailA = [lerp(-0.95, -0.85, wake), lerp(0.25, -0.2, wake)];
+    const tailB = [lerp(-0.7, -1.7, wake), lerp(1.0, -0.4, wake)];
+    const tailC = [lerp(0.55, -1.35, wake), lerp(0.62, -1.5, wake)];
+    const tail = quad(tailA, tailB, tailC, 32, wiggle + wake * 0.3, t);
+
+    const hue0 = hueShift + 150 + flash * 120;
+    const scl = (pts) => S(pts, sc, cx, cy);
+
+    // body fill with flowing aurora ribbons inside
+    const B = scl(body), Hd = scl(head);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(B[0][0], B[0][1]); for (const p of B) ctx.lineTo(p[0], p[1]); ctx.closePath();
+    ctx.moveTo(Hd[0][0], Hd[0][1]); for (const p of Hd) ctx.lineTo(p[0], p[1]); ctx.closePath();
+    ctx.clip('nonzero');
+    const fg = ctx.createRadialGradient(cx, cy + bodyY * sc, 0, cx, cy + bodyY * sc, sc * 1.4);
+    fg.addColorStop(0, `hsla(${hue0 + 40},90%,60%,${0.32 + 0.1 * breath})`);
+    fg.addColorStop(1, `hsla(${hue0 + 120},90%,45%,0.1)`);
+    ctx.fillStyle = fg; ctx.fillRect(cx - sc * 2, cy - sc * 2, sc * 4, sc * 3.5);
+    ctx.lineWidth = sc * 0.05;
+    for (let r = 0; r < 6; r++) {
+      ctx.strokeStyle = `hsla(${hue0 + r * 30},95%,65%,0.22)`;
+      ctx.beginPath();
+      for (let x = -1.3; x <= 1.5; x += 0.05) {
+        const y = -0.6 + r * 0.22 + 0.08 * Math.sin(x * 4 + t * (0.8 + r * 0.15) + r);
+        const X = cx + x * sc, Y = cy + y * sc + bodyY * sc;
+        x === -1.3 ? ctx.moveTo(X, Y) : ctx.lineTo(X, Y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    const lw = sc * 0.025;
+    glowPoly(scl(tail), false, hue0 + 200, lw * (1.6 + puff * 1.5));
+    glowPoly(B, true, hue0, lw);
+    glowPoly(scl(ear(-1)), false, hue0 + 60, lw);
+    glowPoly(scl(ear(1)), false, hue0 + 90, lw);
+    glowPoly(Hd, true, hue0 + 40, lw);
+
+    // paws peeking out front
+    for (const px of [0.35, 0.62]) {
+      const p = blob(px, lerp(0.6, 0.52, wake), 0.13, 0.08, puff * 0.3, t, px * 9, 24);
+      glowPoly(scl(p), true, hue0 + 100, lw * 0.7);
+    }
+
+    // face
+    const ex = 0.17 * hr / 0.42;
+    for (const s of [-1, 1]) {
+      const X = cx + (hx + s * ex + 0.03) * sc, Y = cy + (hy + 0.02) * sc;
+      if (wake < 0.35) {
+        ctx.strokeStyle = `hsla(${hue0 + 180},90%,85%,0.95)`;
+        ctx.lineWidth = lw * 0.9;
+        ctx.beginPath(); ctx.arc(X, Y - sc * 0.03, sc * 0.075, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
+      } else {
+        const er = sc * 0.1 * (0.6 + wake * 0.6) * (1 + 0.15 * Math.sin(t * 30) * puff);
+        const eg = ctx.createRadialGradient(X, Y, 0, X, Y, er * 1.8);
+        eg.addColorStop(0, 'rgba(255,255,220,0.95)'); eg.addColorStop(0.5, `hsla(${hue0 + 30},100%,70%,0.6)`); eg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(X, Y, er * 1.8, 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#0a0620';
+        ctx.beginPath(); ctx.ellipse(X, Y, er * 0.14 + er * 0.2 * (1 - puff), er * 0.8, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(X - er * 0.3, Y - er * 0.35, er * 0.15, 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'lighter';
+      }
+    }
+    // nose + mouth + whiskers
+    const nX = cx + (hx + 0.03) * sc, nY = cy + (hy + 0.13) * sc;
+    ctx.strokeStyle = `hsla(${hue0 + 300},90%,80%,0.9)`; ctx.lineWidth = lw * 0.8;
+    if (wake > 0.5) { ctx.beginPath(); ctx.ellipse(nX, nY + sc * 0.08, sc * 0.04, sc * 0.06 * wake, 0, 0, TAU); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.arc(nX - sc * 0.03, nY + sc * 0.02, sc * 0.03, 0, Math.PI); ctx.arc(nX + sc * 0.03, nY + sc * 0.02, sc * 0.03, 0, Math.PI); ctx.stroke(); }
+    ctx.lineWidth = lw * 0.4;
+    ctx.strokeStyle = `hsla(${hue0 + 200},80%,85%,0.6)`;
+    for (const s of [-1, 1]) for (let k = -1; k <= 1; k++) {
+      ctx.beginPath();
+      ctx.moveTo(nX + s * sc * 0.1, nY + k * sc * 0.03);
+      ctx.lineTo(nX + s * sc * (0.38 + puff * 0.12), nY + k * sc * (0.06 + wake * 0.06) - wake * sc * 0.04 + Math.sin(t * 2 + k) * sc * 0.01);
+      ctx.stroke();
+    }
+
+    // zzz
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = zees.length - 1; i >= 0; i--) {
+      const z = zees[i];
+      z.life -= dt * 0.22 * (1 + wake * 5); z.y -= dt * 0.35; z.x += dt * 0.12;
+      if (z.life <= 0) { zees.splice(i, 1); continue; }
+      ctx.font = `italic 700 ${sc * 0.3 * z.s * (1.4 - z.life * 0.5)}px Georgia, serif`;
+      ctx.fillStyle = `hsla(${hue0 + 160 + i * 20},90%,80%,${Math.min(1, z.life * 1.5) * 0.85})`;
+      ctx.fillText('z', cx + (z.x + Math.sin(t * 1.5 + z.ph) * 0.08) * sc, cy + z.y * sc);
+    }
+
+    // sparks
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const p = sparks[i];
+      p.life -= dt * 0.7; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += dt * 1.2;
+      if (p.life <= 0) { sparks.splice(i, 1); continue; }
+      ctx.fillStyle = `hsla(${p.hue},100%,70%,${p.life})`;
+      ctx.beginPath(); ctx.arc(cx + p.x * sc, cy + p.y * sc, sc * 0.025 * (0.5 + p.life), 0, TAU); ctx.fill();
+    }
+
+    // dramatic "!?"
+    if (wake > 0.2) {
+      const X = cx + (hx + 0.55) * sc, Y = cy + (hy - 0.85) * sc;
+      ctx.save(); ctx.translate(X, Y); ctx.rotate(0.2 + Math.sin(t * 25) * 0.08 * puff); ctx.scale(0.6 + wake * 0.5 + puff * 0.3, 0.6 + wake * 0.5 + puff * 0.3);
+      ctx.font = `900 ${sc * 0.6}px system-ui, sans-serif`;
+      ctx.fillStyle = `hsla(${flashHue + 20},100%,70%,${wake})`;
+      ctx.fillText('!?', 0, 0);
+      ctx.restore();
+    }
+
+    // flash
+    if (flash > 0) {
+      ctx.fillStyle = `hsla(${flashHue},100%,70%,${flash * flash * 0.35})`;
+      ctx.fillRect(-50, -50, W + 100, H + 100);
+    }
+
+    // hud: top-left & top-centre are ours
+    ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = `600 ${Math.round(H * 0.026)}px system-ui, sans-serif`;
+    ctx.fillStyle = 'rgba(220,230,255,0.75)';
+    const mood = wake > 0.6 ? 'mood: EXTREMELY AWAKE' : wake > 0.05 ? 'mood: drifting off…' : purrBoost > 0.4 ? 'mood: purring loudly' : 'mood: fast asleep';
+    ctx.fillText(mood, H * 0.03, H * 0.03);
+    if (startled) ctx.fillText(`startled ×${startled}`, H * 0.03, H * 0.07);
+    if (banner) {
+      ctx.textAlign = 'center';
+      ctx.font = `800 ${Math.round(H * 0.045)}px system-ui, sans-serif`;
+      ctx.fillStyle = `hsla(${flashHue + 20},100%,80%,${Math.min(1, banner.life)})`;
+      ctx.fillText(banner.text, W / 2, H * 0.05 + Math.sin(t * 20) * 3 * puff);
+    }
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

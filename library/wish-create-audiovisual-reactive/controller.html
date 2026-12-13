@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Tilt Choir</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    body { display: flex; flex-direction: column; }
+    #stage { flex: 1; position: relative; touch-action: none; display: flex; align-items: center; justify-content: center; }
+    #orb { width: min(78vw, 58vh); aspect-ratio: 1; border-radius: 50%; position: relative;
+      background: radial-gradient(circle, color-mix(in srgb, var(--me) 25%, transparent), transparent 70%);
+      border: 3px solid var(--me); box-shadow: 0 0 40px color-mix(in srgb, var(--me) 50%, transparent); }
+    #dot { position: absolute; width: 22%; aspect-ratio: 1; border-radius: 50%; left: 39%; top: 39%;
+      background: var(--me); box-shadow: 0 0 30px var(--me); transition: transform 0.05s linear; }
+    #help { text-align: center; opacity: 0.8; margin: 0 1em 1.2em; font-size: 1.05em; line-height: 1.4; }
+    #go { position: absolute; inset: 0; margin: auto; width: 80%; height: 7em; border: 0; border-radius: 22px;
+      background: var(--me); color: #000; font-size: 1.4em; font-weight: 900; }
+  </style>
+</head>
+<body>
+  <div id="top"></div>
+  <div id="stage">
+    <div id="orb"><div id="dot"></div></div>
+    <button id="go">✨ Tap to start dancing</button>
+  </div>
+  <div id="help">Tilt to sing · dance to groove · shake to burst<br><small>No motion sensor? Drag in the circle, tap to burst.</small></div>
+  <script type="module">
+    import vnc from '/sdk/controller.js';
+    import { statusLine, playerColor } from '/sdk/padkit.js';
+    playerColor();
+    statusLine(document.getElementById('top'));
+
+    const clamp = v => Math.max(-1, Math.min(1, v));
+    const dot = document.getElementById('dot');
+    const orb = document.getElementById('orb');
+    const go = document.getElementById('go');
+    let tx = 0, ty = 0, energy = 0, lastShake = 0, active = false;
+    let touching = false, fx = 0, fy = 0, lastFx = 0, lastFy = 0;
+
+    function onOrient(e) {
+      if (e.beta == null) return;
+      tx = clamp((e.gamma || 0) / 35);
+      ty = clamp((50 - e.beta) / 40);
+    }
+    function onMotion(e) {
+      let mag = 0;
+      const a = e.acceleration;
+      if (a && a.x != null) mag = Math.hypot(a.x, a.y, a.z);
+      else if (e.accelerationIncludingGravity?.x != null) {
+        const g = e.accelerationIncludingGravity;
+        mag = Math.abs(Math.hypot(g.x, g.y, g.z) - 9.81);
+      }
+      const r = e.rotationRate;
+      const rmag = r ? Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0) : 0;
+      energy = Math.max(energy, Math.min(1, mag / 10 + rmag / 500));
+      const now = performance.now();
+      if (mag > 15 && now - lastShake > 260) {
+        lastShake = now;
+        vnc.send({ k: 's', p: Math.min(1, mag / 30) });
+        navigator.vibrate?.(30);
+      }
+    }
+
+    async function start() {
+      try {
+        if (typeof DeviceOrientationEvent?.requestPermission === 'function') await DeviceOrientationEvent.requestPermission();
+        if (typeof DeviceMotionEvent?.requestPermission === 'function') await DeviceMotionEvent.requestPermission();
+      } catch (e) { /* touch fallback still works */ }
+      addEventListener('deviceorientation', onOrient);
+      addEventListener('devicemotion', onMotion);
+      active = true;
+      go.remove();
+    }
+    go.addEventListener('click', start);
+
+    const pos = e => {
+      const r = orb.getBoundingClientRect();
+      fx = clamp(((e.clientX - r.left) / r.width) * 2 - 1);
+      fy = clamp(((e.clientY - r.top) / r.height) * 2 - 1);
+    };
+    const stage = document.getElementById('stage');
+    stage.addEventListener('pointerdown', e => {
+      if (!active) return;
+      stage.setPointerCapture(e.pointerId);
+      touching = true; pos(e); lastFx = fx; lastFy = fy;
+      vnc.send({ k: 's', p: 0.6 });
+      navigator.vibrate?.(20);
+    });
+    stage.addEventListener('pointermove', e => { if (touching) pos(e); });
+    const up = () => { touching = false; };
+    stage.addEventListener('pointerup', up);
+    stage.addEventListener('pointercancel', up);
+
+    setInterval(() => {
+      if (!active) return;
+      if (touching) {
+        energy = Math.max(energy, Math.min(1, Math.hypot(fx - lastFx, fy - lastFy) * 4));
+        lastFx = fx; lastFy = fy;
+      }
+      const x = touching ? fx : tx, y = touching ? fy : ty;
+      dot.style.transform = `translate(${x * 160}%, ${y * 160}%) scale(${1 + energy * 0.6})`;
+      vnc.send({ k: 'm', x: +x.toFixed(3), y: +y.toFixed(3), e: +energy.toFixed(3) });
+      energy *= 0.86;
+    }, 66);
+  </script>
+</body>
+</html>

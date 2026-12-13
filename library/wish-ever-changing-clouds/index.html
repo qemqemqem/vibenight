@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Dream Dye Clouds</title>
+  <style>html,body{margin:0;background:#0a0418;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+  import vn from '/sdk/vibenight.js';
+
+  const c = vn.canvas();
+  const ctx = c.ctx;
+
+  // ---------- value noise ----------
+  const perm = new Uint8Array(512);
+  {
+    const r = vn.rng(7), p = [...Array(256).keys()];
+    for (let i = 255; i > 0; i--) { const j = (r() * (i + 1)) | 0; [p[i], p[j]] = [p[j], p[i]]; }
+    for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+  }
+  const grad = new Float32Array(256);
+  for (let i = 0; i < 256; i++) grad[i] = perm[i] / 255;
+  function noise(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = x - xi, yf = y - yi;
+    const X = xi & 255, Y = yi & 255;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = grad[perm[X + perm[Y]]], b = grad[perm[X + 1 + perm[Y]]];
+    const cc = grad[perm[X + perm[Y + 1]]], d = grad[perm[X + 1 + perm[Y + 1]]];
+    return a + (b - a) * u + (cc - a) * v + (a - b - cc + d) * u * v;
+  }
+  function fbm(x, y, oct) {
+    let s = 0, amp = 0.5;
+    for (let i = 0; i < oct; i++) {
+      s += amp * noise(x, y);
+      // rotate + scale between octaves to avoid grid artifacts
+      const nx = 1.6 * x + 1.2 * y + 17.1, ny = -1.2 * x + 1.6 * y + 3.7;
+      x = nx; y = ny; amp *= 0.5;
+    }
+    return s / (1 - Math.pow(0.5, oct));
+  }
+
+  // ---------- low-res cloud buffer ----------
+  const buf = document.createElement('canvas');
+  const bctx = buf.getContext('2d');
+  let W = 0, H = 0, img = null, baseW = 170;
+  function sizeBuf() {
+    const aspect = c.width / Math.max(1, c.height);
+    W = baseW; H = Math.max(40, Math.round(baseW / aspect));
+    buf.width = W; buf.height = H;
+    img = bctx.createImageData(W, H);
+  }
+
+  // ---------- dyes (the colours people add) ----------
+  const dyes = [];   // { x, y (0..1), r, g, b, life, max, rad, vx, vy }
+  const rings = [];  // full-res tap ripples
+  let tapCount = 0;
+  let hueSeed = 0.13;
+  let tint = [0, 0, 0];         // palette phase shift, pulled by recent taps
+  let tintTarget = [0, 0, 0];
+  let flash = 0, beatPulse = 0;
+
+  function hsl(h, s, l) {
+    const f = n => { const k = (n + h * 12) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+    return [f(0), f(8), f(4)];
+  }
+  function nextHue() { hueSeed = (hueSeed + 0.618034) % 1; return hueSeed; }
+
+  function addDye(x, y, hue, strength = 1, rad = 0.16, label) {
+    const [r, g, b] = hsl(hue, 1, 0.58);
+    const a = Math.random() * Math.PI * 2;
+    dyes.push({ x, y, r, g, b, life: 9 * strength, max: 9 * strength, rad, vx: Math.cos(a) * 0.012, vy: Math.sin(a) * 0.008 });
+    if (dyes.length > 48) dyes.shift();
+    tintTarget = [hue * 1.3, hue * 0.7 + 0.2, hue * 0.4 + 0.5];
+    if (strength >= 1) {
+      rings.push({ x, y, r, g, b, t: 0, label });
+      flash = Math.min(1, flash + 0.25);
+    }
+  }
+
+  // ---------- sound ----------
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const master = ac.createGain(); master.gain.value = 0;
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -18; comp.ratio.value = 6;
+  master.connect(comp); comp.connect(ac.destination);
+  // dreamy echo send
+  const send = ac.createGain(); send.gain.value = 0.45;
+  const delay = ac.createDelay(2); delay.delayTime.value = 0.42;
+  const fb = ac.createGain(); fb.gain.value = 0.5;
+  const dlp = ac.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 2200;
+  send.connect(delay); delay.connect(dlp); dlp.connect(fb); fb.connect(delay); dlp.connect(master);
+  const delay2 = ac.createDelay(2); delay2.delayTime.value = 0.63;
+  const fb2 = ac.createGain(); fb2.gain.value = 0.35;
+  send.connect(delay2); delay2.connect(fb2); fb2.connect(delay2); delay2.connect(dlp);
+
+  // drone pad
+  const droneGain = ac.createGain(); droneGain.gain.value = 0;
+  const droneLP = ac.createBiquadFilter(); droneLP.type = 'lowpass'; droneLP.frequency.value = 600; droneLP.Q.value = 3;
+  droneGain.connect(droneLP); droneLP.connect(master);
+  for (const [f, det] of [[110, -6], [110, 7], [164.81, 3], [220, -4], [277.18, 5]]) {
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+    const g = ac.createGain(); g.gain.value = 0.05; o.connect(g); g.connect(droneGain); o.start();
+  }
+  const lfo = ac.createOscillator(); lfo.frequency.value = 0.07;
+  const lfoG = ac.createGain(); lfoG.gain.value = 380; lfo.connect(lfoG); lfoG.connect(droneLP.frequency); lfo.start();
+
+  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28]; // pentatonic, A
+  let started = false;
+  setInterval(() => { if (ac.state === 'suspended') ac.resume(); }, 1000);
+
+  function voice(freq, pan, kind) {
+    if (!started) return;
+    const now = ac.currentTime;
+    const out = ac.createGain();
+    const p = ac.createStereoPanner ? ac.createStereoPanner() : null;
+    if (p) { p.pan.value = pan; out.connect(p); p.connect(master); p.connect(send); }
+    else { out.connect(master); out.connect(send); }
+    const env = (g, a, d, peak) => { g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(peak, now + a); g.gain.exponentialRampToValueAtTime(0.0001, now + a + d); };
+    const osc = (type, f) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; return o; };
+    let stopAt = now + 3;
+    if (kind === 0) { // glass bell
+      for (const [m, gm] of [[1, 0.22], [2.76, 0.08], [5.4, 0.04]]) {
+        const o = osc('sine', freq * m), g = ac.createGain(); env(g, 0.005, 2.2 / m + 0.4, gm);
+        o.connect(g); g.connect(out); o.start(now); o.stop(stopAt);
+      }
+    } else if (kind === 1) { // soft pluck
+      const o = osc('triangle', freq), g = ac.createGain(), f = ac.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.setValueAtTime(freq * 8, now); f.frequency.exponentialRampToValueAtTime(freq * 1.2, now + 0.6);
+      env(g, 0.004, 0.9, 0.3); o.connect(f); f.connect(g); g.connect(out); o.start(now); o.stop(stopAt);
+    } else if (kind === 2) { // FM shimmer
+      const o = osc('sine', freq), m = osc('sine', freq * 3.01), mg = ac.createGain(), g = ac.createGain();
+      mg.gain.setValueAtTime(freq * 2.5, now); mg.gain.exponentialRampToValueAtTime(1, now + 1.5);
+      m.connect(mg); mg.connect(o.frequency); env(g, 0.02, 1.6, 0.18);
+      o.connect(g); g.connect(out); o.start(now); m.start(now); o.stop(stopAt); m.stop(stopAt);
+    } else if (kind === 3) { // wobbly woo (slide up)
+      const o = osc('sine', freq * 0.5), v = osc('sine', 6), vg = ac.createGain(), g = ac.createGain();
+      o.frequency.exponentialRampToValueAtTime(freq, now + 0.25);
+      vg.gain.value = freq * 0.02; v.connect(vg); vg.connect(o.frequency);
+      env(g, 0.06, 1.2, 0.2); o.connect(g); g.connect(out); o.start(now); v.start(now); o.stop(stopAt); v.stop(stopAt);
+    } else { // airy chord swell
+      for (const r of [1, 1.5, 2.0]) {
+        const o = osc('sawtooth', freq * r * 0.5), f = ac.createBiquadFilter(), g = ac.createGain();
+        f.type = 'lowpass'; f.frequency.setValueAtTime(300, now); f.frequency.exponentialRampToValueAtTime(2500, now + 0.4); f.frequency.exponentialRampToValueAtTime(400, now + 1.6);
+        o.detune.value = (Math.random() - 0.5) * 14;
+        env(g, 0.15, 1.4, 0.06); o.connect(f); f.connect(g); g.connect(out); o.start(now); o.stop(stopAt);
+      }
+    }
+    setTimeout(() => { try { out.disconnect(); p && p.disconnect(); } catch {} }, 3500);
+  }
+
+  function tap(x, y, name) {
+    const hue = nextHue();
+    addDye(x, y, hue, 1, 0.14 + Math.random() * 0.06, name);
+    const deg = SCALE[Math.max(0, Math.min(SCALE.length - 1, Math.round((1 - y) * (SCALE.length - 1))))];
+    voice(220 * Math.pow(2, deg / 12), (x - 0.5) * 1.4, tapCount % 5);
+    tapCount++;
+  }
+
+  // ---------- input ----------
+  const lastTrail = new Map();
+  vn.onInput((p, input) => {
+    if (input.type === 'touch') {
+      if (input.phase === 'start') tap(input.x, input.y, p.name);
+      else if (input.phase === 'move') {
+        const now = performance.now();
+        if (now - (lastTrail.get(p.id) || 0) > 140) {
+          lastTrail.set(p.id, now);
+          addDye(input.x, input.y, (hueSeed + 0.05 * Math.sin(now / 300)) % 1, 0.45, 0.08);
+        }
+      }
+    } else if (input.type === 'pad') {
+      if (input.a || input.b) tap(Math.random(), Math.random(), p.name);
+    }
+  });
+
+  const EMOJI_HUE = { '🔥': 0.04, '😂': 0.14, '🤯': 0.8, '❤️': 0.97, '👏': 0.1, '😱': 0.55, '🎉': 0.3, '💀': 0.7, '😍': 0.92, '👍': 0.38, '👎': 0.62 };
+  vn.onReact((emoji, name) => {
+    const hue = EMOJI_HUE[emoji] ?? Math.random();
+    addDye(0.15 + Math.random() * 0.7, 0.15 + Math.random() * 0.6, hue, 0.9, 0.2);
+    voice(440 * Math.pow(2, SCALE[(Math.random() * 8) | 0] / 12), (Math.random() - 0.5), 0);
+  });
+
+  vn.onBeat(() => { beatPulse = 1; });
+
+  vn.onStart(() => {
+    started = true;
+    if (ac.state === 'suspended') ac.resume();
+    const now = ac.currentTime;
+    master.gain.cancelScheduledValues(now);
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(0.8, now + 2);
+    droneGain.gain.setValueAtTime(0, now);
+    droneGain.gain.linearRampToValueAtTime(0.35, now + 5);
+  });
+  vn.onEnd(() => {
+    const now = ac.currentTime;
+    master.gain.cancelScheduledValues(now);
+    master.gain.setValueAtTime(master.gain.value, now);
+    master.gain.linearRampToValueAtTime(0, now + 1.5);
+  });
+
+  // ---------- attract mode: the sky colours itself now and then ----------
+  let autoT = 1.5;
+
+  // ---------- render ----------
+  let slowFrames = 0;
+  const TAU = Math.PI * 2;
+  vn.loop((dt, t) => {
+    if (buf.width !== baseW || W / H - c.width / c.height > 0.05 || c.width / c.height - W / H > 0.05 || !img) sizeBuf();
+    if (vn.fps && vn.fps < 22 && baseW > 110) { if (++slowFrames > 90) { baseW -= 30; sizeBuf(); slowFrames = 0; } }
+    else slowFrames = 0;
+
+    const hear = vn.hearing || {};
+    const bass = hear.on ? hear.bass || 0 : 0;
+    const level = hear.on ? hear.level || 0 : 0;
+
+    autoT -= dt;
+    const quiet = vn.players.length === 0;
+    if (autoT <= 0) {
+      autoT = quiet ? 2.2 + Math.random() * 1.5 : 6 + Math.random() * 4;
+      addDye(0.15 + Math.random() * 0.7, 0.15 + Math.random() * 0.7, nextHue(), 0.8, 0.22);
+    }
+
+    for (let i = 0; i < 3; i++) tint[i] += (tintTarget[i] - tint[i]) * Math.min(1, dt * 0.6);
+    flash *= Math.exp(-dt * 3);
+    beatPulse *= Math.exp(-dt * 5);
+
+    for (let i = dyes.length - 1; i >= 0; i--) {
+      const d = dyes[i];
+      d.life -= dt;
+      if (d.life <= 0) { dyes.splice(i, 1); continue; }
+      d.x += d.vx * dt + Math.sin(t * 0.3 + i) * 0.004 * dt;
+      d.y += d.vy * dt;
+      d.rad += dt * 0.012;
+    }
+
+    // --- pixel field ---
+    const data = img.data;
+    const aspect = W / H;
+    const tt = t * (1 + bass * 0.8);
+    const warp = 3.2 + Math.sin(t * 0.11) * 1.2 + beatPulse * 0.8;
+    const sc = 2.6;
+    const pw = 0.06 * t + tint[0], pg = 0.06 * t + 0.33 + tint[1], pb = 0.06 * t + 0.67 + tint[2];
+    // per-dye precompute
+    const nd = dyes.length;
+    const dx = new Float32Array(nd), dy = new Float32Array(nd), dr = new Float32Array(nd), dw = new Float32Array(nd);
+    for (let k = 0; k < nd; k++) {
+      const d = dyes[k], lf = d.life / d.max;
+      dx[k] = d.x * W; dy[k] = d.y * H; const rr = d.rad * H; dr[k] = 1 / (rr * rr);
+      dw[k] = Math.min(1, (d.max - d.life) * 3) * lf * (lf < 0.3 ? lf / 0.3 : 1) ** 0.5;
+    }
+    const bright = 1 + flash * 0.25 + level * 0.3 + beatPulse * 0.15;
+    let o = 0;
+    for (let j = 0; j < H; j++) {
+      const py = (j / H) * sc;
+      for (let i = 0; i < W; i++) {
+        const px = (i / W) * sc * aspect;
+        const qx = fbm(px + tt * 0.04, py - tt * 0.02, 3);
+        const qy = fbm(px + 5.2 - tt * 0.03, py + 1.3 + tt * 0.05, 3);
+        const f = fbm(px + warp * qx + tt * 0.06, py + warp * qy - tt * 0.03, 4);
+        const dens = Math.max(0, Math.min(1, (f - 0.3) * 2.4));
+        const sd = dens * dens * (3 - 2 * dens);
+        const hueT = f * 1.6 + qx * 1.1 - qy * 0.6;
+        let r = 0.5 + 0.5 * Math.cos(TAU * (hueT + pw));
+        let g = 0.5 + 0.5 * Math.cos(TAU * (hueT * 1.1 + pg));
+        let b = 0.5 + 0.5 * Math.cos(TAU * (hueT * 0.9 + pb));
+        // deep sky between clouds
+        let R = 0.06 + 0.10 * b, G = 0.02 + 0.04 * r, B = 0.14 + 0.12 * g;
+        const lum = 0.25 + sd * 0.95;
+        R += (r * lum - R) * sd; G += (g * lum - G) * sd; B += (b * lum - B) * sd;
+        // silver lining highlight on cloud edges
+        const edge = Math.max(0, 1 - Math.abs(f - 0.5) * 9) * 0.35;
+        R += edge; G += edge; B += edge;
+        // dyes
+        for (let k = 0; k < nd; k++) {
+          const ex = i - dx[k], ey = j - dy[k];
+          const d2 = (ex * ex + ey * ey) * dr[k];
+          if (d2 > 4) continue;
+          const w = dw[k] * Math.exp(-d2 * (1.2 - qx * 0.6)) * (0.45 + sd * 0.9);
+          const dd = dyes[k];
+          R += (dd.r * 1.15 - R) * Math.min(1, w); G += (dd.g * 1.15 - G) * Math.min(1, w); B += (dd.b * 1.15 - B) * Math.min(1, w);
+        }
+        data[o++] = Math.min(255, R * bright * 255);
+        data[o++] = Math.min(255, G * bright * 255);
+        data[o++] = Math.min(255, B * bright * 255);
+        data[o++] = 255;
+      }
+    }
+    bctx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(buf, 0, 0, c.width, c.height);
+
+    // vignette
+    const vg = ctx.createRadialGradient(c.width / 2, c.height / 2, c.height * 0.3, c.width / 2, c.height / 2, c.width * 0.7);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,0,25,0.55)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, c.width, c.height);
+
+    // tap ripples + names
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const rg = rings[i];
+      rg.t += dt;
+      if (rg.t > 2.2) { rings.splice(i, 1); continue; }
+      const x = rg.x * c.width, y = rg.y * c.height, k = rg.t / 2.2;
+      const col = `${(rg.r * 255) | 0},${(rg.g * 255) | 0},${(rg.b * 255) | 0}`;
+      for (let n = 0; n < 3; n++) {
+        const kk = k - n * 0.12; if (kk <= 0) continue;
+        ctx.strokeStyle = `rgba(${col},${(1 - kk) * 0.7})`;
+        ctx.lineWidth = 6 * (1 - kk) + 1;
+        ctx.beginPath(); ctx.arc(x, y, 20 + kk * c.height * 0.28, 0, TAU); ctx.stroke();
+      }
+      if (rg.label) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = `rgba(255,255,255,${Math.max(0, 1 - k * 1.2) * 0.9})`;
+        ctx.font = `600 ${Math.round(c.height * 0.028)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.shadowColor = `rgba(${col},0.9)`; ctx.shadowBlur = 12;
+        ctx.fillText(rg.label, x, y - 30 - k * 40);
+        ctx.shadowBlur = 0;
+        ctx.globalCompositeOperation = 'lighter';
+      }
+    }
+    ctx.restore();
+  });
+
+  sizeBuf();
+  // seed a few colours so it looks alive from the first frame
+  for (let i = 0; i < 4; i++) addDye(0.2 + i * 0.2, 0.3 + (i % 2) * 0.35, nextHue(), 0.9, 0.22);
+  vn.ready();
+</script>
+</body>
+</html>

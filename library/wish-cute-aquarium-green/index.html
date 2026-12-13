@@ -1,0 +1,621 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Snack Tank Symphony</title>
+<style>html,body{margin:0;height:100%;background:#0d4a44;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+import vn from '/sdk/vibenight.js';
+
+const c = vn.canvas();
+const MONO = 'ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace';
+const R = Math.random;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const pick = a => a[Math.floor(vn.random() * a.length)];
+
+// ---------- the song: it starts tiny and grows with every pellet eaten ----------
+const TYPES = {
+  mel:  { col: '#ffd76a', glyph: '♪', name: 'note',    w: 3 },
+  bass: { col: '#7dffb0', glyph: '♩', name: 'bass',    w: 2 },
+  kick: { col: '#ff8fa8', glyph: '●', name: 'drum',    w: 1.5 },
+  hat:  { col: '#e8fbff', glyph: '✦', name: 'shaker',  w: 1.5 },
+  bub:  { col: '#f2a8ff', glyph: '✧', name: 'sparkle', w: 1.5 },
+  pad:  { col: '#8fc8ff', glyph: '♫', name: 'chord',   w: 1 },
+};
+const ORDER = ['kick', 'hat', 'bass', 'mel', 'pad', 'bub'];
+const KICKS = ['', 'c2 ~ ~ ~', 'c2 ~ c2 ~', 'c2(3,8)', 'c2 [~ c2] ~ c2', 'c2*2 [~ c2]', 'c2*4'];
+const HATS = ['', '~ white ~ white', '[~ white]*4', 'white(5,8)', 'white*8?', 'white(7,16)'];
+const PADS = ['', '<[0,2,4] [3,5,7]>', '<[0,2,4] [3,5,7] [4,6,8] [2,4,6]>', '<[0,2,4,6] [3,5,7] [1,4,6] [2,4,6]>'];
+const BUBS = ['', '~ 7 ~ 4', '~ 7 [~ 9] 4', '0 4 7 [9 11]', '[0 4] 7 [9 11] <12 14>'];
+const S = { cps: 0.42, kick: 0, hat: 0, bass: [], mel: ['0', '~', '4', '~'], pad: 1, bub: 0, eaten: 0 };
+
+function grow(type) {
+  const deg = () => String(pick([0, 1, 2, 3, 4, 5, 6, 7, 9]));
+  if (type === 'kick') S.kick = S.kick < KICKS.length - 1 ? S.kick + 1 : 2 + Math.floor(vn.random() * (KICKS.length - 2));
+  else if (type === 'hat') S.hat = S.hat < HATS.length - 1 ? S.hat + 1 : 2 + Math.floor(vn.random() * (HATS.length - 2));
+  else if (type === 'pad') S.pad = S.pad < PADS.length - 1 ? S.pad + 1 : 1 + Math.floor(vn.random() * (PADS.length - 1));
+  else if (type === 'bub') S.bub = S.bub < BUBS.length - 1 ? S.bub + 1 : 2 + Math.floor(vn.random() * (BUBS.length - 2));
+  else if (type === 'bass') {
+    const step = () => String(pick([0, 0, 3, 4, 5, 6, 2]));
+    if (!S.bass.length) S.bass.push('0');
+    else if (S.bass.length < 8) S.bass.push(vn.random() < 0.2 ? '~' : step());
+    else S.bass[1 + Math.floor(vn.random() * 7)] = vn.random() < 0.3 ? `[${step()} ${step()}]` : step();
+  } else if (type === 'mel') {
+    const rests = S.mel.map((v, i) => (v === '~' ? i : -1)).filter(i => i >= 0);
+    if (rests.length) S.mel[pick(rests)] = deg();
+    else if (S.mel.length < 8) S.mel.push(deg());
+    else {
+      const i = Math.floor(vn.random() * 8);
+      S.mel[i] = S.mel[i].startsWith('[') ? deg() : `[${S.mel[i]} ${deg()}]`;
+    }
+  }
+  S.eaten++;
+  S.cps = 0.42 + Math.min(0.14, S.eaten * 0.004);
+}
+
+const num = v => String(+v.toFixed(2)).replace(/^0\./, '.');
+function layerCode(key) {
+  switch (key) {
+    case 'kick': return S.kick && `note("${KICKS[S.kick]}").s("sine").decay(.2).gain(.6)`;
+    case 'hat': return S.hat && `s("${HATS[S.hat]}").decay(.04).gain(.07)`;
+    case 'bass': return S.bass.length && `n("${S.bass.join(' ')}").scale("C2:major").s("triangle").lpf(${500 + S.bass.length * 150})`;
+    case 'mel': return `n("${S.mel.join(' ')}").scale("C5:major").s("triangle").room(.6).delay(.3)`;
+    case 'pad': return S.pad && `n("${PADS[S.pad]}").scale("C3:major").s("sawtooth").attack(.6).release(1.4).lpf(900).gain(.16)`;
+    case 'bub': return S.bub && `n("${BUBS[S.bub]}").scale("C6:major").s("sine").decay(.12).gain(.16).delay(.5)`;
+  }
+}
+const activeLayers = () => ORDER.map(key => ({ key, code: layerCode(key) })).filter(l => l.code);
+function displayLines() {
+  const out = [{ key: null, text: `setcps(${num(S.cps)})  // ${S.eaten} snacks so far` }, { key: null, text: 'stack(' }];
+  for (const key of ORDER) {
+    const code = layerCode(key);
+    out.push(code ? { key, text: '  ' + code + ',' } : { key, text: `  // ${TYPES[key].glyph} ${TYPES[key].name}: eat a pellet this colour`, dim: true });
+  }
+  out.push({ key: null, text: ')' });
+  return out;
+}
+
+// ---------- Strudel ----------
+for (const AC of [globalThis.AudioContext, globalThis.webkitAudioContext]) {
+  const proto = AC?.prototype, orig = proto?.resume;
+  if (!orig || orig.__vnSafe) continue;
+  proto.resume = function () {
+    if (this.state === 'closed') return Promise.resolve();
+    return orig.call(this).catch(e => { if (this.state !== 'closed') throw e; });
+  };
+  proto.resume.__vnSafe = true;
+}
+let strudel = null, playing = false, evalTimer = null, lastReal = -1e9, now = 0;
+window.__vnNote = key => (...args) => {
+  const hapI = args.findIndex(a => a && typeof a === 'object' && 'value' in a);
+  const nums = args.filter(a => typeof a === 'number');
+  let delay = hapI === 0 ? (nums[2] ?? 0) - (nums[0] ?? 0) : (nums[0] ?? 0) - (nums[1] ?? 0);
+  if (!(delay >= 0 && delay < 1)) delay = 0;
+  lastReal = now;
+  setTimeout(() => note(key), delay * 1000);
+};
+function execCode() {
+  const body = `stack(${activeLayers().map(l => `(${l.code}).onTrigger(__vnNote('${l.key}'), false)`).join(',\n')})`;
+  return (typeof globalThis.setcps === 'function' ? `setcps(${S.cps});\n` : '') + body;
+}
+function queueEval() { clearTimeout(evalTimer); evalTimer = setTimeout(run, 120); }
+async function run() {
+  if (!strudel || !playing) return;
+  try {
+    if (typeof globalThis.setcps !== 'function') strudel.repl?.setCps?.(S.cps);
+    await strudel.evaluate(execCode());
+  } catch (e) { console.warn('strudel eval', e); }
+}
+async function loadStrudel() {
+  try {
+    const m = await import('https://esm.sh/@strudel/web');
+    const repl = await m.initStrudel({ audioContext: new AudioContext() });
+    strudel = { evaluate: m.evaluate, hush: m.hush, repl, ctx: m.getAudioContext };
+  } catch (e) { console.warn('strudel unavailable', e); }
+}
+await Promise.race([loadStrudel(), new Promise(r => setTimeout(r, 9000))]);
+
+vn.onStart(() => {
+  playing = true;
+  try { const ac = strudel?.ctx?.(); if (ac && ac.state !== 'closed') ac.resume?.()?.catch?.(() => {}); } catch {}
+  run();
+});
+setInterval(() => {
+  try { const ac = strudel?.ctx?.(); if (playing && ac?.state === 'suspended') ac.resume().catch(() => {}); } catch {}
+}, 1000);
+vn.onEnd(() => { playing = false; try { strudel?.hush?.(); } catch {} });
+
+// ---------- glow helper ----------
+const glowCache = new Map();
+function glowImg(col) {
+  let g = glowCache.get(col);
+  if (g) return g;
+  g = document.createElement('canvas'); g.width = g.height = 64;
+  const x = g.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.2, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  glowCache.set(col, g);
+  return g;
+}
+function dot(ctx, col, x, y, r, a) {
+  if (a <= 0.01) return;
+  ctx.globalAlpha = Math.min(1, a);
+  ctx.drawImage(glowImg(col), x - r, y - r, r * 2, r * 2);
+}
+
+// ---------- the tank ----------
+const SAND = 0.88;
+const kelp = Array.from({ length: 14 }, (_, i) => ({ x: 0.02 + (i / 13) * 0.96 + (R() - 0.5) * 0.04, h: 0.3 + R() * 0.32, ph: R() * 7, hue: 110 + R() * 40, back: i % 2 === 0 }));
+const parts = [];
+let kickGlow = 0, bassSway = 0, padGlow = 0, beatGlow = 0;
+const lineGlow = {}, lineFlash = {};
+
+let bg = null, fg = null, bgKey = '';
+function blob(ctx, x, y, w, h, seed) {
+  const rnd = vn.rng(seed);
+  ctx.beginPath();
+  const N = 16;
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2, k = 1 + (rnd() - 0.5) * 0.18;
+    const px = x + Math.cos(a) * w * k, py = y + Math.sin(a) * h * k;
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.closePath();
+}
+function rock(ctx, x, y, w, h, seed, shade) {
+  blob(ctx, x, y, w, h, seed);
+  const g = ctx.createLinearGradient(0, y - h, 0, y + h);
+  g.addColorStop(0, `hsl(170,12%,${42 * shade}%)`); g.addColorStop(1, `hsl(180,18%,${18 * shade}%)`);
+  ctx.fillStyle = g; ctx.fill();
+  ctx.save(); ctx.clip();
+  const rnd = vn.rng(seed + 9);
+  for (let i = 0; i < 9; i++) {   // moss on top
+    const a = Math.PI + (i / 8) * Math.PI;
+    ctx.fillStyle = `hsl(${105 + rnd() * 30},${55 + rnd() * 20}%,${(32 + rnd() * 12) * shade}%)`;
+    ctx.beginPath(); ctx.arc(x + Math.cos(a) * w * 0.9, y + Math.sin(a) * h * 0.95, w * (0.18 + rnd() * 0.12), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.beginPath(); ctx.ellipse(x - w * 0.3, y - h * 0.45, w * 0.25, h * 0.12, -0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function buildLayers(W, H) {
+  bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+  let x = bg.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#5fd6b8'); g.addColorStop(0.35, '#23a08a'); g.addColorStop(0.8, '#0f6b5e'); g.addColorStop(1, '#0b4f47');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  // far rocky ridge, hazy
+  x.globalAlpha = 0.55;
+  for (let i = 0; i < 9; i++) rock(x, W * (i / 8), H * (0.8 + (i % 3) * 0.02), W * (0.09 + (i % 4) * 0.02), H * (0.14 + (i % 3) * 0.05), 100 + i, 0.75);
+  x.globalAlpha = 1;
+  // sand
+  const sg = x.createLinearGradient(0, H * SAND, 0, H);
+  sg.addColorStop(0, '#cdbf86'); sg.addColorStop(1, '#8f9a62');
+  x.fillStyle = sg; x.beginPath(); x.moveTo(0, H);
+  for (let px = 0; px <= W + 20; px += 20) x.lineTo(px, H * SAND + Math.sin(px * 0.01) * H * 0.008 + Math.sin(px * 0.033) * H * 0.004);
+  x.lineTo(W, H); x.closePath(); x.fill();
+  const rnd = vn.rng(7);
+  for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(255,255,230,${0.1 + rnd() * 0.2})`; x.fillRect(rnd() * W, H * (SAND + 0.01 + rnd() * 0.11), 2, 2); }
+  // little grass tufts
+  x.lineCap = 'round';
+  for (let i = 0; i < 70; i++) {
+    const bx = rnd() * W, by = H * (SAND + 0.01 + rnd() * 0.08);
+    x.strokeStyle = `hsl(${100 + rnd() * 40},60%,${30 + rnd() * 15}%)`; x.lineWidth = Math.max(2, H * 0.004);
+    for (let k = -1; k <= 1; k++) { x.beginPath(); x.moveTo(bx, by); x.quadraticCurveTo(bx + k * H * 0.01, by - H * 0.02, bx + k * H * 0.018, by - H * 0.035); x.stroke(); }
+  }
+  // front rocks, a separate transparent layer drawn over the kelp
+  fg = document.createElement('canvas'); fg.width = W; fg.height = H;
+  x = fg.getContext('2d');
+  rock(x, W * 0.06, H * 0.98, W * 0.1, H * 0.13, 3, 1);
+  rock(x, W * 0.16, H * 1.0, W * 0.06, H * 0.07, 4, 0.95);
+  rock(x, W * 0.88, H * 0.97, W * 0.12, H * 0.16, 5, 1);
+  rock(x, W * 0.76, H * 1.0, W * 0.05, H * 0.06, 6, 0.9);
+  rock(x, W * 0.5, H * 1.02, W * 0.07, H * 0.06, 8, 0.95);
+  // a little castle-ish stone arch for cuteness
+  x.fillStyle = '#7e8f86';
+  x.beginPath(); x.roundRect(W * 0.62, H * 0.8, W * 0.06, H * 0.12, H * 0.01); x.fill();
+  x.fillStyle = '#0c4a43'; x.beginPath(); x.arc(W * 0.65, H * 0.92, W * 0.016, Math.PI, 0); x.fill(); x.fillRect(W * 0.634, H * 0.92, W * 0.032, H * 0.01);
+  x.fillStyle = '#5bb36a';
+  for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(W * (0.625 + i * 0.017), H * 0.8, W * 0.011, 0, Math.PI * 2); x.fill(); }
+}
+
+// ---------- creatures ----------
+const KINDS = ['fish', 'jelly', 'puffer', 'octo'];
+const swimmers = new Map();
+function addSwimmer(id, color, name, kind, npc) {
+  const s = { id, color, name, kind, npc, x: 0.2 + R() * 0.6, y: 0.4 + R() * 0.3, vx: 0, vy: 0, dir: 1, ph: R() * 7, eat: 0, score: 0, tx: 0.5, ty: 0.5, tt: 0, dashCd: 0 };
+  swimmers.set(id, s);
+  return s;
+}
+addSwimmer('npc0', '#ffb36b', null, 'fish', true);
+addSwimmer('npc1', '#c9a6ff', null, 'jelly', true);
+vn.onJoin(p => { if (!swimmers.has(p.id)) addSwimmer(p.id, p.color || '#ffd1f0', p.name, KINDS[(p.index ?? swimmers.size) % 4], false); });
+vn.onLeave(p => swimmers.delete(p.id));
+
+function eyes(ctx, s, pts) {
+  for (const [ex, ey] of pts) {
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey, s * 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1b2430'; ctx.beginPath(); ctx.arc(ex + s * 0.04, ey + s * 0.02, s * 0.12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + s * 0.07, ey - s * 0.04, s * 0.045, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function blush(ctx, s, x, y) { ctx.fillStyle = 'rgba(255,120,160,0.5)'; ctx.beginPath(); ctx.ellipse(x, y, s * 0.13, s * 0.07, 0, 0, Math.PI * 2); ctx.fill(); }
+function mouth(ctx, s, x, y, eat) {
+  ctx.strokeStyle = '#1b2430'; ctx.lineWidth = Math.max(1.5, s * 0.06); ctx.lineCap = 'round';
+  if (eat > 0.3) { ctx.fillStyle = '#5a1f33'; ctx.beginPath(); ctx.arc(x, y, s * 0.09 * eat + s * 0.03, 0, Math.PI * 2); ctx.fill(); }
+  else { ctx.beginPath(); ctx.arc(x, y - s * 0.04, s * 0.08, 0.2, Math.PI - 0.2); ctx.stroke(); }
+}
+function drawSwimmer(ctx, w, t, H) {
+  const x = w.x * c.width, y = w.y * H + Math.sin(t * 2 + w.ph) * H * 0.006;
+  const s = H * (w.npc ? 0.034 : 0.046) * (1 + w.eat * 0.25);
+  ctx.globalCompositeOperation = 'lighter';
+  dot(ctx, w.color, x, y, s * 2.6, 0.25 + w.eat * 0.5);
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.save(); ctx.translate(x, y);
+  if (w.kind === 'fish') {
+    ctx.scale(w.dir, 1); ctx.rotate(clamp(w.vy / (H * 1.5), -0.4, 0.4));
+    const wag = Math.sin(t * 9 + w.ph) * 0.3;
+    ctx.fillStyle = w.color;
+    ctx.beginPath(); ctx.moveTo(-s * 0.75, 0); ctx.lineTo(-s * 1.5, -s * 0.6 + wag * s); ctx.lineTo(-s * 1.35, wag * s * 0.5); ctx.lineTo(-s * 1.5, s * 0.6 + wag * s); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-s * 0.3, -s * 0.6); ctx.quadraticCurveTo(0, -s * 1.15, s * 0.3, -s * 0.6); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.72, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(s * 0.1, s * 0.3, s * 0.6, s * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = s * 0.08;
+    ctx.beginPath(); ctx.arc(-s * 0.2, 0, s * 0.5, -1, 1); ctx.stroke();
+    eyes(ctx, s, [[s * 0.45, -s * 0.15]]); blush(ctx, s, s * 0.4, s * 0.22); mouth(ctx, s, s * 0.85, s * 0.1, w.eat);
+  } else if (w.kind === 'jelly') {
+    const pulse = 1 + Math.sin(t * 4 + w.ph) * 0.08;
+    ctx.strokeStyle = w.color; ctx.lineWidth = Math.max(2, s * 0.12); ctx.lineCap = 'round'; ctx.globalAlpha = 0.8;
+    for (let i = 0; i < 5; i++) {
+      const bx = (i - 2) * s * 0.32;
+      ctx.beginPath(); ctx.moveTo(bx, s * 0.1);
+      for (let k = 1; k <= 6; k++) ctx.lineTo(bx + Math.sin(t * 5 + i + k * 0.9) * s * 0.12, s * 0.1 + k * s * 0.26);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.92; ctx.fillStyle = w.color;
+    ctx.beginPath(); ctx.ellipse(0, s * 0.1, s * 1.0 / pulse, s * 0.95 * pulse, 0, Math.PI, 0);
+    for (let i = 0; i <= 6; i++) ctx.lineTo(s / pulse - (i / 6) * 2 * s / pulse, s * 0.1 + (i % 2) * s * 0.12);
+    ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(-s * 0.35, -s * 0.45, s * 0.25, s * 0.15, -0.5, 0, Math.PI * 2); ctx.fill();
+    eyes(ctx, s * 0.85, [[-s * 0.3, -s * 0.2], [s * 0.3, -s * 0.2]]); blush(ctx, s, -s * 0.55, s * 0.0); blush(ctx, s, s * 0.55, s * 0.0); mouth(ctx, s, 0, s * 0.02, w.eat);
+  } else if (w.kind === 'puffer') {
+    ctx.scale(w.dir, 1);
+    const r = s * (0.85 + w.eat * 0.2);
+    ctx.fillStyle = w.color;
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(Math.cos(a - 0.12) * r, Math.sin(a - 0.12) * r); ctx.lineTo(Math.cos(a) * r * 1.25, Math.sin(a) * r * 1.25); ctx.lineTo(Math.cos(a + 0.12) * r, Math.sin(a + 0.12) * r); ctx.fill(); }
+    const wag = Math.sin(t * 10 + w.ph) * 0.25;
+    ctx.beginPath(); ctx.moveTo(-r * 0.9, 0); ctx.lineTo(-r * 1.45, -r * 0.4 + wag * r); ctx.lineTo(-r * 1.45, r * 0.4 + wag * r); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,240,0.45)'; ctx.beginPath(); ctx.ellipse(0, r * 0.4, r * 0.75, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+    eyes(ctx, s, [[r * 0.15, -r * 0.25], [r * 0.6, -r * 0.25]]); blush(ctx, s, r * 0.7, r * 0.15); mouth(ctx, s, r * 0.85, r * 0.2, w.eat);
+  } else {
+    ctx.strokeStyle = w.color; ctx.lineWidth = s * 0.26; ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const bx = (i - 2) * s * 0.3;
+      ctx.beginPath(); ctx.moveTo(bx, s * 0.2);
+      ctx.bezierCurveTo(bx + Math.sin(t * 4 + i) * s * 0.4, s * 0.7, bx + (i - 2) * s * 0.3, s * 0.9, bx + (i - 2) * s * 0.35 + Math.sin(t * 5 + i * 2) * s * 0.25, s * 1.15);
+      ctx.stroke();
+    }
+    ctx.fillStyle = w.color;
+    ctx.beginPath(); ctx.ellipse(0, -s * 0.15, s * 0.85, s * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    for (const [dx, dy, r] of [[-0.4, -0.5, 0.12], [0.3, -0.6, 0.09], [0.45, -0.25, 0.07]]) { ctx.beginPath(); ctx.arc(dx * s, dy * s, r * s, 0, Math.PI * 2); ctx.fill(); }
+    eyes(ctx, s, [[-s * 0.3, -s * 0.1], [s * 0.3, -s * 0.1]]); blush(ctx, s, -s * 0.55, s * 0.15); blush(ctx, s, s * 0.55, s * 0.15); mouth(ctx, s, 0, s * 0.18, w.eat);
+  }
+  ctx.restore();
+  if (w.name) {
+    ctx.font = `700 ${H * 0.024}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    const label = `${w.name} · ${w.score}`;
+    ctx.lineWidth = H * 0.006; ctx.strokeStyle = 'rgba(5,40,36,0.75)'; ctx.lineJoin = 'round';
+    ctx.strokeText(label, x, y - s * 1.35); ctx.fillStyle = '#fff'; ctx.fillText(label, x, y - s * 1.35);
+    ctx.textAlign = 'left';
+  }
+}
+
+// ---------- sound-food ----------
+const food = [];
+const TYPE_KEYS = Object.keys(TYPES), TYPE_W = TYPE_KEYS.reduce((a, k) => a + TYPES[k].w, 0);
+function randomType() {
+  let r = vn.random() * TYPE_W;
+  for (const k of TYPE_KEYS) { r -= TYPES[k].w; if (r <= 0) return k; }
+  return 'mel';
+}
+function dropFood(type = randomType(), x = 0.05 + vn.random() * 0.9, emoji = null) {
+  if (food.length > 36) food.shift();
+  food.push({ type, x, y: -0.03, ph: R() * 7, vy: 0.05 + R() * 0.03, rest: 0, emoji, life: 1 });
+}
+for (let i = 0; i < 7; i++) { dropFood(); food.at(-1).y = 0.1 + R() * 0.6; }
+let dropT = 0;
+
+function eatFood(w, f) {
+  const T = TYPES[f.type];
+  grow(f.type);
+  w.eat = 1; w.score++;
+  for (let i = 0; i < 16; i++) {
+    const a = R() * Math.PI * 2, v = 60 + R() * 160;
+    parts.push({ type: 'spark', x: f.x * c.width, y: f.y * c.height, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col: T.col, r: 6 + R() * 8 });
+  }
+  parts.push({ type: 'glyph', x: f.x * c.width, y: f.y * c.height, ch: T.glyph, col: T.col, life: 1 });
+  lineFlash[f.type] = { t: 1, tag: `${w.name || (w.kind === 'fish' ? 'a little fish' : 'a jelly')} +${T.name}` };
+  if (!w.npc) { vn.toPhone(w.id, { text: `${T.glyph} You added a ${T.name}! (${w.score} snacks)` }); vn.vibrate(w.id, 30); }
+  if (!strudel || !playing) vn.tone(440 * Math.pow(2, ORDER.indexOf(f.type) / 6), 0.08, { type: 'sine', gain: 0.06 });
+  queueEval();
+}
+
+const EMOJI_TYPE = { '🔥': 'kick', '😂': 'mel', '🤯': 'bub', '❤️': 'pad', '👏': 'hat', '😱': 'bub', '🎉': 'kick', '💀': 'bass', '😍': 'pad', '👍': 'mel', '👎': 'bass' };
+vn.onReact((emoji, name, player) => {
+  const type = EMOJI_TYPE[emoji] || randomType();
+  const sw = player && swimmers.get(player.id);
+  dropFood(type, sw ? clamp(sw.x + (R() - 0.5) * 0.1, 0.05, 0.95) : 0.1 + R() * 0.8, emoji);
+  for (let i = 0; i < 6; i++) bubble(R() * c.width, c.height * SAND);
+});
+vn.onBeat(() => { beatGlow = 1; for (let i = 0; i < 3; i++) bubble(c.width * kelp[Math.floor(R() * kelp.length)].x, c.height * SAND); });
+
+function bubble(x, y, r) { parts.push({ type: 'bubble', x, y, r: r ?? 3 + R() * 7, ph: R() * 7, life: 1 }); }
+
+function note(key) {
+  lineGlow[key] = 1;
+  const W = c.width, H = c.height;
+  if (key === 'kick') kickGlow = 1;
+  else if (key === 'hat') { if (R() < 0.6) bubble(W * kelp[Math.floor(R() * kelp.length)].x, H * SAND, 2 + R() * 3); }
+  else if (key === 'bass') bassSway = 1;
+  else if (key === 'pad') padGlow = 1;
+  else if (key === 'mel') parts.push({ type: 'glyph', x: W * (0.1 + R() * 0.8), y: H * SAND, ch: R() < 0.5 ? '♪' : '♫', col: '#ffe9a6', life: 1, slow: true });
+  else if (key === 'bub') { const x = W * (0.1 + R() * 0.8); for (let i = 0; i < 3; i++) bubble(x + (R() - 0.5) * 20, H * (0.6 + R() * 0.2), 4 + R() * 4); }
+}
+
+// fallback sequencer so the tank still dances before (or without) sound
+let simPos = 0, simStep = -1;
+function simulate(dt) {
+  simPos += dt * S.cps * 16;
+  const step = Math.floor(simPos);
+  if (step === simStep) return;
+  simStep = step;
+  const s = step % 16;
+  if (S.kick && s % 4 === 0) note('kick');
+  if (S.hat && s % 2 === 1) note('hat');
+  if (S.bass.length && s % 4 === 2) note('bass');
+  if (s % 4 === 0 && S.mel[(step >> 2) % S.mel.length] !== '~') note('mel');
+  if (S.pad && s === 0) note('pad');
+  if (S.bub && s % 8 === 6) note('bub');
+}
+
+// ---------- code panel helpers ----------
+function tokens(text) {
+  const out = [], re = /("[^"]*")|(\d*\.?\d+)|([A-Za-z_]+)|(\s+)|(.)/g;
+  let m;
+  while ((m = re.exec(text))) out.push({ t: m[0], kind: m[1] ? 'str' : m[2] ? 'num' : m[3] ? 'fn' : 'p' });
+  return out;
+}
+function wrapTokens(text, maxCols, indent = 4) {
+  const rows = [[]];
+  let col = 0;
+  for (let tk of tokens(text)) {
+    while (col + tk.t.length > maxCols && col > indent) {
+      if (tk.kind === 'p' && /^\s+$/.test(tk.t)) { tk = null; break; }
+      if (tk.t.length <= maxCols - indent) { rows.push(Object.assign([], { wrapped: indent })); col = indent; break; }
+      const room = maxCols - col;
+      rows.at(-1).push({ t: tk.t.slice(0, room), kind: tk.kind });
+      tk = { t: tk.t.slice(room), kind: tk.kind };
+      rows.push(Object.assign([], { wrapped: indent })); col = indent;
+    }
+    if (!tk) continue;
+    rows.at(-1).push(tk); col += tk.t.length;
+  }
+  return rows;
+}
+function drawTokens(ctx, row, x, y, cw, strCol, dim) {
+  if (row.wrapped) x += row.wrapped * cw;
+  for (const tk of row) {
+    ctx.fillStyle = dim ? 'rgba(200,240,230,0.45)' : tk.kind === 'str' ? strCol : tk.kind === 'num' ? '#fff2a8' : tk.kind === 'fn' ? '#dffaf2' : '#8fc9bb';
+    ctx.fillText(tk.t, x, y);
+    x += tk.t.length * cw;
+  }
+}
+function mix(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = s => Math.round(((n >> s) & 255) + (255 - ((n >> s) & 255)) * k * 0.7);
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+}
+
+// ---------- main loop ----------
+vn.loop((dt, t) => {
+  now = t;
+  const { ctx } = c, W = c.width, H = c.height;
+  if (!playing || now - lastReal > 2.5) simulate(dt);
+  if (`${W}x${H}` !== bgKey) { bgKey = `${W}x${H}`; buildLayers(W, H); }
+  const hb = vn.hearing.on ? vn.hearing.bass : 0;
+
+  kickGlow *= Math.pow(0.03, dt); bassSway *= Math.pow(0.15, dt); padGlow *= Math.pow(0.3, dt); beatGlow *= Math.pow(0.05, dt);
+  for (const k in lineGlow) lineGlow[k] *= Math.pow(0.01, dt);
+  for (const k in lineFlash) { lineFlash[k].t -= dt / 4; if (lineFlash[k].t <= 0) delete lineFlash[k]; }
+
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.drawImage(bg, 0, 0, W, H);
+
+  // sun rays from the surface
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 6; i++) {
+    const x0 = W * (0.08 + i * 0.17) + Math.sin(t * 0.2 + i) * W * 0.03, sp = W * 0.05;
+    ctx.globalAlpha = 0.05 + 0.03 * Math.sin(t * 0.7 + i * 2) + padGlow * 0.05 + kickGlow * 0.03 + hb * 0.05;
+    ctx.fillStyle = '#eafff2';
+    ctx.beginPath(); ctx.moveTo(x0 - sp * 0.4, 0); ctx.lineTo(x0 + sp * 0.4, 0); ctx.lineTo(x0 + sp * 2 + W * 0.08, H * SAND); ctx.lineTo(x0 + W * 0.04, H * SAND); ctx.closePath(); ctx.fill();
+  }
+  // surface shimmer
+  ctx.globalAlpha = 0.25; ctx.strokeStyle = '#eafff8'; ctx.lineWidth = Math.max(2, H * 0.004);
+  ctx.beginPath();
+  for (let x = 0; x <= W + 20; x += 20) ctx.lineTo(x, H * 0.012 + Math.sin(x * 0.015 + t * 2) * H * 0.006);
+  ctx.stroke();
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+
+  // kelp
+  const sway = 1 + bassSway * 1.5 + beatGlow;
+  ctx.lineCap = 'round';
+  for (const k of kelp) {
+    const bx = k.x * W, by = H * (SAND + 0.02), segs = 10, len = k.h * H;
+    let px = bx, py = by;
+    ctx.strokeStyle = `hsl(${k.hue},55%,${k.back ? 26 : 34}%)`; ctx.lineWidth = H * (k.back ? 0.01 : 0.014);
+    ctx.beginPath(); ctx.moveTo(px, py);
+    const pts = [];
+    for (let i = 1; i <= segs; i++) {
+      const f = i / segs;
+      px = bx + Math.sin(t * 0.9 + k.ph + f * 2.5) * H * 0.03 * f * sway;
+      py = by - len * f;
+      ctx.lineTo(px, py); pts.push([px, py, f]);
+    }
+    ctx.stroke();
+    ctx.fillStyle = `hsl(${k.hue + 10},60%,${k.back ? 30 : 40}%)`;
+    pts.forEach(([lx, ly, f], i) => {
+      const d = i % 2 ? 1 : -1, a = d * (0.6 + Math.sin(t * 1.3 + k.ph + i) * 0.2);
+      ctx.beginPath(); ctx.ellipse(lx + d * H * 0.018, ly, H * 0.022 * (1.1 - f * 0.5), H * 0.008, a, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+
+  // food: spawns faster with more players
+  const nPlayers = vn.players.length;
+  dropT -= dt;
+  if (dropT <= 0) { dropFood(); dropT = Math.max(0.45, 1.5 - nPlayers * 0.12); }
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = food.length - 1; i >= 0; i--) {
+    const f = food[i];
+    if (f.y < SAND - 0.03) { f.y += f.vy * dt; f.x += Math.sin(t * 1.5 + f.ph) * 0.006 * dt; }
+    else { f.rest += dt; if (f.rest > 8) f.life -= dt; }
+    if (f.life <= 0) { food.splice(i, 1); continue; }
+    const T = TYPES[f.type], r = H * 0.02 * (1 + Math.sin(t * 5 + f.ph) * 0.08);
+    dot(ctx, T.col, f.x * W, f.y * H, r * 3 * (1 + kickGlow * 0.2), 0.6 * f.life);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const f of food) {
+    const T = TYPES[f.type], r = H * 0.02;
+    ctx.globalAlpha = f.life;
+    ctx.fillStyle = T.col; ctx.beginPath(); ctx.arc(f.x * W, f.y * H, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = Math.max(1.5, H * 0.003); ctx.stroke();
+    if (f.emoji) { ctx.font = `${r * 1.5}px system-ui, sans-serif`; ctx.fillText(f.emoji, f.x * W, f.y * H + r * 0.05); }
+    else { ctx.fillStyle = '#17423b'; ctx.font = `700 ${r * 1.3}px system-ui, sans-serif`; ctx.fillText(T.glyph, f.x * W, f.y * H + r * 0.05); }
+  }
+  ctx.globalAlpha = 1;
+
+  // swimmers
+  for (const w of swimmers.values()) {
+    w.eat = Math.max(0, w.eat - dt * 2.5);
+    w.dashCd = Math.max(0, w.dashCd - dt);
+    let ax = 0, ay = 0, top = H * 0.55;
+    if (w.npc) {
+      // wander, nibbling the odd pellet so the song grows even in an empty room
+      let best = null, bd = 1e9;
+      for (const f of food) { const d = Math.hypot((f.x - w.x) * W, (f.y - w.y) * H); if (f.y > 0.12 && d < bd) { bd = d; best = f; } }
+      w.tt -= dt;
+      if (w.tt <= 0) { w.tx = 0.1 + R() * 0.8; w.ty = 0.25 + R() * 0.55; w.tt = 2 + R() * 3; }
+      const tx = best && bd < H * 0.5 ? best.x : w.tx, ty = best && bd < H * 0.5 ? best.y : w.ty;
+      const dx = (tx - w.x) * W, dy = (ty - w.y) * H, d = Math.hypot(dx, dy) || 1;
+      ax = dx / d; ay = dy / d;
+      top = H * (nPlayers ? 0.14 : 0.25);
+    } else {
+      const p = vn.pad(w.id) || {};
+      ax = clamp(+p.x || 0, -1, 1); ay = clamp(+p.y || 0, -1, 1);
+      if (p.a && w.dashCd <= 0 && (ax || ay)) { w.vx += ax * H * 0.9; w.vy += ay * H * 0.9; w.dashCd = 0.8; for (let i = 0; i < 5; i++) bubble(w.x * W, w.y * H, 3 + R() * 4); }
+    }
+    w.vx += (ax * top - w.vx) * Math.min(1, dt * 3);
+    w.vy += (ay * top - w.vy) * Math.min(1, dt * 3);
+    w.x = clamp(w.x + w.vx * dt / W, 0.03, 0.97);
+    w.y = clamp(w.y + w.vy * dt / H, 0.08, 0.86);
+    if (Math.abs(w.vx) > H * 0.03) w.dir = Math.sign(w.vx);
+    if (R() < dt * 0.6) bubble(w.x * W + w.dir * H * 0.03, w.y * H - H * 0.02, 2 + R() * 3);
+    const reach = H * (w.npc ? 0.045 : 0.065);
+    for (let i = food.length - 1; i >= 0; i--) {
+      const f = food[i];
+      if (Math.hypot((f.x - w.x) * W, (f.y - w.y) * H) < reach) { eatFood(w, f); food.splice(i, 1); }
+    }
+    drawSwimmer(ctx, w, t, H);
+  }
+
+  // front rocks
+  ctx.globalAlpha = 1; ctx.drawImage(fg, 0, 0, W, H);
+
+  // particles
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p.type === 'bubble') {
+      p.y -= H * (0.08 + p.r * 0.012) * dt; p.x += Math.sin(t * 3 + p.ph) * 0.4;
+      if (p.y < H * 0.02) p.life = 0;
+      ctx.globalAlpha = 0.7; ctx.strokeStyle = '#eafffb'; ctx.lineWidth = Math.max(1.5, p.r * 0.2);
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * H / 900, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.arc(p.x - p.r * H / 3000, p.y - p.r * H / 3000, p.r * H / 3500, 0, Math.PI * 2); ctx.fill();
+    } else if (p.type === 'spark') {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.pow(0.2, dt); p.vy *= Math.pow(0.2, dt);
+      p.life -= dt * 1.2;
+      ctx.globalCompositeOperation = 'lighter';
+      dot(ctx, p.col, p.x, p.y, p.r * (0.5 + p.life), p.life);
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (p.type === 'glyph') {
+      p.y -= H * (p.slow ? 0.06 : 0.12) * dt; p.life -= dt * (p.slow ? 0.35 : 0.8);
+      ctx.globalAlpha = Math.max(0, p.life) * (p.slow ? 0.6 : 1);
+      ctx.font = `700 ${H * (p.slow ? 0.035 : 0.06)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = p.col; ctx.fillText(p.ch, p.x + Math.sin(t * 3 + p.life * 5) * H * 0.01, p.y);
+    }
+    if (p.life <= 0) parts.splice(i, 1);
+  }
+  if (parts.length > 400) parts.splice(0, parts.length - 400);
+  ctx.globalAlpha = 1; ctx.textAlign = 'left';
+
+  // the tank's song (live Strudel code), top-left
+  const lines = displayLines();
+  const panelW = W * 0.44, maxH = H * 0.44;
+  let fs = Math.max(H * 0.022, 13), cw, maxCols, laid;
+  for (;;) {
+    ctx.font = `600 ${fs}px ${MONO}`;
+    cw = ctx.measureText('M').width;
+    maxCols = Math.max(20, Math.floor(panelW / cw));
+    laid = lines.map(ln => ({ ln, rows: wrapTokens(ln.text, maxCols) }));
+    const rows = laid.reduce((n, l) => n + l.rows.length, 0);
+    if (rows * fs * 1.35 + fs * 2.6 <= maxH || fs <= Math.max(H * 0.016, 11)) break;
+    fs *= 0.94;
+  }
+  const lh = fs * 1.35, x0 = W * 0.025, top = H * 0.035, y0 = top + fs * 1.6;
+  const totalRows = laid.reduce((n, l) => n + l.rows.length, 0);
+  const usedCols = Math.min(maxCols, Math.max(...lines.map(l => l.text.length)));
+  ctx.fillStyle = 'rgba(6,40,36,0.66)'; ctx.strokeStyle = 'rgba(160,255,220,0.35)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(x0 - fs * 0.8, top - fs * 0.4, usedCols * cw + fs * 1.6, totalRows * lh + fs * 3.2, fs * 0.8); ctx.fill(); ctx.stroke();
+  ctx.textBaseline = 'top';
+  ctx.font = `700 ${fs}px system-ui, sans-serif`; ctx.fillStyle = '#c9fff0';
+  ctx.fillText('🐠 the tank’s song · grows with every snack', x0, top);
+  ctx.font = `600 ${fs}px ${MONO}`;
+  let row = 0;
+  for (const { ln, rows } of laid) {
+    const y = y0 + row * lh;
+    const glow = ln.key && !ln.dim ? (lineGlow[ln.key] || 0) : 0;
+    const flash = ln.key && lineFlash[ln.key];
+    const col = ln.key ? TYPES[ln.key].col : '#c9fff0';
+    const blockW = Math.min(ln.text.length, maxCols) * cw;
+    if (flash) { ctx.fillStyle = `rgba(255,240,180,${0.25 * flash.t})`; ctx.fillRect(x0 - fs * 0.4, y - fs * 0.15, blockW + fs * 0.6, rows.length * lh); }
+    if (ln.key) {
+      ctx.fillStyle = col; ctx.globalAlpha = ln.dim ? 0.3 : 0.45 + 0.55 * glow;
+      ctx.beginPath(); ctx.arc(x0 - fs * 0.35, y + fs * 0.5, fs * 0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.shadowColor = col; ctx.shadowBlur = glow * fs * 0.8;
+    const strCol = glow > 0.05 ? mix(col, glow) : col;
+    rows.forEach((r, i) => drawTokens(ctx, r, x0, y + i * lh, cw, strCol, ln.dim));
+    ctx.shadowBlur = 0;
+    if (flash) {
+      ctx.font = `700 ${fs * 0.75}px system-ui, sans-serif`;
+      const tw = ctx.measureText(flash.tag).width, a = Math.min(1, flash.t * 2);
+      let tx = x0 + blockW + fs * 0.6;
+      if (tx + tw > W * 0.75) tx = W * 0.75 - tw;
+      ctx.fillStyle = `rgba(6,40,36,${0.85 * a})`; ctx.fillRect(tx - fs * 0.3, y - fs * 0.05, tw + fs * 0.6, fs * 1.1);
+      ctx.fillStyle = col; ctx.globalAlpha = a; ctx.fillText(flash.tag, tx, y + fs * 0.1); ctx.globalAlpha = 1;
+      ctx.font = `600 ${fs}px ${MONO}`;
+    }
+    row += rows.length;
+  }
+  ctx.font = `500 ${fs * 0.65}px system-ui, sans-serif`; ctx.fillStyle = 'rgba(210,255,240,0.65)';
+  ctx.fillText(strudel ? (playing ? '♪ playing live · strudel' : '… the tank is tuning up') : '♪ bubbles only (strudel offline)', x0, y0 + totalRows * lh + fs * 0.4);
+});
+
+vn.ready();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+title: Dream Dye Clouds
+author: qemqemqem
+description: "Wished by Aera: endless psychedelic clouds that swirl and melt. Every tap drops a new colour and a new sound into the sky."
+kind: toy
+enabled: true
+ends: timer
+seconds: 60
+controller: touchpad
+intro:
+  style: overlay
+  seconds: 10
+  hint: Tap to drop colour and sound into the clouds. Drag to paint swirls.
+reactions:
+  hint: Emoji tint the sky too
+tags: [clouds, psychedelic, music]

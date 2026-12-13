@@ -1,0 +1,20 @@
+title: Riff Riot
+author: qemqemqem
+description: "Wished by Andrew: grab a flying-V, slam power chords, leap into pyro and push the crowd to ENCORE!"
+kind: toy
+enabled: true
+ends: timer
+seconds: 60
+controller: joystick
+buttons: [Power Chord, Rock Jump]
+players:
+  min: 0
+  max: 8
+  join: anytime
+intro:
+  style: overlay
+  seconds: 12
+  hint: Stick moves you · A strums (hold UP for a solo) · B jumps into the pyro
+reactions:
+  hint: Every emoji pumps the hype · 🔥 fires the pyro · 🤯 calls lightning
+tags: [music, rock, party]

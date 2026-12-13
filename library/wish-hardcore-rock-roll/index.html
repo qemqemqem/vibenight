@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Riff Riot</title>
+  <style>html,body{margin:0;background:#07040a;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+import vn from '/sdk/vibenight.js';
+
+const c = vn.canvas();
+const ctx = c.ctx;
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// ---------------------------------------------------------------- audio
+const ac = vn.audio();
+const music = ac.createGain();
+music.gain.value = 0;
+music.connect(vn.audioOut);
+const backing = ac.createGain();
+backing.gain.value = 1;
+backing.connect(music);
+let started = false, ended = false;
+setInterval(() => { if (ac.state === 'suspended') ac.resume(); }, 1000);
+
+const noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+{ const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+const curve = new Float32Array(1024);
+for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curve[i] = ((3 + 60) * x * 20 * Math.PI / 180) / (Math.PI + 60 * Math.abs(x)); }
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+
+function env(g, t, peak, dec, att = 0.003) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + att);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+}
+function noiseHit(t, hp, peak, dec, out = backing) {
+  const s = ac.createBufferSource(); s.buffer = noise;
+  const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+  const g = ac.createGain(); env(g, t, peak, dec);
+  s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + dec + 0.05);
+}
+function kick(t) {
+  const o = ac.createOscillator(); o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.13);
+  const g = ac.createGain(); env(g, t, 0.9, 0.32);
+  o.connect(g).connect(backing); o.start(t); o.stop(t + 0.35);
+}
+function snare(t) {
+  noiseHit(t, 1400, 0.45, 0.17);
+  const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.08);
+  const g = ac.createGain(); env(g, t, 0.3, 0.1);
+  o.connect(g).connect(backing); o.start(t); o.stop(t + 0.12);
+}
+const hat = t => noiseHit(t, 7500, 0.09, 0.045);
+const crash = (t, out = backing) => noiseHit(t, 3800, 0.28, 1.3, out);
+function chug(t, m) {
+  const sh = ac.createWaveShaper(); sh.curve = curve;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+  const g = ac.createGain(); env(g, t, 0.16, 0.16);
+  sh.connect(f).connect(g).connect(backing);
+  for (const iv of [0, 7]) {
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m + iv);
+    o.connect(sh); o.start(t); o.stop(t + 0.2);
+  }
+}
+let voices = 0;
+function powerChord(m, solo) {
+  if (!started || ended || voices > 10) return;
+  const t = ac.currentTime + 0.01, dur = solo ? 0.5 : 1.1;
+  const sh = ac.createWaveShaper(); sh.curve = curve;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(4200, t); f.frequency.exponentialRampToValueAtTime(1200, t + dur);
+  const g = ac.createGain(); env(g, t, 0.2, dur, 0.006);
+  sh.connect(f).connect(g).connect(music);
+  const notes = solo ? [m + 24 + [0, 3, 5, 7, 10, 12][Math.floor(Math.random() * 6)]] : [m, m + 7, m + 12];
+  voices++; setTimeout(() => voices--, dur * 1000);
+  for (const n of notes) for (const d of [-7, 7]) {
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(n); o.detune.value = d;
+    if (solo) { o.frequency.setValueAtTime(mtof(n - 1), t); o.frequency.linearRampToValueAtTime(mtof(n), t + 0.06); }
+    o.connect(sh); o.start(t); o.stop(t + dur + 0.05);
+  }
+}
+
+// ---------------------------------------------------------------- song clock
+const BPM = 138, STEP = 60 / BPM / 2;
+const PROG = [40, 40, 43, 45, 40, 40, 38, 43]; // E E G A E E D G
+let songT = 0, step = -1, beatPulse = 0, kickPulse = 0, snarePulse = 0, crashPulse = 0;
+const root = () => PROG[Math.floor(Math.max(0, step) / 8) % PROG.length];
+
+function onStep(s) {
+  const i = s % 8, bar = Math.floor(s / 8);
+  const t = ac.currentTime + 0.03;
+  const play = started && !ended;
+  if (i === 0 || i === 4 || i === 5) { kickPulse = 1; if (play) kick(t); }
+  if (i === 2 || i === 6) { snarePulse = 1; if (play) snare(t); }
+  if (play) { hat(t); chug(t, PROG[bar % PROG.length]); }
+  if (i === 0 && bar % 4 === 0) { crashPulse = 1; if (play) crash(t); if (hype > 0.5) firePyro(Math.floor(Math.random() * JETS.length)); }
+  if (i % 2 === 0) beatPulse = 1;
+  demoStep(i, bar);
+}
+
+// ---------------------------------------------------------------- state
+let W = c.width, H = c.height, S = 1, floorY = 0;
+const JETS = [0.2, 0.36, 0.64, 0.8];
+const parts = [];
+const bolts = [];
+const throws = [];
+let hype = 0.2, encoreT = 0, shake = 0, flash = 0, lighterT = 0, crowdJump = 0;
+const players = new Map();
+const SKIN = ['#f1c7a3', '#c98f65', '#8d5a3b', '#e7b48a', '#5e3a26', '#f6d4b8'];
+const HAIR = ['#1a1210', '#e8c460', '#7a3b1a', '#2b2b2b', '#c0392b', '#9b59b6'];
+
+const crowd = Array.from({ length: 46 }, (_, i) => ({
+  x: (i + Math.random() * 0.8) / 46, h: rand(0.8, 1.15), ph: Math.random() * TAU,
+  horns: Math.random() < 0.6, row: i % 2,
+}));
+
+function makeRocker(p) {
+  const i = p.index ?? players.size;
+  return { id: p.id, name: p.name, color: p.color, x: rand(0.2, 0.8), y: 0, vy: 0,
+    strum: 9, solo: false, face: 1, skin: SKIN[i % SKIN.length], hair: HAIR[(i * 5 + 1) % HAIR.length] };
+}
+const demo = { id: 'demo', name: 'Roadie Bot', color: '#9aa3b5', x: 0.33, y: 0, vy: 0, strum: 9, solo: false, face: 1, skin: '#c9ced8', hair: '#3a3f4a', demo: true };
+
+function strum(r, solo) {
+  r.strum = 0; r.solo = solo;
+  hype = Math.min(1.2, hype + (solo ? 0.012 : 0.022));
+  powerChord(root() + 12, solo);
+  const gx = r.x * W + 40 * S * r.face, gy = floorY - r.y - 135 * S;
+  for (let k = 0; k < 14; k++) spark(gx, gy, r.color);
+}
+function jump(r) { if (r.y <= 0.01 && r.vy === 0) r.vy = 900 * S; }
+function land(r) {
+  shake = Math.max(shake, 10 * S); hype = Math.min(1.2, hype + 0.04);
+  if (started && !ended) crash(ac.currentTime + 0.01, music);
+  pyroAt(r.x * W, 0.5);
+}
+function demoStep(i, bar) {
+  if (players.size) return;
+  if (i === 0 || i === 3 || i === 6) strum(demo, bar % 4 === 3 && i === 6);
+  if (bar % 4 === 2 && i === 4) jump(demo);
+}
+
+vn.onJoin(p => {
+  players.set(p.id, makeRocker(p));
+  vn.toPhone(p.id, { text: '🎸 A = power chord (hold stick UP for a solo) · B = rock jump!' });
+});
+vn.onLeave(p => players.delete(p.id));
+
+// ---------------------------------------------------------------- particles
+function spark(x, y, color) {
+  parts.push({ x, y, vx: rand(-420, 420) * S, vy: rand(-520, 60) * S, life: rand(0.3, 0.7), max: 0.7, size: rand(2, 5) * S, k: 'spark', color });
+}
+function pyroAt(x, power = 1) {
+  for (let k = 0; k < 40 * power; k++)
+    parts.push({ x: x + rand(-18, 18) * S, y: floorY, vx: rand(-60, 60) * S, vy: -rand(500, 1100) * S * power, life: rand(0.5, 1.1), max: 1.1, size: rand(14, 30) * S, k: 'fire' });
+}
+function firePyro(j) { pyroAt(JETS[j] * W, 1); }
+function confetti(n = 60) {
+  for (let k = 0; k < n; k++)
+    parts.push({ x: rand(0, W), y: -20, vx: rand(-80, 80) * S, vy: rand(80, 260) * S, life: rand(2, 4), max: 4, size: rand(6, 12) * S, k: 'conf', color: `hsl(${rand(0, 360)} 90% 60%)`, rot: rand(0, TAU) });
+}
+function lightning(x) {
+  const pts = [[x + rand(-200, 200) * S, 0]];
+  let px = pts[0][0], py = 0;
+  const ty = floorY - rand(0, 200) * S;
+  while (py < ty) { py += rand(30, 70) * S; px += (x - px) * 0.25 + rand(-60, 60) * S; pts.push([px, py]); }
+  bolts.push({ pts, life: 0.35 });
+  flash = Math.max(flash, 0.5);
+}
+
+vn.onReact((emoji) => {
+  hype = Math.min(1.2, hype + 0.03);
+  throws.push({ e: emoji, x: rand(0.08, 0.92) * W, y: H, vx: rand(-120, 120) * S, vy: -rand(700, 1000) * S, rot: 0, life: 1.6 });
+  if (emoji === '🔥') { firePyro(Math.floor(Math.random() * JETS.length)); firePyro(Math.floor(Math.random() * JETS.length)); }
+  else if (emoji === '🤯' || emoji === '😱') lightning(rand(0.15, 0.85) * W);
+  else if (emoji === '❤️' || emoji === '😍') lighterT = 5;
+  else if (emoji === '🎉' || emoji === '👏' || emoji === '👍') { confetti(40); crowdJump = 1; }
+  else crowdJump = 1;
+});
+vn.onBeat(() => { beatPulse = 1; kickPulse = Math.max(kickPulse, 0.8); crowdJump = Math.max(crowdJump, 0.6); });
+
+vn.onStart(() => {
+  started = true;
+  if (ac.state === 'suspended') ac.resume();
+  music.gain.setTargetAtTime(0.8, ac.currentTime, 0.3);
+});
+vn.onEnd(() => { ended = true; music.gain.setTargetAtTime(0, ac.currentTime, 0.6); });
+
+// ---------------------------------------------------------------- drawing
+function drawBackdrop(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, floorY);
+  g.addColorStop(0, '#0b0410'); g.addColorStop(0.7, '#2a0818'); g.addColorStop(1, '#4a0f14');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, floorY);
+  // big glowing back logo
+  ctx.save();
+  ctx.globalAlpha = 0.10 + 0.12 * kickPulse;
+  ctx.fillStyle = '#ff3a1a';
+  ctx.font = `900 ${Math.round(260 * S)}px Impact, 'Arial Black', sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('ROCK ON', W / 2, floorY - 300 * S);
+  ctx.restore();
+  // truss
+  ctx.fillStyle = '#1b1b22'; ctx.fillRect(0, 26 * S, W, 18 * S);
+  ctx.strokeStyle = '#2d2d38'; ctx.lineWidth = 3 * S; ctx.beginPath();
+  for (let x = 0; x < W; x += 36 * S) { ctx.moveTo(x, 26 * S); ctx.lineTo(x + 18 * S, 44 * S); ctx.lineTo(x + 36 * S, 26 * S); }
+  ctx.stroke();
+}
+
+function drawSpots(t) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const sx = W * (i + 0.5) / n, sy = 44 * S;
+    const a = Math.PI / 2 + Math.sin(t * (0.6 + i * 0.13) + i * 1.7) * 0.5;
+    const len = H * 0.95, spread = 0.13;
+    const hue = (i * 60 + t * 25 + hype * 60) % 360;
+    const alpha = 0.10 + 0.16 * (i % 2 ? kickPulse : snarePulse) + 0.1 * Math.min(1, hype) + 0.2 * (encoreT > 0);
+    const g = ctx.createLinearGradient(sx, sy, sx + Math.cos(a) * len, sy + Math.sin(a) * len);
+    g.addColorStop(0, `hsla(${hue},100%,70%,${alpha})`); g.addColorStop(1, `hsla(${hue},100%,50%,0)`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + Math.cos(a - spread) * len, sy + Math.sin(a - spread) * len);
+    ctx.lineTo(sx + Math.cos(a + spread) * len, sy + Math.sin(a + spread) * len);
+    ctx.fill();
+    ctx.fillStyle = `hsla(${hue},100%,80%,${0.6 + 0.4 * beatPulse})`;
+    ctx.beginPath(); ctx.arc(sx, sy, 9 * S, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function amp(x, w, h) {
+  const y = floorY - h;
+  for (let k = 0; k < 2; k++) {
+    const cy = y + k * h / 2, ch = h / 2 - 4 * S;
+    ctx.fillStyle = '#111116'; ctx.fillRect(x, cy, w, ch);
+    ctx.strokeStyle = '#3a3a44'; ctx.lineWidth = 4 * S; ctx.strokeRect(x + 2 * S, cy + 2 * S, w - 4 * S, ch - 4 * S);
+    const pad = 12 * S;
+    ctx.fillStyle = '#1f1d22'; ctx.fillRect(x + pad, cy + pad + (k ? 0 : 22 * S), w - pad * 2, ch - pad * 2 - (k ? 0 : 22 * S));
+    // speaker cones that thump
+    const r = Math.min(w, ch) * 0.19 * (1 + 0.08 * kickPulse);
+    for (const [fx, fy] of [[0.3, 0.38], [0.7, 0.38], [0.3, 0.74], [0.7, 0.74]]) {
+      if (k === 0 && fy < 0.5) continue;
+      ctx.fillStyle = '#0a0a0c'; ctx.beginPath(); ctx.arc(x + w * fx, cy + ch * (k === 0 ? fy - 0.06 : fy - 0.12) , r, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#2b2a30'; ctx.beginPath(); ctx.arc(x + w * fx, cy + ch * (k === 0 ? fy - 0.06 : fy - 0.12), r * 0.35, 0, TAU); ctx.fill();
+    }
+    if (k === 0) {
+      ctx.fillStyle = '#c9a54a'; ctx.font = `italic 900 ${Math.round(18 * S)}px Georgia, serif`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('Volume 11', x + pad, cy + pad + 10 * S);
+      for (let q = 0; q < 4; q++) { ctx.fillStyle = '#ddd'; ctx.beginPath(); ctx.arc(x + w - pad - 10 * S - q * 20 * S, cy + pad + 10 * S, 6 * S, 0, TAU); ctx.fill(); }
+    }
+  }
+}
+
+function drawDrums(t) {
+  const cx = W / 2, fy = floorY;
+  const riser = 50 * S;
+  ctx.fillStyle = '#18131c'; ctx.fillRect(cx - 230 * S, fy - riser, 460 * S, riser);
+  ctx.fillStyle = '#ff3a1a'; ctx.fillRect(cx - 230 * S, fy - riser, 460 * S, 5 * S);
+  const base = fy - riser;
+  // drummer
+  const bob = kickPulse * 8 * S;
+  ctx.fillStyle = '#121018';
+  ctx.beginPath(); ctx.ellipse(cx, base - 170 * S + bob, 46 * S, 60 * S, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, base - 250 * S + bob * 1.5, 28 * S, 0, TAU); ctx.fill();
+  ctx.strokeStyle = '#121018'; ctx.lineWidth = 12 * S; ctx.lineCap = 'round';
+  const armL = snarePulse * 0.9, armR = (crashPulse + beatPulse * 0.4) * 0.9;
+  ctx.beginPath();
+  ctx.moveTo(cx - 35 * S, base - 200 * S + bob); ctx.lineTo(cx - 95 * S, base - (150 + 50 * (1 - armL)) * S);
+  ctx.moveTo(cx + 35 * S, base - 200 * S + bob); ctx.lineTo(cx + 105 * S, base - (170 + 60 * (1 - armR)) * S);
+  ctx.stroke();
+  ctx.strokeStyle = '#e8d6a8'; ctx.lineWidth = 5 * S; ctx.beginPath();
+  ctx.moveTo(cx - 95 * S, base - (150 + 50 * (1 - armL)) * S); ctx.lineTo(cx - 140 * S, base - (110 + 80 * (1 - armL)) * S);
+  ctx.moveTo(cx + 105 * S, base - (170 + 60 * (1 - armR)) * S); ctx.lineTo(cx + 150 * S, base - (150 + 90 * (1 - armR)) * S);
+  ctx.stroke();
+  // cymbals
+  for (const [dx, h, p] of [[-170, 210, snarePulse], [175, 240, crashPulse]]) {
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 4 * S; ctx.beginPath(); ctx.moveTo(cx + dx * S, base); ctx.lineTo(cx + dx * S, base - h * S); ctx.stroke();
+    ctx.save(); ctx.translate(cx + dx * S, base - h * S); ctx.rotate((dx < 0 ? -1 : 1) * (0.15 + p * 0.25));
+    ctx.fillStyle = `rgb(${200 + 55 * p},${160 + 60 * p},${60 + 80 * p})`;
+    ctx.beginPath(); ctx.ellipse(0, 0, 70 * S, 9 * S, 0, 0, TAU); ctx.fill(); ctx.restore();
+  }
+  // toms + kick
+  for (const dx of [-80, 80]) {
+    ctx.fillStyle = '#8a1020'; ctx.beginPath(); ctx.ellipse(cx + dx * S, base - 130 * S, 42 * S, 30 * S, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#eee'; ctx.beginPath(); ctx.ellipse(cx + dx * S, base - 145 * S, 42 * S, 12 * S, 0, 0, TAU); ctx.fill();
+  }
+  const kr = 92 * S * (1 + 0.05 * kickPulse);
+  ctx.fillStyle = '#8a1020'; ctx.beginPath(); ctx.arc(cx, base - kr, kr, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#f4efe6'; ctx.beginPath(); ctx.arc(cx, base - kr, kr * 0.85, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#d4202f'; ctx.font = `900 ${Math.round(40 * S)}px Impact, 'Arial Black', sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('RIFF', cx, base - kr - 18 * S); ctx.fillText('RIOT', cx, base - kr + 22 * S);
+}
+
+function drawRocker(r, t) {
+  const x = r.x * W, fy = floorY - r.y;
+  const s = S * 1.05;
+  const banging = r.strum < 0.6;
+  const bang = banging ? Math.sin(t * TAU * BPM / 60) * 0.55 : Math.sin(t * 2 + r.x * 9) * 0.08;
+  ctx.save(); ctx.translate(x, fy); ctx.scale(s * r.face, s);
+  // stage glow under feet
+  ctx.fillStyle = r.color; ctx.globalAlpha = 0.25 + (r.strum < 0.2 ? 0.3 : 0);
+  ctx.beginPath(); ctx.ellipse(0, r.y / s + 4, 70, 14, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = r.demo ? 0.75 : 1;
+  // legs
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const kneel = r.y > 0 ? 18 : 0;
+  ctx.strokeStyle = '#17171f'; ctx.lineWidth = 16;
+  ctx.beginPath(); ctx.moveTo(-12, -100); ctx.lineTo(-30 + kneel, -50 + kneel); ctx.lineTo(-38, -4);
+  ctx.moveTo(12, -100); ctx.lineTo(32 - kneel, -50 + kneel); ctx.lineTo(40, -4); ctx.stroke();
+  ctx.fillStyle = '#0c0c10';
+  ctx.fillRect(-52, -12, 26, 14); ctx.fillRect(30, -12, 26, 14);
+  // torso (leather vest + colored shirt)
+  ctx.fillStyle = r.color; ctx.beginPath(); ctx.roundRect(-26, -192, 52, 98, 12); ctx.fill();
+  ctx.fillStyle = '#16161c';
+  ctx.beginPath(); ctx.moveTo(-28, -190); ctx.lineTo(-6, -190); ctx.lineTo(-2, -96); ctx.lineTo(-28, -96); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(28, -190); ctx.lineTo(6, -190); ctx.lineTo(2, -96); ctx.lineTo(28, -96); ctx.fill();
+  ctx.fillStyle = '#c0c0c8'; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(-16, -178 + k * 22, 2.5, 0, TAU); ctx.fill(); }
+  // head + hair
+  ctx.save(); ctx.translate(0, -200); ctx.rotate(bang * 0.6);
+  ctx.strokeStyle = r.hair; ctx.lineWidth = 7;
+  for (let k = -3; k <= 3; k++) {
+    const sw = Math.sin(t * 9 + k) * 6 + bang * 50;
+    ctx.beginPath(); ctx.moveTo(k * 6, -40); ctx.quadraticCurveTo(k * 10 + sw * 0.5, -10, k * 8 + sw, 30 + Math.abs(k) * 3); ctx.stroke();
+  }
+  ctx.fillStyle = r.skin; ctx.beginPath(); ctx.arc(0, -22, 22, 0, TAU); ctx.fill();
+  ctx.fillStyle = r.hair; ctx.beginPath(); ctx.arc(0, -28, 23, Math.PI, TAU); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.fillRect(-14, -26, 30, 8); // shades
+  ctx.restore();
+  // guitar (flying V)
+  const sa = r.strum < 0.15 ? (1 - r.strum / 0.15) : 0;
+  ctx.save(); ctx.translate(-4, -128); ctx.rotate(-0.42 - (r.solo && r.strum < 0.6 ? 0.5 : 0));
+  ctx.fillStyle = '#3b2a1a'; ctx.fillRect(0, -5, 120, 10);
+  ctx.fillStyle = '#222'; ctx.beginPath(); ctx.moveTo(118, -8); ctx.lineTo(146, -14); ctx.lineTo(146, 12); ctx.lineTo(118, 8); ctx.fill();
+  ctx.fillStyle = r.color;
+  ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-66, -38); ctx.lineTo(-74, -22); ctx.lineTo(-34, 0); ctx.lineTo(-74, 22); ctx.lineTo(-66, 38); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.strokeStyle = `rgba(255,255,255,${0.4 + sa * 0.6})`; ctx.lineWidth = 1.5;
+  ctx.beginPath(); for (let k = -1; k <= 1; k++) { ctx.moveTo(-40, k * 3); ctx.lineTo(146, k * 3); } ctx.stroke();
+  if (sa > 0) {
+    ctx.strokeStyle = `rgba(255,240,180,${sa})`; ctx.lineWidth = 4;
+    for (let k = 1; k <= 3; k++) { ctx.beginPath(); ctx.arc(-20, 0, 30 + k * 22 * (1.3 - sa * 0.3), -0.9, 0.9); ctx.stroke(); }
+  }
+  ctx.restore();
+  // arms
+  const strumY = r.strum < 0.12 ? 22 : -6;
+  ctx.strokeStyle = r.skin; ctx.lineWidth = 11;
+  ctx.beginPath(); ctx.moveTo(18, -180); ctx.lineTo(58, -160); ctx.lineTo(88 - (r.solo ? 12 : 0), -180 - (r.solo && r.strum < 0.6 ? 34 : 0)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-18, -180); ctx.lineTo(-36, -140); ctx.lineTo(-24, -120 + strumY); ctx.stroke();
+  ctx.restore();
+  // name tag
+  ctx.globalAlpha = 1;
+  ctx.font = `800 ${Math.round(24 * S)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.lineWidth = 5 * S; ctx.strokeStyle = '#000'; ctx.strokeText(r.name, x, fy - 260 * s);
+  ctx.fillStyle = r.demo ? '#aab' : r.color; ctx.fillText(r.name, x, fy - 260 * s);
+}
+
+function drawStageFront() {
+  ctx.fillStyle = '#26131a'; ctx.fillRect(0, floorY, W, 70 * S);
+  const g = ctx.createLinearGradient(0, floorY, 0, floorY + 70 * S);
+  g.addColorStop(0, `rgba(255,120,40,${0.25 + 0.35 * kickPulse})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, floorY, W, 70 * S);
+  ctx.fillStyle = '#ffb030'; ctx.fillRect(0, floorY, W, 4 * S);
+  // pyro nozzles + wedge monitors
+  for (const j of JETS) { ctx.fillStyle = '#333'; ctx.fillRect(j * W - 14 * S, floorY - 10 * S, 28 * S, 14 * S); }
+  ctx.fillStyle = '#0d0d12';
+  for (const m of [0.28, 0.72]) {
+    ctx.beginPath(); ctx.moveTo(m * W - 60 * S, floorY + 2 * S); ctx.lineTo(m * W - 50 * S, floorY - 32 * S); ctx.lineTo(m * W + 60 * S, floorY - 14 * S); ctx.lineTo(m * W + 60 * S, floorY + 2 * S); ctx.fill();
+  }
+}
+
+function drawCrowd(t) {
+  const baseY = H;
+  for (const row of [0, 1]) {
+    ctx.fillStyle = row ? '#050308' : '#0d0912';
+    for (const m of crowd) {
+      if (m.row !== row) continue;
+      const x = m.x * W;
+      const jumpAmt = Math.abs(Math.sin(t * Math.PI * BPM / 60 + m.ph * 0.3)) * (10 + 26 * Math.min(1, hype) + 30 * crowdJump) * S;
+      const hy = baseY - (row ? 95 : 150) * S * m.h - jumpAmt;
+      ctx.beginPath(); ctx.arc(x, hy, 24 * S, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(x - 36 * S, hy + 22 * S, 72 * S, 200 * S, 26 * S); ctx.fill();
+      if (m.horns && (hype > 0.3 || encoreT > 0 || crowdJump > 0.3)) {
+        const side = m.ph > Math.PI ? 1 : -1;
+        const hx = x + side * 40 * S, hhy = hy - 70 * S + Math.sin(t * 6 + m.ph) * 8 * S;
+        ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 12 * S; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(x + side * 24 * S, hy + 30 * S); ctx.lineTo(hx, hhy); ctx.stroke();
+        ctx.lineWidth = 6 * S; ctx.beginPath();
+        ctx.moveTo(hx, hhy); ctx.lineTo(hx - 9 * S, hhy - 24 * S);
+        ctx.moveTo(hx, hhy); ctx.lineTo(hx + 9 * S, hhy - 24 * S); ctx.stroke();
+        if (lighterT > 0) {
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = `rgba(255,190,80,${Math.min(1, lighterT) * 0.9})`;
+          ctx.beginPath(); ctx.ellipse(hx, hhy - 36 * S, 6 * S, 12 * S + Math.sin(t * 20 + m.ph) * 2 * S, 0, 0, TAU); ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+  }
+}
+
+function drawParts(dt) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.life -= dt;
+    if (p.life <= 0) { parts.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    const f = p.life / p.max;
+    if (p.k === 'fire') {
+      p.vy *= 0.97; p.size *= 1.01;
+      ctx.fillStyle = `hsla(${10 + 45 * f},100%,${45 + 20 * f}%,${Math.min(1, f * 1.4) * 0.8})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.5 + f), 0, TAU); ctx.fill();
+    } else if (p.k === 'spark') {
+      p.vy += 900 * S * dt;
+      ctx.fillStyle = f > 0.5 ? '#fff6c0' : p.color;
+      ctx.globalAlpha = Math.min(1, f * 2);
+      ctx.fillRect(p.x, p.y, p.size, p.size); ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
+  for (const p of parts) if (p.k === 'conf') {
+    p.rot += dt * 5;
+    ctx.fillStyle = p.color; ctx.save(); ctx.translate(p.x + Math.sin(p.rot) * 10 * S, p.y); ctx.rotate(p.rot);
+    ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2); ctx.restore();
+  }
+  if (parts.length > 900) parts.splice(0, parts.length - 900);
+}
+
+function drawBolts(dt) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const b = bolts[i]; b.life -= dt;
+    if (b.life <= 0) { bolts.splice(i, 1); continue; }
+    for (const [w, col] of [[18, 'rgba(120,160,255,0.35)'], [6, 'rgba(220,235,255,0.95)']]) {
+      ctx.strokeStyle = col; ctx.lineWidth = w * S * (b.life / 0.35);
+      ctx.beginPath(); b.pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawThrows(dt) {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = throws.length - 1; i >= 0; i--) {
+    const e = throws[i]; e.life -= dt;
+    e.vy += 800 * S * dt; e.x += e.vx * dt; e.y += e.vy * dt; e.rot += dt * 8;
+    if (e.life <= 0) { for (let k = 0; k < 12; k++) spark(e.x, e.y, '#ffd24a'); throws.splice(i, 1); continue; }
+    ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.rot);
+    ctx.font = `${Math.round(64 * S)}px sans-serif`; ctx.fillText(e.e, 0, 0); ctx.restore();
+  }
+}
+
+function drawHud(t) {
+  const cx = W / 2, ty = 110 * S;
+  const sz = Math.round((96 + 10 * beatPulse) * S);
+  ctx.save();
+  ctx.translate(cx, ty); ctx.rotate(-0.03);
+  ctx.font = `900 italic ${sz}px Impact, 'Arial Black', sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const g = ctx.createLinearGradient(0, -sz / 2, 0, sz / 2);
+  g.addColorStop(0, '#fff3a0'); g.addColorStop(0.45, '#ffb21a'); g.addColorStop(1, '#e0201a');
+  ctx.lineWidth = 10 * S; ctx.strokeStyle = '#000'; ctx.strokeText('RIFF RIOT', 0, 0);
+  ctx.fillStyle = g; ctx.fillText('RIFF RIOT', 0, 0);
+  ctx.restore();
+  // hype VU meter
+  const bw = 520 * S, bh = 26 * S, bx = cx - bw / 2, by = ty + 70 * S;
+  const segs = 26, lit = Math.round(Math.min(1, hype) * segs);
+  ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(bx - 8 * S, by - 6 * S, bw + 16 * S, bh + 12 * S);
+  for (let i = 0; i < segs; i++) {
+    const f = i / segs;
+    const col = f < 0.55 ? '#38e05a' : f < 0.82 ? '#ffd02a' : '#ff3324';
+    ctx.fillStyle = i < lit ? col : 'rgba(255,255,255,0.08)';
+    ctx.fillRect(bx + i * bw / segs + 1.5 * S, by, bw / segs - 3 * S, bh);
+  }
+  ctx.font = `900 ${Math.round(22 * S)}px system-ui, sans-serif`; ctx.fillStyle = '#fff';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText('HYPE', bx - 18 * S, by + bh / 2);
+  ctx.textAlign = 'left'; ctx.fillText(hype >= 0.85 ? 'ALMOST!' : '', bx + bw + 18 * S, by + bh / 2);
+  if (encoreT > 0) {
+    const k = Math.min(1, encoreT);
+    ctx.save(); ctx.translate(cx, H * 0.4); ctx.scale(1 + 0.08 * beatPulse, 1 + 0.08 * beatPulse); ctx.rotate(Math.sin(t * 8) * 0.04);
+    ctx.globalAlpha = k;
+    ctx.font = `900 italic ${Math.round(170 * S)}px Impact, 'Arial Black', sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 14 * S; ctx.strokeStyle = '#000'; ctx.strokeText('ENCORE!', 0, 0);
+    ctx.fillStyle = `hsl(${(t * 300) % 360} 100% 60%)`; ctx.fillText('ENCORE!', 0, 0);
+    ctx.restore();
+  }
+  if (!players.size) {
+    ctx.font = `800 ${Math.round(30 * S)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillStyle = `rgba(255,255,255,${0.6 + 0.4 * Math.sin(t * 4)})`;
+    ctx.fillText('🎸 Join on your phone and take the stage! 🎸', cx, by + 50 * S);
+  }
+}
+
+// ---------------------------------------------------------------- loop
+let lastHearOn = false;
+vn.loop((dt, t) => {
+  W = c.width; H = c.height; S = Math.min(W / 1920, H / 1080); floorY = H * 0.68;
+
+  // song clock
+  songT += dt;
+  const ns = Math.floor(songT / STEP);
+  while (step < ns) { step++; onStep(step); }
+  const decay = Math.exp(-dt * 7);
+  beatPulse *= decay; kickPulse *= decay; snarePulse *= decay; crashPulse *= Math.exp(-dt * 3);
+  crowdJump *= Math.exp(-dt * 2); flash *= Math.exp(-dt * 6); shake *= Math.exp(-dt * 10);
+  lighterT = Math.max(0, lighterT - dt);
+  const h = vn.hearing;
+  if (h.on !== lastHearOn) { lastHearOn = h.on; backing.gain.setTargetAtTime(h.on ? 0.2 : 1, ac.currentTime, 0.5); }
+  if (h.on) kickPulse = Math.max(kickPulse, h.bass * 0.7);
+
+  // hype + encore
+  hype = Math.max(0.05, hype - dt * 0.035);
+  if (hype >= 1 && encoreT <= 0) {
+    encoreT = 4; hype = 0.45; flash = 1; shake = 22 * S;
+    JETS.forEach((_, j) => firePyro(j)); confetti(140);
+    for (let k = 0; k < 3; k++) lightning(rand(0.1, 0.9) * W);
+    if (started && !ended) crash(ac.currentTime + 0.01, music);
+    vn.vibrate('*', 250); crowdJump = 1; lighterT = 4;
+  }
+  if (encoreT > 0) {
+    encoreT -= dt;
+    if (Math.random() < dt * 3) firePyro(Math.floor(Math.random() * JETS.length));
+  }
+
+  // rockers
+  const rockers = players.size ? [...players.values()] : [demo];
+  for (const r of rockers) {
+    if (!r.demo) {
+      const pad = vn.pad(r.id) || { x: 0, y: 0 };
+      r.x = Math.max(0.12, Math.min(0.88, r.x + (pad.x || 0) * 0.45 * dt));
+      if (Math.abs(pad.x) > 0.2) r.face = pad.x > 0 ? 1 : -1;
+      const pr = vn.presses(r.id);
+      if (pr.has('a')) strum(r, (pad.y || 0) < -0.4);
+      if (pr.has('b')) jump(r);
+    } else {
+      r.x = 0.33 + Math.sin(t * 0.4) * 0.12; r.face = Math.cos(t * 0.4) >= 0 ? 1 : -1;
+    }
+    r.strum += dt;
+    if (r.vy !== 0 || r.y > 0) {
+      r.y += r.vy * dt; r.vy -= 2600 * S * dt;
+      if (r.y <= 0) { r.y = 0; r.vy = 0; land(r); }
+    }
+  }
+
+  // draw
+  ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  ctx.fillStyle = '#07040a'; ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  if (shake > 0.5) ctx.translate(rand(-shake, shake), rand(-shake, shake));
+  drawBackdrop(t);
+  drawSpots(t);
+  amp(W * 0.015, 210 * S, 400 * S); amp(W * 0.985 - 210 * S, 210 * S, 400 * S);
+  amp(W * 0.015 + 215 * S, 170 * S, 300 * S); amp(W * 0.985 - 385 * S, 170 * S, 300 * S);
+  drawDrums(t);
+  drawStageFront();
+  rockers.sort((a, b) => a.x - b.x).forEach(r => drawRocker(r, t));
+  drawBolts(dt);
+  drawParts(dt);
+  drawCrowd(t);
+  drawThrows(dt);
+  ctx.restore();
+  if (flash > 0.02) { ctx.fillStyle = `rgba(255,250,240,${flash * 0.5})`; ctx.fillRect(0, 0, W, H); }
+  drawHud(t);
+});
+
+vn.ready();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+title: Groove Dash
+author: qemqemqem
+description: "Wished by Andrew: a neon highway that runs on the beat — dash, jump and grab the notes to build the tune."
+kind: game
+enabled: true
+ends: timer
+seconds: 60
+controller: joystick
+buttons: [Jump]
+players:
+  min: 0
+  max: 16
+  join: anytime
+intro:
+  style: overlay
+  seconds: 8
+  hint: Steer left/right, Jump over pink bars, grab notes for combos
+reactions:
+  hint: 🔥 = FEVER double points · 🎉 = note shower
+tags: [music, runner, neon]

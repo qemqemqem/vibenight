@@ -1,0 +1,15 @@
+title: Ink Mandala
+author: qemqemqem
+description: "Wished by Nad: neon liquid light that swirls and melts like ink in water, folded into kaleidoscopes."
+kind: toy
+enabled: true
+ends: timer
+seconds: 60
+controller: touchpad
+intro:
+  style: overlay
+  seconds: 12
+  hint: Drag to pour glowing ink · tap to make it bloom · 🤯 changes the mirror
+reactions:
+  hint: 🎉 🔥 👏 bloom it · 🤯 flips the kaleidoscope · others splash colour
+tags: [fluid, webgl, kaleidoscope, paint]

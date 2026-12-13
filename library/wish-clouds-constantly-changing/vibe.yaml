@@ -1,0 +1,14 @@
+title: Mood Ring Sky
+author: qemqemqem
+description: "Wished by Aera: psychedelic clouds that never hold the same shape twice. Stir the sky with your finger."
+kind: toy
+enabled: true
+ends: timer
+seconds: 60
+controller: touchpad
+intro:
+  style: overlay
+  hint: Drag on your phone to swirl the clouds · send emoji to recolour the sky
+reactions:
+  hint: Every emoji blooms a new colour into the clouds
+tags: [clouds, psychedelic, shader, ambient]

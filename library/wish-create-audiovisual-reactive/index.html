@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Tilt Choir</title>
+  <style>html,body{margin:0;background:#07051a;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+import vn from '/sdk/vibenight.js';
+
+const c = vn.canvas();
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const m2f = m => 440 * Math.pow(2, (m - 69) / 12);
+
+// ---------------- music theory ----------------
+const BPM = 98, STEP = 60 / BPM / 4;
+const CHORDS = [
+  { name: 'Dm9', pad: [50, 53, 57, 60, 64], bass: 38, hue: 265 },
+  { name: 'B♭maj9', pad: [46, 50, 53, 57, 60], bass: 34, hue: 215 },
+  { name: 'Fmaj9', pad: [53, 57, 60, 64, 67], bass: 41, hue: 320 },
+  { name: 'C6/9', pad: [48, 52, 55, 57, 62], bass: 36, hue: 185 },
+];
+const SCALE = [];
+for (let m = 50; m <= 98; m++) if ([0, 3, 5, 7, 10].includes((m - 50 + 120) % 12)) SCALE.push(m);
+const INST = [
+  { name: 'pluck', base: 3, label: 'the harp 🪕' },
+  { name: 'bell', base: 7, label: 'the bells 🔔' },
+  { name: 'marimba', base: 1, label: 'the marimba 🎶' },
+  { name: 'glass', base: 9, label: 'the glass 🔮' },
+];
+const ARP = [0, 2, 1, 3, 0, 4, 2, 1];
+
+// ---------------- audio ----------------
+let ac = null, out, bus, verbIn, dlyIn, analyser, noiseBuf, padFilter, freqData;
+let started = false, ending = false;
+function setupAudio() {
+  ac = vn.audio();
+  out = ac.createGain(); out.gain.value = 0; // silent until vn.onStart
+  out.connect(vn.audioOut);
+  analyser = ac.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = 0.8;
+  out.connect(analyser);
+  freqData = new Uint8Array(analyser.frequencyBinCount);
+  bus = ac.createGain(); bus.gain.value = 0.8; bus.connect(out);
+  // reverb
+  const len = Math.floor(ac.sampleRate * 2.8), ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+  const verb = ac.createConvolver(); verb.buffer = ir;
+  verbIn = ac.createGain(); verbIn.gain.value = 0.45; verbIn.connect(verb);
+  const vg = ac.createGain(); vg.gain.value = 0.6; verb.connect(vg); vg.connect(out);
+  // dotted-eighth delay
+  const dly = ac.createDelay(2); dly.delayTime.value = STEP * 3;
+  const fb = ac.createGain(); fb.gain.value = 0.35;
+  const dlp = ac.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 2400;
+  dlyIn = ac.createGain(); dlyIn.gain.value = 0.3;
+  dlyIn.connect(dly); dly.connect(dlp); dlp.connect(fb); fb.connect(dly); dlp.connect(out); dlp.connect(verbIn);
+  // pad filter
+  padFilter = ac.createBiquadFilter(); padFilter.type = 'lowpass'; padFilter.frequency.value = 700; padFilter.Q.value = 2;
+  const padG = ac.createGain(); padG.gain.value = 0.5;
+  padFilter.connect(padG); padG.connect(bus); padG.connect(verbIn);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+}
+setupAudio();
+const audible = () => ac && started && ac.state === 'running';
+function makeChannel() {
+  if (!ac) return null;
+  const g = ac.createGain(), pan = ac.createStereoPanner();
+  g.connect(pan); pan.connect(bus); pan.connect(verbIn); pan.connect(dlyIn);
+  return { g, pan };
+}
+function env(g, when, peak, atk, dec) {
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(peak, when + atk);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + atk + dec);
+}
+function osc(type, f, when, dur, dest) {
+  const o = ac.createOscillator(); o.type = type; o.frequency.value = f;
+  o.connect(dest); o.start(when); o.stop(when + dur + 0.05); return o;
+}
+function playNote(inst, midi, when, vel, bright, dest) {
+  const f = m2f(midi);
+  const g = ac.createGain(); g.connect(dest);
+  if (inst === 'pluck') {
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 3; lp.connect(g);
+    lp.frequency.setValueAtTime(500 + bright * 3500, when);
+    lp.frequency.exponentialRampToValueAtTime(350, when + 0.3);
+    osc('sawtooth', f, when, 0.7, lp); osc('triangle', f * 1.003, when, 0.7, lp);
+    env(g, when, 0.16 * vel, 0.004, 0.65);
+  } else if (inst === 'bell') {
+    const car = osc('sine', f, when, 1.4, g);
+    const mod = ac.createOscillator(); mod.frequency.value = f * 2;
+    const mg = ac.createGain(); mg.gain.setValueAtTime(f * (1 + bright * 2), when); mg.gain.exponentialRampToValueAtTime(1, when + 0.6);
+    mod.connect(mg); mg.connect(car.frequency); mod.start(when); mod.stop(when + 1.45);
+    env(g, when, 0.12 * vel, 0.003, 1.3);
+  } else if (inst === 'marimba') {
+    osc('sine', f, when, 0.6, g);
+    const g2 = ac.createGain(); g2.connect(dest); osc('sine', f * 4, when, 0.15, g2); env(g2, when, 0.05 * vel * (0.5 + bright), 0.002, 0.08);
+    env(g, when, 0.24 * vel, 0.003, 0.5);
+  } else {
+    osc('triangle', f, when, 1, g); osc('sine', f * 2, when, 1, g);
+    env(g, when, 0.1 * vel, 0.03, 0.9);
+  }
+}
+function kick(when, vel) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.setValueAtTime(140, when); o.frequency.exponentialRampToValueAtTime(42, when + 0.14);
+  o.connect(g); g.connect(bus); env(g, when, 0.75 * vel, 0.002, 0.38);
+  o.start(when); o.stop(when + 0.45);
+}
+function noise(when, dur, type, freq, peak, dest = bus) {
+  const s = ac.createBufferSource(); s.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = type === 'bandpass' ? 1.2 : 0.7;
+  const g = ac.createGain(); s.connect(f); f.connect(g); g.connect(dest);
+  env(g, when, peak, 0.002, dur); s.start(when, Math.random() * 0.5); s.stop(when + dur + 0.05);
+}
+function clap(when, vel) {
+  for (let i = 0; i < 3; i++) noise(when + i * 0.011, i === 2 ? 0.18 : 0.03, 'bandpass', 1400, 0.22 * vel);
+  noise(when, 0.25, 'bandpass', 1400, 0.08 * vel, verbIn);
+}
+function bassNote(midi, when, vel) {
+  const g = ac.createGain(), lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
+  lp.connect(g); g.connect(bus);
+  osc('triangle', m2f(midi), when, 0.5, lp); osc('sine', m2f(midi), when, 0.5, g);
+  env(g, when, 0.28 * vel, 0.006, 0.42);
+}
+function padChord(ch, when, dur) {
+  for (const m of ch.pad) for (const d of [-6, 6]) {
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = m2f(m); o.detune.value = d;
+    const g = ac.createGain(); o.connect(g); g.connect(padFilter);
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.linearRampToValueAtTime(0.028, when + 1.4);
+    g.gain.setValueAtTime(0.028, when + dur);
+    g.gain.linearRampToValueAtTime(0.0001, when + dur + 1.6);
+    o.start(when); o.stop(when + dur + 1.7);
+  }
+}
+function sparkle(when, vel, baseIdx, dest) {
+  for (let i = 0; i < 5; i++) playNote('bell', SCALE[clamp(baseIdx + i * 2, 0, SCALE.length - 1)], when + i * 0.045, vel * (1 - i * 0.12), 0.8, dest || bus);
+}
+
+// ---------------- voices (players + attract ghosts) ----------------
+const voices = new Map();
+const ghosts = [];
+function newVoice(id, name, color, index, ghost = false) {
+  return { id, name, color, index, ghost, inst: INST[index % INST.length], x: 0, y: 0, sx: 0, sy: 0, e: 0, se: 0,
+    lastIn: performance.now() / 1000, pulse: 0, trail: [], shakes: 0, ch: makeChannel(), px: 0, py: 0 };
+}
+for (let i = 0; i < 3; i++) ghosts.push(newVoice('g' + i, '', vn.palette[(i * 4 + 1) % vn.palette.length], i, true));
+
+vn.onJoin(p => {
+  const v = newVoice(p.id, p.name, p.color, p.index ?? voices.size);
+  voices.set(p.id, v);
+  vn.toPhone(p.id, { text: `You're ${v.inst.label} — tilt to sing!` });
+});
+vn.onLeave(p => { const v = voices.get(p.id); if (v?.ch) setTimeout(() => v.ch.g.disconnect(), 3000); voices.delete(p.id); });
+vn.onInput((p, input) => {
+  let v = voices.get(p.id);
+  if (!v) { v = newVoice(p.id, p.name, p.color, p.index ?? voices.size); voices.set(p.id, v); }
+  const now = performance.now() / 1000;
+  if (input.type === 'custom') {
+    const d = input.data || {};
+    if (d.k === 'm') { v.x = clamp(+d.x || 0, -1, 1); v.y = clamp(+d.y || 0, -1, 1); v.e = clamp(+d.e || 0, 0, 1); v.lastIn = now; }
+    else if (d.k === 's') { v.shakes = Math.min(3, v.shakes + 1); v.shakeP = clamp(+d.p || 0.6, 0.2, 1); v.lastIn = now; }
+  } else if (input.type === 'pad') {
+    const nx = clamp(input.x || 0, -1, 1), ny = clamp(input.y || 0, -1, 1);
+    v.e = Math.max(v.e * 0.9, Math.min(1, Math.hypot(nx - v.x, ny - v.y) * 3 + Math.hypot(nx, ny) * 0.3));
+    v.x = nx; v.y = ny; v.lastIn = now;
+    if (input.a && !v.held) { v.shakes = Math.min(3, v.shakes + 1); v.shakeP = 0.7; }
+    v.held = !!input.a;
+  } else if (input.type === 'touch') {
+    v.x = clamp((input.x ?? 0.5) * 2 - 1, -1, 1); v.y = clamp((input.y ?? 0.5) * 2 - 1, -1, 1); v.e = 0.5; v.lastIn = now;
+  }
+});
+const activeVoices = () => voices.size ? [...voices.values()] : ghosts;
+
+// ---------------- sequencer (runs visually even when audio is asleep) ----------------
+let step = 0, nextT = performance.now() / 1000 + 0.2, roomE = 0, chordIdx = 0;
+const events = [];
+function at(t, fn) { events.push({ t, fn }); }
+function tick() {
+  const now = performance.now() / 1000;
+  if (nextT < now - 0.5) nextT = now + 0.05; // slept (tab hidden): don't burst-catch-up
+  const off = ac ? ac.currentTime - now : 0;
+  while (nextT < now + 0.12) { doStep(step, nextT, nextT + off + 0.03); step++; nextT += STEP; }
+}
+function doStep(st, t, when) {
+  const snd = audible();
+  const s = st % 16, bar = Math.floor(st / 16);
+  const vs = activeVoices();
+  const E = roomE;
+  if (s === 0 && bar % 2 === 0) {
+    const ci = (bar / 2) % CHORDS.length;
+    if (snd) padChord(CHORDS[ci], when, 32 * STEP);
+    at(t, () => { chordIdx = ci; });
+  }
+  const ch = CHORDS[chordIdx];
+  // drums: the more the room dances, the more groove
+  const fourFloor = E > 0.14;
+  if (s % 4 === 0 && (fourFloor || s === 0)) {
+    const vel = fourFloor ? clamp(0.45 + E, 0.4, 1) : 0.35;
+    if (snd) kick(when, vel);
+    at(t, () => { kickPulse = Math.max(kickPulse, vel); rings.push(ring(c.width / 2, c.height / 2, baseR(), `hsla(${hue},90%,70%,`, 900 * vel, 0.7 * vel, 3)); });
+  }
+  if (snd && E > 0.32 && s % 4 === 2) noise(when, 0.06, 'highpass', 7000, 0.09);
+  if (snd && E > 0.6 && s % 2 === 1) noise(when, 0.03, 'highpass', 9000, 0.04);
+  if (snd && E > 0.45 && (s === 4 || s === 12)) clap(when, 0.6);
+  if ([0, 6, 10].includes(s) || (E > 0.5 && s === 14)) {
+    const bm = ch.bass + (s === 10 && E > 0.3 ? 12 : 0);
+    if (snd) bassNote(bm, when, 0.55 + E * 0.4);
+  }
+  // each voice: melody from tilt, density from motion
+  const gain = 1 / Math.sqrt(Math.max(1, vs.length / 2));
+  for (const v of vs) {
+    if (v.shakes > 0) {
+      v.shakes--;
+      const p = v.shakeP || 0.7;
+      const bi = clamp(Math.round((1 - (v.sy + 1) / 2) * 14) + v.inst.base, 0, SCALE.length - 10);
+      if (snd && v.ch) { sparkle(when, 0.7 * p * gain, bi, v.ch.g); clap(when, p); }
+      at(t, () => burst(v.px, v.py, v.color, 26 + p * 40, 1 + p));
+    }
+    const now = t;
+    const idle = now - v.lastIn > 4 && !v.ghost;
+    if (now - v.lastIn > 25 && !v.ghost) continue;
+    const div = idle ? 8 : v.se < 0.12 ? 4 : v.se < 0.42 ? 2 : 1;
+    if (s % div) continue;
+    if (div === 4 && v.ghost && s % 8 !== (v.index % 2) * 4) continue;
+    let idx = Math.round((1 - (v.sy + 1) / 2) * 13) + v.inst.base;
+    if (div <= 2) idx += ARP[Math.floor(st / div) % ARP.length];
+    idx = clamp(idx, 0, SCALE.length - 1);
+    const midi = SCALE[idx];
+    const accent = s % 4 === 0 ? 1 : 0.75;
+    const vel = (v.ghost ? 0.55 : 1) * (idle ? 0.5 : 0.75 + v.se * 0.35) * accent * gain;
+    const bright = clamp((v.sx + 1) / 2 * 0.7 + v.se * 0.5, 0, 1);
+    if (snd && v.ch) playNote(v.inst.name, midi, when, vel, bright, v.ch.g);
+    at(t, () => {
+      v.pulse = Math.min(1.4, v.pulse + 0.8 * vel + 0.2);
+      rings.push(ring(v.px, v.py, 10, v.color, 140 + 160 * v.se, 0.9 * Math.min(1, vel + 0.3), 2 + 3 * v.se));
+      if (v.se > 0.3) burst(v.px, v.py, v.color, 3, 0.6);
+      notes.push({ x: v.px, y: v.py, vx: (Math.random() - 0.5) * 30, vy: -60 - 50 * v.se, life: 1, color: v.color, size: 6 + (idx % 5) });
+    });
+  }
+}
+setInterval(tick, 25);
+
+// ---------------- visuals ----------------
+let hue = CHORDS[0].hue, kickPulse = 0, flash = 0;
+const rings = [], parts = [], notes = [];
+const baseR = () => Math.min(c.width, c.height) * 0.16;
+function ring(x, y, r, color, vr, life, w) { return { x, y, r, color, vr, life, max: life, w }; }
+function burst(x, y, color, n, power) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * TAU, sp = (80 + Math.random() * 380) * power;
+    parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.7 + Math.random() * 0.8, color, size: 10 + Math.random() * 22 });
+  }
+  if (parts.length > 900) parts.splice(0, parts.length - 900);
+}
+const sprites = new Map();
+function glow(color) {
+  let s = sprites.get(color);
+  if (!s) {
+    s = document.createElement('canvas'); s.width = s.height = 64;
+    const g = s.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, '#fff'); gr.addColorStop(0.18, color); gr.addColorStop(0.5, color + '55'); gr.addColorStop(1, color + '00');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); sprites.set(color, s);
+  }
+  return s;
+}
+const hexCache = new Map(), hexCtx = document.createElement('canvas').getContext('2d');
+const toHex = col => {
+  let h = hexCache.get(col);
+  if (!h) {
+    hexCtx.fillStyle = '#ffffff'; hexCtx.fillStyle = col;
+    h = /^#[0-9a-f]{6}$/i.test(hexCtx.fillStyle) ? hexCtx.fillStyle : '#ffffff';
+    hexCache.set(col, h);
+  }
+  return h;
+};
+
+const EMO = { '🔥': '#ff7a1a', '😂': '#ffd23f', '🤯': '#ff4fd8', '❤️': '#ff3b6b', '👏': '#ffe27a', '😱': '#7ad7ff', '🎉': '#b56bff', '💀': '#e0e0ff', '😍': '#ff6fae', '👍': '#5dff9b', '👎': '#8aa0ff' };
+vn.onReact(emoji => {
+  const col = EMO[emoji] || '#ffffff';
+  const x = c.width * (0.2 + Math.random() * 0.6), y = c.height * (0.2 + Math.random() * 0.5);
+  burst(x, y, col, 40, 1.3);
+  rings.push(ring(x, y, 10, col, 500, 1, 4));
+  if (audible()) sparkle(ac.currentTime + 0.02, 0.5, 6 + Math.floor(Math.random() * 8));
+});
+vn.onBeat(h => { flash = Math.max(flash, 0.5); rings.push(ring(c.width / 2, c.height / 2, baseR() * 1.2, `hsla(${hue + 40},90%,75%,`, 700, 0.6, 2)); });
+
+let shown = { x: 0, y: 0 };
+vn.loop((dt, t) => {
+  const ctx = c.ctx, W = c.width, H = c.height, cx = W / 2, cy = H / 2;
+  const now = performance.now() / 1000;
+  while (events.length && events[0].t <= now) events.shift().fn();
+
+  // ghosts dance on their own
+  for (const [i, g] of ghosts.entries()) {
+    g.x = Math.sin(t * 0.31 + i * 2.1) * 0.75 + Math.sin(t * 0.9 + i) * 0.1;
+    g.y = Math.sin(t * 0.47 + i * 1.3) * 0.7;
+    g.e = clamp(0.25 + 0.35 * Math.sin(t * 0.15 + i * 1.7) + 0.1 * Math.sin(t * 1.3 + i), 0, 1);
+    g.lastIn = now;
+    if (!voices.size && Math.random() < dt * 0.06) { g.shakes = 1; g.shakeP = 0.6; }
+  }
+  const vs = activeVoices();
+  let esum = 0, emax = 0;
+  for (const v of vs) {
+    if (!v.ghost && now - v.lastIn > 3) v.e *= Math.pow(0.3, dt);
+    const k = 1 - Math.pow(0.002, dt);
+    v.sx += (v.x - v.sx) * k; v.sy += (v.y - v.sy) * k;
+    v.se += (v.e - v.se) * (1 - Math.pow(0.05, dt));
+    v.pulse *= Math.pow(0.04, dt);
+    v.px = cx + v.sx * W * 0.4; v.py = cy + v.sy * H * 0.38;
+    v.trail.push({ x: v.px, y: v.py }); if (v.trail.length > 40) v.trail.shift();
+    if (v.ch) v.ch.pan.pan.value = clamp(v.sx * 0.8, -1, 1);
+    esum += v.se; emax = Math.max(emax, v.se);
+  }
+  const target = vs.length ? (esum / vs.length) * 0.6 + emax * 0.4 : 0;
+  roomE += (target - roomE) * (1 - Math.pow(0.3, dt));
+  if (ac && padFilter) padFilter.frequency.setTargetAtTime(500 + roomE * 2200 + (vn.hearing.on ? vn.hearing.treble * 600 : 0), ac.currentTime, 0.2);
+
+  hue += (((CHORDS[chordIdx].hue - hue + 540) % 360) - 180) * (1 - Math.pow(0.4, dt));
+  kickPulse *= Math.pow(0.02, dt); flash *= Math.pow(0.05, dt);
+  const hear = vn.hearing;
+  const lvl = hear.on ? hear.level : 0;
+
+  // background
+  ctx.globalCompositeOperation = 'source-over';
+  const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(cx, cy));
+  bg.addColorStop(0, `hsl(${hue},55%,${13 + kickPulse * 6 + flash * 6 + lvl * 6}%)`);
+  bg.addColorStop(0.6, `hsl(${hue + 35},60%,6%)`);
+  bg.addColorStop(1, `hsl(${hue + 60},60%,2%)`);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  // spectrum ring: our own mix + what the room hears + a gentle idle shimmer
+  if (audible()) analyser.getByteFrequencyData(freqData);
+  const N = 72, R = baseR() * (1 + kickPulse * 0.12 + lvl * 0.1);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU + t * 0.05;
+    const fi = Math.abs((i % (N / 2)) - N / 4) / (N / 4); // mirrored
+    let v = 0.15 + 0.12 * Math.sin(t * 1.7 + i * 0.45) + 0.1 * Math.sin(t * 0.6 - i * 0.2) + roomE * 0.3;
+    if (audible()) v += (freqData[Math.floor(fi * 60) + 2] / 255) * 0.9;
+    if (hear.on) v += (hear.spectrum[Math.floor(fi * 31)] || 0) * 0.7;
+    const L = R * 0.15 + v * R * 0.9;
+    ctx.strokeStyle = `hsla(${hue + i * 3},90%,${55 + v * 20}%,${0.35 + v * 0.4})`;
+    ctx.lineWidth = Math.max(2, R * 0.035);
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+    ctx.lineTo(cx + Math.cos(a) * (R + L), cy + Math.sin(a) * (R + L));
+    ctx.stroke();
+  }
+  // rosette
+  const petals = 5 + chordIdx;
+  ctx.lineWidth = 2.5;
+  for (let layer = 0; layer < 3; layer++) {
+    const rr = R * (0.92 - layer * 0.22) * (1 + kickPulse * 0.15);
+    const rot = t * (0.2 + layer * 0.13) * (layer % 2 ? -1 : 1) * (1 + roomE * 2);
+    ctx.strokeStyle = `hsla(${hue + layer * 40},95%,${60 + layer * 8}%,0.55)`;
+    ctx.beginPath();
+    for (let k = 0; k < petals; k++) {
+      const a0 = rot + (k / petals) * TAU, a1 = a0 + TAU / petals;
+      const am = (a0 + a1) / 2;
+      ctx.moveTo(cx, cy);
+      ctx.quadraticCurveTo(cx + Math.cos(a0) * rr * 1.1, cy + Math.sin(a0) * rr * 1.1, cx + Math.cos(am) * rr, cy + Math.sin(am) * rr);
+      ctx.quadraticCurveTo(cx + Math.cos(a1) * rr * 1.1, cy + Math.sin(a1) * rr * 1.1, cx, cy);
+    }
+    ctx.stroke();
+  }
+  ctx.drawImage(glow(toHex(`hsl(${Math.round(((hue % 360) + 360) % 360 / 10) * 10},90%,65%)`)), cx - R * 0.6, cy - R * 0.6, R * 1.2, R * 1.2);
+
+  // rings
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i]; r.life -= dt; r.r += r.vr * dt;
+    if (r.life <= 0) { rings.splice(i, 1); continue; }
+    const a = r.life / r.max;
+    ctx.lineWidth = r.w * (0.5 + a);
+    ctx.strokeStyle = r.color.endsWith(',') ? r.color + (a * 0.7) + ')' : r.color;
+    ctx.globalAlpha = r.color.endsWith(',') ? 1 : a * 0.8;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, TAU); ctx.stroke();
+  }
+  if (rings.length > 300) rings.splice(0, rings.length - 300);
+  ctx.globalAlpha = 1;
+
+  // floating notes
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const n = notes[i]; n.life -= dt * 0.6; n.x += n.vx * dt; n.y += n.vy * dt;
+    if (n.life <= 0) { notes.splice(i, 1); continue; }
+    ctx.globalAlpha = n.life;
+    const s = n.size * 4 * (0.5 + n.life);
+    ctx.drawImage(glow(toHex(n.color)), n.x - s / 2, n.y - s / 2, s, s);
+  }
+  if (notes.length > 400) notes.splice(0, notes.length - 400);
+  // particles
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vx *= Math.pow(0.15, dt); p.vy = p.vy * Math.pow(0.15, dt) + 40 * dt;
+    if (p.life <= 0) { parts.splice(i, 1); continue; }
+    ctx.globalAlpha = Math.min(1, p.life);
+    const s = p.size * (0.4 + p.life);
+    ctx.drawImage(glow(toHex(p.color)), p.x - s / 2, p.y - s / 2, s, s);
+  }
+  ctx.globalAlpha = 1;
+
+  // dancers
+  for (const v of vs) {
+    const col = toHex(v.color);
+    const alpha = v.ghost ? 0.55 : 1;
+    const tr = v.trail;
+    for (let i = 1; i < tr.length; i++) {
+      const f = i / tr.length;
+      ctx.strokeStyle = col; ctx.globalAlpha = f * 0.6 * alpha;
+      ctx.lineWidth = 2 + f * (10 + v.se * 18);
+      ctx.beginPath(); ctx.moveTo(tr[i - 1].x, tr[i - 1].y); ctx.lineTo(tr[i].x, tr[i].y); ctx.stroke();
+    }
+    ctx.globalAlpha = alpha;
+    const s = 90 + v.pulse * 90 + v.se * 80;
+    ctx.drawImage(glow(col), v.px - s / 2, v.py - s / 2, s, s);
+    // little dancing arms: spin with motion
+    const spin = t * (1 + v.se * 6) + v.index;
+    ctx.strokeStyle = col; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const a = spin + (k / 3) * TAU, rr = 26 + v.pulse * 22 + v.se * 30;
+      ctx.moveTo(v.px + Math.cos(a) * 14, v.py + Math.sin(a) * 14);
+      ctx.lineTo(v.px + Math.cos(a + 0.5) * rr, v.py + Math.sin(a + 0.5) * rr);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+  // labels
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const fs = Math.max(16, Math.round(H * 0.024));
+  ctx.font = `700 ${fs}px system-ui, sans-serif`;
+  for (const v of vs) {
+    if (v.ghost) continue;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillText(v.name, v.px + 2, v.py + 52);
+    ctx.fillStyle = '#fff'; ctx.fillText(v.name, v.px, v.py + 50);
+  }
+  // header
+  ctx.textAlign = 'left';
+  ctx.font = `800 ${Math.round(H * 0.04)}px system-ui, sans-serif`;
+  ctx.fillStyle = `hsla(${hue},90%,85%,0.9)`;
+  ctx.fillText('Tilt Choir', H * 0.03, H * 0.03);
+  ctx.font = `600 ${Math.round(H * 0.022)}px system-ui, sans-serif`;
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  const groove = roomE < 0.14 ? 'floating' : roomE < 0.32 ? 'swaying' : roomE < 0.6 ? 'grooving' : 'DANCING!';
+  ctx.fillText(`${CHORDS[chordIdx].name} · ${groove}`, H * 0.03, H * 0.08);
+  if (!voices.size) {
+    ctx.textAlign = 'center';
+    ctx.font = `700 ${Math.round(H * 0.035)}px system-ui, sans-serif`;
+    ctx.fillStyle = `rgba(255,255,255,${0.65 + 0.25 * Math.sin(t * 2)})`;
+    ctx.fillText('📱 Join on your phone — tilt to sing, shake to burst', cx, H * 0.035);
+  }
+});
+
+// ---------------- start / stop ----------------
+vn.onStart(() => {
+  started = true;
+  if (ac.state === 'suspended') ac.resume();
+  out.gain.cancelScheduledValues(ac.currentTime);
+  out.gain.setTargetAtTime(0.9, ac.currentTime, 0.5);
+  for (const v of voices.values()) if (!v.ch) v.ch = makeChannel();
+});
+setInterval(() => { if (started && !ending && ac.state === 'suspended') ac.resume(); }, 1000);
+vn.onEnd(() => {
+  ending = true;
+  if (ac) { out.gain.cancelScheduledValues(ac.currentTime); out.gain.setTargetAtTime(0, ac.currentTime, 0.6); }
+});
+
+vn.ready();
+</script>
+</body>
+</html>

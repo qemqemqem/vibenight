@@ -1,0 +1,7 @@
+{
+  "parent": null,
+  "wish": "Build a single-file HTML/JS psychedelic painting game using WebGL shaders. When I move the mouse or touch the screen, it leaves glowing trails of liquid color that swirl, melt, and ripple like ink in water (use a fluid simulation). Colors should slowly cycle through neon rainbow hues. Add kaleidoscope symmetry I can toggle with keys 1-8 (1 = off, 8 = 8-way mirror). Spacebar triggers a \"pulse\" that makes everything bloom outward. Pure black background, fullscreen on F key, no UI clutter. Make it run smoothly at 60fps.",
+  "wishedBy": "Nad",
+  "generation": 1,
+  "builtAt": 1797047993297
+}

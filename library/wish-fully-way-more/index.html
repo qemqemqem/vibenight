@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Velvet Imp After Dark</title>
+  <style>
+    html, body { margin: 0; background: #07020a; overflow: hidden; }
+    canvas { display: block; }
+    #hud { position: fixed; left: 3.5vw; top: 4vh; pointer-events: none; font-family: Georgia, serif; }
+    #title { font: italic 700 6vmin Georgia, serif; color: #ff7ab0; text-shadow: 0 0 18px #ff2a7a, 0 0 40px #ff2a7a88; }
+    #sub { font: italic 2.4vmin Georgia, serif; color: rgba(255,200,230,.8); margin-top: .4vmin; }
+    #meter { width: 30vmin; height: 6px; background: rgba(255,255,255,.08); margin-top: 1.2vmin; border-radius: 3px; overflow: hidden; }
+    #heat { height: 100%; width: 10%; background: linear-gradient(90deg, #7b2cff, #ff2a5a); }
+  </style>
+</head>
+<body>
+<div id="hud"><div id="title">Velvet Imp After Dark</div><div id="sub"></div><div id="meter"><div id="heat"></div></div></div>
+<script type="module">
+  // Velvet Imp After Dark: the lounge goes 3D. A velvety Imp with bedroom eyes
+  // winks, blushes and blows kisses; every finger on a phone is a glowing admirer
+  // that sings over the band and drifts into the Imp's orbit.
+  import * as THREE from '/vendor/three.module.min.js';
+  import vn from '/sdk/vibenight.js';
+
+  const TAU = Math.PI * 2;
+  const BPM = 98, STEP = 60 / BPM / 4;
+
+  // ---- audio graph (built up front, started in onStart) --------------------
+  const ac = vn.audio();
+  const bus = ac.createGain();
+  bus.gain.value = 0;
+  bus.connect(vn.audioOut);
+
+  const verb = ac.createConvolver();
+  {
+    const len = ac.sampleRate * 2.8, buf = ac.createBuffer(2, len, ac.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    }
+    verb.buffer = buf;
+  }
+  const verbIn = ac.createGain(); verbIn.gain.value = 0.35;
+  verbIn.connect(verb); verb.connect(bus);
+
+  const delay = ac.createDelay(2); delay.delayTime.value = STEP * 3;
+  const fb = ac.createGain(); fb.gain.value = 0.38;
+  const dTone = ac.createBiquadFilter(); dTone.type = 'lowpass'; dTone.frequency.value = 2200;
+  const delayIn = ac.createGain(); delayIn.gain.value = 0.3;
+  delayIn.connect(delay); delay.connect(dTone); dTone.connect(fb); fb.connect(delay); dTone.connect(bus); dTone.connect(verbIn);
+
+  const noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  { const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  const SCALE = [0, 1, 4, 5, 7, 8, 10];
+  const ROOT = 40;
+  const PROG = [ { r: 0, ch: [0, 4, 7, 10] }, { r: 0, ch: [0, 4, 7, 10] },
+                 { r: 1, ch: [0, 4, 7, 11] }, { r: -2, ch: [0, 3, 7, 10] } ];
+  const BASS = [0, null, 0, 12, null, 0, null, 10, 0, null, 7, null, 0, 12, null, 3];
+  const KICK = new Set([0, 7, 10]), CLAP = new Set([4, 12]);
+
+  function kick(t) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.4);
+  }
+  function noise(t, dur, type, freq, gain, send = 0) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = 0.8;
+    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(bus);
+    if (send) { const sg = ac.createGain(); sg.gain.value = send; g.connect(sg); sg.connect(verbIn); }
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+  }
+  function bass(t, midi) {
+    const o = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = 'sawtooth'; o2.type = 'square';
+    o.frequency.value = mtof(midi); o2.frequency.value = mtof(midi) * 0.5; o2.detune.value = 4;
+    f.type = 'lowpass'; f.Q.value = 9;
+    f.frequency.setValueAtTime(1600 + heat * 1800, t); f.frequency.exponentialRampToValueAtTime(140, t + 0.18);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + STEP * 1.8);
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(bus);
+    o.start(t); o2.start(t); o.stop(t + STEP * 2); o2.stop(t + STEP * 2);
+  }
+  function pad(t, root, chord, dur) {
+    const f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = 'lowpass'; f.Q.value = 2;
+    f.frequency.setValueAtTime(400, t); f.frequency.linearRampToValueAtTime(900 + heat * 1400, t + dur * 0.5);
+    f.frequency.linearRampToValueAtTime(400, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.045, t + 0.6);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.3);
+    f.connect(g); g.connect(bus); g.connect(verbIn);
+    for (const iv of chord) for (const dt of [-9, 9]) {
+      const o = ac.createOscillator(); o.type = 'sawtooth';
+      o.frequency.value = mtof(ROOT + 24 + root + iv); o.detune.value = dt;
+      o.connect(f); o.start(t); o.stop(t + dur + 0.4);
+    }
+  }
+  function stab(t, notes, bright = 1) {
+    const f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = 'lowpass'; f.Q.value = 4;
+    f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(2600 * bright, t + 0.05);
+    f.frequency.exponentialRampToValueAtTime(500, t + 0.4);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+    f.connect(g); g.connect(bus); g.connect(delayIn); g.connect(verbIn);
+    for (const n of notes) for (const dt of [-12, 0, 12]) {
+      const o = ac.createOscillator(); o.type = 'sawtooth';
+      o.frequency.value = mtof(n); o.detune.value = dt;
+      o.connect(f); o.start(t); o.stop(t + 0.6);
+    }
+  }
+  // a little "mwah": a sliding sine pop for each blown kiss
+  function mwah(t) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(380, t); o.frequency.exponentialRampToValueAtTime(1100, t + 0.09);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g); g.connect(bus); g.connect(verbIn); o.start(t); o.stop(t + 0.2);
+  }
+
+  // ---- the band's clock ----------------------------------------------------
+  let started = false, step = 0, nextT = 0, bar = 0, heat = 0.15, ended = false;
+  const beatQueue = [];
+  function schedule() {
+    if (!started || ended || ac.state !== 'running') return;
+    if (nextT < ac.currentTime) nextT = ac.currentTime + 0.05;
+    while (nextT < ac.currentTime + 0.15) {
+      const s = step % 16, ch = PROG[bar % 4], t = nextT;
+      const swing = s % 2 ? STEP * 0.16 : 0;
+      if (s === 0) pad(t, ch.r, ch.ch, STEP * 16);
+      if (KICK.has(s)) { kick(t); beatQueue.push({ t, k: 1 }); }
+      if (CLAP.has(s)) { noise(t + swing, 0.18, 'bandpass', 1400, 0.5, 0.4); beatQueue.push({ t, k: 0.6 }); }
+      noise(t + swing, s === 14 ? 0.25 : 0.04, 'highpass', 8000, s % 4 === 2 ? 0.22 : 0.08);
+      if (BASS[s] !== null && !(bar % 8 === 7 && s > 11)) bass(t + swing, ROOT + ch.r + BASS[s]);
+      if (bar % 8 === 7 && s === 14) stab(t, [ROOT + 24, ROOT + 28, ROOT + 34], 1.2);
+      nextT += STEP; step++;
+      if (step % 16 === 0) bar++;
+    }
+  }
+  setInterval(schedule, 25);
+  setInterval(() => { if (started && !ended && ac.state === 'suspended') ac.resume(); }, 1000);
+
+  vn.onStart(() => {
+    started = true;
+    if (ac.state === 'suspended') ac.resume();
+    bus.gain.cancelScheduledValues(ac.currentTime);
+    bus.gain.setValueAtTime(0, ac.currentTime);
+    bus.gain.linearRampToValueAtTime(0.85, ac.currentTime + 2.5);
+  });
+  vn.onEnd(() => {
+    ended = true;
+    for (const w of wisps.values()) silence(w);
+    bus.gain.cancelScheduledValues(ac.currentTime);
+    bus.gain.setValueAtTime(bus.gain.value, ac.currentTime);
+    bus.gain.linearRampToValueAtTime(0, ac.currentTime + 2.5);
+  });
+
+  // ---- three.js stage ------------------------------------------------------
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  let dpr = Math.min(1.5, devicePixelRatio || 1);
+  renderer.setPixelRatio(dpr);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  document.body.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0210);
+  scene.fog = new THREE.FogExp2(0x16041c, 0.055);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+  const fit = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+  fit(); addEventListener('resize', fit);
+
+  const glowTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(cv);
+  })();
+  const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+
+  // lights
+  scene.add(new THREE.HemisphereLight(0x8a4cff, 0x200010, 0.55));
+  const keyL = new THREE.PointLight(0xff5fa8, 2.2, 0, 0); keyL.position.set(2.5, 3.5, 4.5); scene.add(keyL);
+  const rimL = new THREE.PointLight(0x7b3cff, 2.4, 0, 0); rimL.position.set(-3, 2.5, -2); scene.add(rimL);
+  const warmL = new THREE.PointLight(0xffb347, 0.9, 0, 0); warmL.position.set(-2, 0.5, 3); scene.add(warmL);
+
+  // floor + grid
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x12030f, metalness: 0.7, roughness: 0.35 }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const grid = new THREE.GridHelper(40, 50, 0xff3d9a, 0x9b4dff);
+  grid.material.transparent = true; grid.material.opacity = 0.25; grid.position.y = 0.01; scene.add(grid);
+
+  // velvet curtain arc behind
+  const curtainGeo = new THREE.PlaneGeometry(1, 1, 220, 1);
+  {
+    const p = curtainGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) + 0.5, v = p.getY(i) + 0.5;
+      const a = -1.25 + u * 2.5, r = 10 + Math.sin(u * 140) * 0.28;
+      p.setXYZ(i, Math.sin(a) * r, v * 11, -Math.cos(a) * r + 2);
+    }
+    curtainGeo.computeVertexNormals();
+  }
+  const curtainMat = new THREE.MeshStandardMaterial({ color: 0x8a0a2e, emissive: 0x2a0010, roughness: 0.85, side: THREE.DoubleSide });
+  scene.add(new THREE.Mesh(curtainGeo, curtainMat));
+
+  // round stage with a gold rim
+  const stage = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, 0.35, 64), new THREE.MeshStandardMaterial({ color: 0x5a0828, roughness: 0.7, emissive: 0x1a0008 }));
+  stage.position.y = 0.175; scene.add(stage);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.05, 12, 96), new THREE.MeshStandardMaterial({ color: 0xffc46b, emissive: 0xff9a3c, emissiveIntensity: 0.6, metalness: 0.9, roughness: 0.3 }));
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.36; scene.add(rim);
+
+  // smoke
+  const smoke = Array.from({ length: 9 }, (_, i) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color().setHSL((300 + i * 23 % 60) / 360, 0.8, 0.35), opacity: 0.22, ...additive }));
+    s.userData = { a: i * 1.7, b: i * 2.3, sp: 0.04 + (i % 4) * 0.015, r: 5 + (i % 3) * 2.5, hue: 300 + (i * 23) % 60 };
+    scene.add(s); return s;
+  });
+
+  // heart geometry
+  const heartShape = new THREE.Shape();
+  heartShape.moveTo(25, 25);
+  heartShape.bezierCurveTo(25, 25, 20, 0, 0, 0);
+  heartShape.bezierCurveTo(-30, 0, -30, 35, -30, 35);
+  heartShape.bezierCurveTo(-30, 55, -10, 77, 25, 95);
+  heartShape.bezierCurveTo(60, 77, 80, 55, 80, 35);
+  heartShape.bezierCurveTo(80, 35, 80, 0, 50, 0);
+  heartShape.bezierCurveTo(35, 0, 25, 25, 25, 25);
+  const heartGeo = new THREE.ExtrudeGeometry(heartShape, { depth: 14, bevelEnabled: true, bevelSize: 6, bevelThickness: 6, bevelSegments: 3, curveSegments: 10 });
+  heartGeo.center(); heartGeo.rotateZ(Math.PI); heartGeo.scale(0.01, 0.01, 0.01);
+
+  // ---- the Imp -------------------------------------------------------------
+  const IMP_Y = 2.05;
+  const imp = new THREE.Group(); imp.position.y = IMP_Y; scene.add(imp);
+  const sway = new THREE.Group(); imp.add(sway);
+  const bodyGeo = new THREE.SphereGeometry(1, 72, 54);
+  const base = bodyGeo.attributes.position.array.slice();
+  const bodyMat = new THREE.MeshPhysicalMaterial({ color: 0xd81b60, roughness: 0.5, sheen: 1, sheenColor: new THREE.Color(0xff9ccf), sheenRoughness: 0.35, clearcoat: 0.35, clearcoatRoughness: 0.4, emissive: 0x3a0020 });
+  const body = new THREE.Mesh(bodyGeo, bodyMat); sway.add(body);
+
+  const hornMat = new THREE.MeshStandardMaterial({ color: 0xff3d6e, emissive: 0x5a0018, roughness: 0.3, metalness: 0.2 });
+  for (const sd of [-1, 1]) {
+    const h = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.62, 28), hornMat);
+    h.position.set(sd * 0.42, 0.98, 0.02); h.rotation.z = -sd * 0.45; sway.add(h);
+  }
+  const cream = new THREE.MeshStandardMaterial({ color: 0xffe9a8, roughness: 0.25, emissive: 0x332200 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a0010, roughness: 0.15 });
+  const lidMat = new THREE.MeshStandardMaterial({ color: 0x7a0f3c, roughness: 0.55, emissive: 0x1a0008 });
+  const lashMat = new THREE.MeshStandardMaterial({ color: 0x14000a, roughness: 0.4 });
+  const eyes = [];
+  for (const sd of [-1, 1]) {
+    const g = new THREE.Group(); g.position.set(sd * 0.36, 0.2, 0.87); g.rotation.y = sd * 0.35; g.scale.set(1, 0.85, 0.6);
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.17, 32, 20), cream));
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.06, 20, 12), dark);
+    pupil.scale.set(0.7, 1.4, 0.5); pupil.position.z = 0.165; g.add(pupil);
+    const lid = new THREE.Group(); g.add(lid);
+    lid.add(new THREE.Mesh(new THREE.SphereGeometry(0.185, 32, 12, 0, TAU, 0, Math.PI / 2), lidMat));
+    for (const a of [-0.7, -0.35, 0, 0.35, 0.7]) {
+      const l = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.11, 6), lashMat);
+      l.position.set(Math.sin(a) * 0.185, 0, Math.cos(a) * 0.185);
+      l.rotation.set(Math.PI / 2 - 0.35, a, 0, 'YXZ'); lid.add(l);
+    }
+    const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.24, 6, 10), lashMat);
+    brow.rotation.z = Math.PI / 2 + sd * 0.25; brow.position.set(sd * 0.38, 0.47, 0.83); sway.add(brow);
+    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 12), new THREE.MeshBasicMaterial({ color: 0xff6fa8, transparent: true, opacity: 0.3, depthWrite: false }));
+    blush.scale.set(1.1, 0.6, 0.25); blush.position.set(sd * 0.6, -0.08, 0.78); blush.rotation.y = sd * 0.6; sway.add(blush);
+    sway.add(g);
+    eyes.push({ sd, g, pupil, lid, brow, blush, close: 0.3 });
+  }
+  const mouth = new THREE.Group(); mouth.position.set(0, -0.15, 0.95); mouth.rotation.x = 0.3; sway.add(mouth);
+  const grinM = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.045, 12, 48, Math.PI), cream);
+  grinM.rotation.z = Math.PI; mouth.add(grinM);
+  const fang = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 10), cream);
+  fang.position.set(-0.17, 0.42, 0); grinM.add(fang);
+  const lipsMat = new THREE.MeshPhysicalMaterial({ color: 0xff1f5a, emissive: 0x550018, roughness: 0.2, clearcoat: 1 });
+  const lips = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.065, 16, 32), lipsMat);
+  lips.position.set(0, -0.12, 0.04); lips.scale.setScalar(0.001); mouth.add(lips);
+
+  // heart-tipped tail
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0xc2185b, emissive: 0x2a0010, roughness: 0.5 });
+  const tail = Array.from({ length: 14 }, (_, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.09 - i * 0.003, 14, 10), tailMat); imp.add(m); return m; });
+  const tailTip = new THREE.Mesh(heartGeo, hornMat); tailTip.scale.setScalar(0.32); imp.add(tailTip);
+
+  // orbit rings with little hearts riding them
+  const orbitRings = [0, 1, 2].map(k => {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(1.75 + k * 0.45, 0.012, 6, 128), new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL((300 + k * 25) / 360, 0.9, 0.65), ...additive, opacity: 0.4 }));
+    r.rotation.set(Math.PI / 2 - 0.25, 0, -0.25 + k * 0.25); imp.add(r); return r;
+  });
+  const ORB = [5, 7, 9], orbN = 21;
+  const orbHearts = new THREE.InstancedMesh(heartGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xff3d7a, emissiveIntensity: 0.7, roughness: 0.3, metalness: 0.4 }), orbN);
+  { let n = 0; for (let k = 0; k < 3; k++) for (let j = 0; j < ORB[k]; j++) orbHearts.setColorAt(n++, new THREE.Color().setHSL(k === 1 ? 0.12 : 0.93 - k * 0.04, 1, 0.65)); }
+  imp.add(orbHearts);
+
+  // flying kiss-hearts (reactions)
+  const KMAX = 160;
+  const kisses = new THREE.InstancedMesh(heartGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xff2a6a, emissiveIntensity: 0.5, roughness: 0.25, metalness: 0.2 }), KMAX);
+  kisses.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const kissP = Array.from({ length: KMAX }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 1, spin: 0, ph: 0 }));
+  for (let i = 0; i < KMAX; i++) kisses.setColorAt(i, new THREE.Color(0xff4f9a));
+  scene.add(kisses);
+  let kissI = 0;
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _v = new THREE.Vector3();
+  function spawnHeart(pos, vel, color, size) {
+    const k = kissP[kissI]; kisses.setColorAt(kissI, color); kissI = (kissI + 1) % KMAX;
+    k.life = 1; k.p.copy(pos); k.v.copy(vel); k.s = size; k.spin = (Math.random() - 0.5) * 4; k.ph = Math.random() * TAU;
+  }
+
+  // motes: sparks drifting into the Imp
+  const MMAX = 700;
+  const moteGeo = new THREE.BufferGeometry();
+  const mPos = new Float32Array(MMAX * 3), mCol = new Float32Array(MMAX * 3);
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
+  moteGeo.setAttribute('color', new THREE.BufferAttribute(mCol, 3));
+  scene.add(new THREE.Points(moteGeo, new THREE.PointsMaterial({ size: 0.16, map: glowTex, vertexColors: true, ...additive })));
+  const motes = [];
+  function mote(x, y, z, color, toImp) { motes.push({ x, y, z, life: 1, c: new THREE.Color(color), toImp }); if (motes.length > MMAX) motes.shift(); }
+
+  // shockwaves
+  const waves = [];
+  function wave(hue) {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 8, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(hue / 360, 1, 0.6), ...additive, opacity: 0.8 }));
+    m.position.y = IMP_Y; m.rotation.x = Math.PI / 2 - 0.2; scene.add(m); waves.push({ m, life: 1, r: 1.2 });
+  }
+
+  // ---- wisps: one per player, each a singing voice -------------------------
+  const wisps = new Map();
+  function nameSprite(name, color) {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
+    const g = cv.getContext('2d');
+    g.font = 'italic 700 56px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = color; g.shadowBlur = 16; g.fillStyle = '#ffe0f0'; g.fillText(name.slice(0, 16), 256, 48);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
+    s.scale.set(1.6, 0.3, 1); return s;
+  }
+  function makeVisual(color, name) {
+    const grp = new THREE.Group();
+    const col = new THREE.Color(color);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, ...additive })); glow.scale.setScalar(1.2); grp.add(glow);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffffff })); grp.add(core);
+    scene.add(grp);
+    const mk = n => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); return g; };
+    const trail = new THREE.Points(mk(28), new THREE.PointsMaterial({ size: 0.35, map: glowTex, vertexColors: true, ...additive }));
+    const string = new THREE.Points(mk(24), new THREE.PointsMaterial({ size: 0.13, map: glowTex, vertexColors: true, ...additive }));
+    trail.frustumCulled = string.frustumCulled = false;
+    scene.add(trail, string);
+    let label = null;
+    if (name) { label = nameSprite(name, color); scene.add(label); }
+    return { grp, glow, core, trail, string, label, col, hist: [] };
+  }
+  function dropVisual(v) {
+    for (const o of [v.grp, v.trail, v.string, v.label]) if (o) scene.remove(o);
+  }
+  function wispFor(p) {
+    let w = wisps.get(p.id);
+    if (!w) {
+      w = { name: p.name, color: p.color || '#f5a', x: 0.5, y: 0.5, sx: 0.5, sy: 0.5, on: false, glow: 0, voice: null };
+      w.vis = makeVisual(w.color, p.name || 'admirer');
+      wisps.set(p.id, w);
+    }
+    return w;
+  }
+  function voiceOn(w) {
+    if (w.voice || !started || ended) return;
+    const o = ac.createOscillator(), o2 = ac.createOscillator(), lfo = ac.createOscillator(), lg = ac.createGain();
+    const f = ac.createBiquadFilter(), g = ac.createGain(), pan = ac.createStereoPanner();
+    o.type = 'sawtooth'; o2.type = 'triangle'; o2.detune.value = 7;
+    lfo.frequency.value = 5.2; lg.gain.value = 9;
+    lfo.connect(lg); lg.connect(o.detune); lg.connect(o2.detune);
+    f.type = 'lowpass'; f.Q.value = 6; f.frequency.value = 600;
+    g.gain.value = 0.0001;
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(pan); pan.connect(bus); pan.connect(delayIn); pan.connect(verbIn);
+    o.start(); o2.start(); lfo.start();
+    g.gain.setTargetAtTime(0.085, ac.currentTime, 0.05);
+    w.voice = { o, o2, lfo, f, g, pan };
+  }
+  function silence(w) {
+    const v = w.voice; if (!v) return;
+    w.voice = null;
+    const t = ac.currentTime;
+    v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0.0001, t, 0.12);
+    for (const o of [v.o, v.o2, v.lfo]) o.stop(t + 0.8);
+  }
+  function steer(w) {
+    const deg = Math.round(w.x * 13);
+    const midi = ROOT + 24 + Math.floor(deg / 7) * 12 + SCALE[deg % 7];
+    if (!w.voice) return;
+    const t = ac.currentTime, fq = mtof(midi);
+    w.voice.o.frequency.setTargetAtTime(fq, t, 0.03);
+    w.voice.o2.frequency.setTargetAtTime(fq * 2, t, 0.03);
+    w.voice.f.frequency.setTargetAtTime(250 + Math.pow(1 - w.y, 2) * 4200, t, 0.05);
+    w.voice.pan.pan.setTargetAtTime((w.x - 0.5) * 1.4, t, 0.05);
+  }
+  const worldOf = (x, y, out) => out.set((x - 0.5) * 9, 3.9 - y * 3.3, 1.3 + (1 - Math.abs(x - 0.5) * 2) * 1.1);
+
+  vn.onJoin(p => { wispFor(p); });
+  vn.onLeave(p => { const w = wisps.get(p.id); if (w) { silence(w); dropVisual(w.vis); wisps.delete(p.id); } });
+  vn.onInput((p, input) => {
+    const w = wispFor(p);
+    if (input.type === 'touch') {
+      w.x = Math.min(1, Math.max(0, input.x)); w.y = Math.min(1, Math.max(0, input.y));
+      if (input.phase === 'end') { w.on = false; silence(w); }
+      else { if (!w.on) burst(w); w.on = true; voiceOn(w); }
+    } else if (input.type === 'pad') {
+      const live = Math.hypot(input.x, input.y) > 0.2 || input.a || input.b;
+      w.x = (input.x + 1) / 2; w.y = (input.y + 1) / 2;
+      if (live) { if (!w.on) burst(w); w.on = true; voiceOn(w); } else { w.on = false; silence(w); }
+    }
+    steer(w);
+  });
+  function burst(w) {
+    worldOf(w.sx, w.sy, _v);
+    for (let i = 0; i < 12; i++) mote(_v.x + (Math.random() - 0.5) * 0.4, _v.y + (Math.random() - 0.5) * 0.4, _v.z, w.color, false);
+  }
+
+  // ---- reactions: brass stab, a wink and a blown kiss ----------------------
+  let flash = 0, grin = 0, kiss = 0, nextAutoKiss = 4, winkEye = 0;
+  const lipsWorld = new THREE.Vector3();
+  function blowKiss(hue, n) {
+    kiss = 1; grin = 1; flash = Math.max(flash, 0.6);
+    winkEye = Math.random() < 0.5 ? 0 : 1; eyes[winkEye].wink = 1;
+    lips.getWorldPosition(lipsWorld);
+    const col = new THREE.Color().setHSL(hue / 360, 1, 0.6);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU, sp = 0.6 + Math.random() * 1.6;
+      spawnHeart(lipsWorld, _v.set(Math.cos(a) * sp, 0.6 + Math.sin(a) * sp * 0.7, 2.2 + Math.random() * 2), col, 0.18 + Math.random() * 0.22);
+    }
+    if (started && !ended && ac.state === 'running') mwah(ac.currentTime + 0.02);
+  }
+  vn.onReact((emoji) => {
+    const h = [...emoji].reduce((a, ch) => a + ch.codePointAt(0), 0);
+    const ch = PROG[bar % 4], lift = SCALE[h % 7];
+    if (started && !ended && ac.state === 'running')
+      stab(ac.currentTime + 0.01, [ROOT + 24 + ch.r + lift, ROOT + 28 + ch.r + lift, ROOT + 31 + ch.r + lift]);
+    const hue = /❤|😍/.test(emoji) ? 345 : (h * 47) % 360;
+    wave(hue); blowKiss(hue, 14);
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * TAU, d = 2.5 + Math.random() * 1.5;
+      mote(Math.cos(a) * d, IMP_Y + Math.sin(a) * d * 0.7, Math.sin(a * 2), new THREE.Color().setHSL(hue / 360, 1, 0.6), true);
+    }
+  });
+
+  // ---- loop ------------------------------------------------------------------
+  const ghosts = [{ color: '#ff4f9a', ph: 0 }, { color: '#9b5cff', ph: 2.1 }, { color: '#ffb347', ph: 4.2 }]
+    .map(g => ({ ...g, ghost: true, on: true, glow: 0.6, vis: makeVisual(g.color, null) }));
+  let pulse = 0, clapPulse = 0, ownBeat = 0, blinkT = 3, lowFps = 0;
+  vn.onBeat(() => { pulse = Math.max(pulse, 0.8); });
+  const sub = document.getElementById('sub'), heatEl = document.getElementById('heat'), titleEl = document.getElementById('title');
+  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), impTarget = new THREE.Vector3(0, IMP_Y, 0);
+  const SUBS = ['the Imp is giving you bedroom eyes…', 'touch your phone… the Imp is waiting', 'psst. the Imp saved you a dance'];
+
+  vn.loop((dt, t) => {
+    if (vn.fps && vn.fps < 24) { if (++lowFps > 90 && dpr > 0.75) { dpr = 0.75; renderer.setPixelRatio(dpr); fit(); } } else lowFps = 0;
+    const hear = vn.hearing || {};
+
+    if (started && ac.state === 'running') {
+      while (beatQueue.length && beatQueue[0].t <= ac.currentTime) {
+        const b = beatQueue.shift();
+        if (b.k === 1) pulse = 1; else clapPulse = 1;
+      }
+    } else {
+      beatQueue.length = 0;
+      const nb = Math.floor(t * BPM / 60);
+      if (nb !== ownBeat) { ownBeat = nb; if (nb % 2 === 0) pulse = 1; else clapPulse = 1; }
+    }
+    pulse *= Math.pow(0.02, dt); clapPulse *= Math.pow(0.03, dt);
+    flash *= Math.pow(0.1, dt); grin *= Math.pow(0.3, dt); kiss *= Math.pow(0.25, dt);
+    const bassHit = hear.on ? (hear.bass || 0) : 0;
+
+    const active = [...wisps.values()].filter(w => w.on);
+    heat += ((active.length ? Math.min(1, active.reduce((a, w) => a + (1 - w.y), 0) / active.length + active.length * 0.08) : 0.15) - heat) * Math.min(1, dt * 1.5);
+
+    // the Imp blows kisses on its own, more often when the room heats up
+    nextAutoKiss -= dt * (1 + heat * 2);
+    if (nextAutoKiss <= 0) { nextAutoKiss = 5 + Math.random() * 4; blowKiss(340 + Math.random() * 30, 8); }
+
+    // camera drifts around the lounge
+    camera.position.set(Math.sin(t * 0.13) * 2.6, 2.3 + Math.sin(t * 0.21) * 0.25, 8.2 - pulse * 0.12 - heat * 0.6);
+    camera.lookAt(0, 1.9, 0);
+
+    // lights + room
+    keyL.color.setHSL((335 - heat * 20) / 360, 1, 0.6); keyL.intensity = 2 + pulse * 0.8 + flash * 1.5 + bassHit;
+    rimL.intensity = 2.2 + clapPulse * 1.2;
+    grid.material.opacity = 0.18 + pulse * 0.25;
+    curtainMat.emissive.setHSL((340 - heat * 15) / 360, 0.9, 0.06 + heat * 0.05 + flash * 0.05);
+    rim.material.emissiveIntensity = 0.5 + pulse * 0.8;
+    for (const s of smoke) {
+      const u = s.userData;
+      s.position.set(9 * Math.sin(t * u.sp + u.a), 2.5 + 2 * Math.cos(t * u.sp * 1.3 + u.b), -3 + 2 * Math.sin(t * u.sp + u.b));
+      s.scale.setScalar(u.r * (1 + 0.08 * pulse));
+      s.material.color.setHSL((u.hue + heat * 30) / 360, 0.8, 0.3);
+      s.material.opacity = 0.18 + heat * 0.1;
+    }
+
+    // body: velvet wobble that keeps the face calm
+    const p = bodyGeo.attributes.position.array;
+    for (let i = 0; i < p.length; i += 3) {
+      const nx = base[i], ny = base[i + 1], nz = base[i + 2], a = Math.atan2(ny, nx), b = Math.atan2(nz, nx);
+      const calm = 1 - Math.max(0, nz) * 0.75;
+      const rr = 1 + calm * (0.05 * Math.sin(a * 3 + t * 1.7) + 0.04 * Math.sin(b * 5 - t * 2.3) + 0.05 * pulse * Math.sin(a * 2));
+      p[i] = nx * rr; p[i + 1] = ny * rr * 0.97; p[i + 2] = nz * rr;
+    }
+    bodyGeo.attributes.position.needsUpdate = true; bodyGeo.computeVertexNormals();
+    bodyMat.color.setHSL((340 - heat * 15) / 360, 0.85, 0.42 + flash * 0.12);
+    bodyMat.emissive.setHSL(335 / 360, 1, 0.06 + flash * 0.08 + bassHit * 0.05);
+
+    const sc = 1.05 * (1 + 0.06 * pulse + 0.04 * Math.sqrt(active.length) + flash * 0.05 + bassHit * 0.05);
+    imp.scale.setScalar(sc);
+    imp.position.y = IMP_Y + Math.sin(t * 1.6) * 0.08;
+    const beatPh = t * BPM / 60 * Math.PI;
+    sway.rotation.z = Math.sin(beatPh) * (0.05 + heat * 0.07);
+    sway.position.x = Math.sin(beatPh) * heat * 0.12;
+
+    // the Imp turns toward whoever is playing
+    const look = active[active.length - 1];
+    let lx = Math.sin(t * 0.6) * 0.5, ly = 0;
+    if (look) { lx = (look.sx - 0.5) * 2; ly = (look.sy - 0.4) * 1.2; }
+    imp.rotation.y += (lx * 0.35 - imp.rotation.y) * Math.min(1, dt * 3);
+    imp.rotation.x += (ly * 0.12 - imp.rotation.x) * Math.min(1, dt * 3);
+
+    // eyes: heavy, slow lids; blinks; winks; a brow waggle
+    blinkT -= dt; const blink = blinkT < 0.14 ? 1 : 0; if (blinkT < 0) blinkT = 2.5 + Math.random() * 3;
+    for (const e of eyes) {
+      e.wink = (e.wink || 0) * Math.pow(0.15, dt);
+      const target = Math.max(blink, e.wink > 0.35 ? 1 : 0, 0.36 - grin * 0.12 + 0.06 * Math.sin(t * 0.8) - heat * 0.04);
+      e.close += (target - e.close) * Math.min(1, dt * 14);
+      e.lid.rotation.x = -0.9 + e.close * 2.45;
+      e.pupil.position.x = lx * 0.04; e.pupil.position.y = -ly * 0.035;
+      const waggle = (Math.sin(t * 12) * 0.5 + 0.5) * Math.max(grin, (Math.floor(t / 3) % 4 === 0 ? 1 : 0) * Math.max(0, Math.sin(t * Math.PI / 1.5)));
+      e.brow.position.y = 0.47 + waggle * 0.08 + (e.wink > 0.35 ? -0.04 : 0);
+      e.blush.material.opacity = 0.18 + heat * 0.45 + flash * 0.3 + kiss * 0.2;
+    }
+    grinM.scale.setScalar(Math.max(0.001, 1 - kiss * 1.4) * (1 + grin * 0.15 + pulse * 0.05));
+    lips.scale.setScalar(Math.max(0.001, kiss * 1.3 - 0.1));
+
+    // tail sways with a heart on its tip
+    for (let i = 0; i < tail.length; i++) {
+      const u = i / tail.length, sw = Math.sin(t * 2 - u * 3) * 0.35 * u;
+      tail[i].position.set(0.5 + u * 1.1 + sw * 0.4, -0.6 + u * u * 1.3, -0.65 - u * 0.2 + sw);
+    }
+    const tip = tail[tail.length - 1].position;
+    tailTip.position.set(tip.x + 0.05, tip.y + 0.15, tip.z); tailTip.rotation.set(0, Math.sin(t * 2) * 0.6, -0.3 + Math.sin(t * 2 - 3) * 0.2);
+
+    // orbiting hearts
+    let n = 0;
+    for (let k = 0; k < 3; k++) {
+      const r = orbitRings[k], rr = 1.75 + k * 0.45;
+      r.material.opacity = 0.25 + pulse * 0.3;
+      for (let j = 0; j < ORB[k]; j++) {
+        const a = t * (0.3 - k * 0.17) + j * TAU / ORB[k];
+        _v.set(Math.cos(a) * rr, Math.sin(a) * rr, 0).applyEuler(r.rotation);
+        _s.setScalar(0.13 + pulse * 0.05);
+        _q.setFromEuler(_e.set(0, t * 1.5 + j, 0));
+        orbHearts.setMatrixAt(n++, _m.compose(_v, _q, _s));
+      }
+    }
+    orbHearts.instanceMatrix.needsUpdate = true;
+
+    // wisps (players, or ghost dancers when nobody's touching)
+    const dancers = active.length ? [...wisps.values()] : ghosts;
+    for (const g of ghosts) g.vis.grp.visible = g.vis.trail.visible = g.vis.string.visible = !active.length;
+    if (!active.length) for (const w of wisps.values()) { w.vis.grp.visible = w.vis.label.visible = false; w.vis.trail.visible = w.vis.string.visible = false; }
+    for (const w of dancers) {
+      const v = w.vis;
+      if (w.ghost) {
+        w.sx = 0.5 + 0.45 * Math.sin(t * 0.37 + w.ph); w.sy = 0.45 + 0.35 * Math.sin(t * 0.53 + w.ph * 1.7);
+      } else {
+        w.glow += ((w.on ? 1 : 0.15) - w.glow) * Math.min(1, dt * 6);
+        w.sx += (w.x - w.sx) * Math.min(1, dt * 10); w.sy += (w.y - w.sy) * Math.min(1, dt * 10);
+        v.grp.visible = v.trail.visible = v.label.visible = true;
+      }
+      const a = w.glow;
+      worldOf(w.sx, w.sy, tmpA);
+      tmpA.y += Math.sin(t * 3 + (w.ph || 0)) * 0.05;
+      v.grp.position.copy(tmpA);
+      v.glow.scale.setScalar((0.9 + a * 0.9 + pulse * 0.25));
+      v.glow.material.opacity = 0.4 + a * 0.6;
+      if (v.label) { v.label.position.set(tmpA.x, tmpA.y + 0.45, tmpA.z); v.label.material.opacity = 0.35 + a * 0.65; }
+      v.hist.push(tmpA.clone()); if (v.hist.length > 28) v.hist.shift();
+      const tp = v.trail.geometry.attributes.position, tc = v.trail.geometry.attributes.color;
+      for (let i = 0; i < 28; i++) {
+        const h = v.hist[Math.max(0, v.hist.length - 28 + i)] || tmpA, f = (i / 27) * 0.6 * a;
+        tp.setXYZ(i, h.x, h.y, h.z); tc.setXYZ(i, v.col.r * f, v.col.g * f, v.col.b * f);
+      }
+      tp.needsUpdate = tc.needsUpdate = true;
+      // a beaded string of light curling into the Imp
+      v.string.visible = w.on;
+      if (w.on) {
+        const sp = v.string.geometry.attributes.position, scol = v.string.geometry.attributes.color;
+        impTarget.y = imp.position.y;
+        tmpB.copy(tmpA).add(impTarget).multiplyScalar(0.5); tmpB.y += 1.2; tmpB.x += Math.sin(t * 2 + tmpA.x) * 0.8;
+        for (let i = 0; i < 24; i++) {
+          const u = i / 23, q = 1 - u, wob = (i / 23 + t * 1.5) % 1;
+          sp.setXYZ(i, q * q * tmpA.x + 2 * q * u * tmpB.x + u * u * impTarget.x, q * q * tmpA.y + 2 * q * u * tmpB.y + u * u * impTarget.y, q * q * tmpA.z + 2 * q * u * tmpB.z + u * u * impTarget.z);
+          const f = (0.25 + 0.5 * (wob > 0.85 ? 1 : 0) + pulse * 0.3) * a;
+          scol.setXYZ(i, v.col.r * f, v.col.g * f, v.col.b * f);
+        }
+        sp.needsUpdate = scol.needsUpdate = true;
+        if (Math.random() < dt * 8) mote(tmpA.x, tmpA.y, tmpA.z, w.color, true);
+      }
+    }
+
+    // motes
+    for (let i = motes.length - 1; i >= 0; i--) {
+      const o = motes[i];
+      o.life -= dt * (o.toImp ? 0.9 : 0.6);
+      if (o.life <= 0) { motes.splice(i, 1); continue; }
+      const k = Math.min(1, dt * 2.2);
+      o.x += (0 - o.x) * k; o.y += (imp.position.y - o.y) * k; o.z += (0 - o.z) * k;
+    }
+    for (let i = 0; i < MMAX; i++) {
+      const o = motes[i];
+      if (o) { mPos[i * 3] = o.x; mPos[i * 3 + 1] = o.y; mPos[i * 3 + 2] = o.z; mCol[i * 3] = o.c.r * o.life; mCol[i * 3 + 1] = o.c.g * o.life; mCol[i * 3 + 2] = o.c.b * o.life; }
+      else { mCol[i * 3] = mCol[i * 3 + 1] = mCol[i * 3 + 2] = 0; mPos[i * 3 + 1] = -50; }
+    }
+    moteGeo.attributes.position.needsUpdate = moteGeo.attributes.color.needsUpdate = true;
+
+    // kiss-hearts float toward the room, wobbling like bubbles
+    for (let i = 0; i < KMAX; i++) {
+      const k = kissP[i];
+      if (k.life > 0) {
+        k.life -= dt * 0.38;
+        k.v.multiplyScalar(Math.pow(0.5, dt)); k.v.y += dt * 0.25;
+        k.p.addScaledVector(k.v, dt);
+        k.p.x += Math.sin(t * 3 + k.ph) * dt * 0.3;
+        const s = k.s * Math.min(1, (1 - k.life) * 8) * Math.min(1, k.life * 3) * (1 + pulse * 0.15);
+        _s.setScalar(Math.max(0.0001, s));
+        _q.setFromEuler(_e.set(0, Math.sin(t * k.spin + k.ph) * 0.8, Math.sin(t * 2 + k.ph) * 0.3));
+        kisses.setMatrixAt(i, _m.compose(k.p, _q, _s));
+      } else {
+        kisses.setMatrixAt(i, _m.makeScale(0, 0, 0));
+      }
+    }
+    kisses.instanceMatrix.needsUpdate = true;
+    if (kisses.instanceColor) kisses.instanceColor.needsUpdate = true;
+
+    // shockwaves
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const w = waves[i]; w.life -= dt * 0.7; w.r += dt * 5;
+      if (w.life <= 0) { scene.remove(w.m); w.m.geometry.dispose(); w.m.material.dispose(); waves.splice(i, 1); continue; }
+      w.m.scale.setScalar(w.r); w.m.material.opacity = w.life * 0.8;
+    }
+
+    // HUD
+    const na = active.length;
+    sub.textContent = na ? `${na} ${na === 1 ? 'admirer' : 'admirers'} making the Imp blush` : SUBS[Math.floor(t / 6) % SUBS.length];
+    heatEl.style.width = `${Math.round(heat * 100)}%`;
+    titleEl.style.textShadow = `0 0 ${18 + pulse * 20}px #ff2a7a, 0 0 ${40 + flash * 40}px #ff2a7a88`;
+
+    renderer.render(scene, camera);
+  });
+
+  renderer.render(scene, camera);
+  vn.ready();
+</script>
+</body>
+</html>

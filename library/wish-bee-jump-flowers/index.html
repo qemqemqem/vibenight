@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Bumble Hop</title>
+  <style>html,body{margin:0;background:#8fd3ff;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+  import vn from '/sdk/vibenight.js';
+
+  const c = vn.canvas();
+  const ctx = c.ctx;
+  const rand = vn.rng(7);
+  const TAU = Math.PI * 2;
+
+  // ---------- audio ----------
+  const ac = vn.audio();
+  let musicOn = false, nextNote = 0, step = 0;
+  const PENTA = [0, 2, 4, 7, 9, 12, 14, 16];
+  function pluck(freq, when, gain = 0.06, dur = 0.5, type = 'triangle') {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(gain, when + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    o.connect(g); g.connect(vn.audioOut);
+    o.start(when); o.stop(when + dur + 0.05);
+  }
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  const melody = [0, 4, 7, 4, 9, 7, 4, 2, 0, 4, 7, 12, 9, 7, 4, 2];
+  function musicTick() {
+    if (!musicOn || ac.state !== 'running') return;
+    const now = ac.currentTime;
+    if (nextNote < now) nextNote = now + 0.05;
+    while (nextNote < now + 0.3) {
+      const n = melody[step % 16];
+      if (step % 2 === 0) pluck(mtof(72 + n), nextNote, 0.035, 0.6, 'sine');
+      if (step % 8 === 0) pluck(mtof(48 + (step % 32 < 16 ? 0 : 5)), nextNote, 0.05, 1.6, 'triangle');
+      nextNote += 0.22; step++;
+    }
+  }
+  setInterval(() => { if (ac.state === 'suspended') ac.resume().catch(() => {}); }, 1000);
+  vn.onStart(() => { musicOn = true; ac.resume().catch(() => {}); });
+  vn.onEnd(() => { musicOn = false; });
+  const sfx = (f, d, o) => { try { vn.tone(f, d, o); } catch {} };
+
+  // ---------- world ----------
+  let W = c.width, H = c.height, S = H / 1080, GROUND = H * 0.88;
+  const HUES = [340, 280, 20, 200, 50, 310, 0, 260, 30, 180, 320, 45];
+  const flowers = [];
+  const N = 11;
+  for (let i = 0; i < N; i++) {
+    flowers.push({
+      fx: (i + 0.5) / N + (rand() - 0.5) * 0.03,
+      fh: 0.22 + rand() * 0.4 + (i % 2 ? 0.08 : 0),
+      hue: HUES[i % HUES.length],
+      petals: 5 + Math.floor(rand() * 4),
+      phase: rand() * TAU,
+      pop: 0, x: 0, y: 0, r: 0,
+    });
+  }
+  let golden = Math.floor(rand() * N);
+  function layout() {
+    W = c.width; H = c.height; S = Math.min(H / 1080, W / 1920 * 1.2); GROUND = H * 0.88;
+  }
+  function updateFlowers(t, bass) {
+    for (const f of flowers) {
+      f.r = (34 + f.petals * 2) * S;
+      const bx = f.fx * W;
+      f.baseX = bx;
+      f.x = bx + Math.sin(t * 0.9 + f.phase) * 10 * S;
+      f.y = GROUND - f.fh * H * 0.95 + Math.sin(t * 1.3 + f.phase) * 4 * S - f.pop * 8 * S;
+      f.pop *= 0.9;
+      f.pulse = 1 + f.pop * 0.25 + bass * 0.15;
+    }
+  }
+
+  // clouds & grass (static random)
+  const clouds = Array.from({ length: 6 }, () => ({ x: rand(), y: 0.06 + rand() * 0.3, s: 0.6 + rand() * 0.8, v: 0.004 + rand() * 0.006 }));
+  const blades = Array.from({ length: 160 }, () => ({ x: rand(), h: 0.02 + rand() * 0.05, p: rand() * TAU, g: 35 + rand() * 25 }));
+
+  // ---------- bees ----------
+  const bees = new Map();
+  const GRAV = () => 1500 * S;
+  function makeBee(id, name, color, npc) {
+    const f = Math.floor(rand() * N);
+    return { id, name, color, npc, state: 'perch', flower: f, x: 0, y: 0, vx: 0, vy: 0, face: rand() < 0.5 ? -1 : 1,
+      charge: 0, prevA: false, flaps: 1, score: 0, timer: 0.5 + rand() * 2, wing: rand() * 10, squash: 0,
+      trail: [], aimX: 0, aimY: -1, last: f, combo: 0 };
+  }
+  const NPC_NAMES = ['Buzz', 'Honey', 'Bumble'];
+  const NPC_COLORS = ['#ffffff', '#ffe08a', '#ffc2e2'];
+  function syncNpcs() {
+    const want = vn.players.length === 0 ? 3 : vn.players.length < 3 ? 1 : 0;
+    for (let i = 0; i < 3; i++) {
+      const id = 'npc' + i;
+      if (i < want && !bees.has(id)) bees.set(id, makeBee(id, NPC_NAMES[i], NPC_COLORS[i], true));
+      if (i >= want && bees.has(id)) bees.delete(id);
+    }
+  }
+
+  vn.onJoin(p => {
+    bees.set(p.id, makeBee(p.id, p.name, p.color, false));
+    vn.toPhone(p.id, { text: 'Hold Hop to charge · tilt to aim · release to boing! 🐝' });
+    syncNpcs();
+  });
+  vn.onLeave(p => { bees.delete(p.id); syncNpcs(); });
+  syncNpcs();
+
+  function launch(b, vx, vy) {
+    b.state = 'air'; b.vx = vx; b.vy = vy; b.flaps = 1; b.trail = [];
+    b.face = vx < 0 ? -1 : 1; b.squash = -0.3;
+    flowers[b.flower].pop = 1;
+    sfx(220, 0.18, { type: 'sine', gain: 0.08, slide: 520 });
+  }
+
+  function land(b, fi) {
+    b.state = 'perch'; b.flower = fi; b.vx = b.vy = 0; b.squash = 0.5;
+    const f = flowers[fi];
+    f.pop = 1.5;
+    let gain = 0;
+    if (fi === golden) {
+      gain = 5;
+      burst(f.x, f.y, 50, '#ffd84a', 2);
+      sfx(880, 0.15, { type: 'triangle', gain: 0.1, slide: 1760 });
+      setTimeout(() => sfx(1320, 0.2, { type: 'triangle', gain: 0.08, slide: 1760 }), 90);
+      let g; do { g = Math.floor(vn.random() * N); } while (g === golden);
+      golden = g;
+      floater(f.x, f.y - f.r * 1.6, '+5 🍯', '#ffd84a');
+    } else if (fi !== b.last) {
+      gain = 1;
+      burst(f.x, f.y, 14, `hsl(${f.hue} 90% 75%)`, 1);
+      const note = PENTA[Math.floor((1 - f.fh) * 8) % 8];
+      sfx(mtof(76 + note), 0.12, { type: 'sine', gain: 0.09 });
+      floater(f.x, f.y - f.r * 1.4, '+1', '#fff');
+    } else {
+      sfx(300, 0.08, { type: 'sine', gain: 0.05 });
+    }
+    b.score += gain;
+    b.last = fi;
+    if (!b.npc && gain) vn.vibrate(b.id, gain > 1 ? 80 : 25);
+  }
+
+  // ballistic solve to a flower (NPC hops)
+  function hopTo(b, fi) {
+    const f = flowers[fi];
+    const dx = f.x - b.x, dy = (f.y - f.r * 0.3) - b.y;
+    const T = 0.75 + Math.abs(dx) / (1800 * S) + Math.max(0, -dy) / (3000 * S);
+    launch(b, dx / T, (dy - 0.5 * GRAV() * T * T) / T);
+  }
+
+  // ---------- particles ----------
+  const parts = [], floats = [];
+  function burst(x, y, n, color, power = 1) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU, v = (80 + Math.random() * 260) * S * power;
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 100 * S, life: 1 + Math.random(), color, r: (3 + Math.random() * 5) * S, petal: Math.random() < 0.5, rot: Math.random() * TAU });
+    }
+    if (parts.length > 900) parts.splice(0, parts.length - 900);
+  }
+  function floater(x, y, text, color) { floats.push({ x, y, text, color, life: 1.4 }); }
+
+  const REACT_HUE = { '🔥': 20, '😂': 50, '🤯': 280, '❤️': 350, '👏': 45, '😱': 200, '🎉': -1, '💀': 260, '😍': 330, '👍': 120, '👎': 210 };
+  vn.onReact((emoji) => {
+    const f = flowers[Math.floor(Math.random() * N)];
+    const h = REACT_HUE[emoji] ?? 60;
+    f.pop = 2;
+    if (h < 0) { for (let i = 0; i < 4; i++) burst(f.x, f.y, 12, `hsl(${i * 90} 90% 70%)`, 1.4); }
+    else burst(f.x, f.y, 36, `hsl(${h} 90% 70%)`, 1.4);
+    if (emoji === '❤️' || emoji === '😍') for (let i = 0; i < 3; i++) floater(f.x + (Math.random() - 0.5) * 80 * S, f.y - 40 * S, '❤', '#ff6b9a');
+    for (const b of bees.values()) if (b.npc && b.state === 'perch') b.timer = Math.min(b.timer, Math.random() * 0.4);
+  });
+
+  let beatKick = 0;
+  vn.onBeat(() => {
+    beatKick = 1;
+    const f = flowers[Math.floor(Math.random() * N)];
+    f.pop = Math.max(f.pop, 0.8);
+  });
+
+  // ---------- update ----------
+  function updateBee(b, dt) {
+    b.wing += dt * (b.state === 'perch' ? 18 : 45);
+    b.squash *= 0.85;
+    if (b.state === 'perch') {
+      const f = flowers[b.flower];
+      const sameHere = [...bees.values()].filter(o => o.state === 'perch' && o.flower === b.flower);
+      const k = sameHere.indexOf(b), m = sameHere.length;
+      const off = m > 1 ? (k - (m - 1) / 2) * Math.min(26 * S, f.r * 1.6 / (m - 1)) : 0;
+      b.x = f.x + off;
+      b.y = f.y - f.r * 0.35 - 18 * S;
+      if (b.npc) {
+        b.timer -= dt;
+        if (b.timer <= 0) {
+          let fi; do { fi = Math.floor(Math.random() * N); } while (fi === b.flower);
+          if (Math.random() < 0.35) fi = golden === b.flower ? fi : golden;
+          b.timer = 0.8 + Math.random() * 2.2;
+          hopTo(b, fi);
+        }
+      } else {
+        const pad = vn.pad(b.id) || { x: 0, y: 0, a: false };
+        const mag = Math.hypot(pad.x, pad.y);
+        if (mag > 0.25) {
+          let ax = pad.x / mag, ay = Math.min(pad.y / mag, -0.25);
+          const l = Math.hypot(ax, ay); b.aimX = ax / l; b.aimY = ay / l;
+          if (Math.abs(pad.x) > 0.2) b.face = Math.sign(pad.x);
+        } else {
+          b.aimX += (b.face * 0.55 - b.aimX) * 0.2; b.aimY += (-0.83 - b.aimY) * 0.2;
+          const l = Math.hypot(b.aimX, b.aimY); b.aimX /= l; b.aimY /= l;
+        }
+        if (pad.a) b.charge = Math.min(1, b.charge + dt / 0.9);
+        if (!pad.a && b.prevA) {
+          const v = (650 + b.charge * 1150) * S;
+          launch(b, b.aimX * v, b.aimY * v);
+          b.charge = 0;
+        }
+        b.prevA = !!pad.a;
+      }
+      return;
+    }
+    if (b.state === 'fly') { // gently buzz back to the nearest flower after a tumble
+      const f = flowers[b.flower];
+      const tx = f.x, ty = f.y - f.r * 0.35 - 18 * S;
+      const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy);
+      const sp = 420 * S;
+      b.face = dx < 0 ? -1 : 1;
+      if (d < sp * dt + 2) { b.state = 'perch'; b.squash = 0.4; b.prevA = false; b.charge = 0; return; }
+      b.x += dx / d * sp * dt; b.y += dy / d * sp * dt + Math.sin(b.wing * 0.3) * 0.6;
+      return;
+    }
+    // air
+    if (!b.npc) {
+      const pad = vn.pad(b.id) || { x: 0, a: false };
+      b.vx += pad.x * 700 * S * dt;
+      if (pad.a && !b.prevA && b.flaps > 0) { b.flaps--; b.vy = Math.min(b.vy, -520 * S); sfx(500, 0.07, { type: 'square', gain: 0.03, slide: 700 }); burst(b.x, b.y + 10 * S, 6, '#fff', 0.4); }
+      b.prevA = !!pad.a;
+      if (Math.abs(b.vx) > 20) b.face = Math.sign(b.vx);
+    }
+    const steps = 3, h = dt / steps;
+    for (let s = 0; s < steps; s++) {
+      const py = b.y;
+      b.vy += GRAV() * h;
+      b.x += b.vx * h; b.y += b.vy * h;
+      if (b.x < 20 * S) { b.x = 20 * S; b.vx = Math.abs(b.vx) * 0.6; }
+      if (b.x > W - 20 * S) { b.x = W - 20 * S; b.vx = -Math.abs(b.vx) * 0.6; }
+      if (b.vy > 0) {
+        for (let i = 0; i < N; i++) {
+          const f = flowers[i];
+          const top = f.y - f.r * 0.35 - 18 * S;
+          if (Math.abs(b.x - f.x) < f.r * 1.15 && py <= top + 4 * S && b.y >= top - 2 * S) { land(b, i); return; }
+        }
+      }
+      if (b.y > GROUND - 10 * S) {
+        b.y = GROUND - 10 * S;
+        let best = 0, bd = 1e9;
+        flowers.forEach((f, i) => { const d = Math.abs(f.x - b.x); if (d < bd) { bd = d; best = i; } });
+        b.state = 'fly'; b.flower = best; b.last = -1;
+        burst(b.x, b.y, 10, '#c8f07a', 0.6);
+        sfx(160, 0.12, { type: 'sine', gain: 0.06, slide: 120 });
+        return;
+      }
+    }
+    b.trail.push(b.x, b.y);
+    if (b.trail.length > 40) b.trail.splice(0, 2);
+  }
+
+  // ---------- draw ----------
+  function drawSky(t) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#5ec2ff'); g.addColorStop(0.6, '#b8e8ff'); g.addColorStop(1, '#fff2c4');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // sun
+    const sx = W * 0.84, sy = H * 0.17, sr = 90 * S * (1 + beatKick * 0.06);
+    ctx.fillStyle = 'rgba(255,240,150,0.25)';
+    ctx.beginPath(); ctx.arc(sx, sy, sr * 1.8, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffe76a';
+    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, TAU); ctx.fill();
+    // clouds
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    for (const cl of clouds) {
+      const x = ((cl.x + t * cl.v) % 1.3 - 0.15) * W, y = cl.y * H, s = cl.s * 60 * S;
+      ctx.beginPath();
+      ctx.arc(x, y, s, 0, TAU); ctx.arc(x + s * 1.1, y + s * 0.2, s * 0.8, 0, TAU);
+      ctx.arc(x - s * 1.1, y + s * 0.25, s * 0.7, 0, TAU); ctx.arc(x + s * 0.4, y - s * 0.5, s * 0.75, 0, TAU);
+      ctx.fill();
+    }
+    // hills
+    ctx.fillStyle = '#9edc6e';
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 20) ctx.lineTo(x, H * 0.7 + Math.sin(x / W * 5 + 1) * H * 0.05);
+    ctx.lineTo(W, H); ctx.fill();
+    ctx.fillStyle = '#7ccc55';
+    ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 20) ctx.lineTo(x, H * 0.8 + Math.sin(x / W * 7 + 3) * H * 0.03);
+    ctx.lineTo(W, H); ctx.fill();
+  }
+  function drawGround(t) {
+    ctx.fillStyle = '#5fb343';
+    ctx.fillRect(0, GROUND, W, H - GROUND);
+    ctx.lineWidth = 3 * S; ctx.lineCap = 'round';
+    for (const b of blades) {
+      const x = b.x * W, h = b.h * H;
+      ctx.strokeStyle = `hsl(110 55% ${b.g}%)`;
+      ctx.beginPath(); ctx.moveTo(x, GROUND + 6 * S);
+      ctx.quadraticCurveTo(x, GROUND - h * 0.5, x + Math.sin(t * 1.5 + b.p) * 8 * S, GROUND - h);
+      ctx.stroke();
+    }
+  }
+  function drawFlower(f, i, t) {
+    // stem
+    ctx.strokeStyle = '#3f9a3a'; ctx.lineWidth = 9 * S; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(f.baseX, GROUND + 10 * S);
+    ctx.quadraticCurveTo(f.baseX - (f.x - f.baseX) * 0.5, (GROUND + f.y) / 2, f.x, f.y);
+    ctx.stroke();
+    // leaves
+    ctx.fillStyle = '#4fb046';
+    for (const side of [-1, 1]) {
+      const ly = GROUND - (GROUND - f.y) * (side < 0 ? 0.3 : 0.5);
+      ctx.save(); ctx.translate(f.baseX + (f.x - f.baseX) * (side < 0 ? 0.1 : 0.3), ly); ctx.rotate(side * 0.7 + Math.sin(t + f.phase) * 0.1);
+      ctx.beginPath(); ctx.ellipse(side * 24 * S, 0, 26 * S, 10 * S, 0, 0, TAU); ctx.fill(); ctx.restore();
+    }
+    const gold = i === golden;
+    const r = f.r * f.pulse;
+    if (gold) {
+      const gr = r * (2.1 + Math.sin(t * 4) * 0.15);
+      const g = ctx.createRadialGradient(f.x, f.y, r * 0.4, f.x, f.y, gr);
+      g.addColorStop(0, 'rgba(255,230,90,0.7)'); g.addColorStop(1, 'rgba(255,230,90,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, gr, 0, TAU); ctx.fill();
+    }
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(Math.sin(t * 0.7 + f.phase) * 0.15 + t * 0.05 * (i % 2 ? 1 : -1));
+    const hue = gold ? 48 : f.hue;
+    for (let k = 0; k < f.petals; k++) {
+      ctx.rotate(TAU / f.petals);
+      ctx.fillStyle = `hsl(${hue} 90% ${gold ? 60 : 68}%)`;
+      ctx.beginPath(); ctx.ellipse(r * 0.62, 0, r * 0.55, r * 0.3, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = `hsl(${hue} 95% ${gold ? 80 : 84}%)`;
+      ctx.beginPath(); ctx.ellipse(r * 0.6, 0, r * 0.3, r * 0.12, 0, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    ctx.fillStyle = gold ? '#ff9d1c' : '#ffcf3a';
+    ctx.beginPath(); ctx.arc(f.x, f.y, r * 0.36, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(160,90,0,0.45)';
+    for (let k = 0; k < 7; k++) { const a = k * 2.4; ctx.beginPath(); ctx.arc(f.x + Math.cos(a) * r * 0.18, f.y + Math.sin(a) * r * 0.18, 2.5 * S, 0, TAU); ctx.fill(); }
+    if (gold) {
+      ctx.font = `${30 * S}px system-ui`; ctx.textAlign = 'center';
+      ctx.fillText('🍯', f.x, f.y - r * 1.25 + Math.sin(t * 3) * 6 * S);
+    }
+  }
+  function drawBee(b, t) {
+    const s = 22 * S;
+    // trail
+    if (b.trail.length > 4) {
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      for (let i = 0; i < b.trail.length; i += 4) { ctx.beginPath(); ctx.arc(b.trail[i], b.trail[i + 1], (1.5 + i / 20) * S, 0, TAU); ctx.fill(); }
+    }
+    // aim arrow while charging
+    if (!b.npc && b.state === 'perch') {
+      const len = (50 + b.charge * 110) * S;
+      ctx.strokeStyle = b.color; ctx.lineWidth = 5 * S; ctx.setLineDash([8 * S, 8 * S]);
+      ctx.globalAlpha = 0.5 + b.charge * 0.5;
+      ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + b.aimX * len, b.y + b.aimY * len); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      ctx.fillStyle = b.color;
+      ctx.beginPath(); ctx.arc(b.x + b.aimX * len, b.y + b.aimY * len, 6 * S, 0, TAU); ctx.fill();
+    }
+    const sq = b.state === 'perch' ? b.charge * 0.35 : 0;
+    ctx.save();
+    ctx.translate(b.x, b.y + sq * s * 0.5);
+    const tilt = b.state === 'air' ? Math.atan2(b.vy, Math.abs(b.vx) + 1) * 0.5 * b.face : Math.sin(t * 3 + b.wing) * 0.05;
+    ctx.rotate(tilt);
+    ctx.scale(b.face * (1 + sq * 0.3 - b.squash * 0.2), 1 - sq + b.squash * 0.2 * (b.squash < 0 ? -1 : 1) * 0.5);
+    // wings
+    const flap = Math.sin(b.wing) * 0.6;
+    ctx.fillStyle = 'rgba(235,250,255,0.85)'; ctx.strokeStyle = 'rgba(120,170,200,0.8)'; ctx.lineWidth = 2 * S;
+    for (const [ox, rr] of [[-0.25, -0.6], [0.15, -0.3]]) {
+      ctx.save(); ctx.translate(ox * s, -s * 0.7); ctx.rotate(rr + flap);
+      ctx.beginPath(); ctx.ellipse(0, -s * 0.55, s * 0.42, s * 0.7, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    // body
+    ctx.fillStyle = '#ffcc1f';
+    ctx.beginPath(); ctx.ellipse(0, 0, s * 1.25, s * 0.95, 0, 0, TAU); ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = '#2b1d0e';
+    for (const sx of [-0.75, -0.15]) ctx.fillRect(sx * s, -s, s * 0.32, s * 2);
+    ctx.restore();
+    // stinger
+    ctx.fillStyle = '#2b1d0e';
+    ctx.beginPath(); ctx.moveTo(-s * 1.2, -s * 0.12); ctx.lineTo(-s * 1.6, 0); ctx.lineTo(-s * 1.2, s * 0.12); ctx.fill();
+    // scarf in player colour
+    ctx.fillStyle = b.color;
+    ctx.beginPath(); ctx.ellipse(s * 0.45, 0, s * 0.18, s * 0.9, 0, 0, TAU); ctx.fill();
+    // head
+    ctx.fillStyle = '#2b1d0e';
+    ctx.beginPath(); ctx.arc(s * 1.05, -s * 0.05, s * 0.6, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(s * 1.25, -s * 0.2, s * 0.22, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.arc(s * 1.32, -s * 0.2, s * 0.11, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ff8fb0';
+    ctx.beginPath(); ctx.arc(s * 1.25, s * 0.2, s * 0.12, 0, TAU); ctx.fill();
+    // antennae
+    ctx.strokeStyle = '#2b1d0e'; ctx.lineWidth = 3 * S;
+    for (const a of [0.2, 0.55]) {
+      ctx.beginPath(); ctx.moveTo(s * 1.1, -s * 0.5);
+      ctx.quadraticCurveTo(s * (1.2 + a), -s * 1.1, s * (1.3 + a), -s * (1.05 + a * 0.2)); ctx.stroke();
+      ctx.beginPath(); ctx.arc(s * (1.3 + a), -s * (1.05 + a * 0.2), 3.5 * S, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    // name
+    if (!b.npc) {
+      ctx.font = `bold ${22 * S}px system-ui`; ctx.textAlign = 'center';
+      ctx.lineWidth = 5 * S; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineJoin = 'round';
+      ctx.strokeText(b.name, b.x, b.y - s * 2.2); ctx.fillStyle = b.color; ctx.fillText(b.name, b.x, b.y - s * 2.2);
+    }
+  }
+
+  function drawScores() {
+    const list = [...bees.values()].filter(b => !b.npc).sort((a, b) => b.score - a.score).slice(0, 8);
+    let y = 54 * S;
+    ctx.textAlign = 'left';
+    ctx.font = `bold ${38 * S}px system-ui`;
+    ctx.lineJoin = 'round'; ctx.lineWidth = 6 * S; ctx.strokeStyle = 'rgba(40,60,20,0.35)';
+    const title = list.length ? '🍯 Nectar' : '🐝 Bumble Hop — join on your phone!';
+    ctx.strokeText(title, 30 * S, y); ctx.fillStyle = '#fff'; ctx.fillText(title, 30 * S, y);
+    ctx.font = `bold ${28 * S}px system-ui`;
+    for (const b of list) {
+      y += 40 * S;
+      const txt = `${b.name}  ${b.score}`;
+      ctx.strokeText(txt, 40 * S, y); ctx.fillStyle = b.color; ctx.fillText(txt, 40 * S, y);
+    }
+  }
+
+  vn.loop((dt, t) => {
+    layout();
+    const hear = vn.hearing || {};
+    const bass = hear.on ? hear.bass || 0 : 0;
+    beatKick *= 0.9;
+    updateFlowers(t, bass);
+    musicTick();
+    for (const b of bees.values()) {
+      if (b.state === 'perch' && b.x === 0) { const f = flowers[b.flower]; b.x = f.x; b.y = f.y; }
+      updateBee(b, dt);
+    }
+
+    drawSky(t);
+    flowers.forEach((f, i) => drawFlower(f, i, t));
+    drawGround(t);
+
+    // particles
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      p.life -= dt; if (p.life <= 0) { parts.splice(i, 1); continue; }
+      p.vy += 300 * S * dt; p.vx *= 0.98; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 4;
+      ctx.globalAlpha = Math.min(1, p.life); ctx.fillStyle = p.color;
+      ctx.beginPath();
+      if (p.petal) ctx.ellipse(p.x, p.y, p.r * 1.6, p.r * 0.7, p.rot, 0, TAU); else ctx.arc(p.x, p.y, p.r, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const b of bees.values()) drawBee(b, t);
+
+    for (let i = floats.length - 1; i >= 0; i--) {
+      const f = floats[i];
+      f.life -= dt; f.y -= 60 * S * dt;
+      if (f.life <= 0) { floats.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.min(1, f.life);
+      ctx.font = `bold ${34 * S}px system-ui`; ctx.textAlign = 'center';
+      ctx.lineWidth = 5 * S; ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+    drawScores();
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

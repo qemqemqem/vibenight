@@ -1,0 +1,18 @@
+title: Bumble Hop
+author: qemqemqem
+description: "Wished by Nad: bees boing from flower to flower, hunting the golden nectar bloom."
+kind: toy
+enabled: true
+ends: timer
+seconds: 60
+controller: joystick
+buttons: [Hop]
+players:
+  min: 0
+  max: 16
+  join: anytime
+intro:
+  style: overlay
+  hint: Hold Hop to charge, tilt to aim, let go to boing! Tap Hop mid-air to flap.
+reactions:
+  hint: Your emoji make the flowers burst with petals

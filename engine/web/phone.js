@@ -87,12 +87,14 @@ function onMessage(m) {
       commit = m.commit ?? null;
       setState(m.state);
       forgeUi.update(m.forge);
+      forgeUi.updateAdmin(m.forgeAdmin);
       showBooted(!!m.booted);
       break;
     case 'booted': showBooted(true); break;
     case 'needCode': showNeedCode(); break;
     case 'state': setState(m.state); forgeUi.onState(); break;
     case 'forge': forgeUi.update(m.forge); break;
+    case 'forgeAdmin': forgeUi.updateAdmin(m.admin); break;
     case 'library': pieces = m.pieces; if (!$('#library').classList.contains('hidden')) renderLibrary(); break;
     case 'toast': toast(m.text); break;
     case 'joinError': toast(m.text); break;
@@ -140,7 +142,7 @@ function showRemote() {
 }
 
 if (me.name) showRemote(); else showSetup();
-forgeUi = initForge({ net, me, getState: () => state, isAdmin: () => admin });
+forgeUi = initForge({ net, me, getState: () => state, isAdmin: () => admin, toast });
 
 // The link at the bottom: ask on GitHub for edit access, with the issue form
 // prefilled from this phone's name and GitHub login.

@@ -12,6 +12,14 @@
 // sandboxed temp folder), 'fake' (copies a template: for testing without
 // spending anything), 'off' (collect wishes only).
 //
+// When it breaks (docs/design/forge-keep-and-alert.md): a *forge failure* (the build
+// timed out, stalled, crashed or couldn't start) is the machine's fault, so the wish
+// goes back in the queue and its wisher is told so. Two in a row and the forge stops
+// building (the breaker) until the host taps Retry. A *wish failure* (the piece failed
+// its checks twice) is the wish's own bad luck. Phones see every wish's status,
+// admins see the forge's health and spend, and with a GitHub token each built piece
+// goes to GitHub as a PR (forge-keeper.js).
+//
 // Safety: the builder never sees the repo. It works in a temp folder holding
 // copies of AGENTS.md, the SDK and the piece it remixes, with Bash and the web
 // turned off. Its output must pass the manifest checks and the headless smoke
@@ -30,6 +38,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { scanLibrary } from './library.js';
 import { readLineage, writeLineage } from './lineage.js';
@@ -45,9 +54,24 @@ const MAX_OPEN = 40;
 const BUILD_EFFORT = process.env.FORGE_EFFORT ?? 'high';
 const BUILD_MAX_TURNS = process.env.FORGE_MAX_TURNS ?? '120';
 const BUILD_TIMEOUT_MS = 25 * 60_000;
+// A build with no word from Claude Code for this long is stuck. Healthy builds pause for up
+// to ~5 min (2026-12-12 tests at high and medium); the xhigh stalls ran 17–20 min.
+const STALL_MS = Number(process.env.FORGE_STALL_MINUTES || 10) * 60_000;
+const BREAKER = 2;               // forge failures in a row before the forge stops building
+const MAX_ATTEMPTS = 3;          // a wish the forge itself failed this often stops being retried
+const UNKNOWN_BUILD_USD = 3;     // a killed build never reports its cost: count it as this much
+const CANARY_WISH = 'A single glowing ball that bounces around the screen and changes colour whenever someone sends an emoji.';
 
 export class Forge {
-  constructor({ director, root, libraryDir, dataDir, author, builder = process.env.FORGE_BUILDER ?? 'claude', parallel = Number(process.env.FORGE_PARALLEL ?? 2), log = console.log }) {
+  constructor({
+    director, root, libraryDir, dataDir, author, builder = process.env.FORGE_BUILDER ?? 'claude',
+    parallel = Number(process.env.FORGE_PARALLEL ?? 2), log = console.log,
+    keeper = null,                                            // forge-keeper.js: each built piece becomes a PR
+    budgetUsd = Number(process.env.FORGE_BUDGET_USD) || null, // stop building once 24 h of builds cost this much
+    canary = process.env.FORGE_CANARY === '1',                // a test build after the forge's code or settings change
+    timeoutMs = BUILD_TIMEOUT_MS, stallMs = STALL_MS,
+    checker = null,                                           // tests: replaces check() (the smoke test)
+  }) {
     this.director = director;
     this.root = root;
     this.libraryDir = libraryDir;
@@ -56,14 +80,30 @@ export class Forge {
     this.builder = builder;
     this.log = log;
     this.listeners = new Set();
-    this.wishes = [];              // { id, text, remix, baseSlug, baseTitle, by, byName, votes: Set, status, createdAt, slug, title, stage, error }
+    this.wishes = [];              // { id, text, remix, baseSlug, baseTitle, by, byName, votes: Set, status, createdAt, slug, title, stage, error, errorKind, attempts, pr }
     this.seq = 0;
     this.building = new Set();     // builds in progress: several wishes cook at once while the room plays
     this.parallel = Math.max(1, Math.min(4, parallel || 1));
+    this.keeper = keeper;
+    this.budgetUsd = budgetUsd;
+    this.timeoutMs = timeoutMs;
+    this.stallMs = stallMs;
+    this.checker = checker;
+    // paused: { by: 'breaker' | 'host' | 'budget' | 'setup' | 'canary', reason, at } stops new builds
+    this.health = { consecutive: 0, paused: null, lastSuccessAt: null, lastFailure: null, builds: [], canary: null, keeperIssue: null };
     this.warmth = new Warmth(dataDir);   // who each piece brought together (see warmth.js)
     this.load();
     // a build that was cut off by a restart goes back in the queue
     for (const w of this.wishes) if (w.status === 'building') { w.status = 'open'; w.stage = null; }
+    // the canary: one hidden test build whenever forge.js or the builder's settings change
+    this.canaryKey = canaryKey();
+    this.canaryWish = canary && builder === 'claude' && this.health.canary?.key !== this.canaryKey
+      ? { id: 'canary', canary: true, text: CANARY_WISH, remix: false, by: 'forge', byName: 'the forge', votes: new Set(), status: 'open', createdAt: Date.now() }
+      : null;
+    this.keeper?.start({
+      onPr: (slug, pr) => { const w = this.wishes.find(x => x.slug === slug && x.status === 'ready'); if (w) { w.pr = pr; this.changed(); } },
+      onIssue: issue => { this.health.keeperIssue = issue; this.changed(); },
+    });
     this.timer = setInterval(() => this.maybeBuild(), 2000);
   }
 
@@ -74,23 +114,56 @@ export class Forge {
   publicView() {
     const pub = w => ({
       id: w.id, text: w.text, remix: w.remix, baseTitle: w.baseTitle, byName: w.byName,
-      votes: w.votes.size, voters: [...w.votes], status: w.status, title: w.title ?? null,
-      slug: w.slug ?? null, stage: w.stage ?? null, startedAt: w.startedAt ?? null, error: w.error ?? null,
-      ands: (w.ands ?? []).map(a => ({ byName: a.byName, text: a.text })), firstTimer: this.firstTimer(w),
+      by: w.by, votes: w.votes.size, voters: [...w.votes], status: w.status, title: w.title ?? null,
+      slug: w.slug ?? null, stage: w.stage ?? null, startedAt: w.startedAt ?? null, doneAt: w.doneAt ?? null,
+      error: w.error ?? null, errorKind: w.errorKind ?? null, attempts: w.attempts ?? 0, lastError: w.lastError ?? null,
+      pr: w.pr ? { url: w.pr.url, number: w.pr.number, state: w.pr.state } : null,
+      ands: (w.ands ?? []).map(a => ({ by: a.by, byName: a.byName, text: a.text })), firstTimer: this.firstTimer(w),
     });
     const open = this.wishes.filter(w => w.status === 'open').sort(this.rank);
     const building = this.wishes.filter(w => w.status === 'building').sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
     const done = this.wishes.filter(w => ['ready', 'failed', 'vetoed'].includes(w.status)).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+    const p = this.health.paused;
     return {
       on: true,                                   // wishes are collected even while the builder is off
-      paused: this.builder.startsWith('off'),
+      paused: this.builder.startsWith('off') || !!p,
+      // why it's resting, in words for guests (the host's detail is in adminView)
+      pause: p ? { by: p.by, at: p.at, reason: PUBLIC_PAUSE[p.by] ?? 'The forge is resting' } : null,
+      checking: !!this.canaryWish && !p,          // the test build after an update runs before any wish
+      typicalMinutes: this.typicalMinutes(),
+      lastSuccessAt: this.health.lastSuccessAt,
       building: building[0] ? pub(building[0]) : null,   // the oldest build (older clients show one)
       builds: building.map(pub),
-      open: open.slice(0, 20).map(pub),
-      done: done.slice(0, 8).map(pub),
+      open: open.map(pub),                        // all of them (MAX_OPEN caps it), so a phone finds its own and its place in line
+      done: done.slice(0, 40).map(pub),           // phones show the first 8, and every one of their own
       // slug → who wished it, so the projector can credit a forged piece while it plays
       credits: Object.fromEntries(this.wishes.filter(w => w.status === 'ready' && w.slug).map(w => [w.slug, { byName: wishers(w), text: w.text, baseTitle: w.baseTitle }])),
     };
+  }
+
+  // For admin phones and projectors only: why it stopped, what it cost, what GitHub said.
+  adminView() {
+    const h = this.health;
+    return {
+      paused: h.paused, consecutive: h.consecutive, lastFailure: h.lastFailure, lastSuccessAt: h.lastSuccessAt,
+      builder: this.builder, effort: BUILD_EFFORT, parallel: this.parallel,
+      spent24h: Math.round(this.spent24h() * 100) / 100, budgetUsd: this.budgetUsd,
+      spentGuessed: this.health.builds.some(b => b.at > Date.now() - 24 * 3600_000 && b.usd == null),   // killed builds count as $3
+      builds: h.builds.slice(-8).reverse(),
+      canary: { pending: !!this.canaryWish, last: h.canary },
+      keeper: this.keeper ? { ...this.keeper.status(), issue: h.keeperIssue } : null,
+    };
+  }
+
+  // Median minutes of the last 10 good builds: "usually about 12 min".
+  typicalMinutes() {
+    const s = this.health.builds.filter(b => b.ok && !b.canary).slice(-10).map(b => b.seconds).sort((a, b) => a - b);
+    return s.length ? Math.max(1, Math.round(s[Math.floor(s.length / 2)] / 60)) : null;
+  }
+
+  // What builds cost in the last 24 h; a killed build that never reported counts as UNKNOWN_BUILD_USD.
+  spent24h(now = Date.now()) {
+    return this.health.builds.filter(b => b.at > now - 24 * 3600_000).reduce((sum, b) => sum + (b.usd ?? UNKNOWN_BUILD_USD), 0);
   }
 
   // ---- from phones ------------------------------------------------------------------
@@ -172,21 +245,65 @@ export class Forge {
   }
 
   admin(a, id) {
+    if (a === 'resume') return this.resume();
+    if (a === 'pause') return this.pause('host', 'Paused by the host');
     const w = this.wishes.find(x => x.id === id);
     if (!w) return;
     if (a === 'veto' && w.status === 'open') { w.status = 'vetoed'; w.doneAt = Date.now(); this.changed(); }
     if (a === 'build' && w.status === 'open') { w.forced = Date.now(); this.changed(); this.maybeBuild(); }
   }
 
+  // ---- health -------------------------------------------------------------------------
+  // Stop starting builds (one already running finishes). Wishes stay in the queue.
+  pause(by, reason) {
+    this.health.paused = { by, reason: String(reason).slice(0, 300), at: Date.now() };
+    this.log(`forge: paused (${by}): ${this.health.paused.reason}`);
+    this.changed();
+  }
+
+  // The host's Retry: forget the failures and start building again (the canary first, if one is due).
+  // Wishes the forge gave up on in the last day go back in line: they were the forge's fault.
+  resume() {
+    this.health.paused = null;
+    this.health.consecutive = 0;
+    const back = this.wishes.filter(w => w.status === 'failed' && w.errorKind === 'forge' && w.doneAt > Date.now() - 24 * 3600_000);
+    for (const w of back) { w.status = 'open'; w.attempts = 0; w.errorKind = null; w.error = null; w.doneAt = null; }
+    this.log(`forge: resumed${back.length ? `; ${back.length} wish${back.length === 1 ? '' : 'es'} back in line` : ''}`);
+    this.changed();
+    this.maybeBuild();
+  }
+
+  record(w, ok, kind, spent) {
+    this.health.builds.push({
+      at: Date.now(), slug: w.slug, title: w.title ?? null, ok, kind, canary: !!w.canary,
+      seconds: Math.round((Date.now() - w.startedAt) / 1000),
+      usd: this.builder === 'claude' ? (spent.killed ? null : Math.round(spent.usd * 100) / 100) : 0,
+    });
+    if (this.health.builds.length > 300) this.health.builds.splice(0, this.health.builds.length - 300);
+  }
+
   // ---- building -------------------------------------------------------------------------
   maybeBuild() {
-    if (this.builder.startsWith('off')) return;
+    if (this.builder.startsWith('off') || this.health.paused) return;
+    // after an update, the canary runs alone and first: guests' wishes wait for its verdict
+    if (this.canaryWish) {
+      if (this.canaryWish.status === 'open' && this.building.size === 0) this.start(this.canaryWish);
+      return;
+    }
     while (this.building.size < this.parallel) {
       const next = this.wishes.filter(w => w.status === 'open').sort(this.rank)[0];
       if (!next) return;
-      const job = this.build(next).finally(() => { this.building.delete(job); });
-      this.building.add(job);
+      if (this.budgetUsd && this.spent24h() >= this.budgetUsd) {
+        return this.pause('budget', `The forge's budget is spent: $${this.spent24h().toFixed(2)} of $${this.budgetUsd} in the last 24 h (FORGE_BUDGET_USD)`);
+      }
+      this.start(next);
     }
+  }
+
+  start(w) {
+    const job = this.build(w).finally(() => { this.building.delete(job); });
+    this.building.add(job);
+    return job;
   }
 
   stage(w, text) { w.stage = text; this.changed(); }
@@ -194,23 +311,31 @@ export class Forge {
   async build(w) {
     w.status = 'building';
     w.startedAt = Date.now();
-    w.slug = this.freshSlug(w);
+    w.slug = w.canary ? 'wish-canary' : this.freshSlug(w);
     this.stage(w, w.remix ? `Remixing ${w.baseTitle}` : 'Dreaming it up');
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'vibenight-forge-'));
     const lib = path.join(work, 'lib');
     const pieceDir = path.join(lib, w.slug);
+    const spent = { usd: 0, killed: false };   // what Claude Code reported this build cost
     try {
       this.prepare(w, work, pieceDir);
       if (this.builder === 'fake') await this.fakeBuild(w, pieceDir);
-      else await this.claudeBuild(w, work, prompt(w, this.author));
+      else await this.claudeBuild(w, work, prompt(w, this.author), spent);
 
-      let problems = await this.check(w, lib);
+      const check = () => (this.checker ? this.checker(w, lib) : this.check(w, lib));
+      let problems = await check();
       if (problems.length && this.builder === 'claude') {
         this.stage(w, 'Fixing a few things');
-        await this.claudeBuild(w, work, fixPrompt(w, problems));
-        problems = await this.check(w, lib);
+        await this.claudeBuild(w, work, fixPrompt(w, problems), spent);
+        problems = await check();
       }
-      if (problems.length) throw new Error(problems.slice(0, 3).join('; '));
+      // the builder ran and the piece still fails its checks: that's this wish's bad luck, not a broken forge
+      if (problems.length) throw Object.assign(new Error(problems.slice(0, 3).join('; ')), { kind: 'wish' });
+
+      this.record(w, true, null, spent);
+      this.health.consecutive = 0;
+      this.health.lastSuccessAt = Date.now();
+      if (w.canary) return this.canaryDone(null);
 
       // its place in the family tree travels with the piece
       writeLineage(pieceDir, {
@@ -225,34 +350,80 @@ export class Forge {
       w.status = 'ready';
       w.stage = null;
       w.doneAt = Date.now();
-      this.log(`forge: built ${w.slug} for ${w.byName} in ${Math.round((w.doneAt - w.startedAt) / 1000)} s`);
+      this.log(`forge: built ${w.slug} for ${w.byName} in ${Math.round((w.doneAt - w.startedAt) / 1000)} s${this.builder === 'claude' ? ` ($${spent.usd.toFixed(2)})` : ''}`);
       this.changed();
       this.director.toast(`✨ ${wishers(w)}'s wish is ready: ${w.title}. Playing next!`);
       for (const id of [w.by, ...(w.ands ?? []).map(a => a.by)]) {
         this.director.tellPhone(id, { t: 'vibrate', ms: 400 });
         this.director.tellPhone(id, { t: 'toast', text: `🎉 Your wish "${w.title}" plays next!` });
       }
+      // and to GitHub, so it outlives the server
+      this.keeper?.keep(w.slug, { title: w.title, text: w.text, ands: w.ands ?? [], wishedBy: wishers(w), base: w.remix ? w.baseSlug : null, seconds: Math.round((w.doneAt - w.startedAt) / 1000) });
     } catch (e) {
+      const msg = String(e.message ?? e).slice(0, 200);
+      this.record(w, false, e.kind ?? 'forge', spent);
+      w.stage = null;
+      if (w.canary) return this.canaryDone(msg);
       if (e.setup) {
-        // the builder itself can't run: keep the wish, stop building until the host fixes it
+        // the builder itself can't run: keep the wish, stop building until the host fixes it and taps Retry
         w.status = 'open';
-        w.stage = null;
-        this.builder = 'off-setup';
-        this.setupError = e.message;
-        this.log(`forge: builder paused: ${e.message}. Wishes are still collected; restart the server once it's fixed.`);
-        this.changed();
+        this.pause('setup', e.message);
         return;
       }
-      w.status = 'failed';
-      w.stage = null;
-      w.error = String(e.message ?? e).slice(0, 200);
-      w.doneAt = Date.now();
-      this.log(`forge: ${w.slug} failed: ${w.error}`);
-      this.changed();
-      this.director.tellPhone(w.by, { t: 'toast', text: `😿 Your wish didn't come out right this time. Try wishing it a different way?` });
+      if (e.kind === 'wish') {
+        this.health.consecutive = 0;   // the builder worked: the forge is healthy
+        w.status = 'failed';
+        w.errorKind = 'wish';
+        w.error = msg;
+        w.doneAt = Date.now();
+        this.log(`forge: ${w.slug} failed its checks: ${msg}`);
+        this.changed();
+        this.director.tellPhone(w.by, { t: 'toast', text: `😿 Your wish didn't come out right this time. Try wishing it a different way?` });
+        return;
+      }
+      // a forge failure: the machine's fault. The wish keeps its place and its votes.
+      w.attempts = (w.attempts ?? 0) + 1;
+      w.lastError = msg;
+      this.health.consecutive += 1;
+      this.health.lastFailure = { at: Date.now(), slug: w.slug, error: msg };
+      if (w.attempts >= MAX_ATTEMPTS) {
+        w.status = 'failed';
+        w.errorKind = 'forge';
+        w.error = msg;
+        w.doneAt = Date.now();
+        this.tellWishers(w, `🔧 The forge couldn't build your wish after ${w.attempts} tries. That's the forge's fault, not your wish's.`);
+      } else {
+        w.status = 'open';
+        this.tellWishers(w, `🔧 The forge broke while building your wish. It's not your wish's fault: it's saved, and it'll be built once the forge is fixed.`);
+      }
+      this.log(`forge: ${w.slug} hit a forge failure (${this.health.consecutive} in a row; attempt ${w.attempts}): ${msg}`);
+      if (this.health.consecutive >= BREAKER) {
+        this.pause('breaker', `${this.health.consecutive} builds in a row failed. Last: ${msg}`);
+      } else {
+        this.changed();
+      }
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
     }
+  }
+
+  tellWishers(w, text) {
+    for (const id of [w.by, ...(w.ands ?? []).map(a => a.by)]) this.director.tellPhone(id, { t: 'toast', text });
+  }
+
+  // The canary's verdict: pass, and the queue opens (and a breaker pause lifts); fail, and the forge pauses.
+  canaryDone(error) {
+    const w = this.canaryWish;
+    if (!error) {
+      this.health.canary = { key: this.canaryKey, passedAt: Date.now(), seconds: Math.round((Date.now() - w.startedAt) / 1000) };
+      this.canaryWish = null;
+      this.log(`forge: the test build passed in ${this.health.canary.seconds} s`);
+      if (['breaker', 'canary'].includes(this.health.paused?.by)) this.health.paused = null;
+      this.changed();
+      return;
+    }
+    w.status = 'open';   // tried again when the host taps Retry
+    this.pause('canary', `The test build after the forge's last update failed: ${error}`);
   }
 
   freshSlug(w) {
@@ -277,7 +448,9 @@ export class Forge {
     }
   }
 
-  claudeBuild(w, work, text) {
+  // spent.usd adds up what Claude Code reports each session cost; spent.killed marks a session
+  // stopped before it could report (a timeout or a stall).
+  claudeBuild(w, work, text, spent = { usd: 0, killed: false }) {
     return new Promise((resolve, reject) => {
       // KNOWN GAP (accepted for now; see the note at the top of this file): these
       // flags don't keep the builder inside `work`.
@@ -307,9 +480,17 @@ export class Forge {
       const child = spawn(process.env.FORGE_CLAUDE ?? 'claude', args, { cwd: work, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env }, windowsHide: true });
       child.stdin.on('error', () => {});
       child.stdin.end(text);
-      const killer = setTimeout(() => { child.kill(); reject(new Error('the builder took too long')); }, BUILD_TIMEOUT_MS);
+      // Two watchdogs: the overall time cap, and a stall (no word from Claude Code for stallMs).
+      let lastWord = Date.now();
+      const stop = why => { if (!spent.killed) { spent.killed = true; child.kill(); reject(new Error(why)); } };
+      const killer = setTimeout(() => stop('the builder took too long'), this.timeoutMs);
+      const stallCheck = setInterval(() => {
+        if (Date.now() - lastWord > this.stallMs) stop(`the builder stalled: no progress for ${Math.round(this.stallMs / 60_000) || '<1'} minutes`);
+      }, Math.min(15_000, Math.max(50, this.stallMs / 4)));
+      const done = () => { clearTimeout(killer); clearInterval(stallCheck); };
       let buf = '', errText = '', lastLine = '';
       child.stdout.on('data', chunk => {
+        lastWord = Date.now();
         buf += chunk;
         let i;
         while ((i = buf.indexOf('\n')) >= 0) {
@@ -317,15 +498,19 @@ export class Forge {
           if (!line) continue;
           try {
             const ev = JSON.parse(line);
-            if (ev.type === 'result') lastLine = String(ev.result ?? ev.subtype ?? '');
+            if (ev.type === 'result') {
+              lastLine = String(ev.result ?? ev.subtype ?? '');
+              if (Number.isFinite(ev.total_cost_usd)) spent.usd += ev.total_cost_usd;
+            }
             this.onBuilderEvent(w, ev);
           } catch { lastLine = line.slice(0, 200); }
         }
       });
       child.stderr.on('data', c => { errText = (errText + c).slice(-2000); });
-      child.on('error', e => { clearTimeout(killer); reject(Object.assign(new Error(`couldn't start Claude Code (${e.message})`), { setup: true })); });
+      child.on('error', e => { done(); reject(Object.assign(new Error(`couldn't start Claude Code (${e.message})`), { setup: true })); });
       child.on('close', code => {
-        clearTimeout(killer);
+        done();
+        if (spent.killed) return;   // already rejected by a watchdog
         const why = (errText.trim() || buf.trim() || lastLine).split('\n').at(-1);
         if (code === 0) return resolve();
         const err = new Error(`Claude Code exited with ${code}: ${why}`);
@@ -384,14 +569,31 @@ export class Forge {
     try {
       const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       this.wishes = (data.wishes ?? []).map(w => ({ ...w, votes: new Set(w.votes ?? []) }));
+      // a pause outlives a restart: the host lifts it (Retry), not a reboot
+      if (data.health) this.health = { ...this.health, ...data.health, builds: data.health.builds ?? [] };
     } catch (e) { this.log(`forge: couldn't read ${this.file}: ${e.message}`); }
   }
   save() {
     if (!this.file) return;
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, JSON.stringify({ wishes: this.wishes.map(w => ({ ...w, votes: [...w.votes] })) }, null, 2));
+    fs.writeFileSync(this.file, JSON.stringify({ wishes: this.wishes.map(w => ({ ...w, votes: [...w.votes] })), health: this.health }, null, 2));
   }
-  close() { clearInterval(this.timer); }
+  close() { clearInterval(this.timer); this.keeper?.close(); }
+}
+
+// Why the forge is resting, as guests see it. The host's admin view has the real reason.
+const PUBLIC_PAUSE = {
+  breaker: 'The forge broke and is resting until the host fixes it',
+  setup: "The forge's builder can't start right now",
+  canary: 'The forge is being checked after an update',
+  budget: 'The forge has made all it can for tonight',
+  host: 'The host has paused the forge',
+};
+
+// What the canary vouches for: this file (the prompt, the flags, the watchdogs) and the builder's settings.
+function canaryKey() {
+  const src = fs.readFileSync(new URL(import.meta.url));
+  return crypto.createHash('sha1').update(src).update(JSON.stringify([BUILD_EFFORT, BUILD_MAX_TURNS, process.env.FORGE_MODEL ?? ''])).digest('hex').slice(0, 12);
 }
 
 const FIRST_TIMER_BONUS = 2;

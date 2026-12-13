@@ -306,3 +306,9 @@ body.roster { cursor: default; }
 #hear .meter.beat b { animation: hear-beat 0.25s ease-out; }
 #hear .meter .hear-now { position: relative; display: block; line-height: 30px; padding: 0 10px; font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px #000; }
 @keyframes hear-beat { from { opacity: 0.45; } to { opacity: 0; } }
+/* the host's forge banner: only on an admin projector, only when something stopped the forge */
+#forge-alert { position: fixed; right: 1.5vw; top: 12vh; width: 19vw; z-index: 31; padding: 0.8vw 1vw; border-radius: 1vw;
+  background: rgba(120, 20, 20, 0.88); border: 1px solid rgba(255, 120, 100, 0.6); font-size: 0.95vw; display: grid; gap: 0.4vw; overflow-wrap: anywhere; }
+#forge-alert small { color: #ffd5cc; font-size: 0.8vw; }
+#forge-alert button { font: 700 0.9vw system-ui; color: #fff; background: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 0.6vw; padding: 0.4vw 0.8vw; cursor: pointer; justify-self: start; }
+body.forge-alerting #forge-strip { top: 34vh; }

@@ -16,6 +16,7 @@ import QRCode from 'qrcode';
 import { Director } from './director.js';
 import { Hub } from './hub.js';
 import { Forge } from './forge.js';
+import { Keeper } from './forge-keeper.js';
 import { Muse } from './muse.js';
 import { Scribe } from './scribe.js';
 import { ScribeAgent } from './scribe-agent.js';
@@ -146,7 +147,11 @@ export function createVibeServer(opts = {}) {
   };
   let commit = commitOf();
   // The wish forge (opt-in: config.forge): guests wish, the room votes, a local builder makes the piece.
-  const forge = config.forge ? new Forge({ director, root: path.join(ENGINE, '..'), libraryDir: config.libraryDir, dataDir: config.dataDir, ...config.forge }) : null;
+  // With the scribe's GitHub token, its keeper turns every forged piece into a PR (FORGE_KEEP=0: don't).
+  const keeper = config.forge && config.dataDir && config.scribe?.githubToken && process.env.FORGE_KEEP !== '0'
+    ? new Keeper({ dataDir: config.dataDir, token: config.scribe.githubToken, liveDir: path.join(ENGINE, '..'), libraryDir: config.libraryDir, author: config.forge.author, log: config.log })
+    : null;
+  const forge = config.forge ? new Forge({ director, root: path.join(ENGINE, '..'), libraryDir: config.libraryDir, dataDir: config.dataDir, keeper, ...config.forge }) : null;
   // the muse (on with the forge, or config.muse): pieces ask Claude to write and rewrite songs
   const muse = config.forge || config.muse ? new Muse({ ...(config.muse ?? {}) }) : null;
   // the scribe (/transcription, host only): live voice transcription; each finished
@@ -197,6 +202,14 @@ export function createVibeServer(opts = {}) {
       try { m = JSON.parse(body); } catch { /* empty */ }
       const r = forge.jarWish(m.text, { next: !!m.next });
       return json(res, r, r.error ? 400 : 200);
+    }
+    // the forge's health: anyone sees whether it's working; the admin key adds why it stopped and what it cost
+    if (p === '/api/forge/health') {
+      if (!forge) return json(res, { on: false });
+      const v = forge.publicView();
+      const pub = { on: true, paused: v.paused, pause: v.pause, checking: v.checking, typicalMinutes: v.typicalMinutes, lastSuccessAt: v.lastSuccessAt, building: v.builds.length, waiting: v.open.length };
+      const admin = !netOf(req, config).tunneled && sameCode(url.searchParams.get('key'), config.adminKey);
+      return json(res, admin ? { ...pub, admin: forge.adminView() } : pub);
     }
     if (p === '/api/state') return json(res, director.publicState());
     if (p === '/api/library') return json(res, director.librarySummary());

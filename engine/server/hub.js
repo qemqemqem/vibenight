@@ -27,7 +27,10 @@ export class Hub {
     this.director = director;
     this.muse = muse;
     this.forge = forge;
-    forge?.on(() => this.broadcast({ t: 'forge', forge: forge.publicView() }));
+    forge?.on(() => {
+      this.broadcast({ t: 'forge', forge: forge.publicView() });
+      this.toAdmins({ t: 'forgeAdmin', admin: forge.adminView() });   // why it stopped, what it cost: the host's eyes only
+    });
     this.config = config;
     this.publicInfo = publicInfo;   // () => { joinUrl, piecesOrigin, piecesPort, repoUrl }
     this.wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
@@ -244,6 +247,7 @@ export class Hub {
       pieces: this.director.librarySummary(),
       ...(c.admin ? { settings: this.director.settings(), settingsSchema: SETTINGS } : {}),
       ...(this.forge ? { forge: this.forge.publicView() } : {}),
+      ...(this.forge && c.admin ? { forgeAdmin: this.forge.adminView() } : {}),
       ...(c.role === 'phone' ? { phoneStates: this.phoneStatesFor(c.phoneId), booted: this.director.isBooted(c.phoneId) } : {}),
     });
     if (c.role === 'host') this.updateHosts();

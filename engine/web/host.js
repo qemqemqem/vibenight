@@ -9,6 +9,7 @@ import { connect, esc } from './net.js';
 import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
 import { accessListUrl, accessCountUrl } from './access.js';
 import { emojiLine } from './emoji.js';
+import { byline } from './byline.js';
 import { initForgeStrip } from './forge-host.js';
 import { initHearing } from './hearing.js';
 
@@ -312,7 +313,7 @@ function render() {
     setCard(`card${p.playId}`, `<div>
       <div class="kicker ${cls}">${esc(k || 'Up next')}</div>
       <div class="big">${esc(p.title)}</div>
-      <div class="by">by <b>@${esc(p.author)}</b></div>
+      <div class="by">by <b>${esc(byline(p))}</b></div>
       <div class="emoji"></div>
       <div class="desc">${esc(p.description)}</div>
       <div class="how">${esc(howToPlay(p))}</div></div>`);
@@ -330,7 +331,7 @@ function render() {
     kick.textContent = k;
     kick.className = `kicker ${cls}`;
     info.querySelector('.title').textContent = p.title;
-    info.querySelector('.by').innerHTML = `by <b>@${esc(p.author)}</b>`;
+    info.querySelector('.by').innerHTML = `by <b>${esc(byline(p))}</b>`;
     info.querySelector('.desc').textContent = p.description;
     info.querySelector('.how').textContent = howToPlay(p);
     info.classList.toggle('in-lobby', s.phase === 'lobby');
@@ -637,7 +638,7 @@ function renderDebug() {
   const p = state?.play;
   box.querySelector('.dbg-title').textContent = p ? p.title : 'Nothing playing';
   box.querySelector('.dbg-meta').textContent = p
-    ? `${p.slug} · @${p.author} · ${state.phase}${state.pinned ? ' · 📌 pinned' : ''}${p.rate && p.rate !== 1 ? ` · ${p.rate}×` : ''}`
+    ? `${p.slug} · @${p.author} · ${state.phase}${state.pinned ? ' · 📌 pinned' : ''}${p.rate && p.rate !== 1 ? ` · ${p.rate}×` : ''}`   // debug: the real GitHub account
     : '';
   if (!p) { box.querySelector('.dbg-log').innerHTML = ''; debugKey = null; return; }
   const k = `${p.slug}@${p.version}`;
@@ -751,9 +752,9 @@ $('#players-close').addEventListener('click', closeRoster);
 
 // ---- library: pick what plays (pinned until you pick another or go back to rotation)
 const KIND_ICON = { vibe: '👀 Vibe', toy: '🧸 Toy', game: '🎮 Game' };
-// a piece's family in the library: what it grew from, who wished it, what grew from it
+// a piece's family in the library: what it grew from and what grew from it (who wished it is its byline)
 function fam(p) {
-  const bits = [p.lineage?.parentTitle ? `🌱 from ${esc(p.lineage.parentTitle)}` : p.lineage ? '🌱 a wish' : '', p.lineage?.wishedBy ? `wished by ${esc(p.lineage.wishedBy)}` : '', p.remixes ? `🌿 ${p.remixes} remix${p.remixes === 1 ? '' : 'es'}` : ''].filter(Boolean);
+  const bits = [p.lineage?.parentTitle ? `🌱 from ${esc(p.lineage.parentTitle)}` : p.lineage ? '🌱 a wish' : '', p.remixes ? `🌿 ${p.remixes} remix${p.remixes === 1 ? '' : 'es'}` : ''].filter(Boolean);
   return bits.length ? `<small class="fam">${bits.join(' · ')}</small>` : '';
 }
 function renderHostLib() {
@@ -766,7 +767,7 @@ function renderHostLib() {
     const extra = [KIND_ICON[p.kind] ?? '', p.players ? (p.players.join === 'anytime' ? 'drop-in' : `${Math.max(1, p.players.min)}–${p.players.max} players`) : '', p.enabled === false ? '🚧 WIP' : '']
       .filter(Boolean).join(' · ');
     return `<button class="lcard${now}" data-pin="${esc(p.slug)}"><div class="art" ${art}</div>
-      <div class="meta"><b>${esc(p.title)}</b><small>@${esc(p.author)} · ${esc(extra)}</small>${fam(p)}</div></button>`;
+      <div class="meta"><b>${esc(p.title)}</b><small>${esc(byline({ author: p.author, wishedBy: p.lineage?.wishedBy }))} · ${esc(extra)}</small>${fam(p)}</div></button>`;
   }).join('') || '<p>The library is empty.</p>';
 }
 function openHostLib() {

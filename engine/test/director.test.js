@@ -626,6 +626,18 @@ test('queue beats fresh beats shuffle; new pieces are announced', () => {
   assert.equal(d.play.why, 'fresh');
 });
 
+test('a piece grown from a wish is by whoever wished it, not the account the forge builds under', () => {
+  const { d, step } = setup([piece('wished'), piece('plain')], { only: 'wished' });
+  d.lineageOf = slug => (slug === 'wished' || slug === 'later' ? { wishedBy: 'Ada with Bo' } : null);
+  const toasts = [];
+  d.on(ev => { if (ev.type === 'toast') toasts.push(ev.text); });
+  d.tick(); step(5);
+  assert.equal(d.publicState().play.author, 'octocat', 'the GitHub author stays as it is');
+  assert.equal(d.publicState().play.wishedBy, 'Ada with Bo');
+  d.setPieces([piece('wished'), piece('plain'), piece('later'), piece('other')]);
+  assert.deepEqual(toasts, ['🆕 New: later by Ada with Bo', '🆕 New: other by @octocat']);
+});
+
 test('a piece that needs more players than phones is not picked', () => {
   const { d } = setup([piece('quad', { players: { min: 4, max: 4 }, controller: 'dpad' }), piece('solo')]);
   d.phoneConnected('p1');

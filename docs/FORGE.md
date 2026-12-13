@@ -16,6 +16,8 @@ FORGE_BUILDER=fake npm start -- --forge    # rehearse without spending anything
 ```
 
 - `FORGE_AUTHOR`: the GitHub login built pieces are signed with (default: `git config github.user`).
+  It stays in vibe.yaml for GitHub's sake, but the screen, the phones and the
+  library show a wished piece as by whoever wished it (its `lineage.json`).
 - `FORGE_BUILDER`: `claude` (default), `fake` (copies a template, for testing) or `off` (collect wishes only).
 - `FORGE_CLAUDE`: the Claude Code command, if `claude` isn't on the PATH.
 

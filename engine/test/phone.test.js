@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { REACTIONS } from '../server/hub.js';
 import { emojiLine, shortCount, VALUES } from '../web/emoji.js';
+import { byline } from '../web/byline.js';
 
 test('the phone offers exactly the reactions the hub accepts', () => {
   const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
@@ -33,4 +34,19 @@ test('emoji counts: most-sent first, at most six, short numbers, nothing for non
   assert.equal(emojiLine(undefined), '');
   assert.deepEqual([0, 999, 1000, 1250, 9999, 12_345, 999_999, 1_234_567, 25_000_000].map(shortCount),
     ['0', '999', '1k', '1.2k', '9.9k', '12k', '999k', '1.2M', '25M']);
+});
+
+test('a piece is by whoever wished it, else by its GitHub author', () => {
+  assert.equal(byline({ author: 'metaversedance', wishedBy: 'Ada with Bo' }), 'Ada with Bo');
+  assert.equal(byline({ author: 'octocat', wishedBy: null }), '@octocat');
+  assert.equal(byline({ author: 'octocat', wishedBy: '' }), '@octocat');
+  assert.equal(byline({ author: 'octocat' }), '@octocat');
+});
+
+test('no page shows a piece\'s author without going through byline()', () => {
+  for (const f of ['phone.js', 'host.js']) {
+    const src = fs.readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
+    const raw = src.split('\n').filter(l => /@\$\{(esc\()?p\.author/.test(l) && !/dbg|debug/i.test(l));
+    assert.deepEqual(raw, [], `${f} shows @author directly`);
+  }
 });

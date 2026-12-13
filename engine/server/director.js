@@ -20,6 +20,7 @@
 
 import { defaultSettings, validateSettings, SETTINGS } from './settings.js';
 import { VALUES } from '../web/emoji.js';
+import { byline } from '../web/byline.js';
 
 export const PALETTE = [
   '#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43',
@@ -103,13 +104,13 @@ export class Director {
         this.pieces.set(p.slug, { ...p, broken: 0 });
         if (!initial && p.manifest) {
           this.fresh.add(p.slug);
-          this.toast(`🆕 New: ${p.manifest.title} by @${p.manifest.author}`);
+          this.toast(`🆕 New: ${p.manifest.title} by ${this.bylineOf(p)}`);
         }
       } else if (old.version !== p.version) {
         this.pieces.set(p.slug, { ...p, broken: 0 });
         if (!initial && p.manifest) {
           this.fresh.add(p.slug);
-          this.toast(`✨ Updated: ${p.manifest.title} by @${p.manifest.author}`);
+          this.toast(`✨ Updated: ${p.manifest.title} by ${this.bylineOf(p)}`);
         }
       }
     }
@@ -422,6 +423,11 @@ export class Director {
     return out.slice(0, n).map(o => this.describeUp(o));
   }
 
+  // Who a piece is by, for the screen and phones: its wisher if the forge grew it.
+  bylineOf(p) {
+    return byline({ author: p.manifest.author, wishedBy: this.lineageOf?.(p.slug)?.wishedBy });
+  }
+
   describeUp(o) {
     const p = this.pieces.get(o.slug);
     return { ...o, title: p.manifest.title, author: p.manifest.author, kind: p.manifest.kind, thumb: p.thumb ?? null, version: p.version };
@@ -455,6 +461,7 @@ export class Director {
       version: piece.version,
       why: pick.why,
       byName: pick.byName ?? null,
+      wishedBy: this.lineageOf?.(piece.slug)?.wishedBy || null,   // a forged piece is by its wisher (byline.js)
       seed: this.cfg.seed ?? Math.floor(Math.random() * 2 ** 31),   // shared by every screen's copy (tests can fix it)
       // a title card holds the intro for its seconds; otherwise only vn.ready() gates it
       phaseEndsAt: t + (piece.manifest.intro.style === 'card' ? piece.manifest.intro.seconds * 1000 : 0),
@@ -863,6 +870,7 @@ export class Director {
         slug: p.slug,
         title: p.manifest.title,
         author: p.manifest.author,
+        wishedBy: p.wishedBy,
         description: p.manifest.description,
         controller: p.manifest.controller,
         intro: p.manifest.intro,

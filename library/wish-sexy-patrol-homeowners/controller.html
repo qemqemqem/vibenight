@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Sexy Patrol vs. Homeowners controller</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    :root { --team: #c9b8ff; --team2: #2a1a50; }
+    body { background: radial-gradient(130% 90% at 50% 0%, #3a1670 0%, #160830 60%, #0c0420 100%); transition: background 0.4s; }
+    body.patrol { --team: #ff4fd2; --team2: #5a0f58;
+      background: radial-gradient(circle at 20% 15%, rgba(255,255,255,0.5) 0 1px, transparent 2px) 0 0 / 37px 41px,
+                  radial-gradient(circle at 70% 60%, rgba(255,240,160,0.6) 0 1px, transparent 2px) 0 0 / 53px 47px,
+                  radial-gradient(130% 90% at 50% 0%, #b02aa8 0%, #4a0d5e 55%, #1a0630 100%); }
+    body.home { --team: #6be24f; --team2: #1d5a1a;
+      background: linear-gradient(180deg, rgba(10,30,10,0.15), rgba(10,30,10,0.55)),
+                  repeating-linear-gradient(90deg, #3fae3f 0 46px, #33963a 46px 92px); }
+    #top { padding: 0.5em 0.9em 0.55em; background: rgba(10,4,24,0.55); border-bottom: 3px solid var(--team); }
+    #team { font-weight: 900; font-size: 1.3em; letter-spacing: 0.02em; text-transform: uppercase; color: var(--team);
+      text-shadow: 0 2px 0 #000, 0 0 14px rgba(0,0,0,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    body.patrol #team { font-style: italic; }
+    #status { font-size: 0.95em; font-weight: 700; color: #fff; min-height: 1.25em; margin-top: 0.15em;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #meter { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin-top: 0.45em; background: #a08a4a;
+      border: 2px solid rgba(255,255,255,0.6); }
+    #m0 { background: linear-gradient(90deg, #ff4fd2, #c77dff); width: 0; transition: width 0.5s; }
+    #mid { flex: 1; }
+    #m1 { background: repeating-linear-gradient(90deg, #56d04a 0 8px, #3cad3e 8px 16px); width: 0; transition: width 0.5s; }
+    #pad { flex: 1; display: flex; position: relative; overflow: hidden; }
+    #stick { flex: 1.05; position: relative; display: flex; }
+    #stick .pk-stick { flex: 1; }
+    #hint { position: absolute; left: 0; right: 0; bottom: 0.7em; text-align: center; font-size: 0.78em; font-weight: 700;
+      color: rgba(255,255,255,0.75); line-height: 1.35; pointer-events: none; padding: 0 0.5em; text-shadow: 0 1px 2px #000; }
+    #btns { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4.5vh; padding-right: 2vw; }
+    .rb { border-radius: 50%; border: 4px solid var(--team); color: #fff; font-weight: 900; letter-spacing: 0.02em; line-height: 1.1;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0.3em;
+      background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.28), rgba(0,0,0,0.35)), var(--team2);
+      box-shadow: 0 7px 0 rgba(0,0,0,0.55); text-shadow: 0 2px 0 rgba(0,0,0,0.6); touch-action: none; }
+    .rb .ico { font-size: 1.9em; line-height: 1; margin-bottom: 0.1em; text-shadow: none; }
+    .rb small { font-size: 0.62em; opacity: 0.85; font-weight: 700; margin-top: 0.2em; }
+    .rb.down { transform: translateY(5px); box-shadow: 0 2px 0 rgba(0,0,0,0.55), 0 0 28px var(--team); background: var(--team); color: #12061f; text-shadow: none; }
+    #bA { width: min(40vw, 32vh); height: min(40vw, 32vh); font-size: 1.05em; }
+    #bB { width: min(30vw, 24vh); height: min(30vw, 24vh); font-size: 0.88em; transform: translateX(-18%); }
+    #bB.down { transform: translate(-18%, 5px); }
+    #trap { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
+      pointer-events: none; text-align: center; font-weight: 900; color: #fff; text-shadow: 0 3px 0 #000; z-index: 5; }
+    #trap.on { display: flex; }
+    #trap .big { font-size: 2.6em; animation: wob 0.35s infinite alternate ease-in-out; }
+    #trap .small { font-size: 1.05em; margin-top: 0.3em; background: rgba(0,0,0,0.45); padding: 0.3em 0.8em; border-radius: 1em; }
+    body.patrol #trap .big { color: #ff4040; }
+    body.home #trap .big { color: #8ff7ff; }
+    @keyframes wob { from { transform: rotate(-6deg) scale(1); } to { transform: rotate(6deg) scale(1.08); } }
+    body.result #trap { display: flex; }
+    body.result #trap .big { animation: none; font-size: 2em; }
+  </style>
+</head>
+<body>
+  <div id="top">
+    <div id="team">Picking your side…</div>
+    <div id="status">Hang tight, you're being assigned a team</div>
+    <div id="meter"><div id="m0"></div><div id="mid"></div><div id="m1"></div></div>
+  </div>
+  <div id="pad">
+    <div id="stick"><div id="hint">Drag anywhere here to move<br>you shoot where you're heading</div></div>
+    <div id="btns">
+      <button class="rb" id="bA"><span class="ico" id="iA">✨</span><span id="lA">BLAST</span><small>hold</small></button>
+      <button class="rb" id="bB"><span class="ico" id="iB">⚡</span><span id="lB">SPECIAL</span></button>
+    </div>
+    <div id="trap"><div class="big" id="trapBig"></div><div class="small" id="trapSmall"></div></div>
+  </div>
+  <script type="module">
+    // Stick on the left (move + aim), Blast (button 0 / a) and Special (button 1 / b) on the right.
+    // The piece tells us our team with vn.phoneState, so the whole phone dresses for the side you're on.
+    import vnc from '/sdk/controller.js';
+    import { padState, joystick, keyboard, hold, playerColor } from '/sdk/padkit.js';
+
+    playerColor();
+    joystick(document.getElementById('stick'), { radius: 64 });
+    keyboard();
+    const $ = id => document.getElementById(id);
+    hold($('bA'), v => { padState.a = v; padState.buttons[0] = v; });
+    hold($('bB'), v => { padState.b = v; padState.buttons[1] = v; });
+
+    const TEAM = [
+      { cls: 'patrol', name: '💋 Intergalactic Sexy Patrol', iA: '🫧', iB: '✨', trap: 'CITED!', how: 'wiggle the stick or wait for a teammate' },
+      { cls: 'home', name: '🏡 The Homeowners', iA: '📋', iB: '🍃', trap: 'BUBBLED!', how: 'wiggle the stick or wait for a neighbour' },
+    ];
+    vnc.onState(s => {
+      if (!s || s.team == null) return;
+      const t = TEAM[s.team];
+      document.body.classList.toggle('patrol', s.team === 0);
+      document.body.classList.toggle('home', s.team === 1);
+      $('team').textContent = t.name;
+      $('status').textContent = s.status ?? '';
+      $('iA').textContent = t.iA; $('lA').textContent = s.a;
+      $('iB').textContent = t.iB; $('lB').textContent = s.b;
+      if (s.pct) { $('m0').style.width = s.pct[0] + '%'; $('m1').style.width = s.pct[1] + '%'; }
+      const res = s.result;
+      document.body.classList.toggle('result', !!res);
+      $('trap').classList.toggle('on', !!s.trapped || !!res);
+      if (res) {
+        $('trapBig').textContent = res === 'win' ? 'YOU WON!' : res === 'lose' ? 'YOU LOST' : 'A TIE!';
+        $('trapSmall').textContent = s.status;
+      } else if (s.trapped) {
+        $('trapBig').textContent = t.trap;
+        $('trapSmall').textContent = t.how;
+      }
+    });
+  </script>
+</body>
+</html>

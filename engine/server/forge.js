@@ -39,7 +39,10 @@ const MAX_OPEN_PER_PHONE = 2;
 const MAX_OPEN = 40;
 // How hard the builder works on a wish: Claude Code's --effort (low … max), its turn budget and a time cap.
 // FORGE_EFFORT, FORGE_MAX_TURNS and FORGE_MODEL (unset: Claude Code's default model) override them.
-const BUILD_EFFORT = process.env.FORGE_EFFORT ?? 'xhigh';
+// Not xhigh: on 2026-12-11 every xhigh build spent ~20 minutes in its first thought,
+// wrote nothing and hit the time cap (11 wishes in a row). On the server, one wish took
+// 12.4 min ($2.69) at high and 9.7 min ($1.94) at medium; both passed their checks.
+const BUILD_EFFORT = process.env.FORGE_EFFORT ?? 'high';
 const BUILD_MAX_TURNS = process.env.FORGE_MAX_TURNS ?? '120';
 const BUILD_TIMEOUT_MS = 25 * 60_000;
 

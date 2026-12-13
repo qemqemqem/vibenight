@@ -18,6 +18,10 @@ FORGE_BUILDER=fake npm start -- --forge    # rehearse without spending anything
 - `FORGE_AUTHOR`: the GitHub login built pieces are signed with (default: `git config github.user`).
 - `FORGE_BUILDER`: `claude` (default), `fake` (copies a template, for testing) or `off` (collect wishes only).
 - `FORGE_CLAUDE`: the Claude Code command, if `claude` isn't on the PATH.
+- `FORGE_EFFORT`: Claude Code's `--effort` for each build (default `high`, about 12 minutes a wish).
+  Avoid `xhigh`: its builds think for about 20 minutes before writing anything and hit the 25-minute cap.
+- `FORGE_MAX_TURNS` (default 120) and `FORGE_MODEL` (default: Claude Code's own).
+- `FORGE_PARALLEL`: how many wishes build at once (default 2).
 
 `npm run party` runs the latest `main` from a separate clone, so it doesn't have
 the forge unless it's merged there. Use `npm start -- --forge` on this branch.

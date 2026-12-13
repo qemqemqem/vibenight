@@ -1,0 +1,25 @@
+title: Fireside Yarns
+author: qemqemqem
+description: "Wished by Ash: a cozy campfire under the aurora, where everyone's four words become one silly, existential tale."
+kind: game
+enabled: true
+
+ends: self
+seconds: 300          # three chapters of about a minute each, plus the ending
+
+controller: controller.html
+players:
+  min: 1
+  max: 12
+  join: lobby
+  lobby_seconds: 20
+
+intro:
+  style: overlay
+  hint: Pick an adjective, a noun, a verb and an adverb each chapter. The fire tells the tale.
+
+reactions:
+  hint: Every emoji sends a shooting star across the aurora
+
+tags: [story, words, cozy, campfire, wish]
+notes: The storyteller is hand-written (story.js), since pieces have no text AI. `node check-story.mjs` prints sample tales and lints the grammar.

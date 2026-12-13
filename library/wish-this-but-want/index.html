@@ -1,0 +1,583 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Galaxy Overflow Lava Lamp</title>
+<style>html,body{margin:0;height:100%;background:#07031a;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+import vn from '/sdk/vibenight.js';
+
+const c = vn.canvas();
+const TAU = Math.PI * 2;
+const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
+
+// ---------- colour buckets (batch star drawing by colour) ----------
+const HUES = 24;
+const COLORS = [];
+for (let i = 0; i < HUES; i++) {
+  const h = i * 360 / HUES;
+  COLORS.push(`hsla(${h},95%,72%,0.9)`);   // arm stars
+  COLORS.push(`hsla(${h},70%,88%,0.95)`);  // pale bright stars
+}
+COLORS.push('rgba(255,244,220,0.95)');      // core gold-white
+COLORS.push('rgba(170,210,255,0.95)');      // young blue
+const CORE = HUES * 2, BLUE = HUES * 2 + 1;
+const buckets = COLORS.map(() => []);
+const hueIdx = h => ((Math.round(((h % 360) + 360) % 360 / (360 / HUES))) % HUES);
+
+// ---------- world ----------
+let W = c.width, H = c.height, S = H / 1080;
+const galaxies = [];
+const flashes = [];
+const wells = new Map();   // player id -> {x,y,on,color,name,heat}
+let lampHeat = 0, beatPulse = 0;
+const MAX_STARS = 6500, MAX_GAL = 90, TARGET_GAL = 42;
+let born = 0;   // total galaxies ever born, for the counter
+
+function radiusFor(n) { return 4.6 * S * Math.sqrt(n); }
+
+// ---------- deep field: hundreds of far-away galaxies drifting behind the lamp ----------
+const SPR = [];
+function buildSprites() {
+  SPR.length = 0;
+  for (let i = 0; i < 12; i++) {
+    const hue = i * 30, sz = 64, cv = document.createElement('canvas');
+    cv.width = cv.height = sz;
+    const b = cv.getContext('2d');
+    b.globalCompositeOperation = 'lighter';
+    const gl = b.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gl.addColorStop(0, `hsla(${hue},90%,75%,0.55)`); gl.addColorStop(0.35, `hsla(${hue + 20},90%,55%,0.18)`); gl.addColorStop(1, 'hsla(0,0%,0%,0)');
+    b.fillStyle = gl; b.fillRect(0, 0, sz, sz);
+    const arms = 2 + (i % 2);
+    for (let k = 0; k < 160; k++) {
+      const t = Math.pow(Math.random(), 1.3), a = (k % arms) * TAU / arms + t * 4 + rand(-0.3, 0.3);
+      const r = 2 + t * 27;
+      b.fillStyle = t < 0.2 ? 'rgba(255,245,225,0.9)' : `hsla(${hue + rand(-20, 30)},90%,${rand(65, 85)}%,0.8)`;
+      const s = rand(0.8, 1.8);
+      b.fillRect(32 + Math.cos(a) * r - s / 2, 32 + Math.sin(a) * r - s / 2, s, s);
+    }
+    const core = b.createRadialGradient(32, 32, 0, 32, 32, 7);
+    core.addColorStop(0, 'rgba(255,255,240,1)'); core.addColorStop(1, 'rgba(255,255,240,0)');
+    b.fillStyle = core; b.fillRect(0, 0, sz, sz);
+    SPR.push(cv);
+  }
+}
+buildSprites();
+const far = [];
+function makeFar(y) {
+  const depth = Math.random();   // 0 = farthest
+  return {
+    x: rand(0, 1), y: y ?? rand(-0.05, 1.05), depth,
+    size: (10 + depth * depth * 46) * rand(0.8, 1.2),
+    spr: Math.floor(rand(0, 12)), rot: rand(0, TAU), spin: rand(-0.25, 0.25),
+    tilt: rand(0.3, 1), alpha: 0.25 + depth * 0.55, vy: -(0.004 + depth * 0.022), wob: rand(0, TAU), flare: 0,
+  };
+}
+const FAR_N = 420;
+for (let i = 0; i < FAR_N; i++) far.push(makeFar());
+far.sort((a, b) => a.depth - b.depth);
+
+function makeGalaxy(x, y, n, hue, opts = {}) {
+  const g = {
+    x, y, vx: opts.vx || 0, vy: opts.vy || 0,
+    heat: opts.heat ?? rand(0.2, 0.8), hue,
+    phi: rand(0, TAU), tilt: rand(0.45, 0.9), spin: Math.random() < 0.5 ? 1 : -1,
+    age: 0, glow: 1, stars: [], seed: rand(0, 100), R: 0, tx: 0, ty: 0,
+  };
+  const arms = 2 + Math.floor(rand(0, 2.5));
+  const R0 = radiusFor(n);
+  const hi = hueIdx(hue), hi2 = hueIdx(hue + 40);
+  for (let i = 0; i < n; i++) {
+    const t = Math.pow(Math.random(), 1.4);
+    const r = R0 * (0.05 + 1.05 * t);
+    const arm = i % arms;
+    const a = arm * TAU / arms + t * 4.2 + rand(-0.35, 0.35) * (0.4 + t);
+    let col;
+    if (t < 0.18) col = CORE;
+    else if (Math.random() < 0.15) col = BLUE;
+    else col = (Math.random() < 0.6 ? hi : hi2) * 2 + (Math.random() < 0.3 ? 1 : 0);
+    g.stars.push({ r, a, s: rand(0.9, 2.3) * S * (t < 0.18 ? 1.2 : 1), c: col, tw: rand(0, TAU) });
+  }
+  g.R = radiusFor(n);
+  born++;
+  return g;
+}
+
+function totalStars() { let n = 0; for (const g of galaxies) n += g.stars.length; return n; }
+
+// convert a world offset to a galaxy's local polar coords
+function toLocal(g, dx, dy, st) {
+  const cp = Math.cos(g.phi), sp = Math.sin(g.phi);
+  const u = dx * cp + dy * sp, v = (-dx * sp + dy * cp) / g.tilt;
+  st.r = Math.hypot(u, v); st.a = Math.atan2(v, u) * g.spin;
+}
+function starWorld(g, st, out) {
+  const a = st.a * g.spin;
+  const lx = Math.cos(a) * st.r, ly = Math.sin(a) * st.r * g.tilt;
+  const cp = Math.cos(g.phi), sp = Math.sin(g.phi);
+  out.x = lx * cp - ly * sp; out.y = lx * sp + ly * cp;
+}
+
+const tmp = { x: 0, y: 0 };
+
+function merge(A, B) {
+  const ma = A.stars.length, mb = B.stars.length, m = ma + mb;
+  const big = ma >= mb ? A : B;
+  const ng = {
+    x: (A.x * ma + B.x * mb) / m, y: (A.y * ma + B.y * mb) / m,
+    vx: (A.vx * ma + B.vx * mb) / m, vy: (A.vy * ma + B.vy * mb) / m,
+    heat: (A.heat * ma + B.heat * mb) / m,
+    hue: mixHue(A.hue, B.hue, mb / m),
+    phi: big.phi, tilt: (A.tilt * ma + B.tilt * mb) / m, spin: big.spin,
+    age: 0, glow: 3, stars: [], seed: rand(0, 100), R: radiusFor(m), tx: 0, ty: 0,
+  };
+  for (const g of [A, B]) for (const st of g.stars) {
+    starWorld(g, st, tmp);
+    toLocal(ng, g.x + tmp.x - ng.x, g.y + tmp.y - ng.y, st);
+    // gently pull scattered stars back into the disc over time
+    st.pull = 1;
+    ng.stars.push(st);
+  }
+  galaxies.splice(galaxies.indexOf(A), 1);
+  galaxies.splice(galaxies.indexOf(B), 1);
+  galaxies.push(ng);
+  flashes.push({ x: ng.x, y: ng.y, r: ng.R * 0.3, life: 1, hue: ng.hue, big: ng.R });
+  chime(ng.hue, m);
+}
+
+function split(g) {
+  const theta = rand(0, TAU);
+  const parts = [[], []];
+  for (const st of g.stars) parts[Math.sin(st.a * g.spin - theta) > 0 ? 0 : 1].push(st);
+  if (parts[0].length < 60 || parts[1].length < 60) return;
+  galaxies.splice(galaxies.indexOf(g), 1);
+  born += 2;
+  parts.forEach((list, k) => {
+    let cx = 0, cy = 0;
+    const pos = list.map(st => { starWorld(g, st, tmp); cx += tmp.x; cy += tmp.y; return [tmp.x, tmp.y]; });
+    cx /= list.length; cy /= list.length;
+    const ng = {
+      x: g.x + cx, y: g.y + cy, vx: g.vx, vy: g.vy, heat: g.heat,
+      hue: g.hue + (k ? 35 : -35), phi: g.phi + rand(-0.6, 0.6), tilt: Math.min(0.95, Math.max(0.4, g.tilt + rand(-0.2, 0.2))),
+      spin: k ? g.spin : -g.spin, age: 0, glow: 2, stars: list, seed: rand(0, 100), R: radiusFor(list.length), tx: 0, ty: 0,
+    };
+    list.forEach((st, i) => { toLocal(ng, pos[i][0] - cx, pos[i][1] - cy, st); st.pull = 1; });
+    const d = Math.hypot(cx, cy) || 1;
+    ng.vx += cx / d * 70 * S; ng.vy += cy / d * 70 * S;
+    galaxies.push(ng);
+  });
+  flashes.push({ x: g.x, y: g.y, r: g.R * 0.2, life: 0.7, hue: g.hue + 180, big: g.R * 0.8 });
+  splitSound(g.hue);
+}
+
+function mixHue(a, b, t) {
+  const ax = Math.cos(a * Math.PI / 180), ay = Math.sin(a * Math.PI / 180);
+  const bx = Math.cos(b * Math.PI / 180), by = Math.sin(b * Math.PI / 180);
+  return Math.atan2(ay * (1 - t) + by * t, ax * (1 - t) + bx * t) * 180 / Math.PI;
+}
+
+// ---------- background ----------
+let bg = null;
+function buildBg() {
+  W = c.width; H = c.height; S = H / 1080;
+  bg = document.createElement('canvas');
+  bg.width = Math.max(1, Math.round(W)); bg.height = Math.max(1, Math.round(H));
+  const b = bg.getContext('2d');
+  const gr = b.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#05021a'); gr.addColorStop(0.55, '#140733'); gr.addColorStop(0.85, '#3a0b4a'); gr.addColorStop(1, '#7a1d4a');
+  b.fillStyle = gr; b.fillRect(0, 0, W, H);
+  for (let i = 0; i < 700; i++) {
+    b.fillStyle = `rgba(255,255,255,${rand(0.08, 0.5)})`;
+    const s = rand(0.5, 1.6) * S;
+    b.fillRect(rand(0, W), rand(0, H), s, s);
+  }
+  // nebula wisps
+  b.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 9; i++) {
+    const x = rand(0, W), y = rand(0, H), r = rand(150, 420) * S;
+    const g = b.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `hsla(${rand(240, 330)},80%,45%,0.10)`); g.addColorStop(1, 'hsla(0,0%,0%,0)');
+    b.fillStyle = g; b.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  // glass edges of the lamp
+  b.globalCompositeOperation = 'source-over';
+  for (const side of [0, 1]) {
+    const x0 = side ? W : 0, x1 = side ? W - W * 0.12 : W * 0.12;
+    const eg = b.createLinearGradient(x0, 0, x1, 0);
+    eg.addColorStop(0, 'rgba(0,0,0,0.75)'); eg.addColorStop(1, 'rgba(0,0,0,0)');
+    b.fillStyle = eg; b.fillRect(Math.min(x0, x1), 0, W * 0.12, H);
+  }
+  b.globalCompositeOperation = 'lighter';
+  const sheen = b.createLinearGradient(W * 0.06, 0, W * 0.1, 0);
+  sheen.addColorStop(0, 'rgba(255,255,255,0)'); sheen.addColorStop(0.5, 'rgba(200,180,255,0.06)'); sheen.addColorStop(1, 'rgba(255,255,255,0)');
+  b.fillStyle = sheen; b.fillRect(W * 0.06, 0, W * 0.04, H);
+  const sheen2 = b.createLinearGradient(W * 0.88, 0, W * 0.9, 0);
+  sheen2.addColorStop(0, 'rgba(255,255,255,0)'); sheen2.addColorStop(0.5, 'rgba(255,190,230,0.04)'); sheen2.addColorStop(1, 'rgba(255,255,255,0)');
+  b.fillStyle = sheen2; b.fillRect(W * 0.88, 0, W * 0.02, H);
+}
+buildBg();
+addEventListener('resize', () => setTimeout(buildBg, 50));
+
+// ---------- seed galaxies ----------
+const START_HUES = [200, 290, 330, 30, 170, 260, 50, 120, 0, 230];
+for (let i = 0; i < TARGET_GAL; i++) {
+  const n = Math.floor(rand(40, 150));
+  galaxies.push(makeGalaxy(rand(W * 0.13, W * 0.87), rand(H * 0.08, H * 0.92), n, START_HUES[i % START_HUES.length] + rand(-20, 20)));
+}
+// a galaxy faucet at the bottom keeps the lamp crowded
+let faucetT = 0;
+function bubbleUp(hue, n, x) {
+  if (galaxies.length >= MAX_GAL || totalStars() > MAX_STARS - n) return null;
+  const g = makeGalaxy(x ?? rand(W * 0.15, W * 0.85), H * 0.95, n, hue, { vy: -rand(80, 160) * S, vx: rand(-40, 40) * S, heat: 1 });
+  g.glow = 3;
+  galaxies.push(g);
+  return g;
+}
+
+// ---------- sound ----------
+const ac = vn.audio();
+const out = vn.audioOut;
+const master = ac.createGain(); master.gain.value = 0; master.connect(out);
+const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600; lp.Q.value = 4; lp.connect(master);
+const droneNotes = [55, 82.4, 110.2, 164.8];
+for (const f of droneNotes) {
+  for (const det of [-4, 4]) {
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+    const g = ac.createGain(); g.gain.value = 0.05;
+    o.connect(g); g.connect(lp); o.start();
+  }
+}
+const lfo = ac.createOscillator(); lfo.frequency.value = 0.07;
+const lfoG = ac.createGain(); lfoG.gain.value = 350; lfo.connect(lfoG); lfoG.connect(lp.frequency); lfo.start();
+const fx = ac.createGain(); fx.gain.value = 0; fx.connect(out);
+let started = false;
+setInterval(() => { if (ac.state === 'suspended') ac.resume(); }, 1000);
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19];
+function bell(freq, when, dur, vol) {
+  const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine'; o.frequency.value = freq; o2.type = 'sine'; o2.frequency.value = freq * 2.01;
+  g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(vol, when + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  o.connect(g); o2.connect(g); g.connect(fx);
+  o.start(when); o2.start(when); o.stop(when + dur + 0.1); o2.stop(when + dur + 0.1);
+}
+let lastChime = 0;
+function chime(hue, n) {
+  if (!started || performance.now() - lastChime < 350) return;
+  lastChime = performance.now();
+  const t = ac.currentTime, base = 220 * Math.pow(2, -Math.min(1, n / 2500));
+  const k = Math.floor(((hue % 360) + 360) % 360 / 60);
+  [0, 2, 4].forEach((j, i) => bell(base * Math.pow(2, PENTA[(k + j) % PENTA.length] / 12), t + i * 0.09, 2.4, 0.12));
+}
+function splitSound(hue) {
+  if (!started) return;
+  const t = ac.currentTime;
+  bell(660, t, 0.8, 0.06); bell(990, t + 0.12, 0.8, 0.05);
+}
+function sparkle() {
+  if (!started) return;
+  bell(880 * Math.pow(2, PENTA[Math.floor(rand(0, PENTA.length))] / 12), ac.currentTime, 1.2, 0.05);
+}
+vn.onStart(() => {
+  started = true;
+  if (ac.state === 'suspended') ac.resume();
+  const t = ac.currentTime;
+  master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.linearRampToValueAtTime(0.35, t + 4);
+  fx.gain.cancelScheduledValues(t); fx.gain.setValueAtTime(fx.gain.value, t); fx.gain.linearRampToValueAtTime(0.9, t + 1);
+});
+vn.onEnd(() => {
+  const t = ac.currentTime;
+  master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.linearRampToValueAtTime(0, t + 2.5);
+  fx.gain.cancelScheduledValues(t); fx.gain.setValueAtTime(fx.gain.value, t); fx.gain.linearRampToValueAtTime(0, t + 3);
+});
+
+// ---------- reactions ----------
+const EMOJI_HUE = { '🔥': 25, '😂': 55, '🤯': 300, '❤️': 345, '👏': 45, '😱': 190, '🎉': 280, '💀': 220, '😍': 330, '👍': 140, '👎': 250 };
+vn.onReact((emoji) => {
+  if (emoji === '🤯' || emoji === '😱') {
+    lampHeat = 1;
+    for (const g of galaxies) { g.heat = Math.min(1, g.heat + 0.4); g.glow = 2; }
+  }
+  const hue = EMOJI_HUE[emoji] ?? rand(0, 360);
+  // every emoji births a whole cluster of galaxies (🎉 a big shower)
+  const count = emoji === '🎉' ? 9 : Math.floor(rand(3, 6));
+  const cx = rand(W * 0.2, W * 0.8);
+  let any = false;
+  for (let k = 0; k < count; k++) {
+    const g = bubbleUp(hue + rand(-25, 25), Math.floor(rand(35, 90)), cx + rand(-160, 160) * S);
+    if (g) { any = true; g.vy *= rand(0.8, 1.5); flashes.push({ x: g.x, y: g.y, r: 5, life: 0.8, hue, big: g.R * 1.5 }); }
+  }
+  // the deep field answers too: a sweep of far galaxies flares
+  for (const f of far) if (Math.random() < 0.25) f.flare = 1;
+  if (!any) {
+    const g = galaxies[Math.floor(Math.random() * galaxies.length)];
+    if (g) { g.glow = 3; g.hue = mixHue(g.hue, hue, 0.4); flashes.push({ x: g.x, y: g.y, r: 5, life: 0.8, hue, big: g.R * 1.5 }); }
+  }
+  sparkle();
+});
+
+// ---------- phones: warm gravity wells ----------
+const hex6 = col => /^#[0-9a-f]{6}$/i.test(col || '') ? col : '#ffd23f';
+vn.onJoin(p => { wells.set(p.id, { x: 0.5, y: 0.5, on: false, color: hex6(p.color), name: p.name, glow: 0 }); });
+vn.onLeave(p => wells.delete(p.id));
+vn.onInput((p, inp) => {
+  let w = wells.get(p.id);
+  if (!w) { w = { x: 0.5, y: 0.5, on: false, color: hex6(p.color), name: p.name, glow: 0 }; wells.set(p.id, w); }
+  if (inp.type === 'touch') {
+    w.x = Math.min(1, Math.max(0, inp.x)); w.y = Math.min(1, Math.max(0, inp.y));
+    w.on = inp.phase !== 'end';
+  } else if (inp.type === 'pad') {
+    w.x = 0.5 + inp.x * 0.45; w.y = 0.5 + inp.y * 0.45;
+    w.on = Math.abs(inp.x) + Math.abs(inp.y) > 0.1 || inp.a;
+  }
+});
+
+// ---------- hearing ----------
+vn.onBeat(() => { beatPulse = 1; for (const g of galaxies) g.heat = Math.min(1, g.heat + 0.03); });
+
+// ---------- simulate ----------
+function step(dt, t) {
+  W = c.width; H = c.height; S = H / 1080;
+  lampHeat *= Math.exp(-dt * 0.5);
+  beatPulse *= Math.exp(-dt * 4);
+  const margin = W * 0.1;
+
+  for (const g of galaxies) {
+    g.age += dt;
+    g.glow += (1 - g.glow) * Math.min(1, dt * 1.2);
+    g.R = radiusFor(g.stars.length);
+    // lava-lamp heat: warm at the bottom, cools as it rises
+    const yn = g.y / H;
+    if (yn > 0.78) g.heat += dt * 0.22 * (yn - 0.7) * 4;
+    else g.heat -= dt * (0.05 + (1 - yn) * 0.05);
+    g.heat += lampHeat * dt * 0.3;
+    g.heat = Math.min(1, Math.max(0, g.heat));
+    const buoy = (g.heat - 0.5) * 90 * S;
+    g.vy += -buoy * dt;
+    g.vx += Math.sin(t * 0.21 + g.seed) * 8 * S * dt;
+    g.tx = 0; g.ty = 0;
+  }
+  // gravity wells from phones
+  for (const w of wells.values()) {
+    w.glow += ((w.on ? 1 : 0) - w.glow) * Math.min(1, dt * 5);
+    if (!w.on) continue;
+    const wx = margin + w.x * (W - 2 * margin), wy = H * 0.06 + w.y * H * 0.88;
+    for (const g of galaxies) {
+      const dx = wx - g.x, dy = wy - g.y, d = Math.hypot(dx, dy) + 40 * S;
+      const f = 260 * S * Math.min(1, 300 * S / d);
+      g.vx += dx / d * f * dt; g.vy += dy / d * f * dt;
+      if (d < 200 * S) g.heat = Math.min(1, g.heat + dt * 0.4);
+    }
+  }
+  // galaxy-galaxy attraction, tides, merges
+  pairs: for (let i = 0; i < galaxies.length; i++) {
+    for (let j = i + 1; j < galaxies.length; j++) {
+      const A = galaxies[i], B = galaxies[j];
+      const dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) + 0.01;
+      const reach = (A.R + B.R) * 2.4;
+      if (d > reach) continue;
+      const ux = dx / d, uy = dy / d;
+      const ma = A.stars.length, mb = B.stars.length;
+      const f = 40 * S * (1 - d / reach) + 10 * S;
+      A.vx += ux * f * dt * mb / (ma + mb) * 2; A.vy += uy * f * dt * mb / (ma + mb) * 2;
+      B.vx -= ux * f * dt * ma / (ma + mb) * 2; B.vy -= uy * f * dt * ma / (ma + mb) * 2;
+      const tide = (1 - d / reach);
+      A.tx += ux * tide * mb / (ma + mb); A.ty += uy * tide * mb / (ma + mb);
+      B.tx -= ux * tide * ma / (ma + mb); B.ty -= uy * tide * ma / (ma + mb);
+      if (d < (A.R + B.R) * 0.42 && A.age > 2.5 && B.age > 2.5) { merge(A, B); break pairs; }
+    }
+  }
+  for (const g of galaxies) {
+    g.vx *= Math.exp(-dt * 0.6); g.vy *= Math.exp(-dt * 0.6);
+    const sp = Math.hypot(g.vx, g.vy), max = 160 * S;
+    if (sp > max) { g.vx *= max / sp; g.vy *= max / sp; }
+    g.x += g.vx * dt; g.y += g.vy * dt;
+    const rx = Math.min(g.R * 0.8, W * 0.1);
+    if (g.x < margin + rx) { g.x = margin + rx; g.vx = Math.abs(g.vx) * 0.5; }
+    if (g.x > W - margin - rx) { g.x = W - margin - rx; g.vx = -Math.abs(g.vx) * 0.5; }
+    if (g.y < g.R * 0.6) { g.y = g.R * 0.6; g.vy = Math.abs(g.vy) * 0.4; g.heat = Math.min(g.heat, 0.2); }
+    if (g.y > H - g.R * 0.5) { g.y = H - g.R * 0.5; g.vy = -Math.abs(g.vy) * 0.4; }
+    g.phi += dt * 0.03 * g.spin;
+    for (const st of g.stars) {
+      st.a += dt * 0.55 / (0.25 + st.r / (75 * S));
+      if (st.pull) {
+        // settle scattered stars back toward a disc
+        const target = Math.min(st.r, g.R * 1.15);
+        st.r += (target - st.r) * Math.min(1, dt * 0.25);
+        st.pull -= dt * 0.1; if (st.pull <= 0) st.pull = 0;
+      }
+    }
+  }
+  // splits keep the lamp from becoming one giant blob
+  for (const g of galaxies) {
+    const n = g.stars.length;
+    if (g.age > 3 && ((n > 280 && g.y < H * 0.45 && Math.random() < dt * 0.6) || n > 480 || (galaxies.length < 28 && n > 150 && Math.random() < dt * 0.4))) {
+      split(g); break;
+    }
+  }
+  // faucet: new baby galaxies bubble up whenever the lamp thins out
+  faucetT -= dt;
+  if (faucetT <= 0) {
+    faucetT = galaxies.length < TARGET_GAL ? rand(0.3, 0.8) : rand(2.5, 5);
+    const g = bubbleUp(rand(0, 360), Math.floor(rand(30, 80)));
+    if (g) flashes.push({ x: g.x, y: g.y, r: 4, life: 0.6, hue: g.hue, big: g.R * 1.2 });
+  }
+  // deep field drifts up like slow bubbles behind the glass
+  const sp = 1 + lampHeat * 2 + beatPulse * 0.5;
+  for (const f of far) {
+    f.y += f.vy * dt * sp;
+    f.x += Math.sin(t * 0.15 + f.wob) * 0.002 * dt;
+    f.rot += f.spin * dt;
+    f.flare *= Math.exp(-dt * 1.2);
+    if (f.y < -0.06) { Object.assign(f, makeFar(1.06), { depth: f.depth, size: f.size, alpha: f.alpha, vy: f.vy }); }
+  }
+  for (const f of flashes) f.life -= dt * 0.7;
+  for (let i = flashes.length - 1; i >= 0; i--) if (flashes[i].life <= 0) flashes.splice(i, 1);
+}
+
+// ---------- draw ----------
+function draw(t) {
+  const ctx = c.ctx;
+  const hear = vn.hearing || {};
+  const bass = hear.on ? hear.bass || 0 : 0;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  if (bg) ctx.drawImage(bg, 0, 0, W, H);
+
+  // heater glow at the bottom of the lamp
+  ctx.globalCompositeOperation = 'lighter';
+  const hp = 0.35 + 0.1 * Math.sin(t * 0.8) + lampHeat * 0.4 + beatPulse * 0.15;
+  const hg = ctx.createRadialGradient(W / 2, H * 1.15, 0, W / 2, H * 1.15, H * 0.75);
+  hg.addColorStop(0, `rgba(255,120,60,${hp * 0.55})`); hg.addColorStop(0.5, `rgba(200,40,120,${hp * 0.2})`); hg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hg; ctx.fillRect(0, 0, W, H);
+
+  // deep field of far galaxies
+  const treble = hear.on ? hear.treble || 0 : 0;
+  const skip = vn.fps && vn.fps < 22;
+  for (let i = 0; i < far.length; i++) {
+    const f = far[i];
+    if (skip && (i & 1) && f.depth < 0.6) continue;
+    const s = f.size * S * (1 + f.flare * 0.5);
+    ctx.globalAlpha = Math.min(1, f.alpha * (0.85 + treble * 0.4 + beatPulse * 0.2 * f.depth) + f.flare * 0.5);
+    ctx.save();
+    ctx.translate(f.x * W, f.y * H); ctx.rotate(f.rot); ctx.scale(1, f.tilt);
+    ctx.drawImage(SPR[f.spr], -s / 2, -s / 2, s, s);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+
+  // gooey halos (the lava)
+  const crowd = Math.min(1, Math.sqrt(10 / Math.max(1, galaxies.length)));
+  for (const g of galaxies) {
+    const R = g.R * (2.1 + bass * 0.5 + beatPulse * 0.2) * (0.85 + 0.15 * g.glow);
+    const sx = 1 + Math.hypot(g.tx, g.ty) * 0.6;
+    const ang = Math.atan2(g.ty, g.tx);
+    ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(ang); ctx.scale(sx, 1 / Math.sqrt(sx));
+    const a = (0.16 + g.heat * 0.12 + (g.glow - 1) * 0.08) * (0.4 + 0.6 * crowd);
+    const hal = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    hal.addColorStop(0, `hsla(${g.hue},90%,60%,${a})`);
+    hal.addColorStop(0.45, `hsla(${g.hue + 20},90%,50%,${a * 0.45})`);
+    hal.addColorStop(1, 'hsla(0,0%,0%,0)');
+    ctx.fillStyle = hal; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  // stars, batched by colour
+  for (const b of buckets) b.length = 0;
+  const lowFps = vn.fps && vn.fps < 25;
+  for (const g of galaxies) {
+    const tm = Math.hypot(g.tx, g.ty), ux = tm ? g.tx / tm : 0, uy = tm ? g.ty / tm : 0;
+    const k = Math.min(1.4, tm * 1.1);
+    const sm = 1 + bass * 0.4;
+    for (let i = 0; i < g.stars.length; i++) {
+      const st = g.stars[i];
+      if (lowFps && (i & 1)) continue;
+      starWorld(g, st, tmp);
+      if (k > 0.01) {
+        const p = (tmp.x * ux + tmp.y * uy) / g.R;
+        const disp = p * Math.abs(p) * k * g.R * 0.5;
+        tmp.x += ux * disp - uy * p * k * g.R * 0.15; tmp.y += uy * disp + ux * p * k * g.R * 0.15;
+      }
+      const tw = 0.75 + 0.25 * Math.sin(t * 3 + st.tw);
+      const s = st.s * tw * sm;
+      buckets[st.c].push(g.x + tmp.x - s / 2, g.y + tmp.y - s / 2, s);
+    }
+  }
+  for (let ci = 0; ci < buckets.length; ci++) {
+    const b = buckets[ci]; if (!b.length) continue;
+    ctx.fillStyle = COLORS[ci];
+    ctx.beginPath();
+    for (let i = 0; i < b.length; i += 3) ctx.rect(b[i], b[i + 1], b[i + 2], b[i + 2]);
+    ctx.fill();
+  }
+
+  // bright cores
+  for (const g of galaxies) {
+    const R = g.R * (0.32 + 0.08 * g.glow + beatPulse * 0.08);
+    const cg = ctx.createRadialGradient(g.x, g.y, 0, g.x, g.y, R);
+    cg.addColorStop(0, 'rgba(255,250,235,0.95)');
+    cg.addColorStop(0.25, `hsla(${g.hue + 30},100%,80%,0.45)`);
+    cg.addColorStop(1, 'hsla(0,0%,0%,0)');
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(g.x, g.y, R, 0, TAU); ctx.fill();
+  }
+
+  // merge / birth flashes
+  for (const f of flashes) {
+    const p = 1 - f.life;
+    const r = f.r + (f.big * 2.2) * Math.sqrt(p);
+    ctx.strokeStyle = `hsla(${f.hue},100%,80%,${f.life * 0.6})`;
+    ctx.lineWidth = 3 * S * f.life + 1;
+    ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.stroke();
+    const fg = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.big * 0.9);
+    fg.addColorStop(0, `rgba(255,255,255,${f.life * f.life * 0.6})`); fg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(f.x, f.y, f.big * 0.9, 0, TAU); ctx.fill();
+  }
+
+  // phone gravity wells
+  const margin = W * 0.1;
+  ctx.font = `${Math.round(20 * S)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  for (const w of wells.values()) {
+    if (w.glow < 0.02) continue;
+    const wx = margin + w.x * (W - 2 * margin), wy = H * 0.06 + w.y * H * 0.88;
+    ctx.globalAlpha = w.glow;
+    const r = 36 * S;
+    const wg = ctx.createRadialGradient(wx, wy, 0, wx, wy, r * 3);
+    wg.addColorStop(0, w.color + '88'); wg.addColorStop(1, w.color + '00');
+    ctx.fillStyle = wg; ctx.beginPath(); ctx.arc(wx, wy, r * 3, 0, TAU); ctx.fill();
+    ctx.strokeStyle = w.color; ctx.lineWidth = 2.5 * S;
+    for (let k = 0; k < 3; k++) {
+      const rr = r * (0.4 + ((t * 0.7 + k / 3) % 1) * 1.6);
+      ctx.globalAlpha = w.glow * (1 - ((t * 0.7 + k / 3) % 1));
+      ctx.beginPath(); ctx.arc(wx, wy, rr, 0, TAU); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = w.glow * 0.9;
+    ctx.fillStyle = '#fff';
+    ctx.fillText(w.name || '', wx, wy - r * 1.4);
+    ctx.globalCompositeOperation = 'lighter';
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+  // galaxy counter, top-left
+  shown += (galaxies.length + far.length - shown) * 0.1;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(255,235,255,0.85)';
+  ctx.shadowColor = 'rgba(255,120,220,0.8)'; ctx.shadowBlur = 14 * S;
+  ctx.font = `700 ${Math.round(40 * S)}px system-ui, sans-serif`;
+  ctx.fillText(`✦ ${Math.round(shown).toLocaleString()} galaxies`, W * 0.13, 64 * S);
+  ctx.shadowBlur = 0;
+  ctx.font = `${Math.round(20 * S)}px system-ui, sans-serif`;
+  ctx.fillStyle = 'rgba(220,200,255,0.7)';
+  ctx.fillText(`${galaxies.length} in the lava · ${born.toLocaleString()} born so far`, W * 0.13, 96 * S);
+}
+let shown = 0;
+
+vn.loop((dt, t) => { step(dt, t); draw(t); });
+vn.ready();
+</script>
+</body>
+</html>

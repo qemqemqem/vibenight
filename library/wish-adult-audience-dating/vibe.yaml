@@ -1,0 +1,20 @@
+title: First Date at the End of the World
+author: qemqemqem
+description: "Wished by Ash: the whole room shares one blind date on a solarpunk rooftop. Answer awful existential questions and watch their face."
+kind: game
+enabled: true
+ends: self
+seconds: 300
+controller: controller.html
+players:
+  min: 1
+  max: 32
+  join: lobby
+  lobby_seconds: 15
+intro:
+  style: overlay
+  seconds: 12
+  hint: Vote on your phone; the top answer is what the room says. Learn their quirks.
+reactions:
+  hint: Heckle the date (they can see you)
+tags: [dating, party, synthwave, pixel]

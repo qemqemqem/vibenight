@@ -1,0 +1,22 @@
+title: Snack Tank Symphony
+author: qemqemqem
+description: "Wished by Ash: a lush green rocky aquarium where your fish, jellyfish, puffer or octopus gobbles falling sound-food, and every bite grows the Strudel song."
+kind: toy
+enabled: true
+
+ends: timer
+seconds: 180
+
+controller: controller.html
+players:
+  min: 0
+  max: 32
+  join: anytime
+
+reactions:
+  hint: Each emoji drops a treat into the tank
+  floats: false
+
+intro:
+  style: overlay
+  hint: "Swim to the glowing pellets: each colour adds drums, bass, notes or sparkles to the music."

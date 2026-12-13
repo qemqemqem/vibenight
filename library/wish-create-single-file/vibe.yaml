@@ -1,0 +1,18 @@
+title: Kaleido Warp
+author: qemqemqem
+description: "Wished by Nad: fly together through an endless raymarched fractal tunnel. Grab orbs to shift the colours and crank up the trip, and dodge the glowing spikes."
+kind: toy
+enabled: true
+ends: timer
+seconds: 90
+controller: joystick
+buttons: none
+players:
+  min: 0
+  max: 12
+  join: anytime
+intro:
+  style: overlay
+  seconds: 12
+  hint: Steer your ship. Grab orbs, dodge the red spikes and beams
+tags: [shader, tunnel, psychedelic]

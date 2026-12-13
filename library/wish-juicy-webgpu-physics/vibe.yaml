@@ -1,0 +1,19 @@
+title: Jelly Jam
+author: qemqemqem
+description: "Wished by Matthew: wobbly jelly blobs bounce, squish and roll through a river of glowing WebGPU glitter."
+kind: toy
+enabled: true
+ends: timer
+seconds: 60
+controller: joystick
+buttons: [Boing, Puff]
+players:
+  min: 0
+  max: 12
+  join: anytime
+intro:
+  style: overlay
+  hint: Stick to roll, Boing to jump, hold Puff to inflate and splash
+reactions:
+  hint: Every emoji drops a tiny jelly into the jam
+tags: [physics, webgpu, particles, jelly]

@@ -1,0 +1,20 @@
+title: Twisty Painters
+author: qemqemqem
+description: "Wished by Andrew: be a wiggly twisty noodle AND paint the whole screen with your tail."
+kind: toy
+enabled: true
+ends: timer
+seconds: 60
+controller: joystick
+buttons: [Paint, Twirl]
+players:
+  min: 0
+  max: 16
+  join: anytime
+intro:
+  style: overlay
+  seconds: 12
+  hint: Steer your twisty · hold Paint to leave a trail · Twirl to spin a flower
+reactions:
+  hint: Every emoji splashes paint on the canvas
+tags: [paint, wiggle, art]

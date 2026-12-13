@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>First Date at the End of the World</title>
+  <style>html,body{margin:0;background:#07040f;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+import vn from '/sdk/vibenight.js';
+
+const c = vn.canvas();
+const LW = 320, LH = 180;
+const low = document.createElement('canvas');
+low.width = LW; low.height = LH;
+const g = low.getContext('2d');
+const R = Math.random;
+const pick = (a, r = vn.random) => a[Math.floor(r() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// ---------------------------------------------------------------- content
+const AX = ['CHAOS', 'WARMTH', 'DREAD', 'AMBITION', 'WHIMSY', 'PRETENSION'];
+const AXI = Object.fromEntries(AX.map((a, i) => [a, i]));
+const t = o => AX.map(a => o[a] || 0);
+const Q = [
+  ['If you could delete one emotion forever, which goes?', [
+    ['Nostalgia. It\'s just spam from my past.', t({ DREAD: 1, PRETENSION: 1.5 })],
+    ['Shame. I would finally dance at weddings.', t({ CHAOS: 2, WHIMSY: 1 })],
+    ['None. I collect them, like spoons.', t({ WARMTH: 2, WHIMSY: 1 })]]],
+  ['The sun swallows Earth in five billion years. Your plan?', [
+    ['Drafting the LinkedIn post about it now.', t({ AMBITION: 2, PRETENSION: 1 })],
+    ['Goodbye party. BYO black hole.', t({ WHIMSY: 2, CHAOS: 1 })],
+    ['Honestly? Relief.', t({ DREAD: 2.5 })]]],
+  ['Is a hot dog a sandwich, and does it matter if nothing matters?', [
+    ['Everything is a sandwich if you\'re brave.', t({ CHAOS: 2.5 })],
+    ['I have a 40-page essay on this. Annotated.', t({ PRETENSION: 2, AMBITION: 1 })],
+    ['Let the hot dog decide who it is.', t({ WARMTH: 2, WHIMSY: 1 })]]],
+  ['Your clone shows up. It is better than you at everything. Now what?', [
+    ['Date it. Keep it in the family.', t({ CHAOS: 2, WHIMSY: 1 })],
+    ['Hire it, take the credit, retire early.', t({ AMBITION: 2.5 })],
+    ['Hug it. Being perfect must be so lonely.', t({ WARMTH: 2.5 })]]],
+  ['What happens after we die?', [
+    ['A customer satisfaction survey.', t({ WHIMSY: 1.5, DREAD: 1 })],
+    ['Compost. I will be a phenomenal tomato.', t({ WARMTH: 1, WHIMSY: 1, DREAD: 1 })],
+    ['Not planning on it, personally.', t({ AMBITION: 2, CHAOS: 1 })]]],
+  ['Describe your soul as a houseplant.', [
+    ['A cactus that is "fine, actually."', t({ DREAD: 2, WHIMSY: 0.5 })],
+    ['A monstera that ate the apartment.', t({ CHAOS: 2, AMBITION: 1 })],
+    ['A rare orchid. You wouldn\'t know it.', t({ PRETENSION: 2.5 })]]],
+  ['An AI offers eternal bliss. Terms and conditions apply. Do you read them?', [
+    ['Scroll, accept, ascend.', t({ CHAOS: 2, WHIMSY: 1 })],
+    ['I read them aloud to the AI. Slowly. In Latin.', t({ PRETENSION: 2, DREAD: 0.5 })],
+    ['I negotiate for equity.', t({ AMBITION: 2.5 })]]],
+  ['The universe is a simulation. File a bug report.', [
+    ['Mondays should be optional.', t({ WHIMSY: 2, CHAOS: 0.5 })],
+    ['Feature request: more of you.', t({ WARMTH: 2, CHAOS: 1 })],
+    ['Works as intended. Suffering builds character.', t({ DREAD: 2, PRETENSION: 1 })]]],
+  ['You scream into the void. The void screams back. You say:', [
+    ['"Same, babe."', t({ WARMTH: 1.5, DREAD: 1 })],
+    ['"Who is your manager?"', t({ AMBITION: 1.5, CHAOS: 1 })],
+    ['A haiku. A mediocre one.', t({ PRETENSION: 1.5, WHIMSY: 1 })]]],
+  ['What is the most honest thing about you?', [
+    ['I rehearse arguments in the shower. I win.', t({ AMBITION: 1.5, CHAOS: 1 })],
+    ['I cry at good bread.', t({ WARMTH: 2, WHIMSY: 1 })],
+    ['I am not convinced I am real.', t({ DREAD: 2.5 })]]],
+  ['Know the date of your death, or the date of your best day?', [
+    ['Death. I love a deadline.', t({ AMBITION: 2, DREAD: 1 })],
+    ['Best day. So I can ruin it with expectations.', t({ DREAD: 1, WHIMSY: 1.5 })],
+    ['Neither. I live in a delicious fog.', t({ CHAOS: 1.5, WARMTH: 1 })]]],
+  ['If your ex were a weather event, what would they be?', [
+    ['Light drizzle. Persistent. Meaningless.', t({ DREAD: 1.5, PRETENSION: 1 })],
+    ['A tornado I personally summoned.', t({ CHAOS: 2.5 })],
+    ['A rainbow. We grew. I wish them well.', t({ WARMTH: 2.5 })]]],
+];
+const LINES = {
+  CHAOS: [['Unhinged. I am taking notes.', 'Ooh, a little feral. Go on.', 'That was illegal in three timelines. Hot.'],
+          ['I can hear my insurance premiums rising.', 'Please don\'t do that near my ferns.', 'I need you to be normal for one second.']],
+  WARMTH: [['Stop. That\'s disgustingly sweet. Do it again.', 'My heart implant just pinged.', 'I\'m blushing in solar-powered.'],
+           ['Ew. Sincerity. Put it away.', 'Feelings? On a FIRST date?', 'That was a greeting card. I\'m nauseous.']],
+  DREAD: [['Finally. Someone else staring into it.', 'Mmm. Bleak. Like my playlists.', 'The void and I both find that attractive.'],
+          ['Could you dread less? We\'re in a garden.', 'Okay, emo. Drink some water.', 'I came here to forget entropy.']],
+  AMBITION: [['A visionary. I love a five-year plan.', 'Ruthless. My pupils just dilated.', 'Say "scalable" again. Slowly.'],
+             ['Ugh. Do you also sell courses?', 'I came here to escape LinkedIn.', 'Was that a pitch? Am I being pitched?']],
+  WHIMSY: [['You\'re a cartoon. That\'s a compliment.', 'Delightfully stupid. 10 out of 10.', 'I want to frame that sentence.'],
+           ['Was that a bit? Please don\'t do bits.', 'Cute. Like a parking ticket.', 'I felt that in my spine. Not good.']],
+  PRETENSION: [['Insufferable. Exactly my type.', 'Say "liminal" to me. Do it.', 'You sound expensive. Continue.'],
+               ['Did you just quote yourself?', 'I\'m allergic to that sentence.', 'The tomatoes are rolling their eyes.']],
+};
+const NAMES = ['Juno Vale', 'Rook Amari', 'Sable Ito-Reyes', 'Nova Okafor', 'Kai Lumen', 'Indigo Marsh', 'Remy Solenne', 'Ash Corvo', 'Zephyr Quill', 'Lux Haldane'];
+const JOBS = ['algae sommelier', 'rewilding drone pilot', 'therapist for retired AIs', 'competitive composter', 'cloud whisperer (freelance)', 'solar panel poet', 'moss influencer', 'vertical farm DJ'];
+
+// ---------------------------------------------------------------- date
+let date, pref, vals, shown, round, phase, phaseT, order, qi, votes, voters, contrib, ended;
+const NQ = 7, ASK = 16, REVEAL = 6, MEET = 6;
+function newDate() {
+  date = {
+    name: pick(NAMES), age: 27 + Math.floor(vn.random() * 14), job: pick(JOBS),
+    skin: pick(['#f1c7a5', '#d9a07a', '#a86b4a', '#6e4230', '#e8b894', '#8d5a3e']),
+    hair: pick(['#ff3fa4', '#2ef2ff', '#b26bff', '#ffd23f', '#3dff9a', '#ff7a3d']),
+    jacket: pick(['#2b1d4f', '#0f3b3a', '#4a1236', '#1b2a4a']),
+    trim: pick(['#2ef2ff', '#ff3fa4', '#3dff9a', '#ffd23f']),
+    iris: pick(['#2ef2ff', '#7a4b2a', '#3dff9a', '#b26bff', '#2a5a9a']),
+    flower: pick(['#ffd23f', '#ff7ad9', '#ffffff', '#ff5a3d']),
+    style: Math.floor(vn.random() * 4),
+  };
+  const p = [1, 1, 0.6, -0.6, -1, -1];
+  for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(vn.random() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  pref = p;
+  date.into = AX[p.indexOf(1)];
+  date.ick = AX[p.indexOf(-1)];
+  vals = AX.map(() => 0.5); shown = vals.slice();
+  order = Q.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(vn.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  order = order.slice(0, NQ);
+}
+newDate();
+phase = 'attract'; phaseT = 0; qi = -1; round = 0; votes = new Map(); contrib = new Map(); ended = false;
+let say = `Hi. I'm ${date.name.split(' ')[0]}. Don't be boring.`;
+let react = 0, reactT = 0, heckle = 0, sweat = 0, winner = -1, lastEff = null, early = false;
+const chem = () => vals.reduce((a, b) => a + b, 0) / vals.length;
+
+// ---------------------------------------------------------------- audio
+const ac = vn.audio();
+const out = vn.audioOut;
+const music = ac.createGain(); music.gain.value = 0; music.connect(out);
+const sfx = ac.createGain(); sfx.gain.value = 0.7; sfx.connect(out);
+const delay = ac.createDelay(1); delay.delayTime.value = 60 / 104 * 0.75;
+const fb = ac.createGain(); fb.gain.value = 0.35;
+const dlp = ac.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 2200;
+delay.connect(dlp); dlp.connect(fb); fb.connect(delay); dlp.connect(music);
+const noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+{ const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+setInterval(() => { if (ac.state === 'suspended') ac.resume().catch(() => {}); }, 1000);
+
+const BPM = 104, S16 = 60 / BPM / 4;
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+const CH = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]; // Am F C G
+let playing = false, nextT = 0, step = 0, beatPulse = 0;
+
+function voice(type, f, t0, dur, gain, dest, { cut = 2000, q = 1, det = 0, slide = 0, a = 0.005 } = {}) {
+  const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t0); o.detune.value = det;
+  if (slide) o.frequency.exponentialRampToValueAtTime(slide, t0 + dur);
+  const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = cut; fl.Q.value = q;
+  const gn = ac.createGain(); gn.gain.setValueAtTime(0, t0);
+  gn.gain.linearRampToValueAtTime(gain, t0 + a); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(fl); fl.connect(gn); gn.connect(dest); o.start(t0); o.stop(t0 + dur + 0.05);
+  return gn;
+}
+function noise(t0, dur, gain, hp, dest) {
+  const s = ac.createBufferSource(); s.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+  const gn = ac.createGain(); gn.gain.setValueAtTime(gain, t0); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  s.connect(f); f.connect(gn); gn.connect(dest); s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.02);
+}
+function schedule(s, t0) {
+  const bar = Math.floor(s / 16) % 16, st = s % 16, ch = CH[Math.floor(s / 16) % 4];
+  const full = bar >= 2; // two-bar build-in
+  // kick
+  if (st % 4 === 0) { voice('sine', 150, t0, 0.35, 0.9, music, { slide: 40, cut: 800 }); setTimeout(() => beatPulse = 1, Math.max(0, (t0 - ac.currentTime) * 1000)); }
+  // snare
+  if (full && (st === 4 || st === 12)) { noise(t0, 0.22, 0.35, 1500, music); voice('triangle', 190, t0, 0.12, 0.25, music, { slide: 120 }); noise(t0, 0.5, 0.06, 3000, delay); }
+  // hats
+  if (st % 2 === 1) noise(t0, 0.04, 0.12, 8000, music);
+  // bass: driving 8ths
+  if (st % 2 === 0) voice('sawtooth', mtof(ch[0] - 24 + (st % 4 === 2 ? 12 : 0)), t0, S16 * 1.8, 0.22, music, { cut: 500 + 300 * Math.sin(s / 20), q: 6 });
+  // arp
+  if (full) {
+    const n = ch[[0, 1, 2, 1, 0, 2, 1, 2][st % 8]] + 12 + (st >= 8 ? 12 : 0);
+    voice('square', mtof(n), t0, S16 * 0.9, 0.06, music, { cut: 2600, q: 2 });
+    voice('square', mtof(n), t0, S16 * 0.9, 0.05, delay, { cut: 2600 });
+  }
+  // pad
+  if (st === 0) for (const n of ch) for (const d of [-9, 9]) voice('sawtooth', mtof(n), t0, S16 * 16, 0.028, music, { cut: 1300, det: d, a: 0.4 });
+  // lead hook every other 4 bars
+  if (bar >= 4 && Math.floor(bar / 4) % 2 === 1 && [0, 3, 6, 10, 12].includes(st)) {
+    const mel = [76, 74, 72, 71, 72];
+    voice('sawtooth', mtof(mel[[0, 3, 6, 10, 12].indexOf(st)] + (bar % 2 ? -3 : 0)), t0, S16 * 2.6, 0.07, music, { cut: 3200, det: 7 });
+    voice('sawtooth', mtof(mel[[0, 3, 6, 10, 12].indexOf(st)]), t0, S16 * 2.6, 0.04, delay, { cut: 2600 });
+  }
+}
+setInterval(() => {
+  if (!playing || ac.state !== 'running') return;
+  if (nextT < ac.currentTime - 0.2) nextT = ac.currentTime + 0.05;
+  while (nextT < ac.currentTime + 0.15) { schedule(step++, nextT); nextT += S16; }
+}, 25);
+function startMusic() {
+  if (playing) return;
+  playing = true; nextT = ac.currentTime + 0.1; step = 0;
+  music.gain.cancelScheduledValues(ac.currentTime);
+  music.gain.setValueAtTime(0, ac.currentTime); music.gain.linearRampToValueAtTime(0.42, ac.currentTime + 2);
+}
+function sfxVote() { const t0 = ac.currentTime; voice('square', 880 + R() * 300, t0, 0.08, 0.12, sfx, { slide: 1400 }); }
+function sfxTick() { voice('square', 1200, ac.currentTime, 0.05, 0.08, sfx); }
+function sfxGood() { const t0 = ac.currentTime; [72, 76, 79, 84].forEach((n, i) => voice('triangle', mtof(n), t0 + i * 0.07, 0.4, 0.2, sfx)); voice('sine', 1400, t0 + 0.3, 0.6, 0.08, delay, { slide: 2200 }); }
+function sfxBad() { const t0 = ac.currentTime; voice('sawtooth', 220, t0, 0.35, 0.18, sfx, { slide: 150, cut: 900 }); voice('sawtooth', 160, t0 + 0.3, 0.6, 0.18, sfx, { slide: 70, cut: 700 }); }
+function sfxWin() { const t0 = ac.currentTime; [69, 72, 76, 81, 84, 88].forEach((n, i) => voice('square', mtof(n), t0 + i * 0.09, 0.5, 0.12, sfx, { cut: 3000 })); }
+function sfxLose() { const t0 = ac.currentTime; [62, 61, 60, 59].forEach((n, i) => voice('sawtooth', mtof(n - 12), t0 + i * 0.35, i === 3 ? 1.2 : 0.33, 0.16, sfx, { cut: 1000 })); }
+function sfxSwoosh() { noise(ac.currentTime, 0.4, 0.15, 2000, sfx); }
+
+// ---------------------------------------------------------------- game flow
+function phoneQ() {
+  const [q, ans] = Q[order[qi]];
+  vn.phoneState('*', { screen: 'q', qid: round, q, answers: ans.map(a => a[0]), tag: `question ${qi + 1}/${NQ} · ${date.name}`, face: faceEmoji() });
+}
+function faceEmoji() { const m = moodNow(); return m > 0.6 ? '😍' : m > 0.3 ? '😊' : m > 0.08 ? '🤨' : m > -0.08 ? '😐' : m > -0.3 ? '😒' : m > -0.6 ? '🤢' : '😱'; }
+function nextQuestion() {
+  qi++; round++; votes = new Map();
+  if (qi >= NQ) return verdict();
+  phase = 'ask'; phaseT = 0; winner = -1; lastEff = null;
+  say = pick(['Okay. Real question.', 'Next one. Don\'t panic.', 'I ask this on every first date.', 'Hmm. Tell me this.', 'Be honest. I can smell lies.'], R);
+  phoneQ(); sfxSwoosh();
+}
+function resolve() {
+  const [, ans] = Q[order[qi]];
+  const tally = [0, 0, 0];
+  for (const v of votes.values()) tally[v]++;
+  const top = Math.max(...tally);
+  const silent = top === 0;
+  const cands = [0, 1, 2].filter(i => tally[i] === top);
+  winner = cands[Math.floor(vn.random() * cands.length)];
+  const tr = ans[winner][1];
+  const eff = tr.map((v, a) => v * pref[a] * 0.14);
+  if (silent) eff.forEach((_, a) => eff[a] -= 0.04);
+  const unanimous = !silent && votes.size >= 2 && top === votes.size;
+  if (unanimous) eff.forEach((_, a) => eff[a] += 0.02);
+  vals = vals.map((v, a) => clamp(v + eff[a], 0, 1));
+  lastEff = eff;
+  let best = 0; eff.forEach((e, a) => { if (Math.abs(e) > Math.abs(eff[best])) best = a; });
+  const total = eff.reduce((a, b) => a + b, 0) / 6;
+  react = clamp(total * 20, -1, 1); reactT = 0;
+  say = silent ? pick(['...You\'re just going to stare? Bold.', 'Silence. Wow. Okay.', 'I\'ll take that as a "no comment."'], R)
+    : (unanimous ? 'In unison? Creepy. ' : '') + pick(LINES[AX[best]][eff[best] >= 0 ? 0 : 1], R);
+  for (const [id, v] of votes) if (v === winner && total > 0) contrib.set(id, (contrib.get(id) || 0) + 1);
+  if (react >= 0) sfxGood(); else sfxBad();
+  vn.vibrate('*', react >= 0 ? 30 : 120);
+  burst(react >= 0 ? 'heart' : 'stink', 6 + Math.round(Math.abs(react) * 10));
+  phase = 'reveal'; phaseT = 0;
+  vn.phoneState('*', { screen: 'reveal', text: `The room said: "${ans[winner][0]}"\n\n${date.name.split(' ')[0]}: "${say}"`, tag: `chemistry ${Math.round(chem() * 100)}%`, face: faceEmoji() });
+}
+function verdict() {
+  phase = 'verdict'; phaseT = 0;
+  const ch = chem(), f = date.name.split(' ')[0];
+  if (early) say = pick(['I just remembered I left my kombucha on. Bye forever.', 'My hovercab is here. I called it in my head.'], R);
+  else if (ch >= 0.64) say = pick(['Same time next apocalypse?', 'Okay. You can water my plants. Metaphorically.'], R);
+  else if (ch >= 0.5) say = 'This was... a night. Let\'s be friends who stare at each other.';
+  else say = 'I\'m going to go photosynthesize. Alone.';
+  const win = ch >= 0.64 && !early;
+  if (win) { sfxWin(); burst('heart', 30); } else sfxLose();
+  vn.phoneState('*', { screen: 'end', text: win ? `${f} wants a second date. Godspeed.` : early ? `${f} left in a solar-powered cab.` : ch >= 0.5 ? `${f} said "let's be friends" while holding your hand.` : `${f} is photosynthesizing alone now.`, face: win ? '💘' : '🥀', tag: `final chemistry ${Math.round(ch * 100)}%` });
+  setTimeout(() => {
+    const scores = vn.players.map(p => ({ name: p.name, score: `♥ ${contrib.get(p.id) || 0}`, color: p.color, n: contrib.get(p.id) || 0 }))
+      .sort((a, b) => b.n - a.n).slice(0, 16).map(({ n, ...s }) => s);
+    const msg = win ? `${f} wants a second date. Chemistry ${Math.round(ch * 100)}%.` : early ? `${f} fled mid-date in a solar-powered cab.` : ch >= 0.5 ? `"Let's be friends." Chemistry ${Math.round(ch * 100)}%.` : `${f} went to photosynthesize alone. ${Math.round(ch * 100)}%.`;
+    ended = true;
+    const res = { message: msg, scores };
+    if (win) res.winner = 'The Room 💘';
+    vn.end(res);
+  }, 4500);
+}
+vn.onStart(() => {
+  startMusic();
+  if (phase !== 'attract') return;
+  phase = 'meet'; phaseT = 0;
+  say = `Hi. I'm ${date.name.split(' ')[0]}, ${date.job}. Don't be boring.`;
+  vn.phoneState('*', { screen: 'wait', text: `Your date: ${date.name}, ${date.age}, ${date.job}.\nInto: ${date.into}. Ick: ${date.ick}.\nThe rest you'll have to find out.`, tag: 'first date', face: '🌇' });
+});
+vn.onEnd(() => {
+  playing = false;
+  music.gain.cancelScheduledValues(ac.currentTime);
+  music.gain.setValueAtTime(music.gain.value, ac.currentTime);
+  music.gain.linearRampToValueAtTime(0, ac.currentTime + 1.5);
+});
+function castVote(p, i, qid) {
+  if (phase !== 'ask' || i < 0 || i > 2) return;
+  if (qid != null && qid !== round) return;
+  if (votes.get(p.id) === i) return;
+  votes.set(p.id, i); sfxVote();
+  pops.push({ i, color: p.color, name: p.name, t: 0 });
+}
+vn.onInput((p, inp) => {
+  if (inp.type === 'custom' && inp.data?.kind === 'vote') castVote(p, inp.data.i | 0, inp.data.qid);
+});
+vn.onReact(e => {
+  if (['😍', '❤️', '🔥', '🎉', '👏', '👍'].includes(e)) { heckle = 1; burst('heart', 2); }
+  else if (['💀', '😱', '👎', '🤯'].includes(e)) { sweat = 1.5; }
+  else heckle = Math.max(heckle, 0.5);
+});
+vn.onBeat(() => { beatPulse = 1; });
+
+// ---------------------------------------------------------------- mood / face
+function moodNow() {
+  const base = (chem() - 0.5) * 3;
+  if (phase === 'reveal' || phase === 'verdict') {
+    const w = phase === 'verdict' ? 0 : Math.max(0, 1 - reactT / 5);
+    return clamp(lerp(base, react, w) + heckle * 0.15, -1, 1);
+  }
+  return clamp(base + heckle * 0.2, -1, 1);
+}
+const parts = [];
+function burst(kind, n) {
+  for (let i = 0; i < n; i++) parts.push({ kind, x: 80 + (R() - 0.5) * 40, y: 63 + (R() - 0.5) * 20, vx: (R() - 0.5) * 30, vy: -15 - R() * 25, life: 1.6 + R() });
+}
+const pops = [];
+
+// ---------------------------------------------------------------- pixel scene
+const P = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x | 0, y | 0, w, h); };
+const stars = Array.from({ length: 90 }, () => ({ x: R() * LW, y: R() * 80, p: R() * 6 }));
+const bld = [];
+for (let x = -4; x < LW; ) {
+  const w = 10 + (R() * 22 | 0), h = 25 + (R() * 60 | 0);
+  const win = [];
+  for (let wy = 4; wy < h - 3; wy += 4) for (let wx = 2; wx < w - 2; wx += 3) if (R() < 0.35) win.push([wx, wy, pick(['#ff3fa4', '#2ef2ff', '#ffd23f', '#ffb3e6'], R), R() * 10]);
+  bld.push({ x, w, h, win, green: R() < 0.55, panel: R() < 0.4, garden: R() < 0.35 });
+  x += w + (R() * 3 | 0);
+}
+const turbines = [[24, 70, 0.9], [150, 62, 1.3], [292, 74, 1.1]];
+const cars = Array.from({ length: 5 }, () => ({ x: R() * LW, y: 30 + R() * 50, v: (R() < 0.5 ? -1 : 1) * (8 + R() * 18), c: pick(['#ff3fa4', '#2ef2ff', '#ffd23f'], R) }));
+const flies = Array.from({ length: 22 }, () => ({ x: R() * LW, y: 90 + R() * 80, p: R() * 6 }));
+const vines = Array.from({ length: 16 }, (_, i) => ({ x: i * 21 + R() * 10, len: 8 + R() * 26 }));
+const bulbCols = ['#ff3fa4', '#2ef2ff', '#ffd23f', '#3dff9a'];
+
+function scene(time) {
+  // sky bands
+  const sky = ['#0b0620', '#140a30', '#200c40', '#351050', '#52125c', '#7a1a66', '#a82a6c', '#d8436b', '#f2706a', '#ffa45c'];
+  for (let i = 0; i < sky.length; i++) P(0, i * 11, LW, 12, sky[i]);
+  for (const s of stars) if (Math.sin(time * 1.5 + s.p) > -0.3) P(s.x, s.y, 1, 1, s.y < 40 ? '#fff' : '#ffc2e8');
+  // sun
+  const sx = 178, sy = 92, sr = 32 + beatPulse * 1.5;
+  for (let y = -sr; y < 0; y++) {
+    const hw = Math.sqrt(sr * sr - y * y);
+    const k = (y + sr) / sr;
+    const stripe = y > -sr * 0.45 && ((y + time * 6) % 6 + 6) % 6 < 1.6 + (y + sr * 0.45) / 8;
+    if (stripe) continue;
+    P(sx - hw, sy + y, hw * 2, 1, k < 0.4 ? '#ffe36a' : k < 0.7 ? '#ffb347' : '#ff6a8a');
+  }
+  // cars
+  for (const c2 of cars) { P(c2.x, c2.y, 5, 2, '#1a1030'); P(c2.v > 0 ? c2.x : c2.x + 4, c2.y, 1, 1, c2.c); P(c2.v > 0 ? c2.x - 6 : c2.x + 5, c2.y + 1, 6, 1, c2.c + '55'); }
+  // turbines
+  for (const [tx, ty, sp] of turbines) {
+    P(tx, ty, 1, 110 - ty, '#3a2a5a');
+    g.strokeStyle = '#cfc6ff'; g.lineWidth = 1; g.beginPath();
+    for (let k = 0; k < 3; k++) { const a = time * sp + k * 2.094; g.moveTo(tx + 0.5, ty); g.lineTo(tx + 0.5 + Math.cos(a) * 9, ty + Math.sin(a) * 9); }
+    g.stroke();
+  }
+  // city
+  for (const b of bld) {
+    const top = 120 - b.h;
+    P(b.x, top, b.w, b.h + 10, '#1c0d33');
+    P(b.x, top, 1, b.h + 10, '#2c1650');
+    if (b.garden) for (let y = top + 3; y < 120; y += 6) P(b.x + 1, y, b.w - 2, 2, '#1f6b4a');
+    if (b.green) { for (let k = 0; k < b.w; k += 3) P(b.x + k, top - 2 - ((k * 7) % 3), 3, 3, k % 2 ? '#3dbf6a' : '#2a9a55'); }
+    if (b.panel) { P(b.x + 2, top - 3, b.w - 4, 1, '#4a8cff'); P(b.x + 2, top - 2, b.w - 4, 1, '#2a5ac0'); }
+    for (const [wx, wy, col, ph] of b.win) if (Math.sin(time * 0.3 + ph) > -0.85) P(b.x + wx, top + wy, 1, 2, col);
+  }
+  // haze
+  g.fillStyle = 'rgba(255,90,160,0.10)'; g.fillRect(0, 104, LW, 16);
+  // rooftop deck + railing
+  P(0, 120, LW, 60, '#160a26');
+  for (let x = 0; x < LW; x += 8) P(x, 126, 1, 12, '#3a2560');
+  P(0, 126, LW, 1, '#6a4aa0'); P(0, 131, LW, 1, '#4a3480');
+  // planter boxes
+  for (let x = 2; x < LW; x += 46) {
+    P(x, 132, 30, 8, '#4a2c1a'); P(x, 132, 30, 1, '#6a4028');
+    for (let k = 0; k < 30; k += 2) P(x + k, 126 - ((k * 13) % 7), 2, 7 + ((k * 13) % 7), k % 4 ? '#2fae5e' : '#46d27a');
+    P(x + 8, 124, 2, 2, '#ff7ad9'); P(x + 20, 122, 2, 2, '#ffd23f');
+  }
+  // string lights
+  for (let i = 0; i <= 40; i++) {
+    const x = i * 8, y = 14 + Math.sin(i / 40 * Math.PI) * 14;
+    P(x, y, 1, 1, '#4a3a5a');
+    if (i % 2 === 0) { const on = Math.sin(time * 3 + i) > -0.6; const col = bulbCols[i / 2 % 4]; P(x - 1, y + 1, 3, 3, on ? col : '#3a2a4a'); if (on && beatPulse > 0.5) P(x - 2, y, 5, 5, col + '44'); }
+  }
+  // vines
+  for (const v of vines) {
+    const sway = Math.sin(time * 0.8 + v.x) * 1.5;
+    for (let y = 0; y < v.len; y++) { const xx = v.x + sway * y / v.len; P(xx, y, 1, 1, '#1f7a46'); if (y % 4 === 2) P(xx + (y % 8 ? 1 : -2), y, 2, 2, '#3dcf72'); }
+    P(v.x + sway - 1, v.len, 3, 2, '#ff7ad9');
+  }
+  // fireflies
+  for (const f of flies) { const a = Math.sin(time * 2 + f.p); if (a > 0) P(f.x + Math.sin(time * 0.7 + f.p) * 6, f.y + Math.cos(time * 0.5 + f.p) * 4, 1, 1, a > 0.7 ? '#eaff7a' : '#8aff5a'); }
+}
+
+// face geometry: head center x 80
+function drawDate(time, mood) {
+  const d = date;
+  const bob = (beatPulse > 0.6 ? 1 : 0) + Math.round(Math.sin(time * 1.3) * 0.6);
+  const lean = mood > 0.3 ? -1 : mood < -0.3 ? 2 : 0;
+  const ox = 0, oy = bob + lean + 8;
+  const dark = shade(d.skin, -0.25), deep = shade(d.skin, -0.45);
+  const H = (x, y, w, h, col) => P(x + ox, y + oy, w, h, col);
+  // back hair
+  if (d.style === 1) { H(57, 38, 10, 62, shade(d.hair, -0.2)); H(93, 38, 10, 62, shade(d.hair, -0.2)); }
+  if (d.style === 3) { for (let y = -22; y <= 22; y++) { const hw = Math.sqrt(484 - y * y); H(80 - hw, 38 + y, hw * 2, 1, y % 5 === 0 ? shade(d.hair, -0.15) : d.hair); } }
+  // body / jacket
+  for (let y = 88; y < 180; y++) { const w = Math.min(36, 14 + (y - 88) * 2.2); H(80 - w, y, w * 2, 1, d.jacket); }
+  H(74, 78, 12, 12, dark);                          // neck
+  for (let y = 89; y < 112; y++) { const w = Math.max(0, 8 - (y - 89) * 0.35); H(80 - w, y, w * 2, 1, '#e8e0ff'); } // shirt V
+  for (let y = 89; y < 125; y++) { const w = Math.max(0, 9 - (y - 89) * 0.25); H(80 - w - 1, y, 1, 1, d.trim); H(80 + w, y, 1, 1, d.trim); }
+  for (let y = 100; y < 180; y += 1) { if ((y + Math.floor(time * 10)) % 12 < 2) { H(46 + (y - 100) * 0.1, y, 1, 1, d.trim); H(113 - (y - 100) * 0.1, y, 1, 1, d.trim); } }
+  H(58, 96, 4, 4, d.flower); H(59, 97, 2, 2, '#fff8'); // lapel pin
+  // ears
+  H(62, 54, 3, 9, dark); H(95, 54, 3, 9, dark);
+  H(62, 62, 1, 3, d.trim); // earring
+  // head
+  for (let y = 40; y < 79; y++) {
+    const ins = y < 43 ? 43 - y : y > 71 ? Math.round((y - 71) * 0.9) : 0;
+    H(64 + ins, y, 32 - ins * 2, 1, d.skin);
+  }
+  H(64, 66, 1, 6, dark); H(95, 66, 1, 6, dark);
+  // implant
+  const gl = 0.5 + 0.5 * Math.sin(time * 4);
+  H(93, 57, 1, 7, gl > 0.5 ? '#2ef2ff' : '#1a8aa0'); H(92, 60, 1, 1, '#2ef2ff');
+  // nose
+  H(80, 61, 1, 5, dark); H(79, 66, 3, 1, deep);
+  // expression
+  const ex = mood > 0.6 ? 'smitten' : mood > 0.3 ? 'charmed' : mood > 0.08 ? 'intrigued' : mood > -0.08 ? 'neutral' : mood > -0.3 ? 'skeptical' : mood > -0.6 ? 'disgusted' : 'horrified';
+  const blink = (time % 4.3) < 0.13 && ex !== 'smitten';
+  const eyes = blink ? 'closed' : { smitten: 'heart', charmed: 'happy', intrigued: 'open', neutral: 'open', skeptical: 'half', disgusted: 'squint', horrified: 'wide' }[ex];
+  const brows = { smitten: [-2, -3], charmed: [-2, -2], intrigued: 'sk', neutral: [0, 0], skeptical: 'sk2', disgusted: [0, 2], horrified: [1, -3] }[ex];
+  const mouth = { smitten: 'grin', charmed: 'smile', intrigued: 'smirk', neutral: 'flat', skeptical: 'flat', disgusted: 'wavy', horrified: 'O' }[ex];
+  for (const [ex0, side] of [[73, -1], [87, 1]]) {
+    eye(ex0 + ox, 58 + oy, eyes, side);
+    let bo = 0, bi = 0;
+    if (Array.isArray(brows)) [bo, bi] = brows;
+    else if (brows === 'sk') [bo, bi] = side < 0 ? [-1, -1] : [-3, -2];
+    else [bo, bi] = side < 0 ? [0, 1] : [-3, -2];
+    for (let k = 0; k < 7; k++) { const tt = k / 6; const bx = side < 0 ? ex0 - 3 + k : ex0 + 3 - k; P(bx + ox, 52 + oy + Math.round(lerp(bo, bi, tt)), 1, 2, shade(d.hair, -0.35)); }
+  }
+  if (ex === 'smitten' || ex === 'charmed' || heckle > 0.3) { H(68, 63, 4, 1, '#ff6a9a'); H(89, 63, 4, 1, '#ff6a9a'); }
+  if (ex === 'disgusted') { H(70, 63, 3, 1, '#7acf5a'); H(88, 63, 3, 1, '#7acf5a'); }
+  mouthDraw(80 + ox, 71 + oy, mouth);
+  if (ex === 'horrified' || sweat > 0) { const sy = 46 + ((time * 8) % 6); H(98, sy, 2, 3, '#8ad8ff'); H(98, sy + 3, 2, 1, '#cff'); }
+  // front hair
+  const hc = d.hair, hs = shade(d.hair, -0.2);
+  if (d.style === 0) {
+    for (let y = 30; y < 47; y++) { const x0 = y < 34 ? 70 - (y - 30) * 2 : 62; const x1 = y < 40 ? 98 : 98 - (y - 40) * 3; H(x0, y, Math.max(0, x1 - x0), 1, y % 4 ? hc : hs); }
+    H(62, 40, 3, 18, hc); H(95, 40, 3, 12, hc);
+  } else if (d.style === 1) {
+    for (let y = 33; y < 47; y++) { const w = y < 36 ? 12 + (y - 33) * 6 : 20; const part = y > 40 ? (y - 40) : 0; H(80 - w, y, w - 2 - part, 1, y % 3 ? hc : hs); H(82 + part, y, w - 2 - part, 1, y % 3 ? hc : hs); }
+  } else if (d.style === 2) {
+    H(64, 38, 32, 4, hs); H(63, 41, 2, 10, hs); H(95, 41, 2, 10, hs);
+    for (let y = 18; y < 40; y++) H(76 + Math.round(Math.sin(y / 3 + time * 2) * 0.4), y, 8, 1, y % 3 ? hc : '#ffffff');
+  } else {
+    H(66, 38, 28, 5, hc); H(64, 41, 4, 6, hc); H(92, 41, 4, 6, hc);
+  }
+  // flower in hair
+  const fx = 92, fy = 36;
+  H(fx, fy - 2, 2, 2, d.flower); H(fx - 2, fy, 2, 2, d.flower); H(fx + 2, fy, 2, 2, d.flower); H(fx, fy + 2, 2, 2, d.flower); H(fx, fy, 2, 2, '#ffd23f');
+  H(fx - 4, fy + 3, 3, 1, '#3dcf72');
+}
+function eye(x, y, kind, side) {
+  const d = date;
+  if (kind === 'heart') {
+    const pat = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
+    pat.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === 'X') P(x - 3 + i, y - 3 + j, 1, 1, (i + j) % 5 ? '#ff2f7a' : '#ff9ac4'); }));
+    return;
+  }
+  const ink = '#1a0a18';
+  if (kind === 'closed') { P(x - 3, y, 6, 1, ink); return; }
+  if (kind === 'happy') { P(x - 3, y, 1, 1, ink); P(x - 2, y - 1, 4, 1, ink); P(x + 2, y, 1, 1, ink); return; }
+  if (kind === 'squint') { P(x - 3, y - (side < 0 ? 1 : 0), 2, 1, ink); P(x - 1, y, 3, 1, ink); P(x + 2, y - (side < 0 ? 0 : 1), 1, 1, ink); return; }
+  if (kind === 'wide') {
+    P(x - 3, y - 3, 6, 6, '#fff'); P(x - 1, y - 1, 2, 2, d.iris); P(x - 1, y - 1, 1, 1, ink); P(x - 3, y - 4, 6, 1, ink); return;
+  }
+  P(x - 3, y - 2, 6, 4, '#f4f0ff');
+  P(x - 1 + (side > 0 ? 0 : 0), y - 2, 3, 4, d.iris); P(x, y - 1, 1, 2, ink); P(x - 1, y - 2, 1, 1, '#fff');
+  P(x - 3, y - 3, 6, 1, ink); P(x - 4 * (side < 0 ? 1 : 0) + (side > 0 ? 3 : 0), y - 3, 1, 1, ink);
+  if (kind === 'half') { P(x - 3, y - 2, 6, 2, shade(d.skin, -0.12)); P(x - 3, y - 1, 6, 1, ink); }
+}
+function mouthDraw(x, y, kind) {
+  const ink = '#3a0d1e', lip = shade(date.skin, -0.3);
+  if (kind === 'grin') { P(x - 5, y - 1, 10, 4, ink); P(x - 4, y - 1, 8, 1, '#fff'); P(x - 3, y + 2, 6, 1, '#ff6a8a'); P(x - 6, y - 2, 1, 1, ink); P(x + 5, y - 2, 1, 1, ink); return; }
+  if (kind === 'smile') { P(x - 4, y - 1, 1, 1, ink); P(x - 3, y, 6, 1, ink); P(x + 3, y - 1, 1, 1, ink); P(x - 2, y + 1, 4, 1, lip); return; }
+  if (kind === 'smirk') { P(x - 3, y, 5, 1, ink); P(x + 2, y - 1, 2, 1, ink); return; }
+  if (kind === 'flat') { P(x - 3, y, 6, 1, ink); return; }
+  if (kind === 'wavy') { for (let i = -4; i < 4; i++) P(x + i, y + (i % 2 ? 0 : 1), 1, 1, ink); P(x + 3, y + 2, 2, 2, '#7acf5a'); return; }
+  if (kind === 'O') { P(x - 2, y - 1, 4, 5, ink); P(x - 1, y + 2, 2, 1, '#ff6a8a'); return; }
+}
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1, 7), 16);
+  let r = n >> 16, gg = (n >> 8) & 255, b = n & 255;
+  const f = v => clamp(Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k), 0, 255);
+  return `rgb(${f(r)},${f(gg)},${f(b)})`;
+}
+function table(time) {
+  P(0, 150, 200, 3, '#2ef2ff'); P(0, 153, 200, 27, '#1d2a3a'); P(0, 153, 200, 1, '#55e0ff88');
+  for (let x = 0; x < 200; x += 10) P(x, 158, 6, 1, '#26384c');
+  // drinks
+  const drink = (x, col) => { P(x, 136, 7, 14, '#c8e8ff55'); P(x + 1, 141, 5, 8, col); P(x + 1, 141, 5, 1, '#fff'); P(x + 5, 128, 1, 10, '#ff3fa4'); P(x + 2, 143 + Math.round(Math.sin(time * 3 + x)), 1, 1, '#fff'); };
+  drink(44, '#3dff9a'); drink(150, '#ff7ad9');
+  // candle + succulent
+  P(112, 144, 10, 6, '#6a3a2a'); P(111, 143, 12, 2, '#8a4a30');
+  for (let k = 0; k < 5; k++) P(112 + k * 2, 140 - (k % 2) * 2, 2, 4, '#46d27a');
+  P(128, 143, 3, 7, '#ffe9c0'); const fl = Math.sin(time * 13) > 0 ? 1 : 0; P(129, 140 - fl, 1, 3, '#ffb347'); P(129, 141, 1, 1, '#fff');
+}
+function particles(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.98;
+    if (p.life <= 0) { parts.splice(i, 1); continue; }
+    if (p.kind === 'heart') { const col = p.life > 0.6 ? '#ff3f8a' : '#ff9ac4'; P(p.x, p.y, 2, 1, col); P(p.x + 3, p.y, 2, 1, col); P(p.x - 1, p.y + 1, 7, 2, col); P(p.x, p.y + 3, 5, 1, col); P(p.x + 1, p.y + 4, 3, 1, col); P(p.x + 2, p.y + 5, 1, 1, col); }
+    else { const w = Math.sin(p.life * 10) > 0 ? 1 : 0; P(p.x + w, p.y, 1, 3, '#8aff5a'); P(p.x + 1 - w, p.y + 3, 1, 3, '#5acf3a'); }
+  }
+}
+
+// ---------------------------------------------------------------- hi-res UI
+const MONO = 'ui-monospace, "Courier New", monospace';
+const SANS = '"Trebuchet MS", system-ui, sans-serif';
+function wrap(ctx, text, maxW) {
+  const words = text.split(/\s+/), lines = []; let cur = '';
+  for (const w of words) { const tt = cur ? cur + ' ' + w : w; if (ctx.measureText(tt).width > maxW && cur) { lines.push(cur); cur = w; } else cur = tt; }
+  if (cur) lines.push(cur); return lines;
+}
+function panel(ctx, x, y, w, h, col = '#ff3fa4', alpha = 0.72) {
+  ctx.fillStyle = `rgba(14,6,30,${alpha})`; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  const k = Math.min(16, h / 3);
+  ctx.fillStyle = col; ctx.fillRect(x, y, k, 3); ctx.fillRect(x, y, 3, k); ctx.fillRect(x + w - k, y + h - 3, k, 3); ctx.fillRect(x + w - 3, y + h - k, 3, k);
+}
+let shownChem = 0.5;
+function ui(ctx, W, H, ox, oy, s, time, dt) {
+  const U = Math.min(W / 1920, H / 1080);
+  const f = date.name.split(' ')[0];
+  // speech bubble near head
+  {
+    const bx = Math.max(16 * U, ox + 8 * s), by = 18 * U, bw = Math.min(W * 0.42, 130 * s), size = 34 * U;
+    ctx.font = `700 ${size}px ${SANS}`;
+    const lines = wrap(ctx, say, bw - 40 * U);
+    const bh = lines.length * size * 1.25 + 30 * U + 26 * U;
+    panel(ctx, bx, by, bw, bh, '#2ef2ff', 0.8);
+    const tx = ox + 76 * s; // tail toward the head
+    ctx.fillStyle = 'rgba(14,6,30,0.8)'; ctx.beginPath(); ctx.moveTo(tx - 14 * U, by + bh); ctx.lineTo(tx + 14 * U, by + bh); ctx.lineTo(tx, by + bh + 22 * U); ctx.fill();
+    ctx.fillStyle = '#2ef2ff'; ctx.font = `700 ${18 * U}px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(`${date.name.toUpperCase()}, ${date.age}`, bx + 20 * U, by + 12 * U);
+    ctx.fillStyle = '#fff'; ctx.font = `700 ${size}px ${SANS}`;
+    lines.forEach((l, i) => ctx.fillText(l, bx + 20 * U, by + 38 * U + i * size * 1.25));
+  }
+  const RX = W * 0.49, RW = W * 0.48;
+  // header: chemistry
+  shownChem = lerp(shownChem, chem(), Math.min(1, dt * 3));
+  {
+    const y = 22 * U;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = `800 ${22 * U}px ${MONO}`; ctx.fillStyle = '#ff9ad5';
+    const label = phase === 'attract' ? 'BLIND DATE // TONIGHT' : phase === 'meet' ? 'FIRST IMPRESSIONS' : phase === 'verdict' ? 'THE VERDICT' : `QUESTION ${qi + 1}/${NQ}`;
+    ctx.fillText(label, RX, y);
+    const bx = RX + 330 * U, bw = RW - 330 * U - 90 * U, bh = 24 * U;
+    ctx.fillStyle = '#1a0c2e'; ctx.fillRect(bx, y, bw, bh);
+    const v = shownChem;
+    const grad = ctx.createLinearGradient(bx, 0, bx + bw, 0); grad.addColorStop(0, '#6aff4a'); grad.addColorStop(0.35, '#ffd23f'); grad.addColorStop(0.64, '#ff3fa4'); grad.addColorStop(1, '#ff2f7a');
+    ctx.fillStyle = grad; ctx.fillRect(bx, y, bw * v, bh);
+    ctx.fillStyle = '#fff'; ctx.fillRect(bx + bw * 0.64, y - 4 * U, 2 * U, bh + 8 * U);
+    ctx.fillStyle = '#2a1840'; ctx.fillRect(bx + bw * 0.3, y, 2 * U, bh);
+    ctx.font = `800 ${22 * U}px ${MONO}`; ctx.fillStyle = '#fff'; ctx.fillText(`${Math.round(v * 100)}%`, bx + bw + 12 * U, y);
+    ctx.font = `600 ${14 * U}px ${MONO}`; ctx.fillStyle = '#ffb3e6';
+    ctx.fillText('ICK', bx, y + bh + 4 * U); ctx.textAlign = 'center'; ctx.fillText('2ND DATE', bx + bw * 0.64, y + bh + 4 * U); ctx.fillText('CAB HOME', bx + bw * 0.3, y + bh + 4 * U);
+  }
+  // main panel
+  const QY = 80 * U;
+  if (phase === 'ask' || phase === 'reveal') {
+    const [q, ans] = Q[order[qi]];
+    ctx.font = `800 ${46 * U}px ${SANS}`;
+    const ql = wrap(ctx, q, RW - 50 * U);
+    const qh = ql.length * 54 * U + 40 * U;
+    panel(ctx, RX, QY, RW, qh, '#ff3fa4', 0.78);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ql.forEach((l, i) => ctx.fillText(l, RX + 25 * U, QY + 20 * U + i * 54 * U));
+    // timer
+    const tl = phase === 'ask' ? 1 - phaseT / askLen : 0;
+    ctx.fillStyle = '#2a1840'; ctx.fillRect(RX, QY + qh + 6 * U, RW, 8 * U);
+    ctx.fillStyle = tl < 0.25 ? '#ff4a4a' : '#2ef2ff'; ctx.fillRect(RX, QY + qh + 6 * U, RW * tl, 8 * U);
+    // answers
+    const tally = [0, 0, 0]; for (const v of votes.values()) tally[v]++;
+    const nv = Math.max(1, votes.size);
+    let ay = QY + qh + 28 * U;
+    const ah = 92 * U;
+    for (let i = 0; i < 3; i++) {
+      const isW = phase === 'reveal' && i === winner;
+      const dim = phase === 'reveal' && !isW;
+      ctx.globalAlpha = dim ? 0.35 : 1;
+      const col = isW ? (react >= 0 ? '#ff3fa4' : '#8aff5a') : '#7a5ab0';
+      const jig = isW ? Math.sin(time * 20) * Math.max(0, 1 - phaseT * 2) * 6 * U : 0;
+      panel(ctx, RX + jig, ay, RW, ah, col, 0.75);
+      ctx.fillStyle = col === '#7a5ab0' ? '#b38aff33' : col + '33'; ctx.fillRect(RX + jig + 3, ay + 3, (RW - 6) * tally[i] / nv, ah - 6);
+      ctx.font = `900 ${40 * U}px ${MONO}`; ctx.fillStyle = isW ? col : '#ff9ad5'; ctx.textBaseline = 'middle';
+      ctx.fillText('ABC'[i], RX + jig + 20 * U, ay + ah / 2);
+      ctx.font = `700 ${30 * U}px ${SANS}`; ctx.fillStyle = '#fff';
+      const al = wrap(ctx, ans[i][0], RW - 190 * U);
+      al.slice(0, 2).forEach((l, k) => ctx.fillText(l, RX + jig + 75 * U, ay + ah / 2 + (k - (Math.min(2, al.length) - 1) / 2) * 34 * U));
+      // vote dots
+      ctx.textAlign = 'right'; ctx.font = `800 ${28 * U}px ${MONO}`; ctx.fillStyle = '#ffd23f';
+      if (tally[i]) ctx.fillText(tally[i], RX + RW - 18 * U, ay + ah / 2);
+      ctx.textAlign = 'left';
+      let dx = 0;
+      for (const [id, v] of votes) if (v === i && dx < 12) { const p = vn.players.find(pp => pp.id === id); ctx.fillStyle = p?.color || '#fff'; ctx.fillRect(RX + RW - 70 * U - dx * 14 * U, ay + ah - 20 * U, 10 * U, 10 * U); dx++; }
+      ctx.globalAlpha = 1;
+      ay += ah + 12 * U;
+    }
+    ctx.textBaseline = 'top';
+  } else {
+    // bio card
+    const lines = phase === 'verdict'
+      ? [chem() >= 0.64 && !early ? 'SECOND DATE ACQUIRED' : early ? 'THEY CALLED A HOVERCAB' : chem() >= 0.5 ? 'IT\'S... COMPLICATED' : 'GHOSTED BY THE SUN', `Final chemistry: ${Math.round(chem() * 100)}%`]
+      : [`${date.name}, ${date.age}`, date.job, `Into: ${date.into.toLowerCase()}`, `Ick: ${date.ick.toLowerCase()}`, 'Everything else: find out.'];
+    panel(ctx, RX, QY, RW, 360 * U, '#ff3fa4', 0.75);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    lines.forEach((l, i) => {
+      ctx.font = i === 0 ? `900 ${52 * U}px ${SANS}` : `700 ${34 * U}px ${SANS}`;
+      ctx.fillStyle = i === 0 ? '#fff' : i === 2 ? '#ff9ad5' : i === 3 ? '#8aff5a' : '#bfe9ff';
+      ctx.fillText(l, RX + 28 * U, QY + 28 * U + (i === 0 ? 0 : 30 * U + i * 48 * U));
+    });
+    if (phase === 'attract') {
+      ctx.font = `800 ${30 * U}px ${MONO}`; ctx.fillStyle = Math.sin(time * 4) > 0 ? '#2ef2ff' : '#ffd23f';
+      ctx.fillText('> JOIN ON YOUR PHONE TO TALK FOR THE ROOM', RX + 28 * U, QY + 300 * U);
+    }
+  }
+  // spider
+  radar(ctx, W * 0.665, H * 0.77, Math.min(H * 0.125, W * 0.08), U, time, dt);
+  // vote pops
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const p = pops[i]; p.t += dt; if (p.t > 1.4) { pops.splice(i, 1); continue; }
+    ctx.globalAlpha = 1 - p.t / 1.4; ctx.fillStyle = p.color; ctx.font = `800 ${22 * U}px ${SANS}`; ctx.textAlign = 'right';
+    ctx.fillText(`${p.name} → ${'ABC'[p.i]}`, RX - 14 * U, QY + 200 * U + p.i * 40 * U - p.t * 30 * U);
+    ctx.globalAlpha = 1; ctx.textAlign = 'left';
+  }
+}
+function radar(ctx, cx, cy, r, U, time, dt) {
+  for (let a = 0; a < 6; a++) shown[a] = lerp(shown[a], vals[a], Math.min(1, dt * 2.5));
+  const ang = a => -Math.PI / 2 + a * Math.PI / 3;
+  ctx.fillStyle = 'rgba(14,6,30,0.6)'; ctx.beginPath(); ctx.arc(cx, cy, r * 1.45, 0, 7); ctx.fill();
+  for (let k = 1; k <= 4; k++) {
+    ctx.strokeStyle = k === 4 ? '#ff3fa488' : '#7a5ab055'; ctx.lineWidth = 1.5; ctx.beginPath();
+    for (let a = 0; a <= 6; a++) { const rr = r * k / 4; const x = cx + Math.cos(ang(a)) * rr, y = cy + Math.sin(ang(a)) * rr; a ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+  const m = chem();
+  const col = m >= 0.64 ? '#ff3fa4' : m >= 0.45 ? '#ffd23f' : '#8aff5a';
+  const pul = 1 + beatPulse * 0.03;
+  ctx.beginPath();
+  for (let a = 0; a <= 6; a++) { const rr = r * (0.08 + 0.92 * shown[a % 6]) * pul; const x = cx + Math.cos(ang(a)) * rr, y = cy + Math.sin(ang(a)) * rr; a ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+  ctx.fillStyle = col + '55'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 3 * U; ctx.stroke();
+  ctx.font = `800 ${17 * U}px ${MONO}`; ctx.textBaseline = 'middle';
+  for (let a = 0; a < 6; a++) {
+    const x = cx + Math.cos(ang(a)) * r * 1.2, y = cy + Math.sin(ang(a)) * r * 1.16;
+    ctx.textAlign = Math.abs(Math.cos(ang(a))) < 0.2 ? 'center' : Math.cos(ang(a)) > 0 ? 'left' : 'right';
+    const e = lastEff && phase === 'reveal' ? lastEff[a] : 0;
+    ctx.fillStyle = e > 0.01 ? '#ff6ab8' : e < -0.01 ? '#8aff5a' : '#d8c8ff';
+    ctx.fillText(AX[a] + (e > 0.01 ? ' ♥' : e < -0.01 ? ' ✗' : ''), x, y);
+    const px = cx + Math.cos(ang(a)) * r * (0.08 + 0.92 * shown[a]), py = cy + Math.sin(ang(a)) * r * (0.08 + 0.92 * shown[a]);
+    ctx.fillStyle = '#fff'; ctx.fillRect(px - 3 * U, py - 3 * U, 6 * U, 6 * U);
+  }
+  ctx.font = `700 ${13 * U}px ${MONO}`; ctx.fillStyle = '#ffffffaa'; ctx.textAlign = 'center';
+  ctx.fillText('ICK', cx, cy + 2);
+  ctx.fillText('INTERESTED ↗', cx, cy - r * 1.36);
+  ctx.textBaseline = 'top';
+}
+
+// ---------------------------------------------------------------- loop
+let time = 0, askLen = ASK, lastTick = -1, busyT = 0;
+const busy = () => { if (busyT <= 0) { busyT = 1; vn.busy(); } };
+vn.loop((dt) => {
+  time += dt;
+  beatPulse = Math.max(0, beatPulse - dt * 3);
+  heckle = Math.max(0, heckle - dt * 0.7); sweat = Math.max(0, sweat - dt);
+  reactT += dt;
+  busyT -= dt;
+  // flow
+  if (phase !== 'attract' && !ended) {
+    phaseT += dt;
+    if (phase === 'meet') { busy(); if (phaseT > MEET) nextQuestion(); }
+    else if (phase === 'ask') {
+      for (const p of vn.players) {
+        const pr = vn.presses(p.id);
+        for (const k of pr) { const i = { '0': 0, '1': 1, '2': 2, a: 0, b: 1, left: 0, up: 1, right: 2 }[k]; if (i != null) castVote(p, i); }
+      }
+      const n = vn.players.length;
+      if (n && votes.size >= n && askLen - phaseT > 2.5) askLen = phaseT + 2.5;
+      const rem = Math.ceil(askLen - phaseT);
+      if (rem <= 3 && rem !== lastTick && rem > 0) { lastTick = rem; sfxTick(); }
+      if (phaseT >= askLen) { askLen = ASK; lastTick = -1; resolve(); }
+    } else if (phase === 'reveal') {
+      busy();
+      for (const p of vn.players) vn.presses(p.id);
+      if (phaseT > REVEAL) { if (chem() < 0.3) { early = true; verdict(); } else nextQuestion(); }
+    } else if (phase === 'verdict') busy();
+  }
+  for (const c2 of cars) { c2.x += c2.v * dt; if (c2.x > LW + 10) c2.x = -10; if (c2.x < -10) c2.x = LW + 10; }
+  if (moodNow() > 0.6 && R() < dt * 2) burst('heart', 1);
+  if (moodNow() < -0.4 && R() < dt * 2) burst('stink', 1);
+
+  // draw low-res
+  g.imageSmoothingEnabled = false;
+  scene(time);
+  const mood = phase === 'attract' ? Math.sin(time * 0.35) * 0.5 : moodNow();
+  drawDate(time, mood);
+  table(time);
+  particles(dt);
+  // blit
+  const ctx = c.ctx, W = c.width, H = c.height;
+  const s = Math.max(W / LW, H / LH);
+  const ox = (W - LW * s) / 2, oy = (H - LH * s) / 2;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(low, ox, oy, LW * s, LH * s);
+  // scanlines + vignette
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let y = 0; y < H; y += Math.max(3, s / 2)) ctx.fillRect(0, y, W, 1);
+  if (beatPulse > 0) { ctx.fillStyle = `rgba(255,63,164,${beatPulse * 0.05})`; ctx.fillRect(0, 0, W, H); }
+  ui(ctx, W, H, ox, oy, s, time, dt);
+});
+
+vn.ready();
+</script>
+</body>
+</html>

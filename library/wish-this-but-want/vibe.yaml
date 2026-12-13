@@ -1,0 +1,22 @@
+title: Galaxy Overflow Lava Lamp
+author: qemqemqem
+description: "Wished by Andrew: the cosmic lava lamp, now packed with hundreds of galaxies bubbling, merging and splitting."
+kind: toy
+enabled: true
+
+ends: timer
+seconds: 60
+
+controller: touchpad
+players:
+  min: 0
+  join: anytime
+
+intro:
+  style: overlay
+  hint: Touch your pad to make a gravity well and herd swarms of galaxies together
+
+reactions:
+  hint: Each emoji births a whole cluster of galaxies (🎉 a shower, 🤯 heats the lamp)
+
+tags: [particles, space, ambient]

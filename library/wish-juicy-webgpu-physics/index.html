@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Jelly Jam</title>
+</head>
+<body>
+<script type="module">
+import vn from '/sdk/vibenight.js';
+
+// ---------- canvases: glitter layer (WebGPU, or 2D fallback) under the jelly layer ----------
+const BG = 'radial-gradient(ellipse at 50% 25%, #33185e 0%, #170c33 55%, #07050f 100%)';
+let W = innerWidth, H = innerHeight, S = H / 1080;
+const gpuCanvas = document.createElement('canvas');
+Object.assign(gpuCanvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'block' });
+document.body.appendChild(gpuCanvas);
+const c = vn.canvas({ background: 'transparent' });
+const ctx = c.ctx;
+document.documentElement.style.background = BG;
+document.body.style.background = BG;
+
+// ---------- shared particle maths ----------
+const MAXB = 16;
+const U = new Float32Array(8 + MAXB * 8);   // w,h,t,dt,nb,flow,scale,hue + blobs
+let hue = 0.82, flowBoost = 1;
+
+const COMMON = /* wgsl */`
+struct P { pos: vec2f, vel: vec2f };
+struct U { w: f32, h: f32, t: f32, dt: f32, nb: f32, flow: f32, sc: f32, hue: f32, blobs: array<vec4f, 32> };
+fn hash(n: u32) -> f32 {
+  var x = n * 747796405u + 2891336453u;
+  x = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u;
+  x = (x >> 22u) ^ x;
+  return f32(x) / 4294967295.0;
+}
+fn hsv(h: f32, s: f32, v: f32) -> vec3f {
+  let k = vec3f(1.0, 2.0 / 3.0, 1.0 / 3.0);
+  let p = abs(fract(vec3f(h) + k) * 6.0 - vec3f(3.0));
+  return v * mix(vec3f(1.0), clamp(p - vec3f(1.0), vec3f(0.0), vec3f(1.0)), s);
+}
+`;
+const SIM = COMMON + /* wgsl */`
+@group(0) @binding(0) var<storage, read_write> ps: array<P>;
+@group(0) @binding(1) var<uniform> u: U;
+@compute @workgroup_size(64)
+fn sim(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= arrayLength(&ps)) { return; }
+  var p = ps[i];
+  let s = u.sc;
+  let a = sin(p.pos.x * 0.0025 / s + u.t * 0.23) * 1.7 + cos(p.pos.y * 0.0031 / s - u.t * 0.17) * 1.9
+        + sin((p.pos.x + p.pos.y) * 0.0013 / s + u.t * 0.11) * 1.3 + hash(i) * 0.6;
+  let flow = vec2f(cos(a), sin(a)) * 80.0 * s * u.flow;
+  var v = p.vel + (flow - p.vel) * min(1.0, u.dt * 1.1);
+  let nb = u32(u.nb);
+  for (var b = 0u; b < nb; b = b + 1u) {
+    let B = u.blobs[b * 2u];
+    let V = u.blobs[b * 2u + 1u];
+    let d = p.pos - B.xy;
+    let dist = length(d) + 0.001;
+    let n = d / dist;
+    let r = B.z;
+    if (dist < r) {
+      p.pos = B.xy + n * r;
+      v = V.xy * 0.8 + n * 140.0 * s;
+    } else if (dist < r * 2.2) {
+      let f = 1.0 - (dist - r) / (r * 1.2);
+      v = v + (V.xy - v) * min(1.0, f * u.dt * 5.0);
+    }
+    if (V.z > 0.01 && dist < r * 5.0) {
+      v = v + n * V.z * (1.0 - dist / (r * 5.0)) * 3000.0 * s * u.dt;
+    }
+  }
+  p.pos = p.pos + v * u.dt;
+  if (p.pos.x < -20.0) { p.pos.x = p.pos.x + u.w + 40.0; }
+  if (p.pos.x > u.w + 20.0) { p.pos.x = p.pos.x - u.w - 40.0; }
+  if (p.pos.y < -20.0) { p.pos.y = p.pos.y + u.h + 40.0; }
+  if (p.pos.y > u.h + 20.0) { p.pos.y = p.pos.y - u.h - 40.0; }
+  p.vel = v;
+  ps[i] = p;
+}
+`;
+const DRAW = COMMON + /* wgsl */`
+@group(0) @binding(0) var<storage, read> ps: array<P>;
+@group(0) @binding(1) var<uniform> u: U;
+struct VO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) col: vec3f };
+@vertex
+fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let p = ps[ii];
+  var corners = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0),
+                                vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0));
+  let c = corners[vi];
+  let sp = length(p.vel);
+  var dir = vec2f(1.0, 0.0);
+  if (sp > 0.01) { dir = p.vel / sp; }
+  let nrm = vec2f(-dir.y, dir.x);
+  let wd = (1.4 + hash(ii) * 1.8) * u.sc;
+  let len = wd + sp * 0.03;
+  let world = p.pos + dir * c.x * len + nrm * c.y * wd;
+  var o: VO;
+  o.pos = vec4f(world.x / u.w * 2.0 - 1.0, 1.0 - world.y / u.h * 2.0, 0.0, 1.0);
+  o.uv = c;
+  let h = fract(u.hue + hash(ii * 7u + 3u) * 0.38 + sp * 0.0006);
+  let bright = 0.45 + min(1.0, sp / 350.0) * 0.9;
+  o.col = hsv(h, 0.55, 1.0) * bright;
+  return o;
+}
+@fragment
+fn fs(i: VO) -> @location(0) vec4f {
+  let d = dot(i.uv, i.uv);
+  let a = max(0.0, 1.0 - d) * 0.55;
+  return vec4f(i.col * a, a);
+}
+`;
+
+let gpu = null;          // { frame(dt,t) }
+let cpu = null;
+
+async function initGPU() {
+  if (!navigator.gpu) return null;
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) return null;
+  const device = await adapter.requestDevice();
+  const gctx = gpuCanvas.getContext('webgpu');
+  if (!gctx) return null;
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  gctx.configure({ device, format, alphaMode: 'premultiplied' });
+  const N = Math.round(Math.min(60000, Math.max(15000, (W * H) / 52)));
+  const init = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) { init[i * 4] = Math.random() * W; init[i * 4 + 1] = Math.random() * H; }
+  device.pushErrorScope('validation');
+  const pbuf = device.createBuffer({ size: init.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(pbuf, 0, init);
+  const ubuf = device.createBuffer({ size: U.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const simMod = device.createShaderModule({ code: SIM });
+  const drawMod = device.createShaderModule({ code: DRAW });
+  const simPipe = device.createComputePipeline({ layout: 'auto', compute: { module: simMod, entryPoint: 'sim' } });
+  const add = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
+  const drawPipe = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module: drawMod, entryPoint: 'vs' },
+    fragment: { module: drawMod, entryPoint: 'fs', targets: [{ format, blend: { color: add, alpha: add } }] },
+    primitive: { topology: 'triangle-list' },
+  });
+  const simBG = device.createBindGroup({ layout: simPipe.getBindGroupLayout(0), entries: [
+    { binding: 0, resource: { buffer: pbuf } }, { binding: 1, resource: { buffer: ubuf } }] });
+  const drawBG = device.createBindGroup({ layout: drawPipe.getBindGroupLayout(0), entries: [
+    { binding: 0, resource: { buffer: pbuf } }, { binding: 1, resource: { buffer: ubuf } }] });
+  const err = await device.popErrorScope();
+  if (err) { console.warn('WebGPU setup failed', err.message); return null; }
+  let broken = false;
+  device.lost.then(() => { broken = true; });
+  device.addEventListener('uncapturederror', e => { console.warn(e.error && e.error.message); broken = true; });
+  return {
+    get broken() { return broken; },
+    frame() {
+      const dpr = Math.min(1.5, devicePixelRatio || 1);
+      const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+      if (gpuCanvas.width !== cw || gpuCanvas.height !== ch) { gpuCanvas.width = cw; gpuCanvas.height = ch; }
+      device.queue.writeBuffer(ubuf, 0, U);
+      const enc = device.createCommandEncoder();
+      const cp = enc.beginComputePass();
+      cp.setPipeline(simPipe); cp.setBindGroup(0, simBG);
+      cp.dispatchWorkgroups(Math.ceil(N / 64));
+      cp.end();
+      const rp = enc.beginRenderPass({ colorAttachments: [{
+        view: gctx.getCurrentTexture().createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: 'clear', storeOp: 'store' }] });
+      rp.setPipeline(drawPipe); rp.setBindGroup(0, drawBG);
+      rp.draw(6, N);
+      rp.end();
+      device.queue.submit([enc.finish()]);
+    },
+  };
+}
+
+// CPU fallback: same flow, fewer particles, drawn as streaks on a 2D canvas
+function initCPU() {
+  const cv = document.createElement('canvas');
+  Object.assign(cv.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', display: 'block' });
+  gpuCanvas.replaceWith(cv);
+  const g = cv.getContext('2d');
+  const N = 2600, BK = 6;
+  const px = new Float32Array(N), py = new Float32Array(N), vx = new Float32Array(N), vy = new Float32Array(N);
+  const hb = new Uint8Array(N), jit = new Float32Array(N);
+  for (let i = 0; i < N; i++) { px[i] = Math.random() * W; py[i] = Math.random() * H; hb[i] = i % BK; jit[i] = Math.random() * 0.6; }
+  return {
+    broken: false,
+    frame() {
+      const dpr = Math.min(1.5, devicePixelRatio || 1);
+      const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+      if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, W, H);
+      const t = U[2], dt = U[3], nb = U[4], fl = U[5], s = S;
+      const k = Math.min(1, dt * 1.1);
+      for (let i = 0; i < N; i++) {
+        const a = Math.sin(px[i] * 0.0025 / s + t * 0.23) * 1.7 + Math.cos(py[i] * 0.0031 / s - t * 0.17) * 1.9
+                + Math.sin((px[i] + py[i]) * 0.0013 / s + t * 0.11) * 1.3 + jit[i];
+        let ux = vx[i] + (Math.cos(a) * 80 * s * fl - vx[i]) * k;
+        let uy = vy[i] + (Math.sin(a) * 80 * s * fl - vy[i]) * k;
+        for (let b = 0; b < nb; b++) {
+          const o = 8 + b * 8;
+          const bx = U[o], by = U[o + 1], r = U[o + 2], bvx = U[o + 4], bvy = U[o + 5], sp = U[o + 6];
+          const dx = px[i] - bx, dy = py[i] - by, dist = Math.hypot(dx, dy) + 0.001, nx = dx / dist, ny = dy / dist;
+          if (dist < r) { px[i] = bx + nx * r; py[i] = by + ny * r; ux = bvx * 0.8 + nx * 140 * s; uy = bvy * 0.8 + ny * 140 * s; }
+          else if (dist < r * 2.2) { const f = Math.min(1, (1 - (dist - r) / (r * 1.2)) * dt * 5); ux += (bvx - ux) * f; uy += (bvy - uy) * f; }
+          if (sp > 0.01 && dist < r * 5) { const f = sp * (1 - dist / (r * 5)) * 3000 * s * dt; ux += nx * f; uy += ny * f; }
+        }
+        vx[i] = ux; vy[i] = uy;
+        px[i] += ux * dt; py[i] += uy * dt;
+        if (px[i] < -20) px[i] += W + 40; else if (px[i] > W + 20) px[i] -= W + 40;
+        if (py[i] < -20) py[i] += H + 40; else if (py[i] > H + 20) py[i] -= H + 40;
+      }
+      g.globalCompositeOperation = 'lighter';
+      g.lineCap = 'round';
+      g.lineWidth = 2.6 * s;
+      for (let b = 0; b < BK; b++) {
+        g.strokeStyle = `hsl(${((U[7] + b / BK * 0.38) % 1) * 360} 85% 72% / 0.55)`;
+        g.beginPath();
+        for (let i = b; i < N; i += BK) {
+          g.moveTo(px[i], py[i]);
+          g.lineTo(px[i] - vx[i] * 0.035 - 0.5, py[i] - vy[i] * 0.035);
+        }
+        g.stroke();
+      }
+      g.globalCompositeOperation = 'source-over';
+    },
+  };
+}
+
+// ---------- sound ----------
+let ac = null, out = null, started = false;
+try { ac = vn.audio(); out = vn.audioOut || ac.destination; } catch (e) { ac = null; }
+setInterval(() => { if (ac && ac.state === 'suspended') ac.resume().catch(() => {}); }, 1000);
+vn.onStart(() => { started = true; if (ac && ac.state === 'suspended') ac.resume().catch(() => {}); });
+vn.onEnd(() => { started = false; });
+let lastPlop = 0;
+function boing(f, vol = 0.14) {
+  if (!started || !ac || ac.state !== 'running') return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(), gn = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(f * 2.4, t + 0.12);
+  o.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.4);
+  lfo.frequency.value = 17; lg.gain.value = f * 0.12;
+  lfo.connect(lg); lg.connect(o.frequency);
+  gn.gain.setValueAtTime(0.0001, t);
+  gn.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+  o.connect(gn); gn.connect(out);
+  o.start(t); lfo.start(t); o.stop(t + 0.5); lfo.stop(t + 0.5);
+}
+function plop(f = 500, vol = 0.07) {
+  if (!started || !ac || ac.state !== 'running') return;
+  const now = performance.now();
+  if (now - lastPlop < 70) return;
+  lastPlop = now;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(), gn = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(f * 0.3, t + 0.09);
+  gn.gain.setValueAtTime(vol, t);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+  o.connect(gn); gn.connect(out);
+  o.start(t); o.stop(t + 0.12);
+}
+function whoosh(f = 110) {
+  if (!started || !ac || ac.state !== 'running') return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(), gn = ac.createGain(), lp = ac.createBiquadFilter();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(f * 2.2, t + 0.35);
+  lp.type = 'lowpass'; lp.frequency.value = 900;
+  gn.gain.setValueAtTime(0.0001, t);
+  gn.gain.exponentialRampToValueAtTime(0.12, t + 0.05);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+  o.connect(lp); lp.connect(gn); gn.connect(out);
+  o.start(t); o.stop(t + 0.42);
+}
+
+// ---------- jelly soft bodies (shape matching + springs) ----------
+const blobs = [];
+const PASTEL = ['#ff7eb6', '#7ee8fa', '#ffd36e', '#b69cff', '#8dffb0', '#ff9f7e'];
+const EMOJI_COL = { '🔥': '#ff8a3d', '😂': '#ffe066', '🤯': '#c08bff', '❤️': '#ff5c8a', '👏': '#ffd36e',
+  '😱': '#7ee8fa', '🎉': '#ff7eb6', '💀': '#e6e6f0', '😍': '#ff6fa8', '👍': '#8dffb0', '👎': '#9fb4ff' };
+
+function makeBlob(x, y, R, color, extra = {}) {
+  const n = R > 40 * S ? 22 : 12;
+  const b = { n, R, color, px: new Float32Array(n), py: new Float32Array(n), vx: new Float32Array(n), vy: new Float32Array(n),
+    rx: new Float32Array(n), ry: new Float32Array(n), cx: x, cy: y, cvx: 0, cvy: 0, ang: 0, puff: 0, puffT: 0, splash: 0,
+    born: performance.now(), blink: Math.random() * 4, airJumps: 1, grounded: false, jumpCd: 0, scale: R > 40 * S ? 0.2 : 0.3,
+    ...extra };
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    b.rx[i] = Math.cos(a) * R; b.ry[i] = Math.sin(a) * R;
+    b.px[i] = x + b.rx[i]; b.py[i] = y + b.ry[i];
+  }
+  blobs.push(b);
+  return b;
+}
+
+const floorY = () => H - 44 * S;
+
+function jump(b, power = 1) {
+  if (b.jumpCd > 0) return false;
+  if (!b.grounded) { if (b.airJumps <= 0) return false; b.airJumps--; }
+  b.jumpCd = 0.18;
+  const J = 980 * S * power;
+  for (let i = 0; i < b.n; i++) b.vy[i] -= J * (1 + 0.3 * (b.py[i] - b.cy) / b.R);
+  b.splash = Math.max(b.splash, 0.35);
+  return true;
+}
+
+function stepBlob(b, h, fx, fy, torque) {
+  const n = b.n;
+  let cx = 0, cy = 0, cvx = 0, cvy = 0;
+  for (let i = 0; i < n; i++) { cx += b.px[i]; cy += b.py[i]; cvx += b.vx[i]; cvy += b.vy[i]; }
+  cx /= n; cy /= n; cvx /= n; cvy /= n;
+  let sn = 0, cs = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = b.px[i] - cx, dy = b.py[i] - cy;
+    cs += b.rx[i] * dx + b.ry[i] * dy; sn += b.rx[i] * dy - b.ry[i] * dx;
+  }
+  const ang = Math.atan2(sn, cs), ca = Math.cos(ang), sa = Math.sin(ang);
+  const sc = b.scale * (1 + b.puff * 0.5);
+  const K = b.mini ? 260 : 190, G = 1500 * S, fl = floorY();
+  const damp = 1 - 2.2 * h;
+  let grounded = false;
+  for (let i = 0; i < n; i++) {
+    const gx = cx + (ca * b.rx[i] - sa * b.ry[i]) * sc, gy = cy + (sa * b.rx[i] + ca * b.ry[i]) * sc;
+    let vx = b.vx[i], vy = b.vy[i];
+    vx = cvx + (vx - cvx) * damp; vy = cvy + (vy - cvy) * damp;
+    vx += (gx - b.px[i]) * K * h + fx * h - (b.py[i] - cy) * torque * h;
+    vy += (gy - b.py[i]) * K * h + (G + fy) * h + (b.px[i] - cx) * torque * h;
+    vx *= 1 - 0.25 * h; vy *= 1 - 0.25 * h;
+    let x = b.px[i] + vx * h, y = b.py[i] + vy * h;
+    if (y > fl) { y = fl; if (vy > 0) vy *= -0.2; vx *= 0.955; grounded = true; }
+    if (y < -H * 0.5) { y = -H * 0.5; if (vy < 0) vy *= -0.3; }
+    const m = 6 * S;
+    if (x < m) { x = m; if (vx < 0) vx *= -0.4; }
+    if (x > W - m) { x = W - m; if (vx > 0) vx *= -0.4; }
+    b.px[i] = x; b.py[i] = y; b.vx[i] = vx; b.vy[i] = vy;
+  }
+  b.cx = cx; b.cy = cy; b.cvx = cvx; b.cvy = cvy; b.ang = ang;
+  if (grounded) { b.grounded = true; b.airJumps = 1; }
+}
+
+function collide(a, b) {
+  const ra = a.R * a.scale * (1 + a.puff * 0.5), rb = b.R * b.scale * (1 + b.puff * 0.5);
+  const dx0 = b.cx - a.cx, dy0 = b.cy - a.cy;
+  if (dx0 * dx0 + dy0 * dy0 > (ra + rb) * (ra + rb)) return 0;
+  let hit = 0;
+  const one = (p, q, rq) => {
+    for (let i = 0; i < p.n; i++) {
+      const dx = p.px[i] - q.cx, dy = p.py[i] - q.cy, d = Math.hypot(dx, dy) + 1e-4;
+      const lim = rq * 0.92;
+      if (d < lim) {
+        const ov = lim - d, nx = dx / d, ny = dy / d;
+        p.px[i] += nx * ov * 0.5; p.py[i] += ny * ov * 0.5;
+        const rel = (p.vx[i] - q.cvx) * nx + (p.vy[i] - q.cvy) * ny;
+        const push = ov * 14 + Math.max(0, -rel) * 0.5;
+        p.vx[i] += nx * push; p.vy[i] += ny * push;
+        const back = push * p.n / q.n * 0.08 * (p.R / q.R);
+        for (let j = 0; j < q.n; j++) { q.vx[j] -= nx * back; q.vy[j] -= ny * back; }
+        if (p.grounded === false && ny < -0.5) { p.grounded = true; p.airJumps = 1; }
+        hit = Math.max(hit, -rel);
+      }
+    }
+  };
+  one(a, b, rb); one(b, a, ra);
+  return hit;
+}
+
+// ---------- players, bots, minis ----------
+const byPlayer = new Map();
+function spawnX() { return W * (0.15 + Math.random() * 0.7); }
+
+vn.onJoin(p => {
+  if (byPlayer.has(p.id)) return;
+  const b = makeBlob(spawnX(), -80 * S, 78 * S, p.color, { name: p.name, pid: p.id });
+  byPlayer.set(p.id, b);
+  boing(180, 0.12);
+  vn.toPhone(p.id, { text: 'You are the ' + (p.colorName || '') + ' jelly! Stick rolls, Boing jumps, hold Puff' });
+});
+vn.onLeave(p => {
+  const b = byPlayer.get(p.id);
+  if (b) { const i = blobs.indexOf(b); if (i >= 0) blobs.splice(i, 1); byPlayer.delete(p.id); }
+});
+
+const bots = [];
+function syncBots() {
+  const want = Math.max(1, 4 - byPlayer.size);
+  while (bots.length < want) {
+    const b = makeBlob(spawnX(), H * 0.3 - Math.random() * H * 0.3, (62 + Math.random() * 26) * S,
+      PASTEL[(bots.length * 2 + 1) % PASTEL.length], { bot: true, tx: spawnX(), think: 0 });
+    bots.push(b);
+  }
+  while (bots.length > want) {
+    const b = bots.pop(); const i = blobs.indexOf(b); if (i >= 0) blobs.splice(i, 1);
+  }
+}
+syncBots();
+
+vn.onReact(emoji => {
+  const col = EMOJI_COL[emoji] || PASTEL[Math.floor(Math.random() * PASTEL.length)];
+  const minis = blobs.filter(b => b.mini);
+  if (minis.length >= 9) { const i = blobs.indexOf(minis[0]); if (i >= 0) blobs.splice(i, 1); }
+  const m = makeBlob(spawnX(), -40 * S, (24 + Math.random() * 10) * S, col, { mini: true, emoji });
+  for (let i = 0; i < m.n; i++) m.vx[i] = (Math.random() - 0.5) * 300 * S;
+  m.splash = 0.6;
+  hue = (hue + 0.07) % 1;
+  for (const b of blobs) if (!b.mini && b.grounded && Math.random() < 0.5) jump(b, 0.5);
+  plop(900 + Math.random() * 400, 0.09);
+});
+
+vn.onBeat(() => {
+  flowBoost = 2.2;
+  hue = (hue + 0.02) % 1;
+  for (const b of blobs) if (b.grounded) { jump(b, 0.35); b.puffT = 0.12; }
+});
+
+// ---------- drawing ----------
+function shade(hex, k) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const v = parseInt(m[1], 16);
+  const f = ch => Math.max(0, Math.min(255, Math.round(k > 0 ? ch + (255 - ch) * k : ch * (1 + k))));
+  return `rgb(${f(v >> 16)},${f((v >> 8) & 255)},${f(v & 255)})`;
+}
+
+function drawBlob(b, t) {
+  const n = b.n;
+  const sc = b.scale * (1 + b.puff * 0.5);
+  const r = b.R * sc;
+  const fl = floorY();
+  // shadow
+  const lift = Math.max(0, fl - (b.cy + r));
+  ctx.fillStyle = `rgba(0,0,0,${0.28 * Math.max(0.15, 1 - lift / (H * 0.5))})`;
+  ctx.beginPath();
+  ctx.ellipse(b.cx, fl + 4 * S, r * (1 - Math.min(0.5, lift / H)), r * 0.16, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // body path, smoothed through midpoints
+  ctx.beginPath();
+  let mx = (b.px[n - 1] + b.px[0]) / 2, my = (b.py[n - 1] + b.py[0]) / 2;
+  ctx.moveTo(mx, my);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    ctx.quadraticCurveTo(b.px[i], b.py[i], (b.px[i] + b.px[j]) / 2, (b.py[i] + b.py[j]) / 2);
+  }
+  ctx.closePath();
+  const gr = ctx.createRadialGradient(b.cx - r * 0.35, b.cy - r * 0.4, r * 0.1, b.cx, b.cy, r * 1.15);
+  gr.addColorStop(0, shade(b.color, 0.6));
+  gr.addColorStop(0.55, b.color);
+  gr.addColorStop(1, shade(b.color, -0.35));
+  ctx.globalAlpha = 0.88;
+  ctx.fillStyle = gr;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.lineWidth = Math.max(2, r * 0.06);
+  ctx.strokeStyle = shade(b.color, 0.45);
+  ctx.stroke();
+  // shine
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath();
+  ctx.ellipse(b.cx - r * 0.38, b.cy - r * 0.45, r * 0.22, r * 0.11, -0.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(b.cx - r * 0.12, b.cy - r * 0.62, r * 0.05, 0, Math.PI * 2);
+  ctx.fill();
+  // face
+  const sp = Math.hypot(b.cvx, b.cvy);
+  const lx = sp > 1 ? b.cvx / sp : 0, ly = sp > 1 ? b.cvy / sp : 0;
+  const look = Math.min(1, sp / (500 * S)) * r * 0.08;
+  const ex = r * 0.3, ey = b.cy - r * 0.08, er = r * (b.mini ? 0.17 : 0.14);
+  const blinking = ((t + b.blink) % 4) < 0.12;
+  for (const s of [-1, 1]) {
+    const x = b.cx + s * ex + lx * look, y = ey + ly * look;
+    if (blinking) {
+      ctx.strokeStyle = '#2a1840'; ctx.lineWidth = Math.max(2, er * 0.4);
+      ctx.beginPath(); ctx.moveTo(x - er, y); ctx.lineTo(x + er, y); ctx.stroke();
+    } else {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.ellipse(x, y, er, er * 1.15, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2a1840';
+      ctx.beginPath(); ctx.arc(x + lx * er * 0.35, y + ly * er * 0.35, er * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(x + lx * er * 0.35 - er * 0.2, y + ly * er * 0.35 - er * 0.22, er * 0.18, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // cheeks
+  ctx.fillStyle = 'rgba(255,90,140,0.35)';
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(b.cx + s * r * 0.5, b.cy + r * 0.12, r * 0.11, r * 0.07, 0, 0, Math.PI * 2); ctx.fill(); }
+  // mouth: "o" when flying fast or puffing, smile otherwise
+  ctx.strokeStyle = '#2a1840'; ctx.fillStyle = '#2a1840';
+  ctx.lineWidth = Math.max(2, r * 0.05);
+  const my2 = b.cy + r * 0.16;
+  if (b.puff > 0.3 || (!b.grounded && sp > 500 * S)) {
+    ctx.beginPath(); ctx.ellipse(b.cx, my2 + r * 0.03, r * 0.07, r * 0.09 * (0.6 + b.puff * 0.6), 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.arc(b.cx, my2 - r * 0.05, r * 0.12, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
+  }
+  // name
+  if (b.name) {
+    ctx.font = `700 ${Math.round(26 * S)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 5 * S; ctx.strokeStyle = 'rgba(10,5,25,0.7)';
+    ctx.strokeText(b.name, b.cx, b.cy - r - 10 * S);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(b.name, b.cx, b.cy - r - 10 * S);
+  }
+}
+
+// ---------- main loop ----------
+let simT = 0;
+vn.loop((dt, t) => {
+  W = c.width; H = c.height; S = H / 1080;
+  simT += dt;
+  flowBoost += (1 - flowBoost) * Math.min(1, dt * 1.5);
+  hue = (hue + dt * 0.006) % 1;
+  syncBots();
+
+  // controls → forces
+  const ctrl = new Map();
+  for (const [id, b] of byPlayer) {
+    const pad = vn.pad(id) || { x: 0, y: 0, a: false, b: false };
+    const pr = vn.presses(id);
+    if (pr.has('a') && jump(b)) boing(150 + 240 / (b.R / (60 * S)), 0.14);
+    const holding = !!pad.b;
+    if (holding && b.puff < 0.1 && !b.wasPuff) { b.splash = 1; whoosh(90 + Math.random() * 40); }
+    b.wasPuff = holding;
+    b.puff += ((holding ? 1 : 0) - b.puff) * Math.min(1, dt * (holding ? 6 : 3));
+    ctrl.set(b, { fx: (pad.x || 0) * 2200 * S, fy: (pad.y || 0) * (pad.y > 0 ? 1600 : 700) * S, tq: (pad.x || 0) * 9 });
+  }
+  for (const b of bots) {
+    b.think -= dt;
+    if (b.think <= 0) {
+      b.think = 0.8 + Math.random() * 2.2;
+      b.tx = W * (0.08 + Math.random() * 0.84);
+      if (Math.random() < 0.6 && jump(b, 0.6 + Math.random() * 0.6)) boing(140 + Math.random() * 120, 0.05);
+      if (Math.random() < 0.18) { b.puffT = 0.9; b.splash = 1; }
+    }
+    b.puffT -= dt;
+    b.puff += ((b.puffT > 0 ? 1 : 0) - b.puff) * Math.min(1, dt * 4);
+    const dx = Math.max(-1, Math.min(1, (b.tx - b.cx) / (200 * S)));
+    ctrl.set(b, { fx: dx * 1300 * S, fy: 0, tq: dx * 6 });
+  }
+  for (const b of blobs) {
+    b.scale += (1 - b.scale) * Math.min(1, dt * 7);
+    b.jumpCd -= dt;
+    b.splash *= Math.pow(0.02, dt);
+    b.grounded = false;
+  }
+
+  // physics substeps
+  const SUB = 4, h = Math.min(dt, 1 / 30) / SUB;
+  let bigHit = 0;
+  for (let s = 0; s < SUB; s++) {
+    for (const b of blobs) { const k = ctrl.get(b) || { fx: 0, fy: 0, tq: 0 }; stepBlob(b, h, k.fx, k.fy, k.tq); }
+    for (let i = 0; i < blobs.length; i++) for (let j = i + 1; j < blobs.length; j++) bigHit = Math.max(bigHit, collide(blobs[i], blobs[j]));
+  }
+  if (bigHit > 260 * S) plop(380 + Math.random() * 300, Math.min(0.1, bigHit / (6000 * S)));
+
+  // glitter uniforms
+  const hear = vn.hearing;
+  U[0] = W; U[1] = H; U[2] = simT; U[3] = Math.min(dt, 1 / 20);
+  const nb = Math.min(MAXB, blobs.length);
+  U[4] = nb; U[5] = flowBoost * (1 + (hear && hear.on ? hear.level * 1.2 : 0)); U[6] = S;
+  U[7] = (hue + (hear && hear.on ? hear.treble * 0.1 : 0)) % 1;
+  for (let i = 0; i < nb; i++) {
+    const b = blobs[i], o = 8 + i * 8;
+    U[o] = b.cx; U[o + 1] = b.cy; U[o + 2] = b.R * b.scale * (1 + b.puff * 0.5) * 0.95; U[o + 3] = 0;
+    U[o + 4] = b.cvx; U[o + 5] = b.cvy; U[o + 6] = b.splash; U[o + 7] = 0;
+  }
+  if (gpu && gpu.broken) { gpu = null; cpu = initCPU(); }
+  const layer = gpu || cpu;
+  if (layer) layer.frame();
+
+  // jelly layer
+  ctx.clearRect(0, 0, W, H);
+  const fl = floorY();
+  const fg = ctx.createLinearGradient(0, fl - 10 * S, 0, H);
+  fg.addColorStop(0, 'rgba(255,170,230,0.35)');
+  fg.addColorStop(0.15, 'rgba(120,60,180,0.25)');
+  fg.addColorStop(1, 'rgba(20,8,40,0.6)');
+  ctx.fillStyle = fg;
+  ctx.fillRect(0, fl, W, H - fl);
+  const order = blobs.slice().sort((a, b) => a.R - b.R);
+  for (const b of order) drawBlob(b, t);
+
+  if (byPlayer.size === 0) {
+    ctx.font = `700 ${Math.round(34 * S)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillStyle = `rgba(255,255,255,${0.65 + 0.25 * Math.sin(t * 2.5)})`;
+    ctx.fillText('Join on your phone and become a jelly!', W / 2, 40 * S);
+  }
+});
+
+// ---------- boot: try WebGPU, fall back to 2D ----------
+try {
+  gpu = await Promise.race([initGPU(), new Promise(r => setTimeout(() => r(null), 4000))]);
+} catch (e) { console.warn('WebGPU unavailable', e); gpu = null; }
+if (!gpu) cpu = initCPU();
+vn.ready();
+</script>
+</body>
+</html>

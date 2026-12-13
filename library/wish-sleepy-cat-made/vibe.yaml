@@ -1,0 +1,9 @@
+title: Aurora Catnap
+author: qemqemqem
+description: "Wished by Nad: a sleepy cat woven from northern lights purrs color waves, and wakes up VERY dramatically when you shock it."
+kind: vibe
+enabled: true
+ends: timer
+seconds: 45
+reactions:
+  hint: 😱 🤯 💀 startle the cat awake · anything else makes it purr colors

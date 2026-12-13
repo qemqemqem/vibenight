@@ -1,0 +1,19 @@
+title: Velvet Imp After Dark
+author: qemqemqem
+description: "Wished by Andrew: the Imp's lounge goes full 3D. Bedroom eyes, winks, blushes and blown kisses for every glowing admirer."
+kind: toy
+enabled: true
+ends: timer
+seconds: 60
+controller: touchpad
+players:
+  min: 0
+  max: 16
+  join: anytime
+intro:
+  style: overlay
+  seconds: 12
+  hint: Hold and slide your finger. Left/right picks the note, up turns up the heat
+reactions:
+  hint: Every emoji makes the Imp wink and blow you a kiss
+tags: [music, soundscape, funk, 3d]

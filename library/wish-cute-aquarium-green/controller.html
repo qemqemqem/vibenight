@@ -1,0 +1,25 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="/sdk/padkit.css">
+<style>
+  body { background: radial-gradient(120% 80% at 50% 0%, #2fae92 0%, #0d4a44 70%); color: #effff9; }
+  #hello { text-align: center; font: 700 18px system-ui, sans-serif; padding: 10px 8px 0; }
+</style>
+<body>
+<div id="hello">🐠 Swim to the glowing sound-food!</div>
+<script type="module">
+  import vnc from '/sdk/controller.js';
+  import { joystick, buttons, statusLine, playerColor } from '/sdk/padkit.js';
+  playerColor();
+  statusLine(document.body);
+  const row = document.createElement('div');
+  row.style.cssText = 'flex:1;display:flex';
+  document.body.append(row);
+  joystick(row);
+  buttons(row, ['Dash']);
+  const KINDS = ['🐟 fish', '🪼 jellyfish', '🐡 pufferfish', '🐙 octopus'];
+  vnc.onPlayer(p => {
+    if (p && typeof p.index === 'number') document.getElementById('hello').textContent = `You're the ${p.colorName || ''} ${KINDS[p.index % 4].split(' ')[1]} ${KINDS[p.index % 4].split(' ')[0]}`;
+  });
+</script>
+</body>

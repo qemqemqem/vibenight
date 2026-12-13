@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>date remote</title>
+  <link rel="stylesheet" href="/sdk/padkit.css">
+  <style>
+    body { background: radial-gradient(circle at 50% 0%, #3a0f4f 0%, #120624 60%, #07040f 100%); color: #ffe9f6; font-family: system-ui, sans-serif; }
+    #wrap { flex: 1; display: flex; flex-direction: column; padding: 0.8em; gap: 0.6em; overflow: auto; }
+    #tag { font: 700 0.8em ui-monospace, monospace; letter-spacing: 0.15em; color: #2ef2ff; text-transform: uppercase; }
+    #q { font-weight: 800; font-size: 1.25em; line-height: 1.25; text-shadow: 0 0 12px #ff3fa488; }
+    .ans { display: flex; gap: 0.6em; align-items: center; text-align: left; padding: 0.9em; border-radius: 14px; border: 2px solid #ff3fa466; background: #1d0b33cc; color: #ffe9f6; font-size: 1.05em; font-weight: 600; }
+    .ans b { font: 900 1.3em ui-monospace, monospace; color: #ff3fa4; min-width: 1.2em; }
+    .ans.sel { border-color: var(--me, #2ef2ff); background: #2ef2ff22; box-shadow: 0 0 18px var(--me, #2ef2ff); }
+    .ans.sel b { color: var(--me, #2ef2ff); }
+    #note { text-align: center; font-size: 0.9em; opacity: 0.75; min-height: 1.2em; }
+    #big { font-size: 1.3em; font-weight: 700; text-align: center; margin-top: 1em; line-height: 1.35; }
+    #face { font-size: 4em; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <div id="tag">waiting for the date</div>
+    <div id="face">🌆</div>
+    <div id="q"></div>
+    <div id="answers"></div>
+    <div id="big"></div>
+    <div id="note"></div>
+  </div>
+  <script type="module">
+    import vnc from '/sdk/controller.js';
+    import { playerColor } from '/sdk/padkit.js';
+    playerColor();
+    const $ = id => document.getElementById(id);
+    let state = null;
+    let picked = {};
+    try { picked = JSON.parse(sessionStorage.getItem('fd-picks') || '{}'); } catch {}
+
+    function render() {
+      const s = state || { screen: 'wait', text: 'Your blind date is fixing their hair. Hang tight.' };
+      $('tag').textContent = s.tag || '';
+      $('face').textContent = s.face || '🌆';
+      $('answers').innerHTML = '';
+      $('q').textContent = '';
+      $('big').textContent = '';
+      $('note').textContent = '';
+      if (s.screen === 'q') {
+        $('q').textContent = s.q;
+        s.answers.forEach((a, i) => {
+          const b = document.createElement('button');
+          b.className = 'ans' + (picked[s.qid] === i ? ' sel' : '');
+          b.innerHTML = `<b>${'ABC'[i]}</b><span></span>`;
+          b.querySelector('span').textContent = a;
+          b.onclick = () => {
+            picked[s.qid] = i;
+            try { sessionStorage.setItem('fd-picks', JSON.stringify(picked)); } catch {}
+            vnc.send({ kind: 'vote', qid: s.qid, i });
+            vnc.vibrate(25);
+            render();
+          };
+          $('answers').append(b);
+        });
+        $('note').textContent = picked[s.qid] != null ? 'Locked in. You can still change your mind. Unlike them.' : 'Pick what the room should say.';
+      } else {
+        $('big').textContent = s.text || '';
+      }
+    }
+    vnc.onState(s => { if (s) { state = s; render(); } });
+    render();
+  </script>
+</body>
+</html>

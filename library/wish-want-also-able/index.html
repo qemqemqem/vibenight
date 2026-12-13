@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Twisty Painters</title>
+  <style>html,body{margin:0;background:#141022;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+  import vn from '/sdk/vibenight.js';
+
+  const c = vn.canvas();
+  const ctx = c.ctx;
+  const BG = '#141022';
+
+  // ---------- paint layer (persists, survives resizes) ----------
+  const paint = document.createElement('canvas');
+  const pctx = paint.getContext('2d');
+  function fitPaint() {
+    const w = Math.max(1, Math.round(c.width)), h = Math.max(1, Math.round(c.height));
+    if (paint.width === w && paint.height === h) return;
+    const old = document.createElement('canvas');
+    old.width = paint.width; old.height = paint.height;
+    if (paint.width > 1) old.getContext('2d').drawImage(paint, 0, 0);
+    paint.width = w; paint.height = h;
+    pctx.fillStyle = BG; pctx.fillRect(0, 0, w, h);
+    if (old.width > 1) pctx.drawImage(old, 0, 0, w, h);
+  }
+  fitPaint();
+
+  const S = () => Math.min(c.width / 1920, c.height / 1080) || 0.5;
+
+  function hexHue(hex) {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex || '');
+    if (!m) return Math.random() * 360;
+    const r = parseInt(m[1], 16) / 255, g = parseInt(m[2], 16) / 255, b = parseInt(m[3], 16) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (!d) return 0;
+    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  }
+
+  // ---------- sound ----------
+  const actx = vn.audio();
+  const bus = actx.createGain(); bus.gain.value = 0; bus.connect(vn.audioOut);
+  let started = false;
+  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+  function pluck(step, vol = 0.06, type = 'triangle') {
+    if (!started || actx.state !== 'running') return;
+    const f = 220 * Math.pow(2, SCALE[((step % SCALE.length) + SCALE.length) % SCALE.length] / 12);
+    const o = actx.createOscillator(), g = actx.createGain(), now = actx.currentTime;
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+    o.connect(g); g.connect(bus); o.start(now); o.stop(now + 0.65);
+  }
+  // soft drone
+  const drone = [];
+  for (const f of [110, 164.8, 220.5]) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = f; g.gain.value = 0.025;
+    o.connect(g); g.connect(bus); o.start(); drone.push(o);
+  }
+  vn.onStart(() => {
+    started = true;
+    actx.resume?.();
+    bus.gain.setTargetAtTime(1, actx.currentTime, 1.2);
+  });
+  setInterval(() => { if (actx.state === 'suspended') actx.resume().catch(() => {}); }, 1000);
+  vn.onEnd(() => { bus.gain.setTargetAtTime(0, actx.currentTime, 0.6); });
+
+  // ---------- twisties ----------
+  const twisties = new Map();
+  const SEG = 34;
+  function makeTwisty(id, name, hue, bot) {
+    const s = S();
+    const x = c.width * (0.2 + Math.random() * 0.6), y = c.height * (0.2 + Math.random() * 0.6);
+    const ang = Math.random() * Math.PI * 2;
+    const pts = [];
+    for (let i = 0; i < SEG; i++) pts.push({ x: x - Math.cos(ang) * i * 12 * s, y: y - Math.sin(ang) * i * 12 * s });
+    return {
+      id, name, hue, bot, x, y, ang, pts, painting: bot, twirl: 0, lastPaint: null,
+      phase: Math.random() * 10, noteDist: 0, note: Math.floor(Math.random() * 6),
+      botTurn: (Math.random() - 0.5) * 2, botTimer: 0, puff: 0,
+    };
+  }
+
+  // attract-mode bots: fade out as real players arrive
+  const BOT_NAMES = ['Swirl', 'Noodle', 'Ribbon'];
+  for (let i = 0; i < 3; i++) twisties.set('bot' + i, makeTwisty('bot' + i, BOT_NAMES[i], (i * 120 + 30) % 360, true));
+  function syncBots() {
+    const humans = [...twisties.values()].filter(t => !t.bot).length;
+    const want = Math.max(0, 3 - humans);
+    for (let i = 0; i < 3; i++) {
+      const id = 'bot' + i;
+      if (i < want && !twisties.has(id)) twisties.set(id, makeTwisty(id, BOT_NAMES[i], (i * 120 + 30) % 360, true));
+      if (i >= want) twisties.delete(id);
+    }
+  }
+
+  vn.onJoin(p => {
+    twisties.set(p.id, makeTwisty(p.id, p.name, hexHue(p.color), false));
+    syncBots();
+    vn.toPhone(p.id, { text: 'Steer! Hold Paint to paint · Twirl to spin' });
+  });
+  vn.onLeave(p => { twisties.delete(p.id); syncBots(); });
+  vn.onInput((p, input) => {
+    const t = twisties.get(p.id);
+    if (!t || input.type !== 'pad') return;
+    if (input.b && t.twirl <= 0) { t.twirl = 1.6; pluck(t.note + 5, 0.07, 'sine'); vn.vibrate(p.id, 30); }
+  });
+
+  // ---------- splats ----------
+  const drops = [];
+  function splat(x, y, hue, size) {
+    const s = S();
+    pctx.fillStyle = `hsl(${hue} 85% 62%)`;
+    pctx.beginPath(); pctx.arc(x, y, size * s, 0, Math.PI * 2); pctx.fill();
+    for (let i = 0; i < 14; i++) {
+      const a = Math.random() * Math.PI * 2, d = size * s * (1 + Math.random() * 1.6);
+      const r = size * s * (0.08 + Math.random() * 0.25);
+      pctx.fillStyle = `hsl(${(hue + (Math.random() - 0.5) * 40 + 360) % 360} 85% ${55 + Math.random() * 20}%)`;
+      pctx.beginPath(); pctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, r, 0, Math.PI * 2); pctx.fill();
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2, v = (200 + Math.random() * 400) * s;
+      drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, hue, life: 0.6 + Math.random() * 0.5, r: (4 + Math.random() * 8) * s });
+    }
+  }
+  const EMOJI_HUE = { '🔥': 18, '😂': 50, '🤯': 280, '❤️': 350, '👏': 40, '😱': 200, '🎉': 300, '💀': 260, '😍': 330, '👍': 130, '👎': 220 };
+  vn.onReact((emoji, name, player) => {
+    const hue = EMOJI_HUE[emoji] ?? Math.random() * 360;
+    const t = player && twisties.get(player.id);
+    const x = t ? t.x : c.width * (0.15 + Math.random() * 0.7);
+    const y = t ? t.y : c.height * (0.12 + Math.random() * 0.6);
+    splat(x, y, hue, 40 + Math.random() * 30);
+    pluck(Math.floor(Math.random() * 10), 0.08, 'sine');
+    if (emoji === '🎉') for (const tw of twisties.values()) tw.twirl = 1.6;
+  });
+
+  vn.onBeat(() => {
+    for (const t of twisties.values()) {
+      t.puff = 1;
+      if (t.painting) {
+        pctx.fillStyle = `hsl(${(t.hue + 30) % 360} 90% 70%)`;
+        pctx.beginPath(); pctx.arc(t.x, t.y, 14 * S(), 0, Math.PI * 2); pctx.fill();
+      }
+    }
+  });
+
+  // ---------- update ----------
+  function steer(t, dt, time) {
+    const s = S();
+    let speed = 300 * s, turnRate = 3.2;
+    let targetAng = null;
+    if (t.bot) {
+      t.botTimer -= dt;
+      if (t.botTimer <= 0) {
+        t.botTimer = 1 + Math.random() * 2.5;
+        t.botTurn = (Math.random() - 0.5) * 3;
+        if (Math.random() < 0.18) t.twirl = 1.6;
+        t.painting = Math.random() < 0.85;
+      }
+      t.ang += t.botTurn * dt + Math.sin(time * 2 + t.phase) * 1.2 * dt;
+    } else {
+      const pad = vn.pad(t.id) || { x: 0, y: 0, a: false };
+      t.painting = !!pad.a;
+      const m = Math.hypot(pad.x, pad.y);
+      if (m > 0.2) { targetAng = Math.atan2(pad.y, pad.x); speed *= 0.6 + 0.6 * Math.min(1, m); }
+      else speed *= 0.55;
+    }
+    // twirl: spin a tight loop, always painting
+    if (t.twirl > 0) {
+      t.twirl -= dt;
+      t.ang += 7.5 * dt;
+      speed *= 1.1;
+      targetAng = null;
+    } else if (targetAng !== null) {
+      let d = targetAng - t.ang;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      t.ang += Math.max(-turnRate * dt, Math.min(turnRate * dt, d)) * 1.6;
+    }
+    // natural wiggle, the "twisty" part
+    const wig = Math.sin(time * 5 + t.phase) * 0.9 * dt;
+    t.ang += wig;
+    // soft walls: turn toward the middle near edges
+    const m = 70 * s;
+    if (t.x < m || t.x > c.width - m || t.y < m || t.y > c.height - m) {
+      const toC = Math.atan2(c.height / 2 - t.y, c.width / 2 - t.x);
+      let d = Math.atan2(Math.sin(toC - t.ang), Math.cos(toC - t.ang));
+      t.ang += d * Math.min(1, 4 * dt);
+    }
+    t.x += Math.cos(t.ang) * speed * dt;
+    t.y += Math.sin(t.ang) * speed * dt;
+    t.x = Math.max(0, Math.min(c.width, t.x));
+    t.y = Math.max(0, Math.min(c.height, t.y));
+
+    // body follows the head
+    const gap = 12 * s;
+    t.pts[0].x = t.x; t.pts[0].y = t.y;
+    for (let i = 1; i < t.pts.length; i++) {
+      const a = t.pts[i - 1], b = t.pts[i];
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+      if (d > gap) { b.x = a.x + dx / d * gap; b.y = a.y + dy / d * gap; }
+    }
+    t.puff *= Math.pow(0.02, dt);
+
+    // paint!
+    const doPaint = t.painting || t.twirl > 0;
+    if (doPaint) {
+      const w = (18 + 12 * Math.sin(time * 6 + t.phase) + (t.twirl > 0 ? 10 : 0)) * s;
+      const hue = (t.hue + Math.sin(time * 0.9 + t.phase) * 35 + 360) % 360;
+      const from = t.lastPaint || { x: t.x, y: t.y };
+      pctx.lineCap = 'round';
+      pctx.strokeStyle = `hsl(${hue} 85% 60%)`;
+      pctx.lineWidth = w;
+      pctx.beginPath(); pctx.moveTo(from.x, from.y); pctx.lineTo(t.x, t.y); pctx.stroke();
+      // a little highlight stripe so strokes look wet
+      pctx.strokeStyle = `hsl(${hue} 95% 82% / 0.55)`;
+      pctx.lineWidth = w * 0.28;
+      pctx.beginPath(); pctx.moveTo(from.x, from.y); pctx.lineTo(t.x, t.y); pctx.stroke();
+      t.noteDist += Math.hypot(t.x - from.x, t.y - from.y);
+      if (t.noteDist > 140 * s) {
+        t.noteDist = 0;
+        t.note += Math.random() < 0.5 ? 1 : -1;
+        if (t.note < 0) t.note = 2; if (t.note > 9) t.note = 7;
+        pluck(t.note, t.bot ? 0.025 : 0.06);
+      }
+      t.lastPaint = { x: t.x, y: t.y };
+    } else t.lastPaint = null;
+  }
+
+  // ---------- draw ----------
+  function drawTwisty(t, time) {
+    const s = S();
+    const n = t.pts.length;
+    const lvl = vn.hearing?.on ? vn.hearing.level : 0;
+    const base = (22 + 10 * t.puff + 8 * lvl) * s;
+    const alpha = t.bot ? 0.8 : 1;
+    // shadow
+    ctx.globalAlpha = 0.25 * alpha;
+    ctx.fillStyle = '#000';
+    for (let i = n - 1; i >= 0; i -= 2) {
+      const p = t.pts[i], k = 1 - i / n;
+      ctx.beginPath(); ctx.arc(p.x + 6 * s, p.y + 8 * s, base * (0.35 + 0.65 * k), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = alpha;
+    for (let i = n - 1; i >= 0; i--) {
+      const p = t.pts[i], k = 1 - i / n;
+      const twist = Math.sin(i * 0.55 - time * 7 + t.phase);
+      const r = base * (0.35 + 0.65 * k) * (0.78 + 0.22 * Math.abs(twist));
+      const light = twist > 0 ? 62 : 42;
+      const hue = (t.hue + i * 4) % 360;
+      ctx.fillStyle = `hsl(${hue} 80% ${light}%)`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+      // twist highlight band
+      ctx.fillStyle = `hsl(${hue} 100% 88% / ${0.25 + 0.35 * Math.max(0, twist)})`;
+      ctx.beginPath(); ctx.arc(p.x - r * 0.25, p.y - r * 0.3, r * 0.4, 0, Math.PI * 2); ctx.fill();
+    }
+    // head + face
+    const hr = base * 1.08;
+    const ca = Math.cos(t.ang), sa = Math.sin(t.ang);
+    ctx.fillStyle = `hsl(${t.hue} 80% 58%)`;
+    ctx.beginPath(); ctx.arc(t.x, t.y, hr, 0, Math.PI * 2); ctx.fill();
+    for (const side of [-1, 1]) {
+      const ex = t.x + ca * hr * 0.35 - sa * side * hr * 0.42;
+      const ey = t.y + sa * hr * 0.35 + ca * side * hr * 0.42;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(ex, ey, hr * 0.32, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1a1030';
+      ctx.beginPath(); ctx.arc(ex + ca * hr * 0.12, ey + sa * hr * 0.12, hr * 0.16, 0, Math.PI * 2); ctx.fill();
+    }
+    // paintbrush tip on the nose when painting
+    if (t.painting || t.twirl > 0) {
+      const bx = t.x + ca * hr * 1.15, by = t.y + sa * hr * 1.15;
+      ctx.fillStyle = `hsl(${(t.hue + 30) % 360} 95% 70%)`;
+      ctx.beginPath(); ctx.arc(bx, by, hr * 0.38, 0, Math.PI * 2); ctx.fill();
+    }
+    // name
+    ctx.globalAlpha = alpha;
+    ctx.font = `800 ${Math.round(22 * s + 6)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 5 * s + 2;
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.strokeText(t.name, t.x, t.y - hr - 14 * s);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(t.name, t.x, t.y - hr - 14 * s);
+    ctx.globalAlpha = 1;
+  }
+
+  let fadeT = 0;
+  vn.loop((dt, time) => {
+    fitPaint();
+    // the canvas slowly soaks paint in so it never fills up
+    fadeT += dt;
+    if (fadeT > 0.25) {
+      fadeT = 0;
+      pctx.fillStyle = 'rgba(20,16,34,0.018)';
+      pctx.fillRect(0, 0, paint.width, paint.height);
+    }
+    for (const t of twisties.values()) steer(t, dt, time);
+
+    // flying paint drops
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      d.life -= dt;
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      d.vx *= 0.93; d.vy *= 0.93;
+      if (d.life <= 0) {
+        pctx.fillStyle = `hsl(${d.hue} 85% 62%)`;
+        pctx.beginPath(); pctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); pctx.fill();
+        drops.splice(i, 1);
+      }
+    }
+
+    ctx.setTransform(c.dpr || 1, 0, 0, c.dpr || 1, 0, 0);
+    ctx.drawImage(paint, 0, 0, c.width, c.height);
+
+    for (const d of drops) {
+      ctx.fillStyle = `hsl(${d.hue} 90% 66%)`;
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
+    }
+    for (const t of twisties.values()) drawTwisty(t, time);
+
+    // title, top-left
+    const s = S();
+    ctx.textAlign = 'left';
+    ctx.font = `900 ${Math.round(46 * s + 8)}px system-ui, sans-serif`;
+    const title = 'Twisty Painters';
+    let x = 36 * s;
+    for (let i = 0; i < title.length; i++) {
+      const ch = title[i];
+      ctx.fillStyle = `hsl(${(i * 24 + time * 60) % 360} 90% 68%)`;
+      ctx.fillText(ch, x, 70 * s + 10 + Math.sin(time * 4 + i * 0.6) * 6 * s);
+      x += ctx.measureText(ch).width;
+    }
+    const humans = [...twisties.values()].some(t => !t.bot);
+    if (!humans) {
+      ctx.font = `600 ${Math.round(24 * s + 6)}px system-ui, sans-serif`;
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.fillText('Join on your phone to become a twisty and paint!', 38 * s, 116 * s + 14);
+    }
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

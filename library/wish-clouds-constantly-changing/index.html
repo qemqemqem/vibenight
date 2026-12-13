@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mood Ring Sky</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #120024; }
+    canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+    #gl { image-rendering: auto; }
+  </style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="ui"></canvas>
+<script type="module">
+  import vn from '/sdk/vibenight.js';
+
+  // ---------- WebGL cloud shader ----------
+  const glc = document.getElementById('gl');
+  const gl = glc.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: true })
+    || glc.getContext('experimental-webgl');
+  if (!gl) {
+    // no WebGL: a gentle CSS colour wash so the screen is never blank
+    document.body.style.background = 'linear-gradient(120deg,#ff5ec4,#7a5cff,#2ee6d6,#ffd36e)';
+    document.body.style.backgroundSize = '400% 400%';
+    document.body.animate([{ backgroundPosition: '0% 50%' }, { backgroundPosition: '100% 50%' }], { duration: 9000, iterations: Infinity, direction: 'alternate' });
+    vn.ready();
+    await new Promise(() => {}); // stop here quietly
+  }
+  const N = 12; // swirl slots: 0..7 players, 8..9 wanderers, 10..11 emoji blooms
+
+  const vs = `attribute vec2 a; void main(){ gl_Position = vec4(a,0.,1.); }`;
+  const fs = `
+  #ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+  #else
+  precision mediump float;
+  #endif
+  uniform vec2 res; uniform float t; uniform float hue; uniform float pulse; uniform float bass;
+  uniform vec4 sw[${N}]; uniform vec3 sc[${N}];
+  float h(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
+  float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+    return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+  float fbm(vec2 p){ float v=0., a=.5; mat2 m=mat2(1.6,1.2,-1.2,1.6);
+    for(int i=0;i<5;i++){ v+=a*n(p); p=m*p; a*=.5; } return v; }
+  vec3 pal(float x){ return .5+.5*cos(6.2832*(x+vec3(0.,.33,.67))); }
+  void main(){
+    vec2 uv = gl_FragCoord.xy/res;
+    float asp = res.x/res.y;
+    vec2 p = vec2(uv.x*asp, uv.y)*2.6;
+    vec3 tint = vec3(0.);
+    for(int i=0;i<${N};i++){
+      vec4 s = sw[i];
+      if(s.z < .001) continue;
+      vec2 c = vec2(s.x*asp, s.y)*2.6;
+      vec2 d = p - c; float r2 = dot(d,d);
+      float k = s.z*exp(-r2*1.6);
+      float a = k*(2.4 + s.w*1.5)*sin(t*.7+float(i)) + k*2.2*s.w;
+      float ca=cos(a), sa=sin(a);
+      p = c + mat2(ca,sa,-sa,ca)*d*(1.+.25*k);
+      tint += sc[i]*k;
+    }
+    float tt = t*(1.+pulse*.6);
+    vec2 q = vec2(fbm(p+vec2(0.,tt*.12)), fbm(p+vec2(5.2,1.3)-tt*.09));
+    vec2 r = vec2(fbm(p+3.6*q+vec2(1.7,9.2)+tt*.16), fbm(p+3.6*q+vec2(8.3,2.8)-tt*.13));
+    float f = fbm(p + 3.8*r + vec2(tt*.05, 0.));
+    float dens = smoothstep(.38-.06*bass, .78, f + .12*sin(tt*.4+uv.x*2.) + pulse*.08);
+    float rim = dens*(1.-dens)*4.;
+    vec3 sky = mix(pal(hue+.55+uv.y*.35), pal(hue+.85-uv.x*.2), .5)*.32 + vec3(.04,.0,.08);
+    vec3 cloud = pal(hue + f*1.6 + length(q)*.9 + r.x*.6);
+    cloud = mix(cloud, vec3(1.), .18*dens);
+    vec3 col = mix(sky, cloud*1.1, dens);
+    col += pal(hue+.25+r.y)*rim*.55;
+    col += tint*.45*(.4+dens);
+    col *= 1. + pulse*.35;
+    col *= 1. - .35*dot(uv-.5, uv-.5)*2.;
+    gl_FragColor = vec4(pow(clamp(col,0.,1.), vec3(.9)), 1.);
+  }`;
+  function sh(type, src) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const aLoc = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(aLoc);
+  gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
+  const U = {};
+  for (const k of ['res', 't', 'hue', 'pulse', 'bass', 'sw', 'sc']) U[k] = gl.getUniformLocation(prog, k);
+  const swArr = new Float32Array(N * 4), scArr = new Float32Array(N * 3);
+
+  let scale = 0.5; // render resolution relative to CSS px (soft clouds scale up nicely)
+  function fit() {
+    const w = Math.max(64, Math.round(Math.min(innerWidth * scale, 1100)));
+    const h = Math.max(36, Math.round(w * innerHeight / innerWidth));
+    if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
+  }
+  addEventListener('resize', fit);
+  fit();
+
+  // ---------- UI overlay ----------
+  const ui = document.getElementById('ui');
+  const ux = ui.getContext('2d');
+  function fitUI() {
+    const d = Math.min(2, devicePixelRatio || 1);
+    ui.width = innerWidth * d; ui.height = innerHeight * d;
+    ui.dataset.dpr = d;
+  }
+  addEventListener('resize', fitUI);
+  fitUI();
+
+  // ---------- state ----------
+  const hexRGB = hex => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return [1, 1, 1];
+    const v = parseInt(m[1], 16);
+    return [(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255];
+  };
+  const hsl = (hh, s = 1, l = .6) => {
+    const k = n => (n + hh * 12) % 12, a = s * Math.min(l, 1 - l);
+    const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+    return [f(0), f(8), f(4)];
+  };
+  // slots: { x, y, tx, ty, str, target, spin, rgb, name, color, last }
+  const slots = Array.from({ length: N }, () => ({ x: .5, y: .5, tx: .5, ty: .5, str: 0, target: 0, spin: 1, rgb: [1, 1, 1] }));
+  const playerSlot = new Map();
+  let hue = Math.random(), hueTarget = hue, pulse = 0, nextBloom = 10, flashes = [];
+
+  function slotFor(p) {
+    if (playerSlot.has(p.id)) return slots[playerSlot.get(p.id)];
+    const used = new Set(playerSlot.values());
+    let i = 0;
+    while (i < 8 && used.has(i)) i++;
+    if (i >= 8) i = (p.index ?? 0) % 8;
+    playerSlot.set(p.id, i);
+    Object.assign(slots[i], { rgb: hexRGB(p.color), name: p.name, color: p.color, target: 0, spin: i % 2 ? -1 : 1 });
+    return slots[i];
+  }
+  vn.onJoin(p => { slotFor(p); });
+  vn.onLeave(p => {
+    const i = playerSlot.get(p.id);
+    if (i != null) { slots[i].target = 0; slots[i].name = null; playerSlot.delete(p.id); }
+  });
+
+  // ---------- sound: a slow, drifting pad ----------
+  let ac = null, out = null, filt = null, voices = [], started = false, ending = false;
+  const chords = [[0, 7, 12, 16], [-3, 4, 9, 12], [-7, 0, 5, 9], [-5, 2, 7, 11]];
+  let chordIdx = 0;
+  try {
+    ac = vn.audio();
+    out = ac.createGain(); out.gain.value = 0;
+    filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 700; filt.Q.value = 3;
+    filt.connect(out); out.connect(vn.audioOut);
+    for (let i = 0; i < 4; i++) {
+      const g = ac.createGain(); g.gain.value = 0.05; g.connect(filt);
+      const pair = [-6, 6].map(det => {
+        const o = ac.createOscillator(); o.type = i === 0 ? 'triangle' : 'sawtooth'; o.detune.value = det; o.connect(g); return o;
+      });
+      voices.push({ g, pair });
+    }
+  } catch (e) { ac = null; }
+  function setChord(at) {
+    if (!ac) return;
+    const root = 146.83; // D3
+    chords[chordIdx].forEach((semi, i) => {
+      const f = root * Math.pow(2, semi / 12) * (i === 0 ? .5 : 1);
+      voices[i].pair.forEach(o => o.frequency.setTargetAtTime(f, at, 1.2));
+    });
+  }
+  function startSound() {
+    if (!ac || started) return;
+    started = true;
+    setChord(ac.currentTime);
+    voices.forEach(v => v.pair.forEach(o => o.start()));
+    out.gain.setTargetAtTime(0.55, ac.currentTime, 2.5);
+  }
+  setInterval(() => { if (ac && ac.state === 'suspended') ac.resume().catch(() => {}); }, 1000);
+  vn.onStart(() => { if (ac && ac.state === 'suspended') ac.resume().catch(() => {}); startSound(); });
+  vn.onEnd(() => { ending = true; if (ac && out) out.gain.setTargetAtTime(0, ac.currentTime, 0.8); });
+  const pent = [0, 2, 4, 7, 9, 12, 14, 16];
+  function chime(y, gain = 0.05) {
+    if (!started || ending) return;
+    const st = pent[Math.max(0, Math.min(pent.length - 1, Math.floor((1 - y) * pent.length)))];
+    vn.tone(587.33 * Math.pow(2, st / 12), 0.5, { type: 'sine', gain });
+  }
+
+  // ---------- input ----------
+  vn.onInput((p, input) => {
+    if (input.type !== 'touch') return;
+    const s = slotFor(p);
+    s.tx = Math.max(0, Math.min(1, input.x));
+    s.ty = Math.max(0, Math.min(1, input.y));
+    if (input.phase === 'start') { s.x = s.tx; s.y = s.ty; chime(s.ty, 0.045); }
+    s.target = input.phase === 'end' ? 0 : 1;
+    s.last = performance.now();
+  });
+
+  const emojiHue = { '🔥': .05, '😂': .14, '🤯': .78, '❤️': .95, '👏': .3, '😱': .6, '🎉': .45, '💀': .7, '😍': .9, '👍': .35, '👎': .55 };
+  function bloom(rgb, x, y) {
+    const s = slots[nextBloom];
+    nextBloom = nextBloom === 10 ? 11 : 10;
+    Object.assign(s, { x, y, tx: x, ty: y, str: 1.6, target: 0, rgb, spin: Math.random() < .5 ? -1 : 1 });
+  }
+  vn.onReact((emoji) => {
+    const eh = emojiHue[emoji] ?? Math.random();
+    hueTarget += 0.18 + Math.random() * 0.12;
+    pulse = Math.min(1.5, pulse + 0.7);
+    const x = 0.2 + Math.random() * 0.6, y = 0.25 + Math.random() * 0.55;
+    bloom(hsl(eh, 1, .6), x, 1 - y);
+    flashes.push({ x, y, life: 1, rgb: hsl(eh, 1, .7) });
+    chime(y, 0.06);
+  });
+  vn.onBeat(() => { pulse = Math.min(1.5, pulse + 0.35); });
+
+  // ---------- loop ----------
+  let lowFps = 0, chordClock = 0, nameClock = 0;
+  vn.loop((dt, t) => {
+    // adapt resolution to keep it smooth on weaker machines
+    if (vn.fps && vn.fps < 24 && scale > 0.22) { lowFps += dt; if (lowFps > 2) { scale *= 0.8; fit(); lowFps = 0; } } else lowFps = 0;
+
+    const hear = vn.hearing || {};
+    const bass = hear.on ? (hear.bass || 0) : 0;
+    hueTarget += dt * 0.012;
+    hue += (hueTarget - hue) * Math.min(1, dt * 0.8);
+    pulse *= Math.exp(-dt * 1.6);
+
+    // wanderers keep the sky stirring even with nobody playing
+    for (let k = 0; k < 2; k++) {
+      const s = slots[8 + k];
+      s.tx = s.x = 0.5 + 0.38 * Math.sin(t * (0.11 + k * 0.05) + k * 2.1);
+      s.ty = s.y = 0.5 + 0.32 * Math.cos(t * (0.083 + k * 0.04) + k);
+      s.str = 0.55 + 0.25 * Math.sin(t * 0.3 + k);
+      s.spin = k ? -1 : 1;
+      s.rgb = hsl((hue + 0.5 + k * 0.25) % 1, 1, .6);
+    }
+    const now = performance.now();
+    for (let i = 0; i < N; i++) {
+      const s = slots[i];
+      if (i < 8) {
+        if (s.target > 0 && s.last && now - s.last > 2500) s.target = 0;
+        s.x += (s.tx - s.x) * Math.min(1, dt * 6);
+        s.y += (s.ty - s.y) * Math.min(1, dt * 6);
+        s.str += (s.target * 1.3 - s.str) * Math.min(1, dt * (s.target ? 3 : 1.2));
+        swArr.set([s.x, 1 - s.y, s.str, s.spin], i * 4);
+      } else if (i >= 10) {
+        s.str *= Math.exp(-dt * 0.35);
+        swArr.set([s.x, s.y, s.str, s.spin], i * 4);
+      } else {
+        swArr.set([s.x, s.y, s.str, s.spin], i * 4);
+      }
+      scArr.set(s.rgb, i * 3);
+    }
+
+    gl.viewport(0, 0, glc.width, glc.height);
+    gl.uniform2f(U.res, glc.width, glc.height);
+    gl.uniform1f(U.t, t + 20);
+    gl.uniform1f(U.hue, hue % 1);
+    gl.uniform1f(U.pulse, pulse);
+    gl.uniform1f(U.bass, bass);
+    gl.uniform4fv(U.sw, swArr);
+    gl.uniform3fv(U.sc, scArr);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // sound drifts along
+    if (started && ac && !ending) {
+      chordClock += dt;
+      if (chordClock > 7) { chordClock = 0; chordIdx = (chordIdx + 1) % chords.length; setChord(ac.currentTime); }
+      const busy = slots.slice(0, 8).reduce((a, s) => a + s.str, 0);
+      filt.frequency.setTargetAtTime(500 + 400 * Math.sin(t * 0.21) + 500 * pulse + 300 * Math.min(2, busy), ac.currentTime, 0.3);
+    }
+
+    // overlay: finger glows + names, emoji flashes
+    const d = +ui.dataset.dpr || 1, W = innerWidth, H = innerHeight;
+    ux.setTransform(d, 0, 0, d, 0, 0);
+    ux.clearRect(0, 0, W, H);
+    ux.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 8; i++) {
+      const s = slots[i];
+      if (s.str < 0.05 || !s.name) continue;
+      const x = s.x * W, y = s.y * H, r = 30 + 40 * s.str;
+      const g = ux.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,255,255,${0.5 * Math.min(1, s.str)})`);
+      g.addColorStop(0.3, (s.color || '#fff') + '66');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ux.fillStyle = g;
+      ux.beginPath(); ux.arc(x, y, r, 0, Math.PI * 2); ux.fill();
+    }
+    for (let i = flashes.length - 1; i >= 0; i--) {
+      const f = flashes[i];
+      f.life -= dt * 0.7;
+      if (f.life <= 0) { flashes.splice(i, 1); continue; }
+      const x = f.x * W, y = f.y * H, r = (1 - f.life) * Math.min(W, H) * 0.45 + 20;
+      ux.strokeStyle = `rgba(${f.rgb.map(v => v * 255 | 0).join(',')},${f.life * 0.6})`;
+      ux.lineWidth = 6 * f.life + 1;
+      ux.beginPath(); ux.arc(x, y, r, 0, Math.PI * 2); ux.stroke();
+    }
+    ux.globalCompositeOperation = 'source-over';
+    ux.font = `600 ${Math.round(Math.min(W, H) * 0.022)}px system-ui, sans-serif`;
+    ux.textAlign = 'center';
+    for (let i = 0; i < 8; i++) {
+      const s = slots[i];
+      if (s.str < 0.15 || !s.name) continue;
+      ux.fillStyle = `rgba(255,255,255,${Math.min(1, s.str) * 0.9})`;
+      ux.shadowColor = 'rgba(0,0,0,.6)'; ux.shadowBlur = 8;
+      ux.fillText(s.name, s.x * W, s.y * H - 50 - 30 * s.str);
+      ux.shadowBlur = 0;
+    }
+  });
+
+  vn.ready();
+</script>
+</body>
+</html>

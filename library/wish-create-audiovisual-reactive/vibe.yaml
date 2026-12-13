@@ -1,0 +1,19 @@
+title: Tilt Choir
+author: qemqemqem
+description: "Wished by Matthew: your phone is an instrument. Tilt to sing a melody, dance to speed up the groove, shake for sparkle bursts."
+kind: toy
+enabled: true
+
+ends: timer
+seconds: 90
+
+controller: controller.html
+players:
+  min: 0
+  max: 16
+  join: anytime
+
+intro:
+  hint: Tilt to sing, dance to groove, shake to burst
+reactions:
+  hint: Every emoji throws a sparkle

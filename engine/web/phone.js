@@ -44,6 +44,12 @@ let repoUrl = null;           // the GitHub repo, for the edit-access link (null
 let mine = { playId: 0, vote: null, skip: false, linger: false };   // vote: the emoji that is this phone's vote
 let padOpen = false;          // controller view visible
 let padFor = 0;               // playId the controller was built for
+// the sheet after a play this phone was in (see showRate)
+const RATE_SECONDS = 15;
+let inPlay = null;            // { playId, slug, title }: the play this phone is playing
+let rated = null;             // the play the open sheet rates, with this phone's vote on it
+let rateTimer = 0;
+let wantNext = 0;             // after "Play next game": join the first play after this playId that has room
 
 let forgeUi = null;
 const net = connect({
@@ -152,6 +158,7 @@ function setState(s) {
   state = s;
   serverOffset = s.serverNow - Date.now();
   const p = s.play;
+  notePlayed(s);   // before mine resets: the sheet lights the vote this phone gave
   if (p && p.playId !== mine.playId) mine = { playId: p.playId, vote: null, skip: false, linger: false };
 
   // admin: pin / unpin what's playing (the same pin as the projector's library)
@@ -173,14 +180,17 @@ function setState(s) {
   }
 
   // join button: open for the whole play (a lobby only gathers the starting set), up to max players
+  joinWanted(s);
   const canJoin = p && p.maxPlayers > 0 && ['intro', 'lobby', 'playing'].includes(s.phase);
   const joined = !!myPlayer();
   const full = canJoin && !joined && p.players.length >= p.maxPlayers;
   const join = $('#join');
   const backToGame = joined && p.controller !== 'none';
-  join.classList.toggle('hidden', !canJoin && !backToGame);
-  join.disabled = !backToGame && full;
+  const waiting = !!wantNext && !joined;   // "Play next game", and no game with room is on yet
+  join.classList.toggle('hidden', !canJoin && !backToGame && !waiting);
+  join.disabled = !backToGame && !waiting && full;
   if (backToGame) join.textContent = '🎮 Back to the game';
+  else if (waiting) join.textContent = "⏳ You'll join the next game · tap to cancel";
   else if (full) join.textContent = `Game full (${p.players.length}/${p.maxPlayers})`;
   else if (canJoin) {
     join.textContent = p.joinMode === 'anytime' ? '🎮 Play along'
@@ -245,8 +255,9 @@ for (const b of document.querySelectorAll('[data-react]')) {
 }
 // each skip vote speeds the piece up, enough of them skip it; a second tap takes yours back
 $('#skip').addEventListener('click', () => { mine.skip = !mine.skip; net.send({ t: 'skip', on: mine.skip }); setState(state); });
-$('#linger').addEventListener('click', () => { mine.linger = true; net.send({ t: 'linger' }); setState(state); });
+$('#linger').addEventListener('click', () => { mine.linger = !mine.linger; net.send({ t: 'linger', on: mine.linger }); setState(state); });
 $('#join').addEventListener('click', () => {
+  if (wantNext && !myPlayer()) { wantNext = 0; setState(state); return; }   // cancel "Play next game"
   if (!myPlayer()) net.send({ t: 'join' });
   if (state.play.controller !== 'none') openPad();
 });
@@ -261,12 +272,83 @@ for (const b of document.querySelectorAll('[data-admin]')) {
   });
 }
 
+// ---- after a play this phone was in: rate it, then play on or go back ------------
+// The sheet comes up once the play is over and its controller has closed (through
+// the outro a piece can still show "You won!" there). It lights the vote this phone
+// already gave, and goes away by itself after RATE_SECONDS. Joining a lobby that
+// never started doesn't count as having played.
+function notePlayed(s) {
+  const p = s.play;
+  if (inPlay && p?.playId !== inPlay.playId) {
+    showRate({ ...inPlay, vote: mine.playId === inPlay.playId ? mine.vote : null });
+    inPlay = null;
+  }
+  if (p && ['playing', 'outro'].includes(s.phase) && myPlayer()) inPlay = { playId: p.playId, slug: p.slug, title: p.title };
+}
+
+function showRate(play) {
+  rated = play;
+  $('#rate-title').textContent = play.title;
+  renderRate();
+  $('#rate').classList.remove('hidden');
+  const bar = $('#rate-timer');   // restart the countdown
+  bar.style.animation = 'none';
+  void bar.offsetWidth;
+  bar.style.animation = `rate-countdown ${RATE_SECONDS}s linear forwards`;
+  clearTimeout(rateTimer);
+  rateTimer = setTimeout(closeRate, RATE_SECONDS * 1000);
+}
+
+function closeRate() {
+  clearTimeout(rateTimer);
+  rated = null;
+  $('#rate').classList.add('hidden');
+}
+
+function renderRate() {
+  for (const b of document.querySelectorAll('[data-rate]')) b.classList.toggle('on', b.dataset.rate === rated?.vote);
+}
+
+// a vote on the play that just ended (the server takes it even after the play has finished)
+for (const b of document.querySelectorAll('[data-rate]')) {
+  b.addEventListener('click', () => {
+    if (!rated) return;
+    rated.vote = b.dataset.rate;
+    net.send({ t: 'rate', playId: rated.playId, e: rated.vote });
+    noteLike(rated.slug, VALUES[rated.vote] > 0);
+    renderRate();
+  });
+}
+$('#rate-next').addEventListener('click', () => {
+  if (!rated) return;
+  wantNext = rated.playId;
+  closeRate();
+  setState(state);   // joins now if a game with room is on; otherwise the next one
+  if (wantNext) toast("🎮 You'll join the next game");
+});
+$('#rate-back').addEventListener('click', closeRate);
+
+// "Play next game": join the first play after the rated one that has room. The
+// controller opens on its own once the server has us in.
+function joinWanted(s) {
+  const p = s.play;
+  if (!wantNext || !p || p.playId <= wantNext) return;
+  if (myPlayer()) { wantNext = 0; return; }
+  if (p.maxPlayers > 0 && ['intro', 'lobby', 'playing'].includes(s.phase) && p.players.length < p.maxPlayers) {
+    wantNext = 0;
+    net.send({ t: 'join' });
+  }
+}
+
 // ---- booted by the host ----------------------------------------------------------
 // The server ignores this phone until it rejoins; a reload or reconnect stays booted.
 function showBooted(on) {
   $('#booted').classList.toggle('hidden', !on);
   if (!on) return;
   closePad();
+  closeRate();
+  inPlay = null;
+  wantNext = 0;
   padFor = 0;   // after Rejoin puts us back in the game, the controller opens again
   mine = { playId: state?.play?.playId ?? 0, vote: mine.vote, skip: false, linger: false };   // the votes went
   if (state) setState(state);

@@ -1,7 +1,8 @@
 // WebSocket hub: phones and projector hosts talk to the director through here.
 //
-// phone → server : hello, profile, skip, linger, queue, join, leave, start, in, react, admin, rejoin
-//                  (react 😍 / 👍 / 👎 is also the phone's rating of the piece)
+// phone → server : hello, profile, skip, linger, queue, join, leave, start, in, react, rate, admin, rejoin
+//                  (react 😍 / 👍 / 👎 is also the phone's rating of the piece; skip and linger { on: false }
+//                  take the vote back; rate { playId, e } is the sheet after a play, which may have finished)
 //                  (a phone the host booted is ignored until it sends rejoin)
 // host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate), skip, admin, settings,
 //                  roster { on } (the player list: pushed while it's open), boot { p }
@@ -139,7 +140,10 @@ export class Hub {
     switch (m.t) {
       case 'profile': d.setProfile(id, m); break;
       case 'skip': if (m.on === false) d.unvote(id, 'skip'); else d.vote(id, 'skip'); break;
-      case 'linger': d.vote(id, 'linger'); d.noteActivity(id); break;
+      // a second tap on Linger (or Again) takes the vote back, like Skip
+      case 'linger': if (m.on === false) d.unvote(id, 'linger'); else { d.vote(id, 'linger'); d.noteActivity(id); } break;
+      // the rating sheet after a play this phone was in: a vote on that play, which may have finished
+      case 'rate': if (REACTIONS.includes(m.e)) d.rate(id, Number(m.playId), m.e); break;
       case 'queue': d.enqueue(id, String(m.slug)); break;
       case 'join': {
         const err = d.join(id);

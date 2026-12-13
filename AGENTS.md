@@ -241,7 +241,8 @@ holding Gas counts. A custom controller that can sit idle that long should call
 natural end, and call `vn.end({ winner })` when it comes; `seconds` is only the
 fallback. Phones can vote to skip anything (each vote speeds it up, see Skip
 votes), or vote "linger" (timer pieces get more time) or "again" (self-ending
-pieces replay).
+pieces replay); a second tap takes any of these back. When a play ends, each phone
+that played it is asked to rate it (😍 👍 👎), and can jump into the next game.
 
 ## The SDK (`/sdk/vibenight.js`)
 

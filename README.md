@@ -13,7 +13,9 @@ their phone and plays.
 
 Scan the QR code at the party and you get:
 
-- 🔥 👍 👎 to rate whatever's on screen, plus ⏭ **Skip** and ⏳ **Linger**.
+- 🔥 👍 👎 to rate whatever's on screen, plus ⏭ **Skip** and ⏳ **Linger** (tap
+  either again to take it back).
+- After a game you played: a quick 😍 👍 👎, then **Play next game** or **Go back**.
 - Emoji reactions that float up the big screen (some pieces react to them).
 - **Up next**: what's coming, with thumbnails. **Pick something to play next** from the library.
 - A **controller** when a game wants players: a joystick, buttons, a touchpad,

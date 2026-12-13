@@ -512,6 +512,88 @@ test('linger extends a timer piece, capped at double', () => {
   assert.equal(d.play.total, 40, 'capped at +seconds');
 });
 
+test('a second tap takes a linger vote back, and the seconds it added go with it', () => {
+  const { d, step } = setup([piece('a', { seconds: 20 }), piece('b')], { lingerStepSeconds: 15 });
+  d.tick(); step(5);
+  d.vote('p1', 'linger');
+  d.vote('p2', 'linger');
+  assert.equal(d.play.total, 40);
+  d.unvote('p2', 'linger');
+  assert.equal(d.play.total, 35, 'p2 only added 5 s: the cap held it');
+  assert.equal(d.publicState().play.votes.lingerers.length, 1);
+  d.unvote('p2', 'linger');
+  assert.equal(d.play.total, 35, 'taking it back twice does nothing');
+  d.unvote('p1', 'linger');
+  assert.equal(d.play.total, 20);
+  assert.equal(d.publicState().play.votes.lingered, 0);
+  d.vote('p1', 'linger');
+  assert.equal(d.play.total, 35, 'voting again extends it again');
+  step(30);
+  assert.equal(d.phase, 'playing');
+  d.unvote('p1', 'linger');
+  assert.equal(d.play.total, 30, "never below the time already played: it ends now, it doesn't rewind");
+  step(0.1);
+  assert.equal(d.phase, 'outro');
+});
+
+test('an "again" vote taken back no longer replays the piece', () => {
+  const { d, step } = setup([piece('g', { ends: 'self' }), piece('h')]);
+  d.phoneConnected('p1');
+  d.tick();
+  const slug = d.play.slug;
+  step(5);
+  d.vote('p1', 'linger');
+  d.unvote('p1', 'linger');
+  d.pieceEnded(d.play.playId, null);
+  step(4);
+  assert.notEqual(d.play.slug, slug);
+});
+
+test('a rating sent after its play has finished changes that phone\'s vote on it', () => {
+  const { d, step } = setup([piece('a', { seconds: 20 }), piece('b', { seconds: 20 })]);
+  d.stats = new Stats(null);
+  d.tick(); step(5);
+  const first = d.play;
+  d.react('p1', '🔥');
+  step(20); step(4);
+  assert.equal(d.phase, 'intro');
+  assert.notEqual(d.play.playId, first.playId);
+  const st = d.stats.get(first.slug);
+  assert.deepEqual([st.score, st.voters], [1, 1], 'its votes went to the stats as it finished');
+  d.rate('p1', first.playId, '👎');
+  assert.deepEqual([st.score, st.voters], [-1.5, 1], 'the 🔥 vote became a 👎');
+  assert.equal(st.emoji['👎'], 1);
+  d.rate('p1', first.playId, '👎');
+  assert.deepEqual([st.score, st.voters, st.emoji['👎']], [-1.5, 1, 1], 'the same rating again changes nothing');
+  d.rate('p2', first.playId, '😍');
+  assert.deepEqual([st.score, st.voters], [0.5, 2], 'a phone with no vote yet adds one');
+  d.rate('p2', first.playId, '💀');
+  assert.deepEqual([st.score, st.voters], [0.5, 2], 'an emoji that is no vote is no rating');
+  d.rate('p3', 12345, '😍');
+  assert.deepEqual([st.score, st.voters], [0.5, 2], 'an unknown play is ignored');
+  assert.equal(d.play.verdicts.size, 0, 'the play now on is untouched');
+  d.rate('p3', d.play.playId, '👍');
+  assert.equal(d.play.verdicts.get('p3'), '👍', 'a rating of the play still on is an ordinary vote');
+});
+
+test('phones send linger { on: false } to take it back, and rate { playId, e } after a play', () => {
+  const { d, step, hub, ada, say, floats } = reactRoom();
+  try {
+    say(ada, { t: 'linger' });
+    assert.equal(d.play.linger.size, 1);
+    say(ada, { t: 'linger', on: false });
+    assert.equal(d.play.linger.size, 0);
+    const first = d.play.playId;
+    step(31); step(5);
+    assert.notEqual(d.play?.playId, first);
+    say(ada, { t: 'rate', playId: first, e: '😍' });
+    assert.deepEqual([d.stats.get('show').score, d.stats.get('show').voters], [2, 1]);
+    assert.deepEqual(floats(), [], "a late rating doesn't float over whatever is on now");
+  } finally {
+    hub.close();
+  }
+});
+
 test('"again" votes on a self-ending piece replay it', () => {
   const { d, step } = setup([piece('g', { ends: 'self' }), piece('h')]);
   d.phoneConnected('p1');

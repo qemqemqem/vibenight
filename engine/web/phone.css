@@ -170,3 +170,21 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 #wish-compose textarea { max-height: 50vh; }
 #lib-list .fam { color: #ffd9a8; font-size: 0.85em; margin-top: 0.35em; }
 #lib-list .fam b { color: #fff; }
+
+/* the forge: your wishes, its health, the host's card */
+.forge-health { margin: 0.5em 0; padding: 0.55em 0.75em; border-radius: 12px; background: #2a2214; color: #ffd9a8; font-size: 0.92em; }
+#forge-mine { margin: 0.6em 0 0.2em; }
+#forge-mine .wishlist { margin-top: 0.3em; }
+#forge-mine .wish { background: var(--panel2); border-radius: 12px; padding: 0.45em 0.55em; }
+#forge-mine .wish .how { color: var(--dim); }
+#forge-mine .wish .stage { color: var(--accent2); font-weight: 600; }
+#forge-mine .mine-building .st { animation: forge-pulse 1.2s ease-in-out infinite; }
+#forge-mine .mine-failed .how { color: #ffb0a8; }
+.forge-admin { margin-top: 0.9em; padding: 0.7em 0.8em; border-radius: 12px; border: 1px dashed #4a3a60; display: grid; gap: 0.25em; }
+.forge-admin small { display: block; color: var(--dim); font-size: 0.82em; overflow-wrap: anywhere; }
+.forge-admin .bad { color: #ff7a6b; }
+.forge-admin .ok { color: #7dffb0; }
+.forge-admin .builds { list-style: none; margin: 0.3em 0 0; padding: 0; display: grid; gap: 0.2em; font-size: 0.88em; }
+.forge-admin .builds small { display: inline; margin-left: 0.3em; }
+.forge-admin .row { display: flex; gap: 0.5em; margin-top: 0.4em; }
+.forge-admin .row button { flex: 1; padding: 0.55em; }

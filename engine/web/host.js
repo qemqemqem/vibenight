@@ -13,7 +13,7 @@ import { byline } from './byline.js';
 import { initForgeStrip } from './forge-host.js';
 import { initHearing } from './hearing.js';
 
-const forgeStrip = initForgeStrip();
+const forgeStrip = initForgeStrip({ send: msg => net.send(msg), isAdmin: () => admin });
 
 const params = new URLSearchParams(location.search);
 let key = params.get('key') ?? '';
@@ -88,6 +88,7 @@ function onMessage(m) {
       setState(m.state);
       forgeStrip.onState(m.state);
       forgeStrip.update(m.forge);
+      forgeStrip.updateAdmin(m.forgeAdmin);
       if (rosterOpen()) { if (admin) net.send({ t: 'roster', on: true }); else closeRoster(); }
       break;
     case 'roster':
@@ -107,6 +108,7 @@ function onMessage(m) {
     case 'primary': primary = m.primary; break;
     case 'state': setState(m.state); forgeStrip.onState(m.state); break;
     case 'forge': forgeStrip.update(m.forge); break;
+    case 'forgeAdmin': forgeStrip.updateAdmin(m.admin); break;
     case 'toast': toast(m.text); break;
     case 'unlocked': {
       // the password checked out: keep the key in the URL (a reload stays unlocked) and say hello again

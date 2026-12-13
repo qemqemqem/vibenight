@@ -1,6 +1,10 @@
 # The forge: keep every piece, and speak up when it breaks
 
-*Proposal, 2026-12-12. Nothing here is built yet.*
+*Proposal, 2026-12-12. Built the same day, with one change: instead of an
+off-site push (ntfy), phones show the status of your own wishes ("Your wishes")
+and admin phones get a forge health card. The canary and the budget are opt-in
+(`FORGE_CANARY=1`, `FORGE_BUDGET_USD`) because each costs money. How it works
+now: [docs/FORGE.md](../FORGE.md).*
 
 On 2026-12-11 the forge built 16 pieces from guests' wishes. Then it broke and
 failed 11 more. Two things went wrong, and this proposal fixes both:

@@ -69,7 +69,7 @@ export function initShow({ el, now, loudness }) {
     const firstAt = FIRST - early;
     scene.innerHTML = `<div class="podium" style="--early:${early}s">
       <div class="kicker">Party points</div>
-      <h1 style="--from:${firstAt + 0.8}s">${esc(b.line)}</h1>
+      <h1 style="--from:${firstAt + 0.8}s;--len:${[...b.line].length}">${esc(b.line)}</h1>
       <div class="stands">${stand(second, 2, SECOND - early)}${stand(first, 1, firstAt)}${stand(third, 3, THIRD)}</div>
       ${rest ? `<ol class="rest">${rest}${b.more ? `<li class="more" style="--from:${REST + 1}s">+${b.more} more</li>` : ''}</ol>` : ''}
     </div>`;

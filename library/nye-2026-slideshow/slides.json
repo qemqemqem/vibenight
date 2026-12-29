@@ -378,7 +378,7 @@
   {
     "id": "arrows",
     "date": "July 4",
-    "fact": "Britain’s Red Arrows drew an American flag in smoke over New York.",
+    "fact": "Britain’s Red Arrows painted New York’s sky red, white and blue. Handily, those are Britain’s colors too.",
     "source": "https://www.raf.mod.uk/news/articles/red-arrows-join-new-york-flypast/",
     "photo": "photos/arrows.jpg",
     "place": "tr",
@@ -566,7 +566,7 @@
   {
     "id": "luna",
     "date": "October",
-    "fact": "Luna the Jack Russell was lost in Yellowstone for 34 days. She was found asleep in a doghouse.",
+    "fact": "Luna the Jack Russell was lost in Yellowstone for 34 days. She was found waiting in a doghouse.",
     "source": "https://cowboystatedaily.com/2026/10/14/we-got-her-10-pounds-lighter-terrier-rescued-after-34-days-in-yellowstone/",
     "photo": "photos/luna.jpg",
     "place": "br",
@@ -648,7 +648,7 @@
     "id": "hawk",
     "date": "November",
     "fact": "A Virginia hawk got too fat to fly from eating the neighbors’ chickens. It slimmed down and was set free.",
-    "source": "https://www.foxweather.com/earth-space/hawk-too-fat-to-fly-chickens-feasting-virginia",
+    "source": "https://newsable.asianetnews.com/world/overweight-hawk-that-feasted-on-chickens-loses-230g-takes-flight-articleshow-faddb07",
     "photo": "photos/hawk.jpg",
     "place": "br",
     "focus": [0.4, 0.45],

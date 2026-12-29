@@ -304,7 +304,8 @@ vn.highlight(`${a.name} snuffed out ${b.name} with 1% left on the wick`, { playe
 - **Pick the good ones.** Up to 6 per play are kept, and 1 or 2 is plenty. If the
   best moment is only known at the end (the worst guess of the game), keep it as
   you go and register it just before `vn.end()`.
-- `players`: the ids of who it's about. Their characters appear beside it.
+- `players`: the ids of who it's about. Their characters
+  carry it onto the screen, up to four of them.
 - `image`: a canvas, image or video, copied on the spot and shown up to 800 px
   wide. Great for drawings. Copy a WebGL canvas in the frame you rendered it, or
   it comes out black; transparent parts come out black too. Without an image,
@@ -652,7 +653,7 @@ commit to retry.
 
 ```
 engine/server/   director.js (rotation state machine) · scoreboard.js (party points, highlights, the show between games) · hub.js (WebSockets) · server.js (HTTP) · manifest.js (vibe.yaml contract) · parties.js
-engine/web/      host.* (projector) · show.* (the podium between games) · index.html + phone.* (phones) · dev.html (projector + virtual phones)
+engine/web/      host.* (projector) · show*.js (the podium and highlights between games, on a canvas) · character.js + ink.js (the players' characters, hand-drawn outlines) · index.html + phone.* (phones) · dev.html (projector + virtual phones)
 engine/sdk/      vibenight.js (piece SDK) · controller.js + padkit.* + pads/ (phone controllers)
 engine/ci/       policy-core.js · policy.js · smoke.js
 engine/tools/    new-piece.js · check.js

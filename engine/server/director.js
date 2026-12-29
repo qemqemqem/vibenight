@@ -41,8 +41,8 @@ const DEFAULTS = {
   noticeSeconds: 2.5,       // outro with a notice ("Nobody joined", "Crashed")
   activitySeconds: 8,       // how far back interaction counts for the pace
   dropAfterSeconds: 20,     // a player whose phone is gone this long leaves the game
-  podiumSeconds: 11,        // the between-games show: how long the podium stays up …
-  memorySeconds: 8,         // … and a highlight
+  podiumSeconds: 13,        // the between-games show: how long the podium stays up …
+  memorySeconds: 9,         // … and a highlight
   memoryChance: 0.6,        // how often a podium comes with a highlight
   showWhileLooping: false,  // dev: the show also comes while looping one piece (npm run dev -- <slug> --show)
   only: null,               // pin rotation to one slug (dev, smoke)

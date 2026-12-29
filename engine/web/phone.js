@@ -5,7 +5,8 @@ import { accessRequestUrl } from './access.js';
 import { emojiLine, VALUES } from './emoji.js';
 import { byline } from './byline.js';
 import { initForge } from './forge-phone.js';
-import { character, ordinal } from './character.js';
+import { idle, mountCharacter, ordinal } from './character.js';
+import { easeOut, pop, ramp } from './ink.js';
 
 const $ = sel => document.querySelector(sel);
 const params = new URLSearchParams(location.search);
@@ -182,7 +183,26 @@ const place = p => (p.of > 1 ? `${ordinal(p.rank)} of ${p.of}` : 'first on the b
 function setPoints(p) {
   points = p?.points ? p : null;
   $('#points').classList.toggle('hidden', !points);
-  if (points) $('#points').innerHTML = `${character(points.look)}<span><b>${points.points}</b> party points, ${place(points)}</span>`;
+  if (!points) return;
+  $('#points span').innerHTML = `<b>${points.points}</b> party points, ${place(points)}`;
+  mountCharacter($('#points i'), points.look);
+}
+
+// after a game: this phone's character jumps for joy while its points count up
+function celebrate({ look, gained, points: total, rank, of }) {
+  const line = n => { $('#rate-points b').textContent = `+${n}`; };
+  $('#rate-points small').innerHTML = `party points<br>${total} in all, ${place({ rank, of })}`;
+  const joy = gained >= 50 ? 1 : 0.55;   // a good game gets higher jumps
+  mountCharacter($('#rate-points i'), look, t => {
+    line(Math.round(gained * easeOut(ramp(t, 0.35, 1.25))));
+    const up = Math.abs(Math.sin(t * 6.5)) * joy * (1 - ramp(t, 3, 4.5));
+    const wave = 0.5 + 0.5 * Math.sin(t * 9);
+    return {
+      ...idle(t, look), s: 0.86, y: 169 + 160 * (1 - pop(t, 0.05, 0.45)) - 26 * up, sy: 0.95 + 0.08 * up, sx: 1.04 - 0.07 * up,
+      mouth: 'joy', happy: t < 3.4 && Math.floor(t / 1.1) % 2 === 0, feet: [[-3, -8 * up], [3, -8 * up]],
+      hands: t < 4.5 ? [[-46, -40 - 16 * wave], [46, -56 + 16 * wave]] : [[-56, 18], [52, -40 - 14 * wave]],
+    };
+  });
 }
 
 function setState(s) {
@@ -324,7 +344,7 @@ function showRate(play) {
   $('#rate-title').textContent = play.title;
   const won = points?.playId === play.playId && points.gained;   // what this game just gave this phone
   $('#rate-points').classList.toggle('hidden', !won);
-  if (won) $('#rate-points').innerHTML = `🏆 +${points.gained} party points<small>${points.points} in all, ${place(points)}</small>`;
+  if (won) celebrate(points);
   renderRate();
   $('#rate').classList.remove('hidden');
   const bar = $('#rate-timer');   // restart the countdown

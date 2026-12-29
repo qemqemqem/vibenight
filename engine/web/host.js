@@ -6,12 +6,13 @@
 // intro.seconds, then shrinks to a small tag. intro.style: card shows a
 // full-screen title card instead; intro.style: none shows only the tag.
 import { connect, esc } from './net.js';
-import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
+import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit, confirmTap } from './settings-ui.js';
 import { accessListUrl, accessCountUrl } from './access.js';
 import { emojiLine } from './emoji.js';
 import { byline } from './byline.js';
 import { initForgeStrip } from './forge-host.js';
 import { initHearing } from './hearing.js';
+import { initShow } from './show.js';
 
 const forgeStrip = initForgeStrip({ send: msg => net.send(msg), isAdmin: () => admin });
 
@@ -144,8 +145,10 @@ function setState(s) {
   const p = s.play;
 
   if (!p) {
+    if (s.phase === 'show') return renderShow();
     for (const el of stage.querySelectorAll('iframe')) el.remove();
     frame = null;
+    show.hide();
     renderIdle();
     return;
   }
@@ -159,6 +162,8 @@ function setState(s) {
   }
   // Reveal once the piece is ready (or the server gave up waiting).
   if (!frame.revealedAt && (p.ready || s.phase !== 'intro')) reveal();
+  // the show's last picture stays up until there's something to see
+  if (frame.revealedAt || p.intro.style === 'card') show.hide();
   render();
   noteVotes(s);
 }
@@ -193,6 +198,21 @@ function reveal() {
   frame.el.classList.remove('entering');
   const leaving = [...stage.querySelectorAll('iframe.leaving')];
   setTimeout(() => leaving.forEach(el => el.remove()), 1100);
+}
+
+// ---- the show between games (show.js): it covers the piece that just ended -----
+const show = initShow({
+  el: $('#show'),
+  now: () => (state?.paused ? state.serverNow : Date.now() + serverOffset),
+  loudness: () => (started && !muted ? volume : 0),
+});
+function renderShow() {
+  const old = [...stage.querySelectorAll('iframe')];
+  setTimeout(() => old.forEach(el => el.remove()), 700);   // once the show has faded in over it
+  frame = null;
+  clearOverlays();
+  hideCard();
+  show.play(state.show);
 }
 
 function syncPlayers(p) {
@@ -241,6 +261,12 @@ window.addEventListener('message', ev => {
       break;
     case 'error':
       net.send({ t: 'piece', ev: 'error', playId: frame.playId, message: m.message, fatal: !!m.fatal });
+      break;
+    case 'points':
+      net.send({ t: 'piece', ev: 'points', playId: frame.playId, p: m.p, n: m.n });
+      break;
+    case 'highlight':
+      if (primary) net.send({ t: 'piece', ev: 'highlight', playId: frame.playId, h: m.h });
       break;
     case 'toPhone':
       net.send({ t: 'piece', ev: 'toPhone', playId: frame.playId, p: m.p, d: m.d });
@@ -363,7 +389,10 @@ function render() {
     let body = '';
     if (r?.winner) body += `<div class="big">🏆 ${esc(r.winner)}</div>`;
     if (r?.message) body += `<div class="msg">${esc(r.message)}</div>`;
-    if (r?.scores) body += `<div class="scores">${r.scores.map(x => `<span style="color:${esc(x.color ?? '#fff')}">${esc(x.name)}</span><b>${esc(x.score)}</b>`).join('')}</div>`;
+    if (r?.scores) {
+      const earned = r.scores.some(x => x.points);   // party points, by the scores that got them
+      body += `<div class="scores${earned ? ' earned' : ''}">${r.scores.map(x => `<span style="color:${esc(x.color ?? '#fff')}">${esc(x.name)}</span><b>${esc(x.score)}</b>${earned ? `<i>${x.points ? `🏆 +${x.points}` : ''}</i>` : ''}`).join('')}</div>`;
+    }
     if (!body) body = `<div class="big">${esc(p.reason)}</div>`;
     const votes = emojiLine(p.verdicts);   // the phones' votes on this play, e.g. "🔥 3 · 👍 2 · 👎 1"
     const tally = votes ? `<div class="tally">${esc(votes)}</div>` : '';
@@ -406,12 +435,17 @@ function hideCard() {
   setTimeout(() => { if (card.classList.contains('fading')) { card.classList.add('hidden'); lastCardKey = ''; } }, 800);
 }
 
-function renderIdle() {
+// no piece on screen: nothing to say about one
+function clearOverlays() {
   info.classList.add('hidden');
   $('#result').classList.add('hidden');
   setVotes('');
   $('.timebar').classList.add('off');
   $('#qr').classList.toggle('hidden', !qrShown());
+}
+
+function renderIdle() {
+  clearOverlays();
   const why = {
     empty: 'Nothing to play yet: merge a piece into <b>library/</b> and it shows up here.',
     party: `Nothing in ${esc(partyLabel())} can play right now. Tag pieces for it, or pick Everything in ⚙️ Settings.`,
@@ -619,6 +653,7 @@ function syncControls() {
   skip.textContent = canSkip() && p.votes.skip ? `⏭ Skip ${p.votes.skip}/${p.votes.need}` : '⏭ Skip';
   $('#hostlib-rotation').classList.toggle('hidden', !pinned);
   $('#toggle-qr').classList.toggle('on', qrShown());
+  $('#ask-standings').classList.toggle('on', !!state?.showNext);
   $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
   $('#open-players .n').textContent = state?.phones ? state.phones : '';
 }
@@ -829,6 +864,11 @@ function toggleSkip() {
 $('#skip').addEventListener('click', toggleSkip);
 $('#hostlib-rotation').addEventListener('click', unpin);
 
+// 🏆 the podium after this piece; again takes it back
+const askStandings = () => net.send({ t: 'admin', a: 'standings' });
+$('#ask-standings').addEventListener('click', askStandings);
+confirmTap($('#points-reset'), () => net.send({ t: 'admin', a: 'resetPoints' }));
+
 $('#open-master').addEventListener('click', toggleMaster);
 $('#master-close').addEventListener('click', closeMaster);
 $('#toggle-qr').addEventListener('click', toggleQr);
@@ -1017,6 +1057,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 's') toggleMaster();
   else if (e.key === 'l') ($('#hostlib').classList.contains('hidden') ? openHostLib() : closeHostLib());
   else if (e.key === 'u') toggleRoster();
+  else if (e.key === 'w') askStandings();
   else if (e.key === 'a') openAccess();
   else if (e.key === 'v') hearing.toggle();
   else if (e.key === 'Escape') { closeMaster(); closeHostLib(); hearing.close(); if (rosterOpen()) closeRoster(); }

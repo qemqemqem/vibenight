@@ -25,6 +25,9 @@
       <button id="me" class="ghost"></button>
     </header>
 
+    <!-- this phone's party points, and its character from the podium -->
+    <div id="points" class="hidden"></div>
+
     <div id="now" class="panel">
       <div class="label" id="now-label">Now playing</div>
       <div class="title" id="now-title">…</div>
@@ -83,6 +86,7 @@
         <button data-admin="pause">⏸ Pause</button>
         <button data-admin="hide">🙈 Hide this</button>
       </div>
+      <button id="admin-standings" data-admin="standings">🏆 Show the podium after this</button>
       <button id="admin-pin" data-admin="pin">📌 Pin this (stop rotating)</button>
       <button id="open-settings">⚙️ Settings: party, run length, pace, votes</button>
     </div>
@@ -95,7 +99,8 @@
   <section id="settings" class="sheet hidden">
     <header><div><div class="label">Settings</div><div class="sub">Changes apply live and are saved</div><div id="settings-commit" class="commit"></div></div><button id="settings-close" class="ghost">Done</button></header>
     <div id="settings-form"></div>
-    <button id="settings-reset">Reset all to defaults</button>
+    <button id="points-reset">🏆 Start party points over from zero</button>
+    <button id="settings-reset">Reset all settings to defaults</button>
   </section>
 
   <!-- the forge: write a wish -->
@@ -147,6 +152,7 @@
     <div class="rate-inner">
       <div class="label">How was it?</div>
       <div class="title" id="rate-title"></div>
+      <div id="rate-points" class="hidden"></div>
       <div class="row react">
         <button data-rate="😍">😍</button><button data-rate="👍">👍</button><button data-rate="👎">👎</button>
       </div>

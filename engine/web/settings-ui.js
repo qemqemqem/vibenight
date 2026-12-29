@@ -43,6 +43,18 @@ export function bindSettingsForm(container, send) {
   });
 }
 
+// A button that can't be undone: the first tap asks, a second within 4 s does it.
+export function confirmTap(button, fn) {
+  const label = button.textContent;
+  let timer = 0;
+  const back = () => { clearTimeout(timer); timer = 0; button.textContent = label; };
+  button.addEventListener('click', () => {
+    if (timer) { back(); fn(); return; }
+    button.textContent = 'Sure? Tap again';
+    timer = setTimeout(back, 4000);
+  });
+}
+
 // The grey line at the top of Settings: the commit the server runs and how old it
 // is ("fe29640 · 10m ago"), so the host can see at a glance how fresh the server is.
 export function showCommit(el, commit, now = Date.now()) {

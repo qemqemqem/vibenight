@@ -4,14 +4,14 @@
 //                  (react 😍 / 👍 / 👎 is also the phone's rating of the piece; skip and linger { on: false }
 //                  take the vote back; rate { playId, e } is the sheet after a play, which may have finished)
 //                  (a phone the host booted is ignored until it sends rejoin)
-// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate), skip, admin, settings,
+// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate | points | highlight), skip, admin, settings,
 //                  roster { on } (the player list: pushed while it's open), boot { p }
 //                  (skip { on }: a projector's own skip vote, one per connection; on: false takes it back)
 //                  A projector opened without the admin key only watches: hello, hostReady and piece,
 //                  plus unlock { password }, which answers unlocked { key } or a toast.
 // server → all   : welcome, state, library, toast, commit (the commit the server runs, when it changes)
 // server → host  : in (player input), react, roster (admin hosts that asked for it)
-// server → phone : msg (from the piece), vibrate, toast, joinError, booted
+// server → phone : msg (from the piece), vibrate, toast, joinError, booted, points (its party points and place)
 // forge (opt-in)  : phone wish / wishVote, admin forge { a, id }; server → all forge { forge } (see forge.js)
 import { WebSocketServer } from 'ws';
 import { SETTINGS } from './settings.js';
@@ -249,7 +249,7 @@ export class Hub {
       ...(c.admin ? { settings: this.director.settings(), settingsSchema: SETTINGS } : {}),
       ...(this.forge ? { forge: this.forge.publicView() } : {}),
       ...(this.forge && c.admin ? { forgeAdmin: this.forge.adminView() } : {}),
-      ...(c.role === 'phone' ? { phoneStates: this.phoneStatesFor(c.phoneId), booted: this.director.isBooted(c.phoneId) } : {}),
+      ...(c.role === 'phone' ? { phoneStates: this.phoneStatesFor(c.phoneId), booted: this.director.isBooted(c.phoneId), points: this.director.board.standingOf(c.phoneId) } : {}),
     });
     if (c.role === 'host') this.updateHosts();
   }
@@ -269,6 +269,8 @@ export class Hub {
       }
       case 'busy': d.pieceBusy(playId); break;
       case 'end': d.pieceEnded(playId, m.result); break;
+      case 'points': d.piecePoints(playId, m.p, m.n); break;
+      case 'highlight': d.pieceHighlight(playId, m.h); break;
       case 'error': d.pieceError(playId, { message: m.message, fatal: !!m.fatal }); break;
       case 'toPhone':
         if (d.isPlayer(m.p)) this.sendPhone(m.p, { t: 'msg', d: m.d });

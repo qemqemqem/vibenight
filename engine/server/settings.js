@@ -30,6 +30,8 @@ export const SETTINGS = {
   newcomerSeconds: { default: 10, min: 0, max: 120, step: 5, group: 'Votes', label: 'A newcomer adds (s)', help: 'When a new phone arrives, or someone joins the game, mid-piece: this much more time (once per phone per piece). 0 = off.' },
   lingerMax: { default: 1, min: 0, max: 4, step: 0.25, group: 'Votes', label: 'Linger cap (× run length)', help: '1 = lingering can at most double a run.' },
 
+  showEvery: { default: 2, min: 0, max: 10, step: 1, group: 'Party points', label: 'Podium after every (games)', help: 'Between games, the screen shows who is winning, and sometimes a highlight from earlier, after this many games that gave points. 0 = only when you ask for it (🏆).' },
+
   showQr: { default: false, type: 'bool', group: 'Projector', label: 'Show the join QR code', help: 'A QR code for the phone page in the bottom-right corner.' },
 
   freshFirst: { default: true, type: 'bool', group: 'Rotation', label: 'New pieces play next', help: 'A piece that was just merged or updated jumps the queue.' },

@@ -57,7 +57,19 @@ no keyed projector is up.
 what plays from an alphabetical grid. The pick stays on screen, with no time
 limit and replaying when it ends, until you pick another or press **↩ Back to rotation**.
 
-**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `A` edit-access requests · `Q` QR code · `M` mute · `S` settings · `Esc` close. Moving the mouse over the top-left shows 📌 Pin, ⏭ Skip, 🐞, 📚, 👥, ⚙️, 🔑, **QR** and 🔊 buttons there.
+**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `W` the podium after this piece · `A` edit-access requests · `Q` QR code · `M` mute · `S` settings · `Esc` close. Moving the mouse over the top-left shows 📌 Pin, ⏭ Skip, 🐞, 📚, 👥, 🏆, ⚙️, 🔑, **QR** and 🔊 buttons there.
+
+**Party points:** games give the phones that played them points, which add up over
+the night. Every couple of games, the screen shows the podium for about ten
+seconds, and sometimes a highlight from an earlier game before it. Everyone sees
+their own total and place on their phone.
+- **🏆** (or `W`, or "Show the podium after this" on an admin phone) brings it up
+  after the current piece. Press it again to take that back.
+- The scores start over by themselves once nobody has scored for 8 hours. To do it
+  now, press **Start party points over from zero** at the bottom of ⚙️ Settings.
+- The show never comes while a piece is pinned, unless you ask for it. `→` skips it.
+- What counts as a game's points, and how games register highlights, is in
+  AGENTS.md, Party points and highlights.
 
 **"Contribute on GitHub!"** shows in white just under those buttons, with a link
 to the repo (it opens in a new tab), on watch-only screens too. It comes and goes
@@ -186,6 +198,8 @@ whether a merge has reached the server.
 | **What plays** | | |
 | Party | Everything | Limits the room to one party's pieces: the shuffle, requests and the phones' library. You can still play anything from the library. The parties are the files in `parties/`; a piece joins with the party's slug in its `tags` (see AGENTS.md, Parties). |
 | 👀 Vibes · 🧸 Toys · 🎮 Games | all on | Which kinds rotate. Games only gives a WarioWare-style run of party games; Vibes only gives background mode. "Play next" requests play whatever their kind. |
+| **Party points** | | |
+| Podium after every | 2 games | The show between games comes after this many games that gave points or registered a highlight. 0 = only when you ask for it. |
 | **Projector** | | |
 | Show the join QR code | off | A QR code for the phone page in the bottom-right. Also the **QR** button and the `Q` key on the projector. |
 | **Rotation** | | |
@@ -293,7 +307,7 @@ Set these as environment variables.
 | `ADMIN_KEY` | random, saved in `.data/` | Needed for the projector's host controls and admin phones. |
 | `UNLOCK_PASSWORD` | `.data/unlock-password`, if any | The projector's 🔓 password: unlocks the host controls on a screen opened without the key. |
 | `LIBRARY_DIR` | `./library` | |
-| `DATA_DIR` | `./.data` | Admin key, settings, stats, the synced clone. |
+| `DATA_DIR` | `./.data` | Admin key, settings, stats, party points and highlights (`scoreboard.json`, `highlights/`), the synced clone. |
 | `SYNC_REPO` | this repo's `origin` | What `npm run party` clones. |
 | `REPO_URL` | the server checkout's `origin`, if it's on GitHub | The GitHub repo behind the phones' edit-access link, the projector's 🔑 and its "Contribute on GitHub!" link (`https://github.com/owner/repo`, or the ssh form). Empty turns them off. |
 

@@ -78,3 +78,24 @@ test('vn.hearing: off by default, follows the projector, fires onBeat on beats',
   send({ t: 'hear', h: null });
   assert.equal(heard.length, 3, 'silence while off');
 });
+
+test('vn.points and vn.highlight tell the engine, with ids it knows, and at most six highlights a play', async () => {
+  const { vn, send } = await loadSdk();
+  const posted = [];
+  window.parent.postMessage = m => posted.push(m);
+  send({ t: 'init', phase: 'playing', players: [{ id: 'p', name: 'Ada', color: '#fff', index: 0 }], info: {} });
+  const warned = [];
+  const warn = console.warn;
+  console.warn = (...a) => warned.push(a.join(' '));
+  send({ t: 'leave', player: { id: 'p' } });
+  vn.points('p', 40);          // they left, and still earned it
+  vn.points('nobody', 40);
+  vn.highlight('Ada won it on the last turn', { players: ['p', 'nobody'], emoji: '💥', big: true });
+  for (let i = 0; i < 6; i++) vn.highlight(`more ${i}`);
+  console.warn = warn;
+  assert.deepEqual(posted.filter(m => m.t === 'points').map(m => [m.p, m.n]), [['p', 40]]);
+  const hs = posted.filter(m => m.t === 'highlight').map(m => m.h);
+  assert.equal(hs.length, 6);
+  assert.deepEqual(hs[0], { text: 'Ada won it on the last turn', players: ['p'], emoji: '💥', image: null, big: true });
+  assert.equal(warned.length, 3, 'two unknown ids and one highlight too many');
+});

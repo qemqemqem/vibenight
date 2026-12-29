@@ -15,12 +15,17 @@
 // and at `needed` votes the piece is skipped.
 //   outro   : a quick crossfade, or a few seconds of result overlay if the piece sent one
 //
+// Every few games that gave party points, a show comes between two pieces (phase
+// 'show', with no play): the podium, and sometimes a highlight from an earlier
+// game. Points and highlights are kept by the scoreboard (scoreboard.js).
+//
 // The director is plain state + a tick(); the hub wires it to sockets.
 // Time comes from an injected clock so tests can drive it.
 
 import { defaultSettings, validateSettings, SETTINGS } from './settings.js';
 import { VALUES } from '../web/emoji.js';
 import { byline } from '../web/byline.js';
+import { Scoreboard, placePoints, cleanHighlight, MAX_PER_PLAY, HIGHLIGHTS_PER_PLAY } from './scoreboard.js';
 
 export const PALETTE = [
   '#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43',
@@ -36,17 +41,24 @@ const DEFAULTS = {
   noticeSeconds: 2.5,       // outro with a notice ("Nobody joined", "Crashed")
   activitySeconds: 8,       // how far back interaction counts for the pace
   dropAfterSeconds: 20,     // a player whose phone is gone this long leaves the game
+  podiumSeconds: 11,        // the between-games show: how long the podium stays up …
+  memorySeconds: 8,         // … and a highlight
+  memoryChance: 0.6,        // how often a podium comes with a highlight
+  showWhileLooping: false,  // dev: the show also comes while looping one piece (npm run dev -- <slug> --show)
   only: null,               // pin rotation to one slug (dev, smoke)
   hold: false,              // dev: don't run the clock (the piece plays until it ends itself or you skip)
   recentWindow: 3,          // don't repeat any of the last N pieces in the shuffle
 };
 
 export class Director {
-  constructor({ now = Date.now, rng = Math.random, stats = null, config = {} } = {}) {
+  constructor({ now = Date.now, rng = Math.random, stats = null, board = new Scoreboard(null, { now, rng }), config = {} } = {}) {
     this.now = now;
     this.rng = rng;
     this.cfg = { ...DEFAULTS, ...config };
     this.stats = stats;            // Stats store (or null in tests)
+    this.board = board;            // the night's party points, and highlights to call back to
+    this.show = null;              // the between-games show while it's on: { id, startedAt, endsAt, beats }
+    this.showNext = false;         // the host asked for the standings after this piece
     this.pieces = new Map();       // slug → { slug, manifest, version, errors, broken }
     this.parties = new Map();      // slug → { slug, title, emoji, pieces, errors } (parties.js)
     this.hidden = new Set();
@@ -241,6 +253,8 @@ export class Director {
     if (typeof github === 'string') ph.github = github.trim().replace(/^@/, '').slice(0, 39);
     const pl = this.play?.players.get(id);
     if (pl) pl.name = ph.name;
+    if (this.play?.known.has(id)) this.play.known.set(id, ph.name);
+    this.board.rename(id, ph.name);
     this.changed();
   }
   // Phones in the room: connected, and not booted by the host (a booted phone
@@ -307,7 +321,10 @@ export class Director {
         break;
       }
       case 'outro':
-        if (t >= this.play.phaseEndsAt) this.startNext();
+        if (t >= this.play.phaseEndsAt) this.afterOutro();
+        break;
+      case 'show':
+        if (t >= this.show.endsAt) this.startNext();
         break;
     }
   }
@@ -327,6 +344,7 @@ export class Director {
         this.play.lastTick = t;
         this.play.lastInput += d;
       }
+      if (this.show) { this.show.startedAt += d; this.show.endsAt += d; }
     }
     this.changed();
   }
@@ -509,6 +527,7 @@ export class Director {
 
   startNext() {
     if (this.play) this.finishPlay();
+    this.show = null;
     const pick = this.chooseNext();
     if (!pick) {
       this.phase = 'idle';
@@ -541,6 +560,9 @@ export class Director {
       lastInput: 0,          // last controller input from a player
       extended: 0,
       players: new Map(),
+      known: new Map(),      // phone id → name, for everyone who has been in this play
+      points: new Map(),     // phone id → the party points it has earned in this play
+      highlights: 0,         // how many moments the piece has registered
       skip: new Set(),       // voter ids (phones, or host:<n> for projectors), in vote order
       linger: new Set(),
       lingerAdded: new Map(),   // voter id → the seconds its linger vote added (taken back with the vote)
@@ -605,12 +627,88 @@ export class Director {
     if (!p || p.finished) return;
     p.finished = true;
     this.lastPlay = p;   // phones can still rate it for a while (rate())
+    if (p.points.size) this.board.award([...p.points].map(([id, points]) => ({ id, name: p.known.get(id), points })));
+    if (p.points.size || p.highlights) this.board.countGame();
+    if (p.points.size) this.tellStandings(p);
     this.stats?.recordPlay(p.slug, {
       votes: [...p.verdicts.values()].map(e => VALUES[e]),
       skipped: p.reason === 'Skipped',
       lingers: p.linger.size,
       crashed: p.reason === 'Crashed',
     });
+  }
+
+  // ---- party points, highlights and the show between games (scoreboard.js) -------
+  // vn.points(): add to what a player earns from this play, up to MAX_PER_PLAY in all.
+  // They count from the moment the play is over, so a timer piece can still give them in vn.onEnd.
+  piecePoints(playId, phoneId, n) {
+    const p = this.play;
+    if (p?.playId !== playId || !['playing', 'outro'].includes(this.phase)) return;
+    if (!p.known.has(phoneId) || typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return;
+    p.points.set(phoneId, Math.min(MAX_PER_PLAY, (p.points.get(phoneId) ?? 0) + Math.round(n)));
+  }
+
+  pieceHighlight(playId, raw) {
+    const p = this.play;
+    if (p?.playId !== playId || !['playing', 'outro'].includes(this.phase) || p.highlights >= HIGHLIGHTS_PER_PLAY) return;
+    const h = cleanHighlight(raw, p.known);
+    if (!h) return;
+    p.highlights += 1;
+    this.board.addHighlight({ ...h, slug: p.slug, title: p.manifest.title });
+  }
+
+  // vn.end(): the scoreboard rows that carry a player's id earn points: what the row
+  // says, or by place if the game gave none itself. The rows go on to the result box
+  // with the points and without the ids.
+  scoreRows(playId, rows) {
+    const { points, known } = this.play;
+    const ours = rows.filter(r => known.has(r.id));
+    if (ours.some(r => r.points !== undefined)) for (const r of ours) this.piecePoints(playId, r.id, r.points);
+    else if (!points.size) for (const [id, n] of placePoints(ours)) this.piecePoints(playId, id, n);
+    return rows.map(({ name, score, color, id }) => ({ name, score, color, points: points.get(id) }));
+  }
+
+  // Each phone on the scoreboard hears where it stands; gained is what this play gave it.
+  tellStandings(p) {
+    for (const { id } of this.board.standings()) {
+      this.tellPhone(id, { t: 'points', ...this.board.standingOf(id), gained: p.points.get(id) ?? 0, playId: p.playId });
+    }
+  }
+
+  // The outro is over: on to the show if one is due, else the next piece.
+  afterOutro() {
+    this.finishPlay();
+    if (!this.startShow()) this.startNext();
+  }
+
+  startShow() {
+    const asked = this.showNext;
+    this.showNext = false;
+    if (!asked) {
+      if (this.pinned || (this.cfg.only && !this.cfg.showWhileLooping) || this.hostsReady === 0) return false;
+      if (!this.cfg.showEvery || this.board.tonight().sinceShow < this.cfg.showEvery) return false;
+    }
+    const inRoom = new Set([...this.phones.values()].filter(ph => ph.sockets > 0).map(ph => ph.id));
+    const beats = this.board.planShow({ before: this.lastPlay?.startedAt ? this.lastPlay.startedAt - 1 : this.now(), inRoom, memory: this.cfg.memoryChance, ...(asked ? { minPlayers: 1 } : {}) });
+    if (!beats) return false;
+    const t = this.now();
+    for (const b of beats) b.seconds = b.type === 'podium' ? this.cfg.podiumSeconds : this.cfg.memorySeconds;
+    this.phase = 'show';
+    this.play = null;
+    this.show = { id: ++this.playSeq, startedAt: t, endsAt: t + beats.reduce((a, b) => a + b.seconds, 0) * 1000, beats };
+    this.changed();
+    return true;
+  }
+
+  // The host's "Standings next": show them once this piece is over. Again takes it back.
+  askStandings() {
+    if (!this.showNext && !this.board.standings().length && !this.play?.points.size) {
+      this.toast('🏆 No party points yet: games give them as they end');
+      return;
+    }
+    this.showNext = !this.showNext;
+    if (this.phase === 'idle') this.startShow();
+    this.changed();
   }
 
   // ---- phone actions ------------------------------------------------------
@@ -767,6 +865,7 @@ export class Director {
       color: PALETTE[index % PALETTE.length],
       colorName: PALETTE_NAMES[index % PALETTE.length],
     });
+    p.known.set(phoneId, ph?.name ?? 'Player');
     this.welcome(phoneId);
     if (this.phase === 'lobby' && p.players.size >= max) this.enterPlaying();
     else this.changed();
@@ -845,7 +944,9 @@ export class Director {
   pieceEnded(playId, result) {
     if (this.play?.playId !== playId) return;
     if (this.phase !== 'playing' && this.phase !== 'lobby') return;
-    this.enterOutro(null, sanitizeResult(result));
+    const r = sanitizeResult(result);
+    if (r?.scores) r.scores = this.scoreRows(playId, r.scores).slice(0, 16);
+    this.enterOutro(null, r);
   }
 
   pieceBusy(playId) {
@@ -875,19 +976,31 @@ export class Director {
   }
 
   // ---- admin --------------------------------------------------------------
+  // The host moves things on: a running piece ends, and anything between pieces is cut short.
+  moveOn() {
+    if (['outro', 'idle', 'show'].includes(this.phase)) this.startNext();
+    else this.enterOutro('Skipped');
+  }
+
   admin(action, slug) {
     switch (action) {
       case 'next':
-        if (this.phase === 'outro' || this.phase === 'idle') this.startNext();
-        else this.enterOutro('Skipped');
+        this.moveOn();
+        break;
+      case 'standings':
+        this.askStandings();
+        break;
+      case 'resetPoints':
+        for (const { id } of this.board.standings()) this.tellPhone(id, { t: 'points', points: 0 });
+        this.board.reset();
+        this.toast('🏆 Party points start over from zero');
         break;
       case 'play':
         if (!this.pieces.get(slug)?.manifest) return;
         this.hidden.delete(slug);
         this.pieces.get(slug).broken = 0;
         this.queue.unshift({ slug, by: 'admin', byName: 'the host' });
-        if (this.phase === 'outro' || this.phase === 'idle') this.startNext();
-        else this.enterOutro('Skipped');
+        this.moveOn();
         break;
       case 'hide':
         this.hidden.add(slug);
@@ -909,8 +1022,7 @@ export class Director {
         if (!this.pieces.get(slug)?.manifest) return;
         this.pinned = slug;
         if (this.play?.slug === slug && this.phase !== 'outro') { this.changed(); break; }
-        if (this.phase === 'outro' || this.phase === 'idle') this.startNext();
-        else this.enterOutro('Skipped');
+        this.moveOn();
         break;
       case 'unpin':
         this.pinned = null;
@@ -987,6 +1099,8 @@ export class Director {
         result: p.result,
         reason: p.reason,
       },
+      show: this.show,
+      showNext: this.showNext,
       upNext: this.pinned ? [] : this.upcoming(),
       pinned: this.pinned,
       idleReason: this.phase === 'idle' ? this.idleReason() : null,
@@ -1093,9 +1207,9 @@ function sanitizeResult(result) {
   if (typeof result.winner === 'string') out.winner = result.winner.slice(0, 40);
   if (typeof result.message === 'string') out.message = result.message.slice(0, 120);
   if (Array.isArray(result.scores)) {
-    out.scores = result.scores.slice(0, 16)
+    out.scores = result.scores.slice(0, 100)   // the box shows 16; everyone with an id earns points
       .filter(s => s && typeof s.name === 'string')
-      .map(s => ({ name: s.name.slice(0, 20), score: typeof s.score === 'number' ? s.score : String(s.score ?? '').slice(0, 20), color: cssColor(s.color) }));
+      .map(s => ({ id: s.id, name: s.name.slice(0, 20), score: typeof s.score === 'number' ? s.score : String(s.score ?? '').slice(0, 20), color: cssColor(s.color), points: s.points }));
   }
   return Object.keys(out).length ? out : null;
 }

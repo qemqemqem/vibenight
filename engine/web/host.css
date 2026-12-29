@@ -93,6 +93,8 @@ body.cursor { cursor: default; }
 #result .big { font-size: 4.5vw; font-weight: 900; margin: 0.2em 0; }
 #result .msg { font-size: 1.6vw; color: #dedeec; }
 #result .scores { margin-top: 1vw; font-size: 1.6vw; display: grid; grid-template-columns: auto auto; gap: 0.3vw 2vw; justify-content: center; }
+#result .scores.earned { grid-template-columns: auto auto auto; }
+#result .scores i { font-style: normal; color: #ffd66b; font-size: 0.8em; align-self: center; text-align: right; }
 #result .tally { font-size: 1.3vw; margin-top: 1vw; color: var(--dim); }
 
 /* ---- full-screen card (intro.style: card, and idle) ---- */
@@ -148,7 +150,7 @@ body.cursor { cursor: default; }
 #host-controls { position: fixed; top: 1.5vh; left: 1.2vw; display: flex; gap: 0.5vw; opacity: 0; transition: opacity 0.3s; z-index: 50; }
 body.cursor #host-controls, body.master #host-controls, body.roster #host-controls { opacity: 1; }
 /* opened without the admin key: watch only, so no host controls */
-body.watcher :is(#pin, #skip, #open-library, #open-players, #open-master, #open-access, #unpin, #players, #toggle-hear, #hear) { display: none !important; }
+body.watcher :is(#pin, #skip, #open-library, #open-players, #ask-standings, #open-master, #open-access, #unpin, #players, #toggle-hear, #hear) { display: none !important; }
 #host-controls button { font: 700 1.1vw system-ui; color: #fff; background: var(--glass); border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 0.6vw; padding: 0.4em 0.7em; cursor: pointer; backdrop-filter: blur(8px); }
 #unlock { position: fixed; top: calc(1.5vh + 3.2vw); left: 1.2vw; z-index: 55; display: flex; gap: 0.4vw; padding: 0.5vw;
@@ -177,8 +179,9 @@ body.master { cursor: default; }
 #master { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 92vw); overflow-y: auto; z-index: 60; padding: 16px;
   background: rgba(10, 10, 18, 0.96); border-left: 1px solid rgba(255, 255, 255, 0.12); font-size: 15px; }
 #master header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-#master header button, #master-reset { font: inherit; color: #fff; background: #22223a; border: 1px solid #33334d; border-radius: 10px; padding: 8px 12px; cursor: pointer; }
-#master-reset { width: 100%; margin: 6px 0 24px; }
+#master header button, #master-reset, #points-reset { font: inherit; color: #fff; background: #22223a; border: 1px solid #33334d; border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+#master-reset, #points-reset { width: 100%; margin: 6px 0; }
+#master-reset { margin-bottom: 24px; }
 #master .label { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 700; }
 #master .sub { color: var(--dim); font-size: 13px; }
 #master .commit { color: var(--dim); font: 12px ui-monospace, monospace; margin-top: 2px; opacity: 0.8; }

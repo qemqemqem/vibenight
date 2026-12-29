@@ -287,6 +287,7 @@ function begin() {
 function addPlayer(p) {
   if (players.has(p.id)) return;
   players.set(p.id, p);
+  everyone.set(p.id, p);
   pads.set(p.id, emptyPad());
   fire('join', p);
 }
@@ -428,6 +429,52 @@ function standaloneResult(result) {
   window.addEventListener('keydown', e => { if (e.code === 'KeyR') location.reload(); });
 }
 
+// ---- party points and highlights ---------------------------------------------
+const everyone = new Map();       // id → player, for all who have been in this play (they may have left)
+const HIGHLIGHTS_PER_PLAY = 6;    // the server keeps this many
+let highlights = 0;
+
+function known(id, what) {
+  if (everyone.has(id)) return true;
+  console.warn(`[vibenight] ${what}: no player with the id`, id, '(pass p.id)');
+  return false;
+}
+
+// A highlight's picture: a canvas, image or video, scaled down to a JPEG.
+const SNAPSHOT_PX = 800;
+function snapshot(src) {
+  const w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height;
+  if (!w || !h) throw new Error('vn.highlight: image must be a canvas, image or video that has loaded');
+  const k = Math.min(1, SNAPSHOT_PX / Math.max(w, h));
+  const el = document.createElement('canvas');
+  el.width = Math.round(w * k);
+  el.height = Math.round(h * k);
+  el.getContext('2d').drawImage(src, 0, 0, el.width, el.height);
+  return el.toDataURL('image/jpeg', 0.82);
+}
+
+// Standalone: note in the corner what the engine would have kept.
+function standaloneNote(text, image = null) {
+  let box = document.getElementById('vn-notes');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'vn-notes';
+    box.style.cssText = 'position:fixed;right:16px;top:16px;width:260px;display:grid;gap:8px;z-index:99999;pointer-events:none';
+    document.body.appendChild(box);
+  }
+  const el = document.createElement('div');
+  el.style.cssText = 'padding:10px 14px;border-radius:12px;background:rgba(8,8,16,.85);color:#fff;font:600 15px system-ui';
+  el.textContent = text;
+  if (image) {
+    const img = new Image();
+    img.src = image;
+    img.style.cssText = 'display:block;width:100%;margin-top:8px;border-radius:6px';
+    el.append(img);
+  }
+  box.append(el);
+  setTimeout(() => el.remove(), 6000);
+}
+
 // ---- public API -----------------------------------------------------------
 const vn = {
   /** True when running inside the engine (false when opened directly). */
@@ -447,7 +494,38 @@ const vn = {
    */
   busy() { post({ t: 'busy' }); },
 
-  /** End the piece (for `ends: self`). result: { winner?, message?, scores?: [{name, score, color}] } */
+  /**
+   * Give a player party points: a total that carries over between games, shown on a podium
+   * every few games. A play is worth up to 100 to a player: 100 = won it or got everything.
+   * Usually vn.end() with ids on the scores is all you need; use this for a piece that
+   * doesn't end itself (in vn.onEnd, say) or to give points along the way.
+   */
+  points(playerId, n) {
+    if (!known(playerId, 'vn.points')) return;
+    post({ t: 'points', p: playerId, n });
+    if (!inEngine) standaloneNote(`🏆 ${everyone.get(playerId).name} +${Math.round(n)} party points`);
+  },
+
+  /**
+   * Register a moment worth remembering: a later show between games may call back to it.
+   *   vn.highlight('Ada took out three riders in one turn', { players: [p.id], emoji: '💥', image: c.canvas })
+   * text: one line that makes sense an hour later, with names (≤ 140 characters).
+   * players: ids of who it's about · emoji: shown when there's no picture · image: a canvas,
+   * image or video, copied now (a WebGL canvas only right after you render, in the same frame) ·
+   * big: true for a once-a-night moment. Up to 6 per play: pick the good ones.
+   */
+  highlight(text, { players: who = [], emoji = '', image = null, big = false } = {}) {
+    if (++highlights > HIGHLIGHTS_PER_PLAY) { console.warn(`[vibenight] vn.highlight: only ${HIGHLIGHTS_PER_PLAY} per play are kept`); return; }
+    const ids = who.filter(id => known(id, 'vn.highlight'));
+    const shot = image && snapshot(image);
+    post({ t: 'highlight', h: { text: String(text), players: ids, emoji, image: shot, big } });
+    if (!inEngine) standaloneNote(`📸 ${emoji} ${text}`, shot);
+  },
+
+  /**
+   * End the piece (for `ends: self`). result: { winner?, message?, scores?: [{ id, name, score, color, points? }] },
+   * best first. Rows with a player's id earn party points: by place, or what `points` says (0–100).
+   */
   end(result = null) {
     post({ t: 'end', result });
     if (!inEngine) standaloneResult(result);

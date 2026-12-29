@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Draw the Year</title>
+<link rel="stylesheet" href="./phone.css">
+<body>
+<section id="v-draw" hidden>
+  <header><button id="prompt"><span></span><small>Change</small></button><b id="clock"></b></header>
+  <div id="board"><canvas id="pad"></canvas><p id="tip" hidden></p></div>
+  <div id="inks"></div>
+  <div id="tools"><span id="pens"></span><button id="undo">Undo</button><button id="done" class="go">Done</button></div>
+</section>
+<section id="v-pick" hidden>
+  <h1></h1>
+  <div id="choices"></div>
+  <div id="own"><input type="text" maxlength="60" autocomplete="off" enterkeyhint="go" placeholder="Or your own idea" aria-label="Your own idea"><button class="go">Draw it</button></div>
+</section>
+<section id="v-vote" hidden>
+  <header><span id="left"></span><b id="vclock"></b></header>
+  <div id="feed"></div>
+</section>
+<section id="v-msg" hidden><canvas id="mini" hidden></canvas><h1></h1><div id="lines"></div><button id="more" class="go" hidden>Keep drawing</button></section>
+<div id="zoom" hidden></div>
+<script type="module" src="./phone.js"></script>

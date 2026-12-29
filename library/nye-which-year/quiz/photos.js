@@ -31,7 +31,7 @@ export function makePrint(photos, id, answer) {
   img.src = `./photos/${id}.jpg`;
   img.decode().then(() => { print.ready = true; }, e => console.warn(`photo ${id} didn't load: ${e.message}`));
   const cap = add(el, 'figcaption', '');
-  add(cap, 'span', 'note', p.note ?? '');
+  if (p.note) add(cap, 'span', 'about', p.note);
   add(cap, 'span', 'credit', `Photo: ${p.credit}`);
   if (answer) add(el, 'b', `answer${answer.length > 34 ? ' long' : answer.length > 18 ? ' mid' : ''}`, answer);
   return print;

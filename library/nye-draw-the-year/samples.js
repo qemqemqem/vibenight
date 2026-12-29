@@ -35,27 +35,6 @@ function hand(seed) {
 }
 
 const DRAW = {
-  'A cow scratching its back with a brush'(h) {
-    h.area(GREEN, [0, 800], [300, 770], [650, 800], [1000, 770], [1000, 1000], [0, 1000]);
-    for (const x of [300, 380, 610, 690]) h.line(K, MID, [x, 640], [x + 4, 850]);
-    h.blob(WHITE, 490, 540, 260, 150).oval(K, MID, 490, 540, 260, 150);
-    h.blob(K, 420, 500, 60, 45).blob(K, 600, 590, 70, 40).blob(K, 540, 430, 36, 24);
-    h.blob(WHITE, 210, 420, 95, 85).oval(K, MID, 210, 420, 95, 85).blob(PINK, 165, 465, 62, 40).oval(K, FINE, 165, 465, 62, 40);
-    h.dot(K, MID, 145, 465).dot(K, MID, 185, 465).dot(K, MID, 190, 395).dot(K, MID, 240, 390);
-    h.line(K, MID, [160, 345], [130, 290]).line(K, MID, [255, 345], [290, 295]);
-    h.line(BROWN, FAT, [740, 180], [610, 380]).line(YELLOW, FAT, [560, 370], [670, 420]);
-    for (let i = 0; i < 5; i++) h.line(ORANGE, FINE, [555 + i * 26, 385 + i * 10], [540 + i * 26, 420 + i * 10]);
-    h.line(K, FINE, [440, 320], [420, 280]).line(K, FINE, [490, 310], [490, 262]).line(K, MID, [748, 520], [830, 470], [850, 560]);
-  },
-  'The broken toilet on the way to the Moon'(h) {
-    h.area(K, [0, 0], [1000, 0], [1000, 1000], [0, 1000]);
-    for (let i = 0; i < 26; i++) h.dot(WHITE, FINE, h.rnd() * 1000, h.rnd() * 1000);
-    h.blob(YELLOW, 800, 210, 140).blob(ORANGE, 760, 170, 26).blob(ORANGE, 850, 250, 34).blob(ORANGE, 790, 285, 18);
-    h.area(WHITE, [250, 330], [430, 300], [455, 560], [275, 590]).area(WHITE, [280, 560], [640, 500], [620, 640], [500, 720], [510, 830], [360, 850], [350, 720]);
-    h.oval(SKY, MID, 500, 540, 130, 36).line(RED, MID, [270, 380], [225, 370]);
-    for (const [x, y] of [[560, 420], [640, 350], [480, 400], [700, 460]]) h.blob(SKY, x, y, 16, 24);
-    h.line(WHITE, MID, [640, 660], [730, 700], [700, 780], [800, 800], [790, 890], [900, 900]).line(RED, FAT, [330, 420], [400, 480]).line(RED, FAT, [400, 410], [330, 490]);
-  },
   'An alien at passport control'(h) {
     h.area(TAN, [0, 640], [1000, 620], [1000, 1000], [0, 1000]).line(K, MID, [0, 640], [1000, 620]);
     h.blob(GREEN, 330, 330, 150, 175).oval(K, MID, 330, 330, 150, 175).blob(K, 275, 320, 40, 60).blob(K, 390, 320, 40, 60).dot(WHITE, MID, 285, 300).dot(WHITE, MID, 400, 300);
@@ -71,7 +50,7 @@ const DRAW = {
     for (const [x, s] of [[70, 0.5], [130, 0.45], [185, 0.5]]) h.blob(K, x, 600, 55 * s, 95 * s).blob(WHITE, x - 8, 610, 30 * s, 65 * s).dot(ORANGE, FINE, x - 28, 565);
     for (let i = 0; i < 5; i++) h.line(SKY, MID, [330 - i * 52, 850 + (i % 2) * 24], [310 - i * 52, 856 + (i % 2) * 24]);
   },
-  'Eating 66 hot dogs in 10 minutes'(h) {
+  'Eating far too many hot dogs in 10 minutes'(h) {
     h.area(BROWN, [0, 760], [1000, 740], [1000, 1000], [0, 1000]);
     for (let r = 0; r < 5; r++) for (let i = 0; i < 6 - r; i++) {
       const x = 480 + i * 92 + r * 46, y = 715 - r * 72;

@@ -24,7 +24,7 @@ import { bot } from '../ci/bots.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-export const OVERLAYS_CSS = '#info,#votebox,.timebar,#pace,#result,#card,#qr,#toasts,#reactions,#paused,#forge-strip,#forge-alert{display:none!important}';
+export const OVERLAYS_CSS = '#info,#votebox,.timebar,#pace,#result,#card,#qr,#toasts,#reactions,#paused,#forge-strip,#forge-alert,#show{display:none!important}';
 export const CHROMIUM_ARGS = ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader'];
 
 export async function startHarness({
@@ -71,7 +71,8 @@ export async function startHarness({
     play() {
       const p = d.play;
       if (!p) return null;
-      return { playId: p.playId, slug: p.slug, phase: d.phase, ready: p.ready, errors: p.errors, reason: p.reason, result: p.result, players: p.players.size, rate: p.rate, progress: p.progress, total: p.total };
+      return { playId: p.playId, slug: p.slug, phase: d.phase, ready: p.ready, errors: p.errors, reason: p.reason, result: p.result, players: p.players.size, rate: p.rate, progress: p.progress, total: p.total,
+        points: [...p.points].map(([id, n]) => ({ name: p.known.get(id), points: n })), highlights: p.highlights };
     },
     async waitPhase(phases, ms = 60_000) {
       const want = [].concat(phases);

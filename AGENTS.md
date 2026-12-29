@@ -266,6 +266,57 @@ can still play anything from the library.
   some pieces that run with no players (`players.min: 0`, or no controller), or
   the screen waits whenever nobody has joined.
 
+## Party points and highlights
+
+Points carry over from game to game. Every couple of games that gave some, a
+short show comes between two pieces: the podium, and sometimes a callback to a
+highlight from an earlier game ("Remember this?"). Any game can feed both.
+
+**Points: put each player's `id` on your scores.** That's all most games need:
+
+```js
+vn.end({ winner: 'Ada', scores: ranked.map(c => ({ id: c.id, name: c.name, score: c.score, color: c.color })) });
+```
+
+- Rows are best first. Without `points`, the engine goes by place: 100, 80, 65,
+  55, 45, 40, 35, 30, 25, then 20 for everyone after. Equal scores share a place,
+  and a score of 0 earns 10.
+- **When place isn't fair, say what each row is worth** with `points: 0–100`. For
+  a quiz, `points: Math.round(100 * c.score / best)`; for a team game, the same for
+  everyone on a team. If any row has `points`, rows without it earn nothing.
+- **Pass everyone, not only the top 16.** The result box shows 16 rows, with what
+  each earned; every row with an id earns.
+- Leave the id off CPU players. Someone who left mid-game keeps what they earned.
+- **A piece that never calls `vn.end()`** (a timer piece) gives points with
+  `vn.points(p.id, n)`, for example in `vn.onEnd`. You can also use it along the way.
+- A play is worth at most 100 to a player, however it's given, so a long game
+  doesn't count for more than a short one. Your own score can be any size.
+
+**Highlights: register the moment when it happens.**
+
+```js
+vn.highlight(`${a.name} snuffed out ${b.name} with 1% left on the wick`, { players: [a.id, b.id], emoji: '🕯️', image: c.canvas });
+```
+
+- **Write a line that makes sense an hour later**, to people who weren't watching:
+  who, and what was surprising or funny about it. "Ada guessed 1969 for the year
+  of the iPhone" works; "Round 3: Ada +200" doesn't. Up to 140 characters.
+- **Pick the good ones.** Up to 6 per play are kept, and 1 or 2 is plenty. If the
+  best moment is only known at the end (the worst guess of the game), keep it as
+  you go and register it just before `vn.end()`.
+- `players`: the ids of who it's about. Their characters appear beside it.
+- `image`: a canvas, image or video, copied on the spot and shown up to 800 px
+  wide. Great for drawings. Copy a WebGL canvas in the frame you rendered it, or
+  it comes out black; transparent parts come out black too. Without an image,
+  the `emoji` is shown big.
+- `big: true` is for a once-a-night moment: it gets called back to more often.
+- Highlights outlive the night: "Remember this?" may be from last week.
+
+**Try it:** `npm run dev -- my-piece --bots 4 --show` plays the show after every
+play that gave points or registered a highlight (a highlight from one play comes
+back after the next). Standalone, both show up as notes in the corner. In
+scripts, `h.play()` has `points` and `highlights`.
+
 ## The SDK (`/sdk/vibenight.js`)
 
 ```js
@@ -324,9 +375,14 @@ vn.phoneState(p.id, { screen: 'vote', choices: [a, b] });   // what this player'
                                     // (re)loads ('*' = shared state for everyone). Read with vnc.onState. Max 200 KB.
 vn.vibrate(p.id, 40);               // '*' buzzes every player
 vn.busy();                          // a self-ending game mid-reveal/cutscene: "not idle", holds off the idle end
-vn.end({ winner: 'Ada', message: 'Photo finish!', scores: [{ name: 'Ada', score: '0:41.3', color: '#f55' }] });
+vn.points(p.id, 40);                // party points, which carry over between games (≤ 100 per player per play);
+                                    // usually an id on your vn.end() scores is all you need
+vn.highlight('Ada won it on the last turn', { players: [p.id], emoji: '💥', image: c.canvas });
+                                    // a moment a later show may call back to. See Party points and highlights
+vn.end({ winner: 'Ada', message: 'Photo finish!', scores: [{ id: p.id, name: 'Ada', score: '0:41.3', color: '#f55' }] });
 // The engine shows this in a result box in the centre for ~6 s, so don't draw your own winner banner.
 // winner ≤ 40 chars, message ≤ 120, up to 16 scores shown in the order given; score is a number or text ≤ 20.
+// A row's id (a player's p.id) earns that player party points, by place or by the row's own points: 0–100.
 
 vn.audio();                         // shared AudioContext, already resumed
 vn.audioOut;                        // master bus (gain → limiter → speakers): connect your sounds HERE, not to
@@ -595,8 +651,8 @@ commit to retry.
 ## Engine layout (for maintainers)
 
 ```
-engine/server/   director.js (rotation state machine) · hub.js (WebSockets) · server.js (HTTP) · manifest.js (vibe.yaml contract) · parties.js
-engine/web/      host.* (projector) · index.html + phone.* (phones) · dev.html (projector + virtual phones)
+engine/server/   director.js (rotation state machine) · scoreboard.js (party points, highlights, the show between games) · hub.js (WebSockets) · server.js (HTTP) · manifest.js (vibe.yaml contract) · parties.js
+engine/web/      host.* (projector) · show.* (the podium between games) · index.html + phone.* (phones) · dev.html (projector + virtual phones)
 engine/sdk/      vibenight.js (piece SDK) · controller.js + padkit.* + pads/ (phone controllers)
 engine/ci/       policy-core.js · policy.js · smoke.js
 engine/tools/    new-piece.js · check.js

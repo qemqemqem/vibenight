@@ -184,6 +184,7 @@ whether a merge has reached the server.
 | Linger adds | 15 s | Time each linger vote adds to a timer piece. |
 | Linger cap | 1× | How much lingering can stretch a run (1 = up to double). |
 | **What plays** | | |
+| Party | Everything | Limits the room to one party's pieces: the shuffle, requests and the phones' library. You can still play anything from the library. The parties are the files in `parties/`; a piece joins with the party's slug in its `tags` (see AGENTS.md, Parties). |
 | 👀 Vibes · 🧸 Toys · 🎮 Games | all on | Which kinds rotate. Games only gives a WarioWare-style run of party games; Vibes only gives background mode. "Play next" requests play whatever their kind. |
 | **Projector** | | |
 | Show the join QR code | off | A QR code for the phone page in the bottom-right. Also the **QR** button and the `Q` key on the projector. |

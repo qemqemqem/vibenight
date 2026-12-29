@@ -53,7 +53,7 @@ export class Hub {
 
     director.on(ev => {
       if (ev.type === 'state') this.scheduleState();
-      else if (ev.type === 'library') this.broadcast({ t: 'library', pieces: director.librarySummary() });
+      else if (ev.type === 'library') this.broadcast({ t: 'library', pieces: director.librarySummary(), parties: director.partyList() });
       else if (ev.type === 'toast') this.broadcast({ t: 'toast', text: ev.text });
       else if (ev.type === 'settings') this.toAdmins({ t: 'settings', settings: director.settings() });
       else if (ev.type === 'toPhone') this.sendPhone(ev.phoneId, ev.msg);
@@ -147,7 +147,7 @@ export class Hub {
       case 'linger': if (m.on === false) d.unvote(id, 'linger'); else { d.vote(id, 'linger'); d.noteActivity(id); } break;
       // the rating sheet after a play this phone was in: a vote on that play, which may have finished
       case 'rate': if (REACTIONS.includes(m.e)) d.rate(id, Number(m.playId), m.e); break;
-      case 'queue': d.enqueue(id, String(m.slug)); break;
+      case 'queue': d.enqueue(id, String(m.slug), { host: c.admin }); break;
       case 'join': {
         const err = d.join(id);
         if (err) this.send(c, { t: 'joinError', text: err });
@@ -245,6 +245,7 @@ export class Hub {
       ...this.publicInfo(),
       state: this.director.publicState(),
       pieces: this.director.librarySummary(),
+      parties: this.director.partyList(),
       ...(c.admin ? { settings: this.director.settings(), settingsSchema: SETTINGS } : {}),
       ...(this.forge ? { forge: this.forge.publicView() } : {}),
       ...(this.forge && c.admin ? { forgeAdmin: this.forge.adminView() } : {}),

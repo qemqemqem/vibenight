@@ -48,6 +48,7 @@ export class Director {
     this.cfg = { ...DEFAULTS, ...config };
     this.stats = stats;            // Stats store (or null in tests)
     this.pieces = new Map();       // slug → { slug, manifest, version, errors, broken }
+    this.parties = new Map();      // slug → { slug, title, emoji, pieces, errors } (parties.js)
     this.hidden = new Set();
     this.fresh = new Set();        // new or updated since last played
     this.phones = new Map();       // id → { id, name, github, sockets }
@@ -78,10 +79,15 @@ export class Director {
 
   updateSettings(patch) {
     const { clean, errors } = validateSettings(patch);
+    if (clean.party && !this.parties.has(clean.party)) {
+      errors.push(`no party called "${clean.party}"`);
+      delete clean.party;
+    }
     Object.assign(this.cfg, clean);
     if (this.cfg.minSeconds > this.cfg.maxSeconds) this.cfg.maxSeconds = this.cfg.minSeconds;
     if (Object.keys(clean).length) {
-      if (['playVibes', 'playToys', 'playGames'].some(k => k in clean)) this.planned = null;
+      if (['party', 'playVibes', 'playToys', 'playGames'].some(k => k in clean)) this.planned = null;
+      if (clean.party) this.dropOutsideRequests();
       this.emit({ type: 'settings' });
       this.changed();
     }
@@ -104,7 +110,8 @@ export class Director {
         this.pieces.set(p.slug, { ...p, broken: 0 });
         if (!initial && p.manifest) {
           this.fresh.add(p.slug);
-          this.toast(`🆕 New: ${p.manifest.title} by ${this.bylineOf(p)}`);
+          const party = this.party();
+          this.toast(`🆕 New: ${p.manifest.title} by ${this.bylineOf(p)}${this.inParty(p) ? '' : ` · tag it ${party.slug} to play it at ${party.title}`}`);
         }
       } else if (old.version !== p.version) {
         this.pieces.set(p.slug, { ...p, broken: 0 });
@@ -128,14 +135,60 @@ export class Director {
     return { vibe: this.cfg.playVibes, toy: this.cfg.playToys, game: this.cfg.playGames }[kind] !== false;
   }
 
+  // ---- parties (parties.js) -------------------------------------------------
+  setParties(list) {
+    const next = new Map(list.map(p => [p.slug, p]));
+    if (JSON.stringify([...next]) === JSON.stringify([...this.parties])) return;
+    this.parties = next;
+    this.planned = null;
+    this.emit({ type: 'library' });   // the library message carries the parties too
+    this.changed();
+  }
+
+  // The party that's on, or null for everything. If its file goes missing, its
+  // tagged pieces are still a party: guests never fall back to the whole library.
+  party() {
+    const slug = this.cfg.party;
+    if (!slug || this.cfg.only) return null;
+    return this.parties.get(slug) ?? { slug, title: slug, emoji: '🎉', pieces: [], errors: [`parties/${slug}.yaml is missing`] };
+  }
+
+  inParty(p, party = this.party()) {
+    return !party || party.pieces.includes(p.slug) || !!p.manifest?.tags.some(t => t.toLowerCase() === party.slug);
+  }
+
+  // Every party the host can pick, with what's wrong with each.
+  partyList() {
+    const on = this.party();
+    const list = [...this.parties.values(), ...(on && !this.parties.has(on.slug) ? [on] : [])];
+    return list.map(({ slug, title, emoji, pieces, errors }) => ({
+      slug, title, emoji,
+      errors: [...errors, ...pieces.filter(s => !this.pieces.has(s)).map(s => `no piece called "${s}"`)],
+    }));
+  }
+
+  // A party just went on: guests' requests from outside it won't play, so tell them.
+  dropOutsideRequests() {
+    const party = this.party();
+    this.queue = this.queue.filter(q => {
+      const p = this.pieces.get(q.slug);
+      if (q.by === 'admin' || q.host || this.inParty(p, party)) return true;
+      this.tellPhone(q.by, { t: 'toast', text: `${party.emoji} ${party.title} is on, so ${p.manifest?.title ?? q.slug} won't play now` });
+      return false;
+    });
+  }
+
   // anyKind: explicit "play next" requests ignore the Vibes/Toys/Games filter
   // anyEnabled: the host's "play now" also plays pieces marked enabled: false
-  eligible({ anyKind = false, anyEnabled = false } = {}) {
+  // anyParty: the host's picks also play from outside the party that's on
+  eligible({ anyKind = false, anyEnabled = false, anyParty = false } = {}) {
     const phones = this.connectedPhones();
+    const party = this.party();
     const out = [];
     for (const p of this.pieces.values()) {
       if (!p.manifest || this.hidden.has(p.slug) || p.broken >= 2) continue;
       if (!anyEnabled && p.manifest.enabled === false && !this.cfg.only) continue;
+      if (!anyParty && !this.inParty(p, party)) continue;
       if (!anyKind && !this.kindOn(p.manifest.kind) && !this.cfg.only) continue;
       if (this.pinned && p.slug !== this.pinned) continue;
       if (this.cfg.only && p.slug !== this.cfg.only) continue;
@@ -358,11 +411,9 @@ export class Director {
   // ---- choosing the next piece ---------------------------------------------
   chooseNext() {
     if (this.pinned && this.pieces.get(this.pinned)?.manifest) return { slug: this.pinned, why: 'picked' };
-    const ok = new Set(this.eligible({ anyKind: true }).map(p => p.slug));
-    const okAdmin = new Set(this.eligible({ anyKind: true, anyEnabled: true }).map(p => p.slug));
     while (this.queue.length) {
       const q = this.queue.shift();
-      if ((q.by === 'admin' ? okAdmin : ok).has(q.slug)) return { slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName };
+      if (this.canPlayRequest(q)) return { slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName };
     }
     const pool = this.eligible();
     if (pool.length === 0) return null;
@@ -377,8 +428,25 @@ export class Director {
     return pick && { slug: pick, why: 'shuffle' };
   }
 
+  // A queued request: from a guest, a vote for "again", or the host, who isn't
+  // held to the party (nor, with "play now", to enabled: false).
+  canPlayRequest(q) {
+    const admin = q.by === 'admin';
+    return this.eligible({ anyKind: true, anyEnabled: admin, anyParty: admin || !!q.host }).some(p => p.slug === q.slug);
+  }
+
+  // What the shuffle won't pick yet. A party is a small set, so about two thirds
+  // of it plays before anything comes round again.
   recentSet(pool) {
-    return new Set(this.history.slice(-Math.min(this.cfg.recentWindow, pool.length - 1)));
+    const window = Math.min(this.cfg.recentWindow, pool.length - 1);
+    if (!this.party()) return new Set(this.history.slice(-window));
+    const size = Math.max(window, Math.floor(pool.length * 2 / 3));
+    const slugs = new Set(pool.map(p => p.slug));
+    const recent = new Set();
+    for (let i = this.history.length - 1; i >= 0 && recent.size < size; i--) {
+      if (slugs.has(this.history[i])) recent.add(this.history[i]);
+    }
+    return recent;
   }
 
   // Weighted random pick: votes, lingers and recency raise a piece's weight.
@@ -406,10 +474,9 @@ export class Director {
   // What's coming up, in the order chooseNext will take it: requests, fresh
   // pieces, then the (pre-rolled) shuffle pick.
   upcoming(n = 4) {
-    const any = new Set(this.eligible({ anyKind: true }).map(p => p.slug));
     const out = [];
     for (const q of this.queue) {
-      if (any.has(q.slug)) out.push({ slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName });
+      if (this.canPlayRequest(q)) out.push({ slug: q.slug, why: q.by === 'again' ? 'again' : 'requested', byName: q.byName });
     }
     const pool = this.eligible();
     if (!pool.length) return out.slice(0, n).map(o => this.describeUp(o));
@@ -663,12 +730,18 @@ export class Director {
     if (changed) this.changed();
   }
 
-  enqueue(phoneId, slug) {
+  // host: an admin phone, which can ask for pieces from outside the party
+  enqueue(phoneId, slug, { host = false } = {}) {
     const piece = this.pieces.get(slug);
     if (!piece?.manifest || this.hidden.has(slug) || piece.manifest.enabled === false || this.isBooted(phoneId)) return false;
+    if (!host && !this.inParty(piece)) {
+      const { emoji, title } = this.party();
+      this.tellPhone(phoneId, { t: 'toast', text: `${piece.manifest.title} isn't part of ${emoji} ${title}` });
+      return false;
+    }
     const ph = this.phones.get(phoneId);
     this.queue = this.queue.filter(q => q.by !== phoneId);
-    this.queue.push({ slug, by: phoneId, byName: ph?.name ?? 'someone' });
+    this.queue.push({ slug, by: phoneId, byName: ph?.name ?? 'someone', ...(host ? { host } : {}) });
     this.changed();
     return true;
   }
@@ -847,12 +920,16 @@ export class Director {
     }
   }
 
-  // Why nothing is playing: 'empty' (no pieces), 'filtered' (the kinds filter
-  // leaves nothing), or 'players' (only games that need more phones).
+  // Why nothing is playing: 'empty' (no pieces), 'party' (nothing in the party that's
+  // on can play), 'filtered' (the kinds filter leaves nothing), or 'players' (only
+  // games that need more phones).
   idleReason() {
     const valid = [...this.pieces.values()].filter(p => p.manifest && !this.hidden.has(p.slug) && p.broken < 2);
     if (!valid.length) return 'empty';
-    const kinds = valid.filter(p => this.kindOn(p.manifest.kind));
+    const party = this.party();
+    const open = party ? valid.filter(p => p.manifest.enabled !== false && this.inParty(p, party)) : valid;
+    if (!open.length) return 'party';
+    const kinds = open.filter(p => this.kindOn(p.manifest.kind));
     if (!kinds.length) return 'filtered';
     return 'players';
   }
@@ -860,7 +937,9 @@ export class Director {
   // ---- what clients see ---------------------------------------------------
   publicState() {
     const p = this.play;
+    const party = this.party();
     return {
+      party: party && { slug: party.slug, title: party.title, emoji: party.emoji },
       phase: this.phase,
       paused: this.paused,
       serverNow: this.paused ? this.pausedAt : this.now(),
@@ -968,6 +1047,7 @@ export class Director {
   }
 
   librarySummary() {
+    const parties = [...this.parties.values(), this.party()].filter(Boolean);
     const list = [...this.pieces.values()].map(p => ({
       slug: p.slug,
       title: p.manifest?.title ?? p.slug,
@@ -975,6 +1055,7 @@ export class Director {
       description: p.manifest?.description ?? '',
       controller: p.manifest?.controller ?? 'none',
       kind: p.manifest?.kind ?? null,
+      parties: [...new Set(parties.filter(x => this.inParty(p, x)).map(x => x.slug))],   // the parties it's in
       enabled: p.manifest?.enabled ?? true,
       players: p.manifest?.players ?? null,
       ends: p.manifest?.ends ?? 'timer',

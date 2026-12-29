@@ -33,10 +33,13 @@ function randomId() {
 }
 
 let state = null;
+let libFilter = 'newest';
+let libAll = false;          // a host looking past the party that's on
 let pieces = [];
 const phoneStates = {};      // { me: {playId, d}, all: {playId, d} } from vn.phoneState
 let settings = null;        // admin only
 let settingsSchema = null;
+let parties = [];           // every party the host can pick (Settings); the one that's on is state.party
 let commit = null;          // the commit the server runs, shown at the top of Settings
 let serverOffset = 0;
 let admin = false;
@@ -80,6 +83,7 @@ function onMessage(m) {
       admin = m.admin;
       piecesOrigin = m.piecesOrigin || `${location.protocol}//${location.hostname}:${m.piecesPort}`;
       pieces = m.pieces;
+      parties = m.parties ?? [];
       repoUrl = m.repoUrl ?? null;
       renderAccess();
       $('#admin').classList.toggle('hidden', !admin);
@@ -95,7 +99,7 @@ function onMessage(m) {
     case 'state': setState(m.state); forgeUi.onState(); break;
     case 'forge': forgeUi.update(m.forge); break;
     case 'forgeAdmin': forgeUi.updateAdmin(m.admin); break;
-    case 'library': pieces = m.pieces; if (!$('#library').classList.contains('hidden')) renderLibrary(); break;
+    case 'library': pieces = m.pieces; parties = m.parties ?? []; if (!$('#library').classList.contains('hidden')) renderLibrary(); break;
     case 'toast': toast(m.text); break;
     case 'joinError': toast(m.text); break;
     case 'msg': fromPiece(m.d); break;
@@ -157,10 +161,23 @@ function myPlayer() {
   return state?.play?.players.find(p => p.id === me.id) ?? null;
 }
 
+// The party that's on: a pill in the header, and the library narrows to it.
+const partyLabel = () => (state?.party ? `${state.party.emoji} ${state.party.title}` : '');
+let partyShown = '';
+function renderParty() {
+  if (partyLabel() === partyShown) return;
+  partyShown = partyLabel();
+  $('#party').textContent = partyShown;
+  $('#party').classList.toggle('hidden', !partyShown);
+  libAll = false;
+  if (!$('#library').classList.contains('hidden')) renderLibrary();
+}
+
 function setState(s) {
   state = s;
   serverOffset = s.serverNow - Date.now();
   const p = s.play;
+  renderParty();
   notePlayed(s);   // before mine resets: the sheet lights the vote this phone gave
   if (p && p.playId !== mine.playId) mine = { playId: p.playId, vote: null, skip: false, linger: false };
 
@@ -365,13 +382,18 @@ $('#settings-reset').addEventListener('click', () => net.send({ t: 'settings', p
 
 function renderSettings() {
   showCommit($('#settings-commit'), commit);
-  if (settings) $('#settings-form').innerHTML = settingsFormHtml(settingsSchema, settings);
+  if (settings) $('#settings-form').innerHTML = settingsFormHtml(settingsSchema, settings, { parties, pieces });
 }
 setInterval(() => { if (!$('#settings').classList.contains('hidden')) showCommit($('#settings-commit'), commit); }, 15_000);
 bindSettingsForm($('#settings-form'), patch => net.send({ t: 'settings', patch }));
 
 // ---- library sheet -----------------------------------------------------------
-let libFilter = 'newest';
+$('#lib-scope').addEventListener('click', e => {
+  const b = e.target.closest('[data-scope]');
+  if (!b) return;
+  libAll = b.dataset.scope === 'all';
+  renderLibrary();
+});
 $('#pick').addEventListener('click', () => { renderLibrary(); $('#library').classList.remove('hidden'); });
 $('#lib-filter').addEventListener('click', e => {
   const b = e.target.closest('[data-filter]');
@@ -386,6 +408,11 @@ $('#lib-close').addEventListener('click', () => $('#library').classList.add('hid
 function renderLibrary() {
   // newest first: by when each piece was last built
   let list = [...pieces].sort((a, b) => (b.valid - a.valid) || ((b.updatedAt ?? 0) - (a.updatedAt ?? 0)) || a.title.localeCompare(b.title));
+  const party = state?.party;
+  if (party && !(admin && libAll)) list = list.filter(p => p.parties.includes(party.slug));
+  $('#lib-scope').classList.toggle('hidden', !party || !admin);
+  $('#lib-scope [data-scope=party]').textContent = partyLabel();
+  for (const b of document.querySelectorAll('#lib-scope button')) b.classList.toggle('on', (b.dataset.scope === 'all') === libAll);
   if (libFilter === 'liked') list = list.filter(p => likes[p.slug]);
   const kindsOn = state?.kinds ?? { vibe: true, toy: true, game: true };
   $('#lib-count').textContent = `${list.filter(p => p.valid && !p.hidden).length} pieces`;
@@ -429,6 +456,7 @@ function renderLibrary() {
       <div class="acts">${acts.join('')}</div></li>`;
   }).join('') || (libFilter === 'liked'
     ? '<li class="empty">Nothing yet. Send a piece 👍, 🔥 or any cheer, and it shows up here.</li>'
+    : party ? `<li class="empty">Nothing in ${esc(partyLabel())} yet.</li>`
     : '<li class="empty">The library is empty — be the first to add something!</li>');
 }
 

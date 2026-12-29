@@ -162,7 +162,7 @@ intro:
 
 # Optional
 editors: anyone        # free for anyone to edit; or a list of GitHub logins: [a-friend, another]
-tags: [particles]
+tags: [particles]      # a party's slug here (tags: [nye-2027]) puts the piece in that party: see Parties
 entry: index.html      # the page to load (default index.html)
 notes: anything        # free text for humans; ignored by the engine
 ```
@@ -243,6 +243,28 @@ fallback. Phones can vote to skip anything (each vote speeds it up, see Skip
 votes), or vote "linger" (timer pieces get more time) or "again" (self-ending
 pieces replay); a second tap takes any of these back. When a play ends, each phone
 that played it is asked to rate it (😍 👍 👎), and can jump into the next game.
+
+## Parties
+
+A party is a named set of pieces. While the host has one on (⚙️ Settings → What
+plays), the shuffle, requests, up next and the phones' library hold only its
+pieces, and a new piece from outside it waits until the party is off. The host
+can still play anything from the library.
+
+- **Put your piece in a party:** add the party's slug to its tags, e.g.
+  `tags: [nye-2027]`. Nothing else is needed.
+- **The parties** are the files in `parties/` (engine files, so changing one takes
+  push access). `parties/<slug>.yaml` has a `title`, an `emoji`, and `pieces`: a
+  list of pieces that are in it without the tag.
+
+  ```yaml
+  title: NYE 2027
+  emoji: 🎆
+  pieces: [knock-it-off, loop-racers]
+  ```
+- About two thirds of a party plays before anything comes round again. Give it
+  some pieces that run with no players (`players.min: 0`, or no controller), or
+  the screen waits whenever nobody has joined.
 
 ## The SDK (`/sdk/vibenight.js`)
 
@@ -573,12 +595,13 @@ commit to retry.
 ## Engine layout (for maintainers)
 
 ```
-engine/server/   director.js (rotation state machine) · hub.js (WebSockets) · server.js (HTTP) · manifest.js (vibe.yaml contract)
+engine/server/   director.js (rotation state machine) · hub.js (WebSockets) · server.js (HTTP) · manifest.js (vibe.yaml contract) · parties.js
 engine/web/      host.* (projector) · index.html + phone.* (phones) · dev.html (projector + virtual phones)
 engine/sdk/      vibenight.js (piece SDK) · controller.js + padkit.* + pads/ (phone controllers)
 engine/ci/       policy-core.js · policy.js · smoke.js
 engine/tools/    new-piece.js · check.js
 engine/test/     node --test
+parties/         named sets of pieces the host can limit the room to (see Parties)
 deploy/          running it on a server
 ```
 

@@ -1,0 +1,12 @@
+# The NYE 2027 party. Its pieces are every piece tagged `nye-2027` in its
+# vibe.yaml (tags: [nye-2027]), plus the ones listed here.
+# Switch it on in ⚙️ Settings → What plays.
+title: NYE 2027
+emoji: 🎆
+pieces:
+  - knock-it-off
+  - reaction-fireworks
+  - crowd-rally
+  - trivia-sprint
+  - loop-racers
+  - card-chuckers

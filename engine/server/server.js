@@ -25,6 +25,7 @@ import { lineageGraph, readLineage } from './lineage.js';
 import { netOf } from './access-guard.js';
 import { Stats } from './stats.js';
 import { scanLibrary } from './library.js';
+import { scanParties } from './parties.js';
 import { serveFile, streamFile } from './static.js';
 import { validateSettings, SETTINGS } from './settings.js';
 import { createPieceLog, githubUrl } from './piecelog.js';
@@ -309,6 +310,7 @@ export function createVibeServer(opts = {}) {
   let commitTimer = null;
 
   function rescan(initial = false) {
+    director.setParties(scanParties(path.join(config.libraryDir, '..', 'parties')));
     director.setPieces(scanLibrary(config.libraryDir), { initial });
   }
 

@@ -12,6 +12,7 @@
   <!-- lower-left: piece info (lingers, then shrinks to a tag) + lobby countdown.
        .emoji: the piece's all-time reaction counts, one small line (hidden in the tag) -->
   <div id="info" class="hidden">
+    <div class="party"></div>
     <div class="kicker"></div>
     <div class="title"></div>
     <div class="by"></div>
@@ -88,7 +89,7 @@
   <section id="hostlib" class="hidden">
     <header>
       <div><div class="label">Library</div><div class="sub">Pick what plays. It stays on screen until you pick another or go back to rotation.</div></div>
-      <div class="hostlib-actions"><button id="hostlib-rotation" class="hidden">↩ Back to rotation</button><button id="hostlib-close" title="Close (Esc)">✕</button></div>
+      <div class="hostlib-actions"><span id="hostlib-scope" class="hidden"><button data-scope="party"></button><button data-scope="all">Everything</button></span><button id="hostlib-rotation" class="hidden">↩ Back to rotation</button><button id="hostlib-close" title="Close (Esc)">✕</button></div>
     </header>
     <div id="hostlib-grid"></div>
   </section>

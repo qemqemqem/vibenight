@@ -345,14 +345,17 @@ function showAuthor(el) {
   by.animate([{ transform: 'scale(1.4)', opacity: 0 }, { transform: 'none' }], { duration: 260 });
 }
 
-/** The people who picked this line, in the room between its words and its author: as many as fit, and "+N". */
+/** The people who picked this line, in the room between its words and its author: as many as fit, and "+N". If there isn't room for one name, the words get smaller. */
 function drawFell(el, ids, label) {
-  const box = el.querySelector('.fell'), tags = ids.map(id => roster.get(id)).filter(Boolean).map(c => tag(c));
+  const box = el.querySelector('.fell'), words = el.querySelector('.text'), tags = ids.map(id => roster.get(id)).filter(Boolean).map(c => tag(c));
   if (!tags.length) return;
-  const lead = h('span', 'lead', label);
-  box.replaceChildren(lead, ...tags);
-  for (let shown = tags.length - 1; shown >= 0 && box.scrollWidth > box.clientWidth + 1; shown--) {
-    box.replaceChildren(lead, ...tags.slice(0, shown), h('span', '', shown ? `+${tags.length - shown}` : plural(tags.length, 'person', 'people')));
+  const lead = h('span', 'lead', label), full = parseFloat(getComputedStyle(words).fontSize) / px(), n = tags.length;
+  const fits = (...rest) => { box.replaceChildren(lead, ...rest); return box.scrollWidth <= box.clientWidth + 1; };
+  for (const size of [1, 0.92, 0.84, 0.76, 0.68]) {
+    words.style.fontSize = u(full * size);
+    let shown = n;
+    while (shown && !fits(...tags.slice(0, shown), ...(shown < n ? [h('span', '', `+${n - shown}`)] : []))) shown--;
+    if (shown || fits(h('span', '', plural(n, 'person', 'people'))) || size === 0.68 && fits(h('span', '', String(n)))) break;
   }
   [...box.children].slice(1).forEach((t, i, all) => t.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 260, delay: i * Math.min(70, 500 / all.length), fill: 'backwards' }));
 }

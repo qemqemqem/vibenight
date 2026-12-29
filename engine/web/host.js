@@ -391,7 +391,7 @@ function render() {
     if (r?.message) body += `<div class="msg">${esc(r.message)}</div>`;
     if (r?.scores) {
       const earned = r.scores.some(x => x.points);   // party points, by the scores that got them
-      body += `<div class="scores${earned ? ' earned' : ''}">${r.scores.map(x => `<span style="color:${esc(x.color ?? '#fff')}">${esc(x.name)}</span><b>${esc(x.score)}</b>${earned ? `<i>${x.points ? `🏆 +${x.points}` : ''}</i>` : ''}`).join('')}</div>`;
+      body += `<div class="scores${earned ? ' earned' : ''}">${r.scores.map((x, i) => `<span style="color:${esc(x.color ?? '#fff')};--i:${i}">${esc(x.name)}</span><b style="--i:${i}">${esc(x.score)}</b>${earned ? `<i>${x.points ? `<u style="--i:${i};--tilt:${[-2, 1.5, -1, 2.5][i % 4]}deg">+${x.points}</u>` : ''}</i>` : ''}`).join('')}</div>`;
     }
     if (!body) body = `<div class="big">${esc(p.reason)}</div>`;
     const votes = emojiLine(p.verdicts);   // the phones' votes on this play, e.g. "🔥 3 · 👍 2 · 👎 1"

@@ -116,10 +116,13 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 
 /* ---- this phone's party points ---- */
 #points { display: flex; align-items: center; gap: 0.6em; margin: 0 0.3em 0.8em; color: var(--dim); }
-#points .character { width: 2em; flex: none; }
+#points i { flex: none; width: 2.6em; margin: -0.6em 0; }
+.character { display: block; width: 100%; }
 #points b { color: var(--fg); font-weight: 900; }
-#rate-points { margin: -0.4em 0 1.1em; color: #ffd66b; font-weight: 800; font-size: 1.15em; }
-#rate-points small { display: block; color: var(--dim); font-weight: 600; margin-top: 0.15em; }
+#rate-points { display: flex; align-items: center; justify-content: center; gap: 0.8em; margin: -0.6em 0 1.2em; text-align: left; }
+#rate-points i { flex: none; width: 7.5em; }
+#rate-points b { display: block; font: 900 3.6em/1 "Titan One", system-ui, sans-serif; color: #ffd23f; font-variant-numeric: tabular-nums; }
+#rate-points small { display: block; font-size: 1em; color: var(--dim); font-weight: 600; margin-top: 0.3em; }
 
 #react-hint { font-size: 0.85em; color: var(--accent2); font-weight: 700; margin: -0.2em 0 0.4em; text-align: center; }
 #reacts.live .react button { border-color: var(--accent2); box-shadow: 0 0 12px rgba(77, 216, 255, 0.25); }

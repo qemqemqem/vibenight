@@ -1,0 +1,695 @@
+[
+  {
+    "id": "aurora",
+    "date": "January 19",
+    "fact": "The strongest solar radiation storm since 2003 hit Earth, and auroras glowed over Europe.",
+    "source": "https://www.esa.int/Space_Safety/Space_weather/ESA_monitoring_January_2026_space_weather_event",
+    "photo": "photos/aurora.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.3],
+    "note": "Seen from the International Space Station that night",
+    "credit": {
+      "author": "NASA",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "page": "https://images.nasa.gov/details/iss074e0150285"
+    }
+  },
+  {
+    "id": "honnold",
+    "date": "January 25",
+    "fact": "Alex Honnold climbed Taipei 101 with no ropes, in about 91 minutes, live on Netflix.",
+    "source": "https://www.npr.org/2026/01/25/nx-s1-5687809/american-rock-climber-alex-honnold-reaches-top-of-taipei-skyscraper",
+    "photo": "photos/honnold.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.3],
+    "note": "Taipei 101 in June 2026",
+    "credit": {
+      "author": "迷惘的人生",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Photographic_silhouette_skyline_of_Taipei_at_sunset_2026.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "alcaraz",
+    "date": "February 1",
+    "fact": "At 22, Carlos Alcaraz became the youngest man to win all four of tennis’s Grand Slam tournaments.",
+    "source": "https://aljazeera.com/sports/2026/2/1/alcaraz-beats-djokovic-to-win-australian-open-completes-career-slam",
+    "photo": "photos/alcaraz.jpg",
+    "place": "br",
+    "focus": [0.42, 1.0],
+    "note": "Alcaraz at the US Open in September",
+    "credit": {
+      "author": "Oleg Yunakov",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Carlos_Alcaraz_vs._Wu_Yibing_(2026_US_Open)_-_05.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "doberman",
+    "date": "February 3",
+    "fact": "Penny the Doberman won the 150th Westminster dog show. She beat more than 2,500 other dogs.",
+    "source": "https://www.npr.org/2026/02/04/nx-s1-5699240/penny-the-doberman-pinscher-wins-the-150th-westminster-dog-show",
+    "photo": "photos/doberman.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.35],
+    "note": "This is another Doberman, in 2007",
+    "credit": {
+      "author": "pato garza",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Doberman_Pinscher_down.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
+    "id": "rings",
+    "date": "February 6",
+    "fact": "The Winter Olympics opened in four places at once: Milan and three towns in the Alps.",
+    "source": "https://www.olympics.com/ioc/news/from-san-siro-to-the-dolomites-a-multi-site-opening-sets-the-tone-for-milano-cortina-2026",
+    "photo": "photos/rings.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.6],
+    "credit": {
+      "author": "Office of the Vice President (US)",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:Milano_Cortina_2026_Opening_Ceremony.jpg"
+    }
+  },
+  {
+    "id": "cauldron",
+    "date": "February 6",
+    "fact": "For the first time, two Olympic cauldrons burned at once: this one in Milan, and one in Cortina.",
+    "source": "https://www.startribune.com/two-cauldrons-are-lit-for-the-first-time-at-a-winter-olympics-in-milan-and-cortina-symbolizing-the-start-of-the-games/601578242",
+    "photo": "photos/cauldron.jpg",
+    "place": "br",
+    "focus": [0.49, 0.7],
+    "note": "The cauldron the next day",
+    "credit": {
+      "author": "Eurovince",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Milan_Cortina_2026_Cauldron_and_Arco_della_Pace_01.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "braathen",
+    "date": "February 14",
+    "fact": "Brazil’s Lucas Pinheiro Braathen won the giant slalom. It was South America’s first Winter Olympic medal.",
+    "source": "https://www.npr.org/2026/02/15/nx-s1-5715075/brazil-braathen-gold-south-americas-first-winter-olympics-medal",
+    "photo": "photos/braathen.jpg",
+    "place": "tr",
+    "focus": [0.45, 0.45],
+    "credit": {
+      "author": "Dispe",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Lucas_Pinheiro_Braathen_(BRA)_-_Bormio_-_Alpine_skiing_at_the_2026_Winter_Olympics_%E2%80%93_Men%27s_giant_slalom_-_04.jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
+    "id": "wolfdog",
+    "date": "February 18",
+    "fact": "A wolfdog named Nazgul ran onto an Olympic ski course during a race and crossed the finish line.",
+    "source": "https://npr.org/2026/02/18/nx-s1-5718025/surprise-four-legged-olympic-competitor-wows-cross-country-fans",
+    "photo": "photos/wolfdog.jpg",
+    "place": "br",
+    "focus": [0.35, 0.35],
+    "note": "This is another Czechoslovakian wolfdog, in 2007",
+    "credit": {
+      "author": "Gerej",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Czechoslovakian_Wolfdog_portrait.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
+    "id": "sagrada",
+    "date": "February 20",
+    "fact": "Barcelona’s Sagrada Família reached its full height, 566 feet, 144 years after work began.",
+    "source": "https://www.ksat.com/news/world/2026/02/20/barcelonas-sagrada-familia-reaches-its-peak-with-the-completion-of-its-soaring-central-tower/",
+    "photo": "photos/sagrada.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.0],
+    "note": "The church in April",
+    "credit": {
+      "author": "Wikipsico43",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Sagrada_Fam%C3%ADlia_exterior_Barcelona_2026.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "bloom",
+    "date": "March",
+    "fact": "Death Valley, the driest place in North America, had its best wildflower bloom since 2016.",
+    "source": "https://www.opb.org/article/2026/03/10/wildflowers-are-blooming-in-the-driest-place-in-north-america-but-not-for-long",
+    "photo": "photos/bloom.jpg",
+    "place": "tl",
+    "focus": [0.45, 0.5],
+    "credit": {
+      "author": "National Park Service",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "page": "https://www.nps.gov/deva/learn/nature/wildflowers.htm"
+    }
+  },
+  {
+    "id": "moon",
+    "date": "March 3",
+    "fact": "The Moon turned red in a total lunar eclipse. The next one is on New Year’s Eve, 2028.",
+    "source": "https://space.com/stargazing/lunar-eclipses/the-total-lunar-eclipse-on-march-3-will-be-the-last-until-new-years-eve-2028",
+    "photo": "photos/moon.jpg",
+    "place": "br",
+    "focus": [0.5, 0.45],
+    "note": "Three stages of the eclipse, combined",
+    "credit": {
+      "author": "P. Horálek / NOIRLab",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Total_Lunar_Eclipse_Above_Kitt_Peak_(iotw2609a).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0",
+      "authorFull": "KPNO/NOIRLab/NSF/AURA/P. Horálek (Institute of Physics in Opava)"
+    }
+  },
+  {
+    "id": "bts",
+    "date": "March 21",
+    "fact": "BTS came back after almost four years, with a free concert in the middle of Seoul.",
+    "source": "https://www.pbs.org/newshour/amp/world/k-pop-sensation-bts-returns-with-a-free-comeback-concert-in-seoul-after-a-4-year-hiatus",
+    "photo": "photos/bts.jpg",
+    "place": "bl",
+    "focus": [0.6, 0.4],
+    "note": "A fan at the square that day",
+    "credit": {
+      "author": "Lee Jeong Woo / Republic of Korea",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:BTS_COMEBACK_LIVE_ARIRANG_(55160717442).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "authorFull": "Lee Jeong Woo (이정우) / Ministry of Culture, Sports and Tourism via Republic of Korea from Seoul, Republic of Korea"
+    }
+  },
+  {
+    "id": "launch",
+    "date": "April 1",
+    "fact": "Artemis II lifted off with four astronauts, the first people to head for the Moon since 1972.",
+    "source": "https://www.ksat.com/tech/2026/04/01/the-latest-fueling-begins-as-nasa-aims-to-send-1st-crew-to-the-moon-in-53-years/",
+    "photo": "photos/launch.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.39],
+    "credit": {
+      "author": "NASA",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "page": "https://images.nasa.gov/details/SLS_MAF_20260401_ArtemisIILaunch_08"
+    }
+  },
+  {
+    "id": "earthset",
+    "date": "April 6",
+    "fact": "The Artemis II crew saw Earth set behind the Moon. Then they lost contact with home for 40 minutes.",
+    "source": "https://images.nasa.gov/details/art002e009289",
+    "photo": "photos/earthset.jpg",
+    "place": "br",
+    "focus": [0.45, 0.05],
+    "credit": {
+      "author": "NASA",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "page": "https://images.nasa.gov/details/art002e009289"
+    }
+  },
+  {
+    "id": "eclipse-moon",
+    "date": "April 6",
+    "fact": "From behind the Moon, four astronauts saw a solar eclipse last almost an hour. Nobody on Earth could see it.",
+    "source": "https://www.scientificamerican.com/article/nasas-artemis-ii-crew-experience-total-solar-eclipse-from-space/",
+    "photo": "photos/eclipse-moon.jpg",
+    "place": "bl",
+    "focus": [0.6, 0.4],
+    "credit": {
+      "author": "NASA",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "page": "https://images.nasa.gov/details/art002e016318"
+    }
+  },
+  {
+    "id": "comet",
+    "date": "April",
+    "fact": "A comet called PanSTARRS flew past the Sun. It won’t be back for about 170,000 years, if ever.",
+    "source": "https://www.universetoday.com/articles/comet-r3-panstarrs-at-perihelion",
+    "photo": "photos/comet.jpg",
+    "place": "tl",
+    "focus": [0.4, 0.6],
+    "credit": {
+      "author": "Dimitrios Katevainis",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:C2025_R3_(PanSTARRS)_on_8_April_2026.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "marathon",
+    "date": "April 26",
+    "fact": "Sabastian Sawe won the London Marathon in 1:59:30, the first official marathon under two hours.",
+    "source": "https://worldathletics.org/news/report/sawe-two-hour-assefa-world-record-london-marathon",
+    "photo": "photos/marathon.jpg",
+    "place": "tl",
+    "focus": [0.45, 0.8],
+    "note": "Other runners in the same race",
+    "credit": {
+      "author": "Acabashi",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:2026_London_Marathon_Upper_Thames_Street_from_Blackfriars_Bridge_01.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "eurovision",
+    "date": "May",
+    "fact": "Vienna hosted the 70th Eurovision Song Contest, and about 131 million people watched.",
+    "source": "https://www.eurovision.com/newsroom/release/70th-eurovision-song-contest-huge-hit-with-young-audiences-united-by-music/",
+    "photo": "photos/eurovision.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.6],
+    "credit": {
+      "author": "Tobias Kleinlercher",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Spectators_-_Eurovision_Song_Contest_2026_by_TheTokl_-_09.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "authorFull": "Tobias Kleinlercher / Wikipedia"
+    }
+  },
+  {
+    "id": "kilauea",
+    "date": "June 1",
+    "fact": "Hawaii’s Kīlauea shot up lava for the 48th time in one eruption, breaking a record from the 1980s.",
+    "source": "https://www.usgs.gov/observatories/hvo/news/photo-video-chronology-episode-48-kilauea-summit-a-new-record",
+    "photo": "photos/kilauea.jpg",
+    "place": "tl",
+    "focus": [0.6, 0.5],
+    "credit": {
+      "author": "M. Zoeller / USGS",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "page": "https://www.usgs.gov/media/images/june-1-2026-episode-48-lava-fountain-dawn"
+    }
+  },
+  {
+    "id": "x59",
+    "date": "June 5",
+    "fact": "NASA’s X-59 flew faster than sound for the first time. It’s built to make a quiet thump, not a boom.",
+    "source": "https://www.nasa.gov/aeronautics/x-59-first-supersonic-flight/",
+    "photo": "photos/x59.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.42],
+    "note": "On a test flight five days later",
+    "credit": {
+      "author": "Jim Ross / NASA",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "page": "https://images.nasa.gov/details/AFRC2026-0131-28"
+    }
+  },
+  {
+    "id": "azteca",
+    "date": "June 11",
+    "fact": "Mexico City’s Estadio Azteca opened the World Cup. It’s the first stadium to host three of them.",
+    "source": "https://global.espn.com/football/story/_/id/49033183/mexico-south-africa-2026-world-cup-azetca-opening-game",
+    "photo": "photos/azteca.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.8],
+    "note": "Building the giant trophy at the opening ceremony",
+    "credit": {
+      "author": "Omar David Sandoval Sida",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Assembly_of_the_World_Cup_trophy_during_the_World_Cup_2026_opening_ceremony.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "curacao",
+    "date": "June 14",
+    "fact": "Curaçao, the smallest nation ever at a World Cup, scored its first World Cup goal. Germany scored seven.",
+    "source": "https://www.concacaf.com/news/comenencia-scores-in-curacao-s-world-cup-debut-against-germany",
+    "photo": "photos/curacao.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.25],
+    "credit": {
+      "author": "TheG3NERAL John 3:16",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Germany_vs_Cura%C3%A7ao_2026_FIFA_World_Cup.jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
+    "id": "cave",
+    "date": "June",
+    "fact": "The artist JR turned the oldest bridge in Paris into an inflatable cave. Walking through it was free.",
+    "source": "https://www.euronews.com/culture/2026/06/16/on-the-pont-neuf-artist-jrs-caverne-opens-to-the-public",
+    "photo": "photos/cave.jpg",
+    "place": "bl",
+    "focus": [0.55, 0.6],
+    "note": "In May, just before it opened",
+    "credit": {
+      "author": "GFreihalter",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Paris_1er_%C3%8Ele_de_la_Cit%C3%A9_615.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "ships",
+    "date": "July 4",
+    "fact": "48 tall ships from 20 countries sailed into New York Harbor for the Fourth of July.",
+    "source": "https://www.nbcnewyork.com/250-america-anniversary/track-live-48-tall-ships-sail4th-250",
+    "photo": "photos/ships.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.4],
+    "note": "France’s Belle Poule",
+    "credit": {
+      "author": "J. Passepartout",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Belle_Poule_in_NYC_Harbor.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "arrows",
+    "date": "July 4",
+    "fact": "Britain’s Red Arrows painted New York’s sky red, white and blue. Handily, those are Britain’s colors too.",
+    "source": "https://www.raf.mod.uk/news/articles/red-arrows-join-new-york-flypast/",
+    "photo": "photos/arrows.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.2],
+    "credit": {
+      "author": "Elizabeth Vlahos / US Navy",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:American_Flag_smoke_trail_of_the_Red_Arrows_above_New_York_during_INR_250.jpg",
+      "authorFull": "Petty Officer 1st Class Elizabeth Vlahos"
+    }
+  },
+  {
+    "id": "finnie",
+    "date": "July 23",
+    "fact": "Glasgow hosted the Commonwealth Games. The mascot was a unicorn with a traffic cone for a horn.",
+    "source": "https://www.glasgowlife.org.uk/news/magic-moment-official-glasgow-2026-mascot-finnie-unveiled",
+    "photo": "photos/finnie.jpg",
+    "place": "bl",
+    "focus": [0.45, 0.5],
+    "note": "Finnie in July 2025, a year before the Games",
+    "credit": {
+      "author": "Scottish Government",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Finnie_the_unicorn_mascot.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "fireworks",
+    "date": "July 25",
+    "fact": "Tokyo set off about 20,000 fireworks by the Sumida River, a tradition that began in 1733.",
+    "source": "https://www.gotokyo.org/en/spot/ev100/index.html",
+    "photo": "photos/fireworks.jpg",
+    "place": "tl",
+    "focus": [0.6, 0.25],
+    "credit": {
+      "author": "Sergiy Galyonkin",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Fireworks_beside_Tokyo_Skytree_(55606337066).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "tour",
+    "date": "July 26",
+    "fact": "Tadej Pogačar won his fifth Tour de France. Nobody has ever won more.",
+    "source": "https://www.aljazeera.com/sports/2026/7/27/tadej-pogacar-tour-de-france-2026-cycling-record-fifth-title",
+    "photo": "photos/tour.jpg",
+    "place": "bl",
+    "focus": [0.75, 0.5],
+    "note": "Pogačar in yellow on July 17",
+    "credit": {
+      "author": "Thomas Bresson",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:2026-07-17_17-39-10_TDF-Belfort.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "iceland",
+    "date": "August 12",
+    "fact": "Day turned to night in Iceland. It was Reykjavík’s first total solar eclipse since 1433.",
+    "source": "https://guidetoiceland.is/best-of-iceland/2026-solar-eclipse-in-iceland",
+    "photo": "photos/iceland.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.6],
+    "note": "Watching the eclipse from the beach at Garðskagi",
+    "credit": {
+      "author": "Steinninn",
+      "licence": "CC BY-SA 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Solar_Eclipse_Gar%C3%B0skagi.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+    }
+  },
+  {
+    "id": "perseids",
+    "date": "August 13",
+    "fact": "Hours after the eclipse, the Perseid meteors peaked in a sky with no Moon.",
+    "source": "https://www.scientificamerican.com/article/the-perseid-meteor-shower-aligns-with-a-total-solar-eclipse-this-year-heres-how-to-see-it/",
+    "photo": "photos/perseids.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.6],
+    "note": "Three hours of meteors, combined",
+    "credit": {
+      "author": "Martin Myotis",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Perseidenstrom_12._13.08.2026_(55480054226).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "roman-launch",
+    "date": "August 30",
+    "fact": "NASA’s Roman Space Telescope took off for a spot a million miles from Earth.",
+    "source": "https://www.nasa.gov/news-release/nasas-dark-universe-seeking-nancy-grace-roman-space-telescope-launches/",
+    "photo": "photos/roman-launch.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.3],
+    "note": "Its rocket crossing the Sun",
+    "credit": {
+      "author": "John Kraus / NASA",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "page": "https://images.nasa.gov/details/NHQ20260830_admin_0002"
+    }
+  },
+  {
+    "id": "kakapo",
+    "date": "September 1",
+    "fact": "New Zealand’s kākāpō, a big parrot that can’t fly, reached 325 birds. In 1995 there were 51.",
+    "source": "https://www.doc.govt.nz/news/media-releases/2026-media-releases/kakapo-population-reaches-new-milestone/",
+    "photo": "photos/kakapo.jpg",
+    "place": "bl",
+    "focus": [0.45, 0.35],
+    "note": "A young kākāpō in 2016",
+    "credit": {
+      "author": "Kimberley Collins",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:K%C4%81k%C4%81p%C5%8D_head.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
+    "id": "bayeux",
+    "date": "September 10",
+    "fact": "The Bayeux Tapestry went on show in London. It hadn’t been in England for almost 1,000 years.",
+    "source": "https://www.britishmuseum.org/exhibitions/bayeux-tapestry",
+    "photo": "photos/bayeux.jpg",
+    "place": "bl",
+    "focus": [0.7, 0.6],
+    "credit": {
+      "author": "Cnbrb",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:British_Museum_Bayeux_Tapestry_exhibition_02.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "lucas",
+    "date": "September 22",
+    "fact": "Star Wars creator George Lucas opened a museum in Los Angeles, with more than 40,000 works of art.",
+    "source": "https://www.pbs.org/newshour/arts/must-see-exhibits-at-george-lucass-new-museum-of-narrative-art-in-la",
+    "photo": "photos/lucas.jpg",
+    "place": "br",
+    "focus": [0.5, 0.35],
+    "credit": {
+      "author": "Kriddl",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Lucas_Museum_of_Narrative_Art_(2026).jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
+    "id": "fatbear",
+    "date": "September 29",
+    "fact": "A bear called Backpack won Alaska’s Fat Bear Week, seven years after his mother, Holly, won it.",
+    "source": "https://www.pbs.org/newshour/nation/gentle-giant-backpack-declared-winner-of-alaskas-fat-bear-week",
+    "photo": "photos/fatbear.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.42],
+    "note": "This is Holly in 2019",
+    "credit": {
+      "author": "National Park Service",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "page": "https://www.nps.gov/katm/learn/nature/fat-bear-week-past-and-present.htm"
+    }
+  },
+  {
+    "id": "pumpkin",
+    "date": "October 10",
+    "fact": "Ron Wallace grew the heaviest pumpkin ever: 3,156 pounds.",
+    "source": "https://www.guinnessworldrecords.com/news/2026/10/pumpkinpalooza-how-the-worlds-biggest-pumpkin-record-fell-twice-in-one-week",
+    "photo": "photos/pumpkin.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.35],
+    "note": "A smaller giant in Montreal, about 680 pounds",
+    "credit": {
+      "author": "Maxime Laterreur",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Potiron_g%C3%A9ant_(Cucurbita_maxima_%27Atlantic_Giant%27)_au_Jardin_botanique_de_Montr%C3%A9al,_Montr%C3%A9al,_Qu%C3%A9bec,_Canada.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "luna",
+    "date": "October",
+    "fact": "Luna the Jack Russell was lost in Yellowstone for 34 days. She was found waiting in a doghouse.",
+    "source": "https://cowboystatedaily.com/2026/10/14/we-got-her-10-pounds-lighter-terrier-rescued-after-34-days-in-yellowstone/",
+    "photo": "photos/luna.jpg",
+    "place": "br",
+    "focus": [0.45, 0.41],
+    "note": "This is another Jack Russell, in 2015",
+    "credit": {
+      "author": "Henk Bezemer",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:AlexiaJackrusselterri%C3%ABr03.JPG",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "dakar",
+    "date": "October 31",
+    "fact": "The Youth Olympics opened in Dakar, Senegal. It was the first Olympic event ever held in Africa.",
+    "source": "https://www.olympics.com/ioc/news/dakar-2026-youth-olympic-games-open-in-historic-first-for-africa",
+    "photo": "photos/dakar.jpg",
+    "place": "tl",
+    "focus": [0.55, 0.5],
+    "note": "Medals for futsal on November 12",
+    "credit": {
+      "author": "Salma03regine",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Final_Futsal_%C3%A0_Dakar_ARENA_JOJ_Dakar_2026.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "bushby",
+    "date": "November 2",
+    "fact": "Karl Bushby got home to Hull, England, after walking around the world. It took him 28 years.",
+    "source": "https://www.ctvnews.ca/lifestyle/article/karl-bushby-completes-28-year-31000-mile-walk-around-world-and-returns-to-mothers-house/",
+    "photo": "photos/bushby.jpg",
+    "place": "bl",
+    "focus": [0.75, 0.45],
+    "note": "His neighbors’ garage door that day",
+    "credit": {
+      "author": "Hullian111",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Karl_Bushby_Homecoming_Newtondale_Decorations_02,_Kingston_upon_Hull_Nov26.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "route66",
+    "date": "November 11",
+    "fact": "Route 66 turned 100. This car, an Oakland, is the same age as the road.",
+    "source": "https://azdot.gov/adot-blog/route-66-centennial-ways-you-can-join-year-celebration",
+    "photo": "photos/route66.jpg",
+    "place": "br",
+    "focus": [0.45, 0.2],
+    "note": "At a car show in September",
+    "credit": {
+      "author": "Xnatedawgx",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:1926_Oakland_%26_%221926_Route_66_2026%22_flag,_15th_Annual_All_Pontiac_Car_Show_2026-09-20.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "voyager",
+    "date": "November 18",
+    "fact": "Voyager 1 got so far from Earth that a radio signal takes 24 hours to reach it. Nothing we’ve built has gone farther.",
+    "source": "https://www.jpl.nasa.gov/news/nasas-voyager-1-makes-history-reaching-one-light-day-from-earth/",
+    "photo": "photos/voyager.jpg",
+    "place": "tl",
+    "focus": [0.65, 0.45],
+    "note": "An artist’s picture, not a photo",
+    "credit": {
+      "author": "NASA / JPL-Caltech",
+      "licence": "Public domain",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "page": "https://images.nasa.gov/details/PIA17462",
+      "label": "Illustration"
+    }
+  },
+  {
+    "id": "hawk",
+    "date": "November",
+    "fact": "A Virginia hawk got too fat to fly from eating the neighbors’ chickens. It slimmed down and was set free.",
+    "source": "https://newsable.asianetnews.com/world/overweight-hawk-that-feasted-on-chickens-loses-230g-takes-flight-articleshow-faddb07",
+    "photo": "photos/hawk.jpg",
+    "place": "br",
+    "focus": [0.4, 0.45],
+    "note": "This is another red-shouldered hawk, in 2014",
+    "credit": {
+      "author": "Melissa McMasters",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Red-shouldered_hawk_(20080686760).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+      "authorFull": "Melissa McMasters from Memphis, TN, United States"
+    }
+  },
+  {
+    "id": "carina",
+    "date": "December 7",
+    "fact": "The Roman telescope sent back its first pictures. This one, of the Carina Nebula, has a billion pixels.",
+    "source": "https://science.nasa.gov/missions/roman-space-telescope/nasas-roman-sees-stellar-melting-pot-in-carina-nebula-complex/",
+    "photo": "photos/carina.jpg",
+    "place": "br",
+    "focus": [0.45, 0.4],
+    "credit": {
+      "author": "NASA / Roman",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:Carina_Nebula_Complex_from_Roman_Space_Telescope_(APOD_2026-12-08).jpg",
+      "authorFull": "NASA"
+    }
+  },
+  {
+    "id": "galaxy",
+    "date": "December 7",
+    "fact": "There are more than 300 million stars in this picture of the middle of our galaxy.",
+    "source": "https://science.nasa.gov/missions/roman-space-telescope/nasas-roman-reveals-milky-way-heart-home-of-monster-black-hole/",
+    "photo": "photos/galaxy.jpg",
+    "place": "tr",
+    "focus": [0.45, 0.6],
+    "note": "Taken by the Roman telescope in less than a day",
+    "credit": {
+      "author": "NASA, STScI, Caltech/IPAC",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:Galactic_Center_(1532620_-_12_5-Res).jpg",
+      "authorFull": "Image: NASA, STScI, Caltech/IPAC; Image Processing: Alyssa Pagan (STScI), Joseph DePasquale (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA-GSFC)"
+    }
+  }
+]

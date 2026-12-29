@@ -1,0 +1,96 @@
+[
+  { "section": "Science", "photo": "🧪", "headline": "Scientists apologize after ____", "house": ["teaching crows to use Venmo", "the hamster got tenure", "accidentally inventing a second Monday"] },
+  { "section": "Science", "photo": "🐋", "headline": "Researchers finally decode whale song and report that it is mostly ____", "house": ["gossip about other whales", "directions", "one whale trying to end the call"] },
+  { "section": "Science", "photo": "🐊", "headline": "New species found in Florida is described as “basically ____”", "house": ["a raccoon with a plan", "wet", "your uncle with gills"] },
+  { "section": "Science", "photo": "🦖", "headline": "Dinosaur experts now believe T. rex spent most of its time ____", "house": ["trying to clap", "waiting for someone to open the jar", "being talked over at dinner"] },
+  { "section": "Science", "photo": "🌌", "headline": "Physicists say the universe is expanding to get away from ____", "house": ["us", "one guy in Delaware", "the noise"] },
+  { "section": "Science", "photo": "🗣️", "headline": "Linguists discover a language with forty words for ____", "house": ["almost ready", "leaving without saying goodbye", "cousin"] },
+  { "section": "Science", "photo": "🦋", "headline": "Monarch butterflies have changed their route to avoid ____", "house": ["a difficult aunt", "small talk in Texas", "the other butterflies"] },
+  { "section": "Science", "photo": "🌋", "headline": "Explorers reach the center of the Earth, disappointed by ____", "house": ["the carpet", "the gift shop", "how much of it was stairs"] },
+  { "section": "Science", "photo": "🌳", "headline": "World’s oldest tree finally speaks, says only “____”", "house": ["Quieter, please", "I saw what you buried", "Are you still here?"] },
+  { "section": "Science", "photo": "🐙", "headline": "Octopus escapes aquarium, leaving a note that reads “____”", "house": ["It was never about the fish", "Ask the crab", "I have eight alibis"] },
+
+  { "section": "Health", "photo": "🩺", "headline": "Doctors now recommend eight hours a day of ____", "house": ["staring at a lake", "mild complaining", "not being asked anything"] },
+  { "section": "Health", "photo": "🧠", "headline": "Study finds one in three adults is secretly afraid of ____", "house": ["the self-checkout’s tone of voice", "their own voicemail", "medium-sized birds"] },
+  { "section": "Health", "photo": "🛋️", "headline": "Psychologists name a new condition: the overwhelming urge to ____", "house": ["narrate your own parking", "read the whole menu, then order the usual", "tell people what time you woke up"] },
+
+  { "section": "Space", "photo": "🛰️", "headline": "Mars rover sends one last photo before going silent. It shows ____", "house": ["a parking ticket", "its own thumb", "another rover, waving"] },
+  { "section": "Space", "photo": "🌝", "headline": "First tourists on the moon complain about ____", "house": ["the resort fee", "a guy from Ohio who got there first", "how far it is from the airport"] },
+  { "section": "Space", "photo": "🚀", "headline": "Rocket launch delayed after astronaut insists on bringing ____", "house": ["an emotional support ficus", "a second, nicer helmet", "her podcast equipment"] },
+  { "section": "Space", "photo": "👽", "headline": "Aliens make first contact and ask only for ____", "house": ["a charger that fits", "the manager", "whoever is in charge of geese"] },
+
+  { "section": "History", "photo": "🏺", "headline": "Archaeologists open sealed Roman jar and find ____", "house": ["a smaller Roman", "olives and a threat", "the receipt"] },
+  { "section": "History", "photo": "📜", "headline": "4,000-year-old tablet translated at last. It is a complaint about ____", "house": ["the neighbor’s ziggurat", "the copper, again", "kids today and their bronze"] },
+  { "section": "History", "photo": "🗺️", "headline": "Mapmakers apologize for leaving ____ off every map since 1851", "house": ["a second, shyer Portugal", "the ocean’s lid", "the good beach"] },
+  { "section": "History", "photo": "🔔", "headline": "Monks’ secret 900-year-old recipe turns out to be for ____", "house": ["nachos", "revenge, serves twelve", "a slightly louder bell"] },
+  { "section": "History", "photo": "🌊", "headline": "Lighthouse keeper’s diary reveals forty years of ____", "house": ["a feud with one gull", "pretending to be two lighthouse keepers", "forgetting which way it spins"] },
+
+  { "section": "Arts", "photo": "🎭", "headline": "Lost Shakespeare play found. Scholars say it is mostly about ____", "house": ["a misplaced ham", "parking in Verona", "two dukes and one hat"] },
+  { "section": "Arts", "photo": "🖼️", "headline": "Museum admits its most famous painting is actually ____", "house": ["a window", "a very old menu", "the back of a better painting"] },
+  { "section": "Arts", "photo": "🎻", "headline": "Three-hour opera about ____ receives nine-minute ovation", "house": ["the invention of the comma", "a lost umbrella", "municipal zoning"] },
+  { "section": "Arts", "photo": "🧩", "headline": "Crossword editor resigns after 14 Across turns out to be ____", "house": ["a confession", "wrong since 1987", "the same as 9 Down, emotionally"] },
+
+  { "section": "Ideas", "photo": "🤔", "headline": "Philosophers finally agree on the meaning of life: ____", "house": ["ask again Thursday", "it was a typo", "mostly snacks"] },
+  { "section": "Ideas", "photo": "🥇", "headline": "Nobel Prize goes to woman who proved ____", "house": ["nobody knows what things cost", "the invisible hand was a puppet", "her brother owes her $40"] },
+
+  { "section": "World", "photo": "🫕", "headline": "Switzerland abandons centuries of neutrality over ____", "house": ["pineapple in the fondue", "who gets the window seat", "the last Toblerone"] },
+  { "section": "World", "photo": "🌐", "headline": "United Nations calls emergency session on ____", "house": ["who keeps replying all", "France’s tone", "the good parking spots"] },
+  { "section": "World", "photo": "🍁", "headline": "Canada finally loses its temper and demands ____", "house": ["the geese back", "one apology, for once", "that everybody take their shoes off"] },
+  { "section": "World", "photo": "⛪", "headline": "Church names its first patron saint of ____", "house": ["people who are five minutes away", "forgotten passwords", "the middle seat"] },
+  { "section": "World", "photo": "👑", "headline": "Palace introduces strict new rule about ____", "house": ["horses upstairs", "crowns at breakfast", "whose turn it is to wave"] },
+
+  { "section": "Politics", "photo": "🏛️", "headline": "Senate passes its first unanimous bill in decades, banning ____", "house": ["the phrase “circle back”", "leaf blowers before noon", "group costumes that need explaining"] },
+  { "section": "Politics", "photo": "🦃", "headline": "White House turkey pardon ruined by ____", "house": ["a second, angrier turkey", "the first turkey’s lawyer", "gravy"] },
+  { "section": "Politics", "photo": "🎩", "headline": "Mayor unveils ____ and asks residents not to lick it", "house": ["the city’s first salt bench", "a bronze statue of himself, still warm", "a new, stickier bus"] },
+  { "section": "Politics", "photo": "🗳️", "headline": "Small town elects ____ as sheriff, with no regrets so far", "house": ["a stern goat", "the idea of Greg", "whoever was closest"] },
+
+  { "section": "Courts", "photo": "⚖️", "headline": "Court rules that a ghost may legally own ____", "house": ["half a duplex", "the silence", "a boat, but not drive it"] },
+  { "section": "Courts", "photo": "🕵️", "headline": "Detective retires after finally solving the case of ____", "house": ["the overly polite burglar", "who keeps moving the chairs", "his own retirement party"] },
+
+  { "section": "Technology", "photo": "📱", "headline": "Tech company unveils a $900 device that does nothing but ____", "house": ["sigh when you walk in", "remind you of 2014", "hold a smaller device"] },
+  { "section": "Technology", "photo": "🧊", "headline": "Smart fridge unplugged after telling its owner “____”", "house": ["We’ve talked about this", "That cheese was for both of us", "Nobody is coming, Greg"] },
+  { "section": "Technology", "photo": "🚗", "headline": "Self-driving car ignores directions and takes family to ____", "house": ["its parents’ house", "couples therapy", "a nicer family’s driveway"] },
+  { "section": "Technology", "photo": "🔐", "headline": "World’s most common password is now “____”", "house": ["whatever", "password2027", "ask linda"] },
+
+  { "section": "Business", "photo": "🏝️", "headline": "Billionaire’s private island turns out to be ____", "house": ["a parked cruise ship", "Cleveland, from the back", "a very patient turtle"] },
+  { "section": "Business", "photo": "🔩", "headline": "Furniture company finally reveals that the extra screw is for ____", "house": ["the next owner", "emotional growth", "a much larger chair, in time"] },
+  { "section": "Business", "photo": "📎", "headline": "Company replaces its entire HR department with ____", "house": ["one very calm horse", "a poster of a kitten", "a suggestion box that opens onto the street"] },
+
+  { "section": "Sports", "photo": "🏅", "headline": "Olympics add a new event for 2028: competitive ____", "house": ["leaving a party", "sheet folding, doubles", "parallel parking while your dad watches"] },
+  { "section": "Sports", "photo": "🏃", "headline": "Marathon winner disqualified for ____", "house": ["starting last year", "being two kids in one shirt", "stopping for a sit-down lunch and still winning"] },
+  { "section": "Sports", "photo": "♟️", "headline": "Chess champion caught hiding ____ in his sleeve", "house": ["a much smaller chess champion", "a third bishop", "soup"] },
+  { "section": "Sports", "photo": "⛳", "headline": "Golf officially reclassified as ____", "house": ["a walk with paperwork", "outdoor bookkeeping", "weather"] },
+
+  { "section": "Local", "photo": "📚", "headline": "Local man banned from library for ____", "house": ["whispering too well", "returning a sandwich", "finishing other people’s books out loud"] },
+  { "section": "Local", "photo": "🏡", "headline": "Neighbors stunned as quiet man next door turns out to be ____", "house": ["three quiet men", "the loud man’s understudy", "a very good scarecrow"] },
+  { "section": "Local", "photo": "🗿", "headline": "Town’s new $2 million statue widely mistaken for ____", "house": ["a cry for help", "the mayor, asleep", "a very patient burglar"] },
+  { "section": "Local", "photo": "🚓", "headline": "Police rush to suburban home after reports of ____", "house": ["a man alone with a trampoline manual", "jazz", "excessive wind chimes"] },
+  { "section": "Local", "photo": "📋", "headline": "Homeowners association now requires every resident to ____", "house": ["wave back", "own the same dog", "be asleep by nine, visibly"] },
+  { "section": "Local", "photo": "🥂", "headline": "Wedding paused after best man’s speech mentions ____", "house": ["the boat", "“the first wife”", "a spreadsheet"] },
+  { "section": "Local", "photo": "📦", "headline": "Time capsule from 2026 opened early and found to contain only ____", "house": ["chargers", "a smaller, sadder capsule", "a note saying “good luck”"] },
+  { "section": "Local", "photo": "👻", "headline": "Séance cut short when the spirit asks about ____", "house": ["who got the lamp", "the Wi-Fi", "his library books"] },
+
+  { "section": "Weather", "photo": "⛅", "headline": "Weekend forecast: mostly cloudy with a strong chance of ____", "house": ["your mother calling", "a guy named Todd", "regret, clearing by Sunday"] },
+  { "section": "Weather", "photo": "🌪️", "headline": "Storm is so rude that forecasters have named it ____", "house": ["Kyle", "after their landlord", "“Absolutely Not”"] },
+
+  { "section": "Food", "photo": "🍽️", "headline": "Restaurant loses its only star over ____", "house": ["the chef’s flute solo", "a soup that looked back", "market-price water"] },
+
+  { "section": "Entertainment", "photo": "🎸", "headline": "Aging rock band cancels farewell tour because of ____", "house": ["their other farewell tour", "stairs", "a drummer who took it literally"] },
+  { "section": "Entertainment", "photo": "📺", "headline": "New reality show traps ten strangers in a house with ____", "house": ["one phone charger", "each other’s mothers", "a printer"] },
+  { "section": "Entertainment", "photo": "📖", "headline": "Self-help guru tops charts with “The Life-Changing Power of ____”", "house": ["Leaving Early", "Blaming the Wind", "Just Lying There"] },
+
+  { "section": "Corrections", "photo": "✏️", "headline": "Correction: Tuesday’s casserole recipe should not have included ____", "house": ["grout", "the phrase “if you dare”", "step 9 or the apology"] },
+  { "section": "Corrections", "photo": "🙇", "headline": "Correction: the mayor is not, as we reported, ____", "house": ["twelve feet tall", "available", "two of the Hendersons"] },
+  { "section": "Corrections", "photo": "♌", "headline": "Correction: last week’s horoscope for Leos should have said ____", "house": ["“run”", "“sorry about the boat”", "“it’s not you, it’s Virgo”"] },
+
+  { "section": "Letters", "photo": "✉️", "headline": "Letter to the editor: “I am writing for the ninth time about ____”", "house": ["the bell", "Diane", "your crossword and my marriage"] },
+  { "section": "Letters", "photo": "🧐", "headline": "Letter to the editor: “My wife and I were appalled by ____”", "house": ["the new ducks", "your photograph of our house", "how much we enjoyed the circus"] },
+  { "section": "Letters", "photo": "💌", "headline": "Advice column: “Help! My roommate keeps ____”", "house": ["winning", "introducing me as his intern", "training the pigeons"] },
+
+  { "section": "Classifieds", "photo": "🏷️", "headline": "For sale, used only once: ____", "house": ["parachute, some mending needed", "treadmill, technically", "wedding speech, names can be changed"] },
+  { "section": "Classifieds", "photo": "🔎", "headline": "Lost on New Year’s Eve: ____. Please, no questions", "house": ["one shoe and a tuba", "my good name", "a goat that was not mine"] },
+
+  { "section": "New Year", "photo": "🥳", "headline": "New Year’s resolution most Americans broke first: ____", "house": ["being nice to Craig", "less cheese", "finishing the"] },
+  { "section": "New Year", "photo": "🎆", "headline": "Year in review: 2027 will be remembered as the Year of the ____", "house": ["Unexpected Invoice", "Lukewarm Take", "Guy Who Says He Called It"] },
+  { "section": "New Year", "photo": "🎉", "headline": "Everyone at last year’s New Year’s party now legally required to ____", "house": ["stay friends", "return the ladder", "say it was a theme"] }
+]

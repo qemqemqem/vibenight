@@ -225,18 +225,54 @@ function finish() {
   const winners = top && top.score > 0 ? ranked.filter(r => r.score === top.score) : [];
   let best = null;
   for (const m of G.history) {
-    m.sides.forEach((s, i) => { if (s.id && (!best || m.counts[i] > best.votes)) best = { votes: m.counts[i], prompt: m.prompt, name: s.name }; });
+    m.sides.forEach((s, i) => { if (s.id && (!best || m.counts[i] > best.votes)) best = { votes: m.counts[i], prompt: m.prompt, name: s.name, m, i }; });
   }
   const message = winners.length === 0 ? 'Nobody scored. The House wins this one.'
     : best && best.votes > 0 ? `Crowd favourite: “${best.prompt}” by ${best.name}` : 'What a gallery!';
+  highlights(best);
   vn.end({
     winner: winners.length ? winners.map(r => r.name).join(' & ').slice(0, 40) : undefined,
     message: message.slice(0, 120),
-    scores: ranked.slice(0, 16).map(r => ({ name: r.name, score: r.score, color: r.color })),
+    // party points in proportion to the votes: by place, one vote could cost half of them
+    scores: ranked.map(r => ({ id: r.id, name: r.name, score: r.score, color: r.color, points: Math.max(10, Math.round(100 * r.score / Math.max(1, top.score))) })),
   });
   sfx.fanfare();
   burst(W / 2, H * 0.4, 120);
   for (const r of present()) sendState(r.id);
+}
+
+// The room's favourite doodle, and the closest duel, for a later show to call back to.
+function highlights(best) {
+  const votes = best ? best.m.counts[1 - best.i] : 0;   // the other side's
+  const s = best?.m.sides[best.i];
+  if (s && best.votes >= 2 && best.votes > votes && !s.blank) {
+    vn.highlight(votes ? `${s.name}'s doodle of “${best.prompt}” won the room over, ${best.votes} votes to ${votes}`
+      : `Every single vote went to ${s.name}'s doodle of “${best.prompt}”, all ${best.votes} of them`, { players: [s.id], emoji: '🎨', image: prints([s]) });
+  }
+  const close = G.history.filter(m => m !== best?.m && m.sides.every(o => o.id && !o.blank) && m.counts[0] + m.counts[1] >= 4 && Math.abs(m.counts[0] - m.counts[1]) <= 1)
+    .sort((a, b) => b.counts[0] + b.counts[1] - a.counts[0] - a.counts[1])[0];
+  if (close) {
+    const [a, b] = close.counts[1] > close.counts[0] ? [1, 0] : [0, 1];
+    const [x, y] = [close.sides[a], close.sides[b]];
+    vn.highlight(close.winner === 2 ? `${x.name} and ${y.name} both drew “${close.prompt}”, and the room split ${close.counts[a]} to ${close.counts[b]}`
+      : `${x.name}'s “${close.prompt}” beat ${y.name}'s by a single vote, ${close.counts[a]} to ${close.counts[b]}`, { players: [x.id, y.id], emoji: '⚔️', image: prints([x, y]) });
+  }
+}
+
+// Doodles side by side on their paper, as a picture.
+function prints(sides) {
+  const px = 600, cv = document.createElement('canvas');
+  cv.width = px * sides.length; cv.height = px;
+  const g = cv.getContext('2d');
+  sides.forEach((s, i) => {
+    g.save();
+    g.beginPath(); g.rect(i * px, 0, px, px); g.clip();
+    g.fillStyle = PAPER; g.fillRect(i * px, 0, px, px);
+    drawDoodle(g, s.strokes, i * px, 0, px);
+    g.restore();
+    if (i) { g.fillStyle = R.ink; g.fillRect(i * px - 3, 0, 6, px); }
+  });
+  return cv;
 }
 
 // ---- phone state ------------------------------------------------------------

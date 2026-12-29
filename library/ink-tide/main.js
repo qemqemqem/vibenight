@@ -31,6 +31,7 @@ const DOMINANCE = 0.85;        // hold this share of all ink...
 const DOMINANCE_HOLD = 4;      // ...for this many seconds to win outright
 const EARLY_SECONDS = 15;      // joiners in the first seconds get a full share
 const LATE_SHARE = 0.55;       // later joiners start smaller than the average tide
+const PARTY_POINTS = [100, 80, 65, 55, 45, 40, 35, 30, 25, 20];   // by place, AI tides counted; the last one for everyone after
 
 const PALETTE_NAMES = ['Red', 'Blue', 'Yellow', 'Green', 'Purple', 'Orange', 'Cyan', 'Pink', 'Lime', 'White', 'Rose', 'Sky'];
 // AI tides take colours from the far end of the palette, so the first players' colours stay free
@@ -96,6 +97,7 @@ function makeTeam(slot, color, player, cell) {
     out: false, outAt: 0,
     surgeUntil: -1, surgeReady: 0, glow: 0,
     contact: 0, lastText: '', textAt: -9,
+    low: Infinity,                   // the fewest drops this player has been down to
     ai: { tx: x, ty: y, next: 0, wob: aiRand() * 10 },
   };
   teams[slot] = t;
@@ -174,6 +176,7 @@ function join(p) {
   }
   if (!t) { vn.toPhone(p.id, { text: 'The pool is full. Watch this one!' }); return; }
   byPlayer.set(p.id, t);
+  for (const o of outList) if (o.playerId === p.id) o.playerId = null;   // back in: only this tide scores
   t.tx = t.cx; t.ty = t.cy;            // the cursor waits where it is until the first touch
   t.surgeReady = clock + 3;
   if (match.attract) {
@@ -386,6 +389,7 @@ function updateFields(budgetMs) {
 
 function checkMatch() {
   for (const t of alive()) {
+    if (t.human && !match.over) t.low = Math.min(t.low, world.teamCount[t.slot]);
     if (world.teamCount[t.slot] > 0) continue;
     t.out = true;
     t.outAt = clock;
@@ -434,17 +438,37 @@ function finish(winner, message) {
   }
   const live = alive().sort((a, b) => world.teamCount[b.slot] - world.teamCount[a.slot]);
   const ranked = [...live, ...[...outList].sort((a, b) => b.outAt - a.outAt)];
-  const scores = ranked.slice(0, 16).map(t => ({
+  const scores = ranked.map((t, i) => ({
+    ...(t.playerId && { id: t.playerId, points: PARTY_POINTS[Math.min(i, PARTY_POINTS.length - 1)] }),
     name: t.label.slice(0, 40),
     score: t.out ? 'ran dry' : world.teamCount[t.slot],
     color: t.color,
   }));
+  highlight(winner, live[1]);
   vn.end({ winner: winner ? winner.label.slice(0, 40) : undefined, message, scores });
   for (const t of ranked) {
     if (!t.playerId) continue;
     const place = ranked.indexOf(t) + 1;
     vn.toPhone(t.playerId, { text: t === winner ? 'Your tide won! 🌊' : `You placed #${place} of ${ranked.length}` });
     if (t === winner) vn.vibrate(t.playerId, 400);
+  }
+}
+
+// The best moment of the match, if it had one, for a later show to call back to.
+function highlight(winner, second) {
+  const drops = n => n.toLocaleString('en-US');
+  const people = [...byPlayer.values()], seconds = Math.round(clock - match.start);
+  const lead = winner && second ? world.teamCount[winner.slot] - world.teamCount[second.slot] : Infinity;
+  if (winner?.human && winner.low <= world.count * 0.03) {
+    vn.highlight(`${winner.label}'s ink was down to its last ${drops(winner.low)} drops out of ${drops(world.count)}, and still came back to win the pool`, { players: [winner.playerId], emoji: '🌊' });
+  } else if (lead <= world.count * 0.02 && (winner.human || second.human)) {
+    vn.highlight(`${winner.label}'s tide beat ${second.label}'s by just ${drops(lead)} drops of ink out of ${drops(world.count)}`, { players: [winner.playerId, second.playerId].filter(Boolean), emoji: '🫧' });
+  } else if (people.length > 1 && people.every(t => t.out)) {
+    const names = people.map(t => t.label);
+    const who = names.length > 2 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : names.join(' and ');
+    vn.highlight(`The computer's ink tides swallowed ${who} whole, with ${Math.max(0, MATCH_SECONDS - seconds)} seconds still on the clock`, { players: people.map(t => t.playerId), emoji: '🤖' });
+  } else if (winner?.human && people.length > 1 && seconds <= 45) {
+    vn.highlight(`${winner.label}'s ink flooded the whole pool in only ${seconds} seconds`, { players: [winner.playerId], emoji: '🌊' });
   }
 }
 

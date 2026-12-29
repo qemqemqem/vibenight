@@ -18,6 +18,7 @@ const DEMO_ROUND = 14;                 // demo rounds fast-forward after this lo
 const ROUND_END = 2.8;                 // pause on the round result
 const WINS_NEEDED = 2;
 const MAX_ROUNDS = 3;
+const PARTY_POINTS = [100, 80, 65, 55, 45, 40, 35, 30];   // by place, bots counted
 const BASE_SPEED = 8;                  // cells per second when a round starts…
 const MAX_SPEED = 15;                  // …climbing to this
 const ACCEL = 0.15;                    // cells per second gained each second
@@ -104,6 +105,8 @@ let roundT = 0, tickAcc = 0, speed = BASE_SPEED;
 let ff = false, ffT = 0;
 let nStart = 0;
 let banner = null;
+let lastOut = [];               // who crashed in the step that ended the latest round
+let headOn = null;              // { round, names, ids }: two players who took each other out at the end of a round
 let shake = 0;
 let lastBeep = -1;
 const particles = [];
@@ -407,6 +410,7 @@ function step() {
   }
   const place = alive.length - hit.size + 1;
   for (const r of hit) crash(r, place, nStart - alive.length);
+  lastOut = [...hit];
   if (hit.size) boom(Math.min(0.2, (mode === 'attract' ? 0.05 : 0.12) * Math.sqrt(hit.size)));
 }
 
@@ -484,6 +488,8 @@ function endRound(winner) {
     for (let i = 0; i < 4; i++) blip([523, 659, 784, 1047][i], 0.16, 0.05, i * 0.1);
   } else {
     banner = { text: 'DRAW', sub: 'nobody survived that one', color: '#ffffff' };
+    // (two riders who never steer hit the walls together within a few seconds: that's not a story)
+    if (roundT >= 8 && lastOut.length === 2 && lastOut.every(r => r.human && !r.left)) headOn = { round, names: lastOut.map(r => r.name), ids: lastOut.map(r => r.id) };
     blip(330, 0.3, 0.05, 0);
   }
   for (const r of riders) {
@@ -528,7 +534,15 @@ function finishMatch(note = '') {
   const result = {};
   if (top) result.winner = top.name.slice(0, 40);
   if (message) result.message = message.slice(0, 120);
-  if (order.length) result.scores = order.slice(0, 16).map(r => ({ name: r.name.slice(0, 40), score: `${r.wins} round${r.wins === 1 ? '' : 's'}`, color: r.color }));
+  if (order.length) result.scores = order.slice(0, 16).map(r => {
+    const place = order.findIndex(o => o.wins === r.wins && o.points === r.points);   // a dead heat shares a place
+    const scored = top.wins || top.points;                                            // nobody outlasted anybody: 10 each
+    return {
+      ...(r.human && { id: r.id, points: scored ? PARTY_POINTS[Math.min(place, PARTY_POINTS.length - 1)] : 10 }),
+      name: r.name.slice(0, 40), score: `${r.wins} round${r.wins === 1 ? '' : 's'}`, color: r.color,
+    };
+  });
+  highlight(order);
   order.forEach((r, i) => {
     if (!r.human) return;
     tell(r, i === 0 ? 'You win the match! Brightest trail in the room' : `Final: ${ordinal(i + 1)} of ${order.length}`);
@@ -541,6 +555,20 @@ function finishMatch(note = '') {
     // standalone there's no result box: show it ourselves, then go again
     banner = { text: top ? `${top.name.toUpperCase()} WINS` : 'GAME OVER', sub: message, color: top?.color ?? '#fff', standalone: true };
     setTimeout(() => startMatch(vn.players), 6000);
+  }
+}
+
+// The best moment of the match, if it had one, for a later show to call back to.
+function highlight(order) {
+  const [a, b] = order;
+  if (headOn) {
+    vn.highlight(`${headOn.names.join(' and ')} were the last two riding in round ${headOn.round}, and crashed at the very same instant`, { players: headOn.ids, emoji: '💥' });
+  }
+  if (!b || !a.human || !a.wins) return;
+  if (b.human && b.wins === a.wins && a.points > b.points) {
+    vn.highlight(`${a.name} and ${b.name} won ${a.wins === 1 ? 'a round' : `${a.wins} rounds`} each, and ${a.name} took it by outlasting ${a.points - b.points} more rider${a.points - b.points === 1 ? '' : 's'}`, { players: [a.id, b.id], emoji: '⚡' });
+  } else if (a.wins === WINS_NEEDED && order.length >= 5 && order.slice(1).every(r => !r.wins)) {
+    vn.highlight(`${a.name} beat ${order.length - 1} other light-trail riders without losing a single round`, { players: [a.id], emoji: '⚡' });
   }
 }
 

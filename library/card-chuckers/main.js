@@ -38,6 +38,8 @@ function newGame() {
     shake: 0,
     endIn: 0,
     warnT: 0,
+    last: null,              // the card that knocked the boss over
+    skittles: null,          // the card that knocked over the most monsters in one throw
   };
   lying.length = 0;
   for (const h of humans.values()) { h.dmg = 0; h.knocks = 0; h.thrown = 0; h.last = ''; }
@@ -122,7 +124,7 @@ function throwCard(owner, seed, x0, ax, p) {
     seed, card, owner, color: owner ? owner.p.color : '#bbb',
     x: x0, z: Z0, h: 0.22, vx: ax * vz * 0.8, vz, vh: 0.15 + 0.25 * p, p,
     spin: vn.random() * 6, spinV: (8 + p * 14) * (vn.random() < 0.5 ? -1 : 1),
-    flip: 0, flipV: 3 + vn.random() * 5, age: 0, hits: new Set(),
+    flip: 0, flipV: 3 + vn.random() * 5, age: 0, hits: new Set(), knocks: 0,
   });
   if (owner) { owner.thrown++; G.lastHuman = G.time; }
   sound('throw', p);
@@ -152,6 +154,8 @@ function hitMonster(k, m) {
     G.knocks++;
     if (k.owner) {
       k.owner.knocks++;
+      k.knocks++;
+      if (k.knocks > (G.skittles?.knocks ?? 3)) G.skittles = k;
       k.owner.last = `Your ${k.card.name} knocked over a ${m.name}!`;
     }
     feed(`${k.owner ? k.owner.p.name : 'CPU'}'s ${k.card.name} knocked over a ${m.name}`, k.color);
@@ -176,6 +180,7 @@ function hitBoss(k) {
   if (b.hp <= 0 && !b.dead) {
     b.dead = true;
     G.phase = 'won';
+    G.last = k;
     G.endIn = 2.2;
     G.shake = 1;
     feed(`${k.owner ? k.owner.p.name : 'CPU'} landed the final card: ${k.card.name}!`, k.color);
@@ -410,8 +415,36 @@ function lose(timeout = false) {
 }
 
 function scores() {
-  return [...humans.values()].sort((a, b) => b.dmg - a.dmg).slice(0, 16)
-    .map(h => ({ name: h.p.name, score: `${h.dmg} dmg · ${h.knocks} KO`, color: h.p.color }));
+  const ranked = [...humans.values()].sort((a, b) => b.dmg - a.dmg);
+  // Party points: it's co-op, so beating the boss pays everyone who threw a card, and damage adds to it.
+  const base = G.phase === 'won' ? 50 : 20;
+  const points = h => (h.thrown ? base + Math.round(50 * h.dmg / Math.max(1, ranked[0].dmg)) : 10);
+  return ranked.slice(0, 16)
+    .map(h => ({ id: h.p.id, name: h.p.name, score: `${h.dmg} dmg · ${h.knocks} KO`, color: h.p.color, points: points(h) }));
+}
+
+// Moments a later show may call back to, with the card itself as the picture.
+function highlights() {
+  const photo = k => {
+    const cv = document.createElement('canvas');
+    cv.width = 540; cv.height = 740;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#120a2a';
+    g.fillRect(0, 0, 540, 740);
+    g.translate(20, 20);
+    drawCard(g, k.card, 500, 700, 0.6);
+    return cv;
+  };
+  const k = G.last, s = G.skittles, b = G.boss;
+  if (k?.owner) {
+    const close = G.binder <= 20 ? `, with ${G.binder}% of the binder left` : '';
+    vn.highlight(`${k.owner.p.name} knocked over the Grand Collector by throwing a “${k.card.name}” card at it${close}`, { players: [k.owner.p.id], emoji: '🃏', image: photo(k) });
+  } else if (b && !b.dead && b.hp <= b.max * 0.1) {
+    const names = [...humans.values()].map(h => h.p.name);
+    const who = names.length > 2 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : names.join(' and ');
+    vn.highlight(`The Grand Collector beat ${who} with ${Math.ceil(100 * b.hp / b.max)}% of its health left`, { players: [...humans.keys()], emoji: '😱' });
+  }
+  if (s) vn.highlight(`${s.owner.p.name} threw one “${s.card.name}” card and knocked over ${s.knocks} monsters with it`, { players: [s.owner.p.id], emoji: '🎳', image: photo(s) });
 }
 
 function finish() {
@@ -423,6 +456,7 @@ function finish() {
   ended = true;
   const best = [...humans.values()].sort((a, b) => b.dmg - a.dmg)[0];
   const thrown = [...humans.values()].reduce((s, h) => s + h.thrown, 0);
+  highlights();
   if (G.phase === 'won') {
     vn.end({ winner: 'Everyone!', message: `The Grand Collector is knocked over. MVP: ${best.p.name}. ${thrown} cards thrown, 0 stats used.`.slice(0, 120), scores: scores() });
   } else {

@@ -35,6 +35,7 @@ export function initShow({ el, now, loudness }) {
     if (show?.id === next.id && !leaving) return;
     show = next;
     leaving = 0;
+    size = Math.min(1, size * 1.25);   // it may only have been a bad moment
     heard = new Set();
     let from = 0;
     scenes = next.beats.map(b => {

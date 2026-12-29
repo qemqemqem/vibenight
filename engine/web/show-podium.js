@@ -431,8 +431,12 @@ export function podium({ rows, more = 0, line }) {
 
   // ---- what it says: "Party points" until the lights come up, then the news ---------------------------------------
   let laid = null;
+  function headline(ctx) {   // one big line if it fits, else two that stay clear of the crown
+    const one = wrap(ctx, line, { width: 1560, px: 92, max: 1, min: 62 });
+    return one.lines.length === 1 ? one : wrap(ctx, line, { width: 1560, px: 62, max: 2, min: 30 });
+  }
   function words(ctx, t) {
-    laid ??= { title: wrap(ctx, 'Party points', { width: 1500, px: 118, max: 1 }), line: wrap(ctx, line, { width: 1560, px: line.length > 34 ? 72 : 92, max: 2, min: 30 }) };
+    laid ??= { title: wrap(ctx, 'Party points', { width: 1500, px: 118, max: 1 }), line: headline(ctx) };
     const out = ramp(t, time.first - 0.05, time.first + 0.2);
     const up = easeBoth(ramp(t, clock0 - 0.95, clock0 - 0.6));
     if (out < 1) put(ctx, 960, lerp(430, 104, up) - 330 * easeIn(out), { sx: lerp(1.7, 1, up) }, () => put(ctx, -960, 0, {}, () => say(ctx, laid.title, 0, t, 0.3)));

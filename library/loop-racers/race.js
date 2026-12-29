@@ -46,6 +46,7 @@ const SLIP_RANGE = 210, SLIP_FULL = 0.5;            // slipstream reach (px) and
 const BOX_RESPAWN = 2.5, ROLL = 1.0;                // pickup crates
 const FINISH_GRACE = 12;                            // seconds the rest get after the winner
 const COUNTDOWN = 3, PODIUM = 3.5;
+const PARTY_POINTS = [100, 80, 65, 55, 45, 40, 35, 30];   // by place
 
 const ITEMS = {
   turbo: { name: 'Turbo', color: '#ff8a3a' },
@@ -84,6 +85,7 @@ function saveRecord(r) {
   try { localStorage.setItem(recordKey, JSON.stringify(r)); } catch { /* storage is optional */ }
 }
 let record = loadRecord();   // { time, name } of the best lap ever on this track
+const oldRecord = record;    // … as it stood before this race
 
 // ---- game state ------------------------------------------------------------------
 const cars = new Map();          // player id → car (humans)
@@ -95,7 +97,8 @@ let raceT = 0;                   // race clock (from GO)
 let started = false;             // vn.onStart has fired (sound is allowed)
 let finishDeadline = null;
 let finalLapCalled = false;
-let fastest = null;              // { time, name } fastest lap this race
+let fastest = null;              // { time, name, id } fastest lap this race
+let photo = null;                // the picture of a photo finish
 let shake = 0;
 let busyT = 0;
 const banners = [];              // { text, sub, color, size, t, dur }
@@ -117,6 +120,7 @@ function makeCar(p, demo = false) {
     boostT: 0, boostKind: '', drift: 0, charge: 0, slipT: 0, draft: 0, rubber: 0,
     item: null, rollT: 0, useAt: 0, shieldT: 0, ghostT: 0, magnetT: 0, magnetTo: null, spinT: 0, spinDir: 1, hitT: 0,
     snd: null, phoneKey: '', skill: 1, lateT: 0,
+    lastLapPos: 0,               // place when it started the final lap
   };
 }
 
@@ -770,6 +774,7 @@ function crossLine(car) {
   if (car.lap > LAPS) return finish(car);
   if (car.lap === 1) return;
   const final = car.lap === LAPS;
+  if (final) car.lastLapPos = [...cars.values()].filter(o => o.lap >= LAPS).length;
   car.flash = final ? 'FINAL LAP' : `LAP ${car.lap}`;
   car.flashColor = final ? '#ff9f43' : '#ffe066';
   car.flashT = 1.6;
@@ -793,7 +798,7 @@ function lapDone(car, t) {
   } else if (fastest && t < fastest.time) {
     banner('FASTEST LAP', `${car.name} · ${fmtTime(t)}`, '#9fd3ff', { size: 56, dur: 1.6 });
   }
-  if (!fastest || t < fastest.time) fastest = { time: t, name: car.name };
+  if (!fastest || t < fastest.time) fastest = { time: t, name: car.name, id: car.id };
 }
 
 function finish(car) {
@@ -813,8 +818,36 @@ function finish(car) {
     for (let k = 0; k < 6; k++) confettiBurst(160 + k * 320, -20, 30, [car.color, '#ffffff', '#ffd23f', '#ff4fd8'], true);
     sfx(() => [523, 659, 784, 1047].forEach((f, i) => vn.tone(f, 0.14, { type: 'triangle', gain: 0.08, when: i * 0.11 })));
   } else {
+    if (place === 2 && raceT - finishers[0].time < 0.3) photo = finishPhoto(car);
     sfx(() => vn.tone(784, 0.12, { type: 'triangle', gain: 0.06 }));
   }
+}
+
+// The cars on the line, cut out of the last frame drawn.
+function finishPhoto(car) {
+  const w = 480, h = 270, k = c.dpr * view.s;
+  const el = document.createElement('canvas');
+  el.width = 800; el.height = 450;
+  const x = clamp(car.x - w / 2, 0, W - w), y = clamp(car.y - h / 2, 0, H - h);
+  el.getContext('2d').drawImage(c.canvas, c.dpr * view.ox + x * k, c.dpr * view.oy + y * k, w * k, h * k, 0, 0, 800, 450);
+  return el;
+}
+
+// The best one or two moments of the race, for a later show to call back to.
+function highlights() {
+  const [a, b] = finishers;
+  if (!a) return;
+  const out = [];
+  if (photo) {
+    const gap = b.time - a.time;
+    out.push([`${a.name} beat ${b.name} by ${gap < 0.01 ? 'less than a hundredth of a second' : `${gap.toFixed(2)} seconds`} on ${TD.name}`, [a.id, b.id], '📸', photo]);
+  }
+  const pos = cars.get(a.id)?.lastLapPos ?? 0;
+  if (pos >= 3) out.push([`${a.name} started the last lap of ${TD.name} in ${ordinal(pos)} place and still won the race`, [a.id], '🚀']);
+  if (oldRecord && fastest && fastest.time < oldRecord.time) {
+    out.push([`${fastest.name} set a new lap record on ${TD.name}: ${fastest.time.toFixed(2)} seconds, beating ${oldRecord.name === fastest.name ? 'their own' : `${oldRecord.name}'s`} ${oldRecord.time.toFixed(2)}`, [fastest.id], '⏱️']);
+  }
+  for (const [text, players, emoji, image] of out.slice(0, 2)) vn.highlight(text, { players, emoji, image });
 }
 
 function confettiBurst(x, y, n, colors, rain = false) {
@@ -871,9 +904,15 @@ function finalize(note = null) {
   mode = 'done';
   modeT = 0;
   const left = standings().filter(c => !c.finished);
+  // Party points go by place here, not by the engine: times shown to a tenth can tie when the race didn't.
+  // 10 for a car that never crossed the start line.
+  const points = i => PARTY_POINTS[Math.min(i, PARTY_POINTS.length - 1)];
   const scores = [
-    ...finishers.map(f => ({ name: f.name, score: fmtTime(f.time), color: f.color })),
-    ...left.map(c => ({ name: c.name, score: `DNF · lap ${clamp(c.lap, 1, LAPS)}`, color: c.color })),
+    ...finishers.map((f, i) => ({ id: f.id, name: f.name, score: fmtTime(f.time), color: f.color, points: points(i) })),
+    ...left.map((c, i) => ({
+      ...(!finishers.some(f => f.id === c.id) && { id: c.id, points: c.lap ? points(finishers.length + i) : 10 }),   // finished, left and came back: paid already
+      name: c.name, score: `DNF · lap ${clamp(c.lap, 1, LAPS)}`, color: c.color,
+    })),
   ];
   const winner = finishers[0]?.name ?? left[0]?.name;
   let message = note;
@@ -885,6 +924,7 @@ function finalize(note = null) {
   if (message) result.message = message.slice(0, 120);
   if (scores.length) result.scores = scores;
   tellPhones();
+  highlights();
   vn.end(result);
 }
 

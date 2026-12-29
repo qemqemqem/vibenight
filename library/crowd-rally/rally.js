@@ -45,7 +45,7 @@ for (const t of Object.values(teams)) {
     face: t.x + t.dir * PADDLE_W / 2,   // the front face balls bounce off
     y: CH / 2, vy: 0, u: 0, len: PADDLE_LEN,
     boostT: 0, cooldown: 0, booster: '', boosterT: 0,
-    flash: 0, ai: true, aiErr: 0, score: 0, pop: 0, cheer: 0.2, goalFlash: 0,
+    flash: 0, ai: true, aiErr: 0, score: 0, behind: 0, pop: 0, cheer: 0.2, goalFlash: 0,
   });
 }
 const other = k => (k === 'L' ? 'R' : 'L');
@@ -102,7 +102,34 @@ vn.onEnd(() => {
   const { L, R } = teams;
   const sub = L.score === R.score ? `It's a draw, ${L.score}–${R.score}` : `TEAM ${(L.score > R.score ? L : R).name} wins ${Math.max(L.score, R.score)}–${Math.min(L.score, R.score)}`;
   showBanner('FULL TIME', sub, '#ffffff', 4);
+  if (mode === 'live') partyPoints();
 });
+
+// Everyone on a team gets the same party points: 100 for a win, 80 for a draw, and for a
+// loss in proportion to the score (at least 40). 10 for a phone that never touched its stick.
+// Then the best moments of the match, for a later show to call back to.
+function partyPoints() {
+  const [win, lose] = teams.L.score >= teams.R.score ? [teams.L, teams.R] : [teams.R, teams.L];
+  const drawn = win.score === lose.score;
+  for (const m of members.values()) {
+    const n = drawn ? 80 : m.team === win.key ? 100 : Math.max(40, Math.round(100 * lose.score / win.score));
+    vn.points(m.p.id, m.last < 0 || !win.score ? 10 : n);
+  }
+  const names = list => {
+    const a = list.map(m => m.p.name);
+    return a.length > 3 ? `${a[0]}, ${a[1]} and ${a.length - 2} others` : a.length === 3 ? `${a[0]}, ${a[1]} and ${a[2]}` : a.join(' and ');
+  };
+  const ids = list => list.map(m => m.p.id);
+  const champs = teamOf(win.key), all = [...members.values()];
+  if (champs.length && !drawn && win.behind >= Math.max(3, win.score / 4)) {
+    vn.highlight(`${names(champs)} ${champs.length > 1 ? 'were' : 'was'} ${win.behind} goals down at Crowd Rally and came back to win ${win.score}–${lose.score}`, { players: ids(champs), emoji: '🚀' });
+  } else if (champs.length && win.score - lose.score === 1 && win.score >= 4) {
+    vn.highlight(`${names(champs)} won Crowd Rally by a single goal, ${win.score}–${lose.score}`, { players: ids(champs), emoji: '🏓' });
+  }
+  if (all.length > 1 && bestRally >= 20) {
+    vn.highlight(`${names(all)} kept one ball in play for ${bestRally} hits in a row at Crowd Rally`, { players: ids(all), emoji: '🔥' });
+  }
+}
 
 vn.onReact(emoji => {
   confettiRain(REACT_COLORS[emoji] ?? vn.palette, 24);
@@ -147,7 +174,7 @@ function boost(t, who) {
 }
 
 function resetMatch() {
-  for (const t of Object.values(teams)) { t.score = 0; t.pop = 0; t.boostT = 0; t.cooldown = 0; }
+  for (const t of Object.values(teams)) { t.score = 0; t.behind = 0; t.pop = 0; t.boostT = 0; t.cooldown = 0; }
   bestRally = 0;
   balls.forEach((b, i) => serve(b, i % 2 ? 1 : -1, 1.6 + i * 0.35));
 }
@@ -264,6 +291,7 @@ function hitPaddle(b, t, px) {
 function goal(b, scorer) {
   const s = teams[scorer], loser = teams[other(scorer)];
   s.score++;
+  loser.behind = Math.max(loser.behind, s.score - loser.score);
   s.pop = 1;
   s.cheer = 1;
   loser.goalFlash = 1;

@@ -1,0 +1,53 @@
+# The NYE quizzes' questions
+
+Three games share the code in this folder. Each has its own `questions.json`:
+
+| Game | Folder | Asks |
+|---|---|---|
+| Which Year Was It? | `library/nye-which-year/` | 3 questions from each round: the last 10 years, 25, then 100 |
+| That Was 2026 | `library/nye-2026-facts/` | 9 questions, multiple choice or a number |
+| What Are the Odds, 2027? | `library/nye-2027-odds/` | 8 questions about what prediction markets say |
+
+To add a question, add a line to the file. Then run this, which lists every mistake it finds:
+
+```bash
+node library/nye-which-year/quiz/check.mjs
+```
+
+## The kinds of question
+
+Any kind works in any of the games. A question has exactly one of `year`, `options`, `number`, `odds` or `chance`.
+
+```json
+{ "q": "The Berlin Wall fell.", "year": 1989, "round": 100 }
+{ "q": "Which film won Best Picture?", "options": ["Sinners", "Hamnet"], "answer": "Hamnet" }
+{ "q": "How many goals were scored?", "number": 308, "unit": "goals" }
+{ "q": "Who will win the Super Bowl?", "odds": { "San Francisco 49ers": 28, "Buffalo Bills": 19.5 }, "source": "Polymarket, December 29" }
+{ "q": "What’s the chance of a recession in 2027?", "chance": 28, "source": "Kalshi, December 29" }
+```
+
+- **`year`**: players pick a year. `round` is 10, 25 or 100. Leave it out and the question goes in the shortest round that holds its year.
+- **`options`**: 2 to 6 of them. `answer` is one of them, spelled the same. The order is shuffled in each game.
+- **`number`**: players type it. `prefix` goes in front (`"$"`), `unit` after (`"miles"`, `"%"`).
+- **`odds`**: players pick an option, and the market's favorite is the best answer.
+- **`chance`**: players type a percentage. The market's figure is the answer.
+
+`odds` and `chance` need a `source` with its date, because odds go stale. The big screen shows it with the answer.
+
+Any question can also have:
+
+- **`fact`**: one line shown with the answer, up to 140 characters.
+- **`id`**: a name for the question, such as `"Y10-01"`. A browser remembers which questions it has asked and picks new ones for the next game.
+- **`miss`** (numbers only): how far off a guess can be before it scores nothing. It's half the answer unless you say otherwise.
+
+## Scoring
+
+- A guess scores up to 1000 points. The closer it is, the more it scores.
+- For a year, the limit is 5, 10 or 25 years off, depending on the round. For a percentage it's 40 points off.
+- A spot-on guess gets 500 more. The closest guess gets 250 more, if more than one person answered.
+- A right multiple-choice answer scores 1000. For `odds`, other options score in proportion to their odds against the favorite's.
+- The last question counts double.
+
+## Settings
+
+Each game's `index.html` sets how many questions it asks and how many seconds each one lasts. The engine ends any game after 300 seconds unless the host raises that limit, so a game stops asking when time is short and goes to the winner.

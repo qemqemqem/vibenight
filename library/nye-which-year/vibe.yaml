@@ -1,0 +1,21 @@
+title: Which Year Was It?
+author: qemqemqem
+description: Something happened. What year was it? Three rounds go back 10 years, then 25, then 100. The closest guess scores the most.
+kind: game
+enabled: true
+
+ends: self
+seconds: 295
+
+controller: controller.html
+players:
+  min: 1
+  max: 32
+  join: lobby
+  lobby_seconds: 25
+
+intro:
+  style: overlay
+  hint: Pick the year on your phone before the ball drops.
+
+tags: [nye-2027, quiz, trivia, party]

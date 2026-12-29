@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en" data-theme="bottle">
+<meta charset="utf-8">
+<title>Which Year Was It?</title>
+<link rel="stylesheet" href="/library/nye-which-year/quiz/stage.css">
+<body>
+<script type="module">
+  import { runQuiz } from '/library/nye-which-year/quiz/stage.js';
+  await runQuiz({
+    title: 'Which Year Was It?',
+    how: 'Three rounds: the last 10 years, the last 25, then the last 100. Pick the year on your phone. The closer you are, the more you score.',
+    rounds: true,
+    count: 3,        // questions in each round
+    seconds: 16,     // to answer each one
+  });
+</script>

@@ -1,0 +1,125 @@
+/* The NYE quizzes on the big screen. Everything sits in a 16:9 stage; 1u = 1% of its width.
+   Party-cracker colours: a crêpe-paper ground per game, white paper, gold for the ball and the answer. */
+@font-face { font-family: Shrikhand; src: url(fonts/shrikhand.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: Bricolage; src: url(fonts/bricolage-grotesque.woff2) format('woff2'); font-weight: 200 800; font-display: block; }
+
+:root {
+  --u: min(1vw, 1.7778vh);
+  --ground: #0b4a3c; --deep: #07352b;
+  --ink: #fffaf0; --soft: rgba(255, 250, 240, 0.72); --gold: #f6c945; --paper: #fffaf0; --dark: #20160a;
+  font-family: Bricolage, system-ui, sans-serif; font-weight: 600;
+}
+:root[data-theme='cracker'] { --ground: #8e1c45; --deep: #6b1233; }
+:root[data-theme='midnight'] { --ground: #17338f; --deep: #0f2368; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ink); }
+#ground { position: fixed; inset: 0; background:
+  repeating-linear-gradient(90deg, transparent 0 calc(var(--u) * 0.9), rgba(0, 0, 0, 0.09) calc(var(--u) * 1.05), transparent calc(var(--u) * 1.3)),
+  linear-gradient(var(--ground), var(--ground) 55%, var(--deep)); }
+#app { position: fixed; left: 50%; top: 50%; width: calc(var(--u) * 100); height: calc(var(--u) * 56.25); transform: translate(-50%, -50%); }
+#app > section { position: absolute; inset: 0; transition: opacity 0.4s; }
+#app > section.off { opacity: 0; pointer-events: none; }
+.abs { position: absolute; }
+.big { font-family: Shrikhand, serif; font-weight: 400; line-height: 1; }
+
+/* a player's name on a tag in their colour */
+.tag { display: inline-flex; align-items: center; gap: 0.45em; height: 1.75em; padding: 0 0.6em; border-radius: 0.3em; white-space: nowrap;
+  background: var(--c); color: var(--dark); font-weight: 750; font-size: calc(var(--u) * 1.35 * var(--k, 1)); }
+.tag .n { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+.tag .v { font-weight: 500; }
+
+/* ---- lobby ---- */
+#lobby .title { left: calc(var(--u) * 5); top: calc(var(--u) * 5); width: calc(var(--u) * 62); font-size: calc(var(--u) * 9.4); color: var(--gold); line-height: 0.98; }
+#lobby .how { left: calc(var(--u) * 5.4); top: calc(var(--u) * 25.2); width: calc(var(--u) * 56); font-size: calc(var(--u) * 2); line-height: 1.35; }
+#lobby .who { left: calc(var(--u) * 43); top: calc(var(--u) * 36); width: calc(var(--u) * 52); display: flex; flex-wrap: wrap; gap: calc(var(--u) * 0.8); }
+
+/* ---- a round's title ---- */
+#round .label { left: calc(var(--u) * 6); top: calc(var(--u) * 14); font-size: calc(var(--u) * 3); }
+#round .name { left: calc(var(--u) * 5.5); top: calc(var(--u) * 18.5); width: calc(var(--u) * 66); font-size: calc(var(--u) * 11); color: var(--gold); }
+#round .note { left: calc(var(--u) * 6); top: calc(var(--u) * 43); font-size: calc(var(--u) * 2.4); }
+
+/* ---- the question ---- */
+#head { left: calc(var(--u) * 3.5); top: calc(var(--u) * 2.2); display: flex; align-items: baseline; gap: calc(var(--u) * 2); font-size: calc(var(--u) * 1.6); color: var(--soft); }
+#head .big { font-size: calc(var(--u) * 1.9); color: var(--ink); }
+#head .double { color: var(--dark); background: var(--gold); padding: 0.1em 0.6em; border-radius: 0.3em; font-weight: 750; }
+#head .double:empty { display: none; }
+#text { left: calc(var(--u) * 3.5); top: calc(var(--u) * 6); width: calc(var(--u) * 64.5); height: calc(var(--u) * 19.5); display: flex; align-items: center;
+  font-weight: 700; line-height: 1.14; letter-spacing: -0.012em; text-wrap: balance; }
+#text.small { height: calc(var(--u) * 12.5); }
+
+/* the number line, with name tags hanging from it */
+#line { left: calc(var(--u) * 3.5); top: calc(var(--u) * 29.5); width: calc(var(--u) * 64.5); height: calc(var(--u) * 15); transition: opacity 0.4s; }
+#line.off, #rows.off, #hint.off { opacity: 0; }
+#line .bar { position: absolute; left: 0; right: 0; top: calc(var(--u) * -0.2); height: calc(var(--u) * 0.4); background: var(--ink); border-radius: 1em; }
+#line .t { position: absolute; top: calc(var(--u) * -0.9); width: calc(var(--u) * 0.2); height: calc(var(--u) * 0.9); margin-left: calc(var(--u) * -0.1); background: var(--ink); opacity: 0.6; }
+#line .l { position: absolute; top: calc(var(--u) * -3); transform: translateX(-50%); font-size: calc(var(--u) * 1.5); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#line .string { position: absolute; top: 0; width: calc(var(--u) * 0.14); margin-left: calc(var(--u) * -0.07); background: var(--c); transform-origin: top; }
+#line .tag { position: absolute; }
+#line .tag.best { box-shadow: 0 0 0 calc(var(--u) * 0.3) var(--gold); }
+#line.landed .tag:not(.best), #line.landed .string:not(.best) { opacity: 0.62; transition: opacity 0.4s; }
+#flag { top: calc(var(--u) * 21.3); white-space: nowrap; color: var(--gold); font-size: calc(var(--u) * 5.6); display: flex; align-items: baseline; gap: 0.25em; opacity: 0; }
+#flag.on { opacity: 1; animation: slap 0.35s cubic-bezier(.2, 1.5, .4, 1); }
+#flag .unit { font: 700 calc(var(--u) * 2) Bricolage, sans-serif; color: var(--ink); }
+#hint { left: calc(var(--u) * 3.5); top: calc(var(--u) * 33); width: calc(var(--u) * 64.5); font-size: calc(var(--u) * 2.2); color: var(--soft); transition: opacity 0.3s; }
+
+/* options on slips of paper; the ball lands on the letter */
+#rows { left: calc(var(--u) * 3.5); top: calc(var(--u) * 20); width: calc(var(--u) * 64.5); height: calc(var(--u) * 24.5); display: flex; flex-direction: column;
+  justify-content: center; gap: calc(var(--u) * 0.8); transition: opacity 0.3s; }
+.opt { position: relative; flex: 1; max-height: calc(var(--u) * 6); display: flex; align-items: center; gap: calc(var(--u) * 1.4); padding: 0 calc(var(--u) * 1.6) 0 calc(var(--u) * 1);
+  background: var(--paper); color: var(--dark); border-radius: calc(var(--u) * 0.5); overflow: hidden; transition: opacity 0.5s, background 0.3s; }
+.opt .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: color-mix(in srgb, var(--ground) 26%, white); transition: width 1.3s cubic-bezier(.3, .8, .3, 1); }
+.opt > :not(.fill) { position: relative; }
+.opt .ltr { flex: none; width: calc(var(--u) * 3.6); text-align: center; font-size: calc(var(--u) * 2.6); color: var(--ground); }
+.opt .name { flex: none; max-width: calc(var(--u) * 29); font-size: calc(var(--u) * 2.1); font-weight: 700; line-height: 1.05; }
+.opt .picks { flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: center; gap: calc(var(--u) * 0.4); max-height: 100%; }
+.opt .pct { flex: none; min-width: calc(var(--u) * 6); text-align: right; font-size: calc(var(--u) * 2.8); color: var(--ground); }
+.opt .pct:empty { display: none; }
+#rows.landed .opt:not(.right) { opacity: 0.55; }
+#rows.landed.odds .opt:not(.right) { opacity: 0.85; }
+#rows.landed .opt.right { background: var(--gold); }
+#rows.landed .opt.right .fill { background: #ffe08a; }
+
+#fact { left: calc(var(--u) * 3.5); top: calc(var(--u) * 45.4); width: calc(var(--u) * 64.5); font-size: calc(var(--u) * 1.9); line-height: 1.25; text-wrap: pretty; opacity: 0; transition: opacity 0.5s; }
+#fact.on { opacity: 1; }
+#fact .src { color: var(--soft); }
+
+/* ---- standings: a row fills with its player's colour once their answer is in ---- */
+#board { left: calc(var(--u) * 77.5); top: calc(var(--u) * 7); width: calc(var(--u) * 19.5); }
+#board .bh { font-size: calc(var(--u) * 1.6); color: var(--soft); height: calc(var(--u) * 3); }
+#board .rowsbox { position: relative; }
+.row { position: absolute; left: 0; right: 0; height: calc(var(--u) * 2.8); display: flex; align-items: center; gap: calc(var(--u) * 0.7); padding: 0 calc(var(--u) * 0.8);
+  border-radius: calc(var(--u) * 0.4); font-size: calc(var(--u) * 1.55); transition: transform 0.7s cubic-bezier(.3, 1.2, .5, 1), background 0.25s, color 0.25s, opacity 0.4s; }
+.row .dot { flex: none; width: calc(var(--u) * 1); height: calc(var(--u) * 1); border-radius: 50%; background: var(--c); }
+.row .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.row .gain { font-size: 0.85em; color: var(--gold); font-weight: 750; font-variant-numeric: tabular-nums; }
+.row .s { font-variant-numeric: tabular-nums; }
+.row.in { background: var(--c); color: var(--dark); }
+.row.in .dot { background: var(--dark); }
+.row.gone { opacity: 0.4; }
+.row.over { opacity: 0; }
+
+/* ---- the winner ---- */
+#final .num { left: 0; right: 0; top: calc(var(--u) * 14); text-align: center; font-size: calc(var(--u) * 24); color: var(--ink); }
+#final .name { left: calc(var(--u) * 4); right: calc(var(--u) * 4); top: calc(var(--u) * 11); text-align: center; font-size: calc(var(--u) * 11); color: var(--gold); white-space: nowrap; }
+#final .pts { left: 0; right: 0; top: calc(var(--u) * 27); text-align: center; font-size: calc(var(--u) * 2.8); }
+#final .next { left: 0; right: 0; top: calc(var(--u) * 32.5); display: flex; justify-content: center; gap: calc(var(--u) * 1.2); --k: 1.4; }
+/* ---- the scoreboard: what each player's points were for ---- */
+#scores .title { left: calc(var(--u) * 5); top: calc(var(--u) * 3.6); font-size: calc(var(--u) * 5); color: var(--gold); }
+#scores .tables { left: calc(var(--u) * 5); right: calc(var(--u) * 5); top: calc(var(--u) * 9.6); display: flex; gap: calc(var(--u) * 4); }
+#scores .table { flex: 1; min-width: 0; max-width: calc(var(--u) * 78); }
+.sr { display: grid; grid-template-columns: calc(var(--row) * 1.1) minmax(0, 1fr) repeat(var(--parts), calc(var(--u) * 10)) calc(var(--u) * 10); align-items: center;
+  height: var(--row); font-size: calc(var(--row) * 0.52); font-variant-numeric: tabular-nums; }
+.two .sr { grid-template-columns: calc(var(--row) * 1.3) minmax(0, 1fr) repeat(var(--parts), calc(var(--u) * 5.4)) calc(var(--u) * 6.4); font-size: calc(var(--row) * 0.6); }
+.sr:not(.sh):nth-child(even) { background: rgba(0, 0, 0, 0.16); }
+.sr .rk { padding-left: 0.3em; color: var(--soft); }
+.sr .n { justify-self: start; max-width: 100%; padding: 0.12em 0.5em; border-radius: 0.3em; background: var(--c); color: var(--dark); font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr .pt { text-align: right; }
+.sr .pt.none { opacity: 0.45; }
+.sr .sum { text-align: right; padding-right: 0.4em; color: var(--gold); font-size: 1.1em; }
+.sr.sh { height: calc(var(--u) * 4.6); align-items: end; padding-bottom: calc(var(--u) * 0.5); font-size: calc(var(--u) * 1.45); line-height: 1.05; color: var(--soft); }
+.sr.sh .pt { justify-self: end; width: min-content; }
+.two .sr.sh { font-size: calc(var(--u) * 1.25); }
+.sr.sh .sum { font-size: 1em; color: var(--soft); }
+.slap { animation: slap 0.4s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes slap { from { transform: scale(1.6); opacity: 0; } }

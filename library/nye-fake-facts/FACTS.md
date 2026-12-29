@@ -25,4 +25,7 @@ that's missing, too long or too close to the truth.
 - **source**: the page that says it's true.
 
 The game uses facts it hasn't asked on this computer yet, in a random order, and starts again with the oldest when it runs out.
+A fact can have a photo of the truth: `photos/<id>.jpg`, with its credit in `photos.json`. It works as in the quizzes; see
+"Photos" in `../nye-which-year/quiz/QUESTIONS.md`.
+
 `node --test` checks the scoring rules in `game.js`.

@@ -3,13 +3,14 @@
 import vn from '/sdk/vibenight.js';
 import { parseBank, choosePlan, shuffled, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, firstYear, idOf, PARTS, ROUNDS, THIS_YEAR } from './bank.js';
 import { makeBall } from './ball.js';
+import { loadPhotos, makePrint } from './photos.js';
 import * as sfx from './sound.js';
 
 const POLE = { x: 73, top: 5, bottom: 47 };
 const LINE = { x: 3.5, y: 29.5, w: 64.5, h: 14.5 };   // as in stage.css
 const BALL_R = 2.5;
 const BOARD_ROWS = 12, ROW_U = 3.15;
-const REVEAL_S = 10, FINAL_S = 17;    // rough lengths, to know when the engine's clock is running out
+const REVEAL_S = 11.5, FINAL_S = 17;    // rough lengths, to know when the engine's clock is running out
 const ABORT = Symbol('abort');
 
 const PAGE = `
@@ -77,6 +78,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     document.fonts.load('20px Shrikhand'), document.fonts.load('700 20px Bricolage'),
   ]);
   const byId = new Map(bank.map(q => [q.id, q]));
+  const photos = await loadPhotos(byId);
 
   // ---- tonight's questions ----------------------------------------------------------
   // This browser remembers what it has asked, so a second game tonight has new questions while there are any.
@@ -295,6 +297,8 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     $('#head .double').textContent = G.double ? 'Double points' : '';
     $('#flag').classList.remove('on');
     $('#fact').classList.remove('on');
+    clearPrint();
+    G.print = makePrint(photos, q.id, q.odds ? '' : answerText(q));   // loads while people think
     const text = $('#text');
     text.classList.toggle('small', choice);
     text.firstChild.style.transition = 'none';
@@ -380,7 +384,21 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     fact.classList.add('on');
     await wait(1100);
     board.sync();
-    await wait(q.fact ? 4200 : 3400);
+    if (!G.print?.ready) { await wait(q.fact ? 4200 : 3400); return; }
+    // A look at who picked what, then the photo lands on top of it, and the ball hangs from its corner.
+    await wait(1400);
+    ball.to({ x: 65.5, y: 7.5, r: 3.4 }, 450);
+    $('#game').append(G.print.el);
+    sfx.snap();
+    await wait(4300);
+  }
+
+  function clearPrint() {
+    const el = G.print?.el;
+    G.print = null;
+    if (!el?.isConnected) return;
+    el.classList.add('leaving');
+    setTimeout(() => el.remove(), 400);
   }
 
   async function revealLine(q, ids) {

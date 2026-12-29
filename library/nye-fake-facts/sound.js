@@ -31,6 +31,8 @@ const bell = (midi, at = 0, gain = 0.1, dur = 1.6) => [[0, 1], [12, 0.5], [19.02
 export const join = () => { note(69, 0, 0.1, { gain: 0.05, slide: 3 }); note(81, 0.07, 0.14, { type: 'sine', gain: 0.03 }); };
 export const sent = () => { note(64, 0, 0.08, { gain: 0.05 }); note(71, 0.06, 0.1, { gain: 0.045 }); };
 export const tick = last => note(last ? 84 : 77, 0, 0.05, { type: 'sine', gain: last ? 0.07 : 0.03, attack: 0.002 });
+/** A photo lands: the camera's click, then the print on the table. */
+export const snap = () => { note(96, 0, 0.03, { type: 'square', gain: 0.03, cut: 5000 }); note(91, 0.05, 0.03, { type: 'square', gain: 0.025, cut: 5000 }); note(40, 0.12, 0.14, { type: 'sine', gain: 0.14, slide: -8 }); };
 /** The clock strikes: time's up. */
 export const strike = () => [0, 0.42, 0.84].forEach(t => bell(52, t, 0.1, 1.5));
 export const lines = n => { for (let i = 0; i < n; i++) note(62 + [0, 2, 3, 5, 7, 8, 11, 12][i % 8], i * 0.09, 0.12, { gain: 0.05 }); };

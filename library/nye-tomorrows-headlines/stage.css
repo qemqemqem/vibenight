@@ -60,7 +60,7 @@ html, body { height: 100%; overflow: hidden; background: var(--ground); }
 #write .rules { left: calc(var(--u) * 2.9); top: calc(var(--u) * 39.6); width: calc(var(--u) * 32); font-size: calc(var(--u) * 2.1); line-height: 1.25; }
 #write .rack { left: calc(var(--u) * 39); right: calc(var(--u) * 2.8); top: calc(var(--u) * 9.4); bottom: calc(var(--u) * 6.4); display: grid; gap: calc(var(--u) * 1.3); grid-template-columns: repeat(var(--cols), 1fr); grid-auto-rows: minmax(0, var(--row)); align-content: start; }
 .mini { position: relative; padding: calc(var(--u) * 0.35) calc(var(--u) * 0.6); background: var(--bg); color: var(--ink); border: calc(var(--u) * 0.3) solid var(--ink); border-top-width: calc(var(--u) * 0.75); overflow: hidden; }
-.mini .n { font-weight: 850; font-size: var(--f); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .n { font-weight: 850; font-size: var(--f); height: calc(var(--f) * 1.1); line-height: calc(var(--f) * 1.1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini i { display: block; height: calc(var(--f) * 0.42); margin-top: calc(var(--f) * 0.34); background: var(--ink); opacity: 0.16; transform-origin: left; }
 .mini i:last-child { width: 60%; }
 .mini.filed i { opacity: 1; animation: type 0.5s steps(9) both; }

@@ -282,7 +282,8 @@ function drawRack() {
   const cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : n <= 25 ? 5 : 6, rows = Math.ceil(n / cols), row = Math.min(13, (40.4 - 1.3 * (rows - 1)) / rows);
   box.style.setProperty('--cols', cols);
   box.style.setProperty('--row', u(row));
-  box.style.setProperty('--f', u(Math.min(3.2, (row - 1.8) / 2.65, (0.17 * (58.2 - 1.3 * (cols - 1))) / cols)));
+  const f = Math.min(3.2, (row - 1.8) / 2.65, (0.17 * (58.2 - 1.3 * (cols - 1))) / cols);
+  box.style.setProperty('--f', u(f));
   const waiting = new Set(writersLeft());
   people.forEach((c, i) => {
     let el = box.querySelector(`[data-id="${CSS.escape(c.id)}"]`);
@@ -296,6 +297,8 @@ function drawRack() {
     el.classList.toggle('filed', !waiting.has(c.id));
   });
   for (const el of [...box.children]) if (!people.some(c => c.id === el.dataset.id)) el.remove();
+  // a long name gets smaller print before it gets cut
+  for (const name of box.querySelectorAll('.n')) for (let k = 1; k > 0.6; k -= 0.08) { name.style.fontSize = u(f * k); if (name.scrollWidth <= name.clientWidth) break; }
   status(`${n - waiting.size} of ${plural(n, 'writer')} in`);
 }
 

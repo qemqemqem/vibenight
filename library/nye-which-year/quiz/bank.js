@@ -161,6 +161,38 @@ export function format(q, v) {
   return q.unit === '%' ? `${n}%` : `${q.prefix}${n}`;
 }
 
+// ---- moments for the show between games ----------------------------------------------
+/** Party points (0-100) for a score, in proportion to the best one. Taking part is worth 10. */
+export const partyPoints = (score, best) => Math.max(10, Math.round((100 * score) / best));
+
+/**
+ * What's worth retelling from one question: the wildest miss, and the answer only one person knew. It's read hours later, so each
+ * text is a full sentence. Returns [{ kind: 'miss' | 'feat', id, text, emoji, weight }]; weight (0-1) says how good it is.
+ */
+export function moments(q, answers, nameOf) {
+  const all = [...answers], out = [], said = q.text.replaceAll('“', '‘').replaceAll('”', '’');
+  const add = m => { if (m.text.length <= 140) out.push(m); };
+  if (all.length < 3) return out;
+
+  if (q.kind !== 'choice') {
+    const size = v => (q.lo === null ? Math.abs(Math.log10((v + 1) / (q.answer + 1))) / 3 : Math.abs(v - q.answer) / (q.hi - q.lo));
+    const [id, v] = all.reduce((a, b) => (size(b[1]) > size(a[1]) ? b : a));
+    const wild = q.kind === 'year' ? Math.abs(v - q.answer) >= q.miss : size(v) >= (q.lo === null ? 0.2 : 0.5);
+    const text = q.kind === 'year' ? `${nameOf(id)} put this in ${v}: “${said}” It was ${q.answer}.`
+      : `Asked “${said}”, ${nameOf(id)} said ${format(q, v)}. ${q.shape === 'chance' ? 'The markets said' : 'It was'} ${format(q, q.answer)}.`;
+    if (wild) add({ kind: 'miss', id, text, emoji: '🙈', weight: Math.min(1, size(v)) });
+  }
+
+  if (q.shape === 'odds' || q.shape === 'chance') return out;   // matching the market is luck
+  const right = all.filter(([, v]) => (q.kind === 'choice' ? q.worth[v] === 1 : v === q.answer));
+  if (right.length !== 1) return out;
+  const [id, v] = right[0], n = nameOf(id);
+  if (q.kind === 'choice') { if (all.length >= 5) add({ kind: 'feat', id, text: `Only ${n} got this one right: “${said}” (${format(q, v)})`, emoji: '🧠', weight: 0.8 - 1 / all.length }); }
+  else if (q.kind === 'year') add({ kind: 'feat', id, text: `Only ${n} knew the exact year of this: “${said}” (${v})`, emoji: '🧠', weight: q.round === 100 ? 0.8 : 0.3 });
+  else add({ kind: 'feat', id, text: `${n} got this number exactly right: “${said}” (${format(q, v)})`, emoji: '🎯', weight: 0.95 });
+  return out;
+}
+
 // ---- the number line ---------------------------------------------------------------
 function niceStep(raw) {
   const p = 10 ** Math.floor(Math.log10(raw));

@@ -5,9 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>vibe hearth — projector</title>
   <link rel="stylesheet" href="/host.css">
+  <link rel="stylesheet" href="/show.css">
 </head>
 <body>
   <div id="stage"></div>
+  <!-- between two games, now and then: the podium and a highlight from earlier (show.js) -->
+  <div id="show" class="hidden"><div class="rays"></div><div class="scene"></div></div>
 
   <!-- lower-left: piece info (lingers, then shrinks to a tag) + lobby countdown.
        .emoji: the piece's all-time reaction counts, one small line (hidden in the tag) -->
@@ -49,6 +52,7 @@
     <button id="toggle-debug" title="Debug overlay: recent changes to this piece (D)">🐞</button>
     <button id="open-library" title="Library: pick what plays (L)">📚</button>
     <button id="open-players" title="Players: who's on a phone, when they were last active, and Boot (U)">👥 <span class="n"></span></button>
+    <button id="ask-standings" title="Show the party points after this piece (W)">🏆</button>
     <button id="open-master" title="Settings (S)">⚙️</button>
     <button id="open-access" class="hidden" title="Edit-access requests on GitHub (A)">🔑 <span class="n"></span></button>
     <button id="toggle-qr" title="Join QR code (Q)">QR</button>
@@ -96,14 +100,15 @@
   <aside id="master" class="hidden">
     <header><div><div class="label">Settings</div><div class="sub">Live, and saved</div><div id="master-commit" class="commit"></div></div><button id="master-close" title="Close (Esc)">✕</button></header>
     <div id="master-form"></div>
-    <button id="master-reset">Reset all to defaults</button>
+    <button id="points-reset">🏆 Start party points over from zero</button>
+    <button id="master-reset">Reset all settings to defaults</button>
   </aside>
 
   <div id="gate">
     <div class="gate-inner">
       <div class="logo">vibe<span>hearth</span></div>
       <button id="go">Click to start (turns on sound)</button>
-      <div class="gate-help">Keys: → next · K pin/unpin · X vote skip · D debug · P pause · H hide current · R reload · L library · U players · A edit-access requests · Q QR code · M mute · - / = volume · V listen · S settings</div>
+      <div class="gate-help">Keys: → next · K pin/unpin · X vote skip · D debug · P pause · H hide current · R reload · L library · U players · W who's winning · A edit-access requests · Q QR code · M mute · - / = volume · V listen · S settings</div>
     </div>
   </div>
 

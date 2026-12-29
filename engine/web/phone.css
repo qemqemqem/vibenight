@@ -95,8 +95,8 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 #pad-body iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 
 /* ---- settings sheet ---- */
-#open-settings, #admin-pin { width: 100%; }
-#admin-pin { margin-bottom: 0.8em; }
+#open-settings, #admin-pin, #admin-standings { width: 100%; }
+#admin-pin, #admin-standings { margin-bottom: 0.8em; }
 .set { display: block; margin: 0.9em 0 0.4em; color: var(--fg); }
 .set span { display: block; }
 .set b { font-weight: 700; }
@@ -111,7 +111,15 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .set small.bad { color: #ff9d9d; }
 .set-help { display: block; color: var(--dim); font-size: 0.8em; margin: 0.4em 0 1em; }
 .set input[type=checkbox] { width: auto; transform: scale(1.4); margin: 0.35em 0.2em; accent-color: var(--accent); flex: none; }
-#settings-reset { width: 100%; margin: 0.4em 0 2em; }
+#settings-reset, #points-reset { width: 100%; margin: 0.4em 0; }
+#settings-reset { margin-bottom: 2em; }
+
+/* ---- this phone's party points ---- */
+#points { display: flex; align-items: center; gap: 0.6em; margin: 0 0.3em 0.8em; color: var(--dim); }
+#points .character { width: 2em; flex: none; }
+#points b { color: var(--fg); font-weight: 900; }
+#rate-points { margin: -0.4em 0 1.1em; color: #ffd66b; font-weight: 800; font-size: 1.15em; }
+#rate-points small { display: block; color: var(--dim); font-weight: 600; margin-top: 0.15em; }
 
 #react-hint { font-size: 0.85em; color: var(--accent2); font-weight: 700; margin: -0.2em 0 0.4em; text-align: center; }
 #reacts.live .react button { border-color: var(--accent2); box-shadow: 0 0 12px rgba(77, 216, 255, 0.25); }

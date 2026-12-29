@@ -3,6 +3,7 @@
 //
 //   npm start                      serve ./library, rotate through everything
 //   npm run dev -- <slug>          loop one piece; open the printed /dev URL
+//     --show                       … with the podium and a highlight after each play that gave points
 //   npm start -- --sync 15         party mode: keep a separate clone of the repo
 //                                  and `git pull` it every 15 s, so merged pieces
 //                                  show up on their own. Engine code never changes
@@ -27,6 +28,7 @@ function parseArgs(argv) {
     if (x === '--dev') a.dev = true;
     else if (x === '--bots') a.bots = Number(argv[++i] ?? 4) || 4;
     else if (x === '--no-hold') a.noHold = true;
+    else if (x === '--show') a.show = true;
     else if (x === '--sync') a.sync = Number(argv[++i] ?? 15) || 15;
     else if (x === '--forge') a.forge = true;
     else if (!x.startsWith('-')) a.only = x;
@@ -81,7 +83,7 @@ const server = createVibeServer({
   // (this repo only) lets its agent open PRs. Both are taken out of process.env
   // below, so forge builders and pieces' tools never inherit them.
   scribe: { deepgramKey: env.DEEPGRAM_API_KEY || null, githubToken: env.SCRIBE_GITHUB_TOKEN || null },
-  director: args.only ? { only: args.only, lobbySeconds: 10, hold: !args.noHold } : {},
+  director: args.only ? { only: args.only, lobbySeconds: 10, hold: !args.noHold, ...(args.show ? { showWhileLooping: true, showEvery: 1, memoryChance: 1 } : {}) } : {},
 });
 
 function forgeAuthor() {

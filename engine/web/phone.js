@@ -1,10 +1,11 @@
 // Phone page: the remote (react and vote / skip / linger / queue) and the controller.
 import { connect, esc } from './net.js';
-import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit } from './settings-ui.js';
+import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit, confirmTap } from './settings-ui.js';
 import { accessRequestUrl } from './access.js';
 import { emojiLine, VALUES } from './emoji.js';
 import { byline } from './byline.js';
 import { initForge } from './forge-phone.js';
+import { character, ordinal } from './character.js';
 
 const $ = sel => document.querySelector(sel);
 const params = new URLSearchParams(location.search);
@@ -53,6 +54,7 @@ const RATE_SECONDS = 15;
 let inPlay = null;            // { playId, slug, title }: the play this phone is playing
 let rated = null;             // the play the open sheet rates, with this phone's vote on it
 let rateTimer = 0;
+let points = null;            // this phone's party points: { points, rank, of, look }, and { gained, playId } of its last game
 let wantNext = 0;             // after "Play next game": join the first play after this playId that has room
 
 let forgeUi = null;
@@ -89,6 +91,7 @@ function onMessage(m) {
       $('#admin').classList.toggle('hidden', !admin);
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       commit = m.commit ?? null;
+      setPoints(m.points);
       setState(m.state);
       forgeUi.update(m.forge);
       forgeUi.updateAdmin(m.forgeAdmin);
@@ -107,6 +110,7 @@ function onMessage(m) {
     case 'settings': settings = m.settings; if (!$('#settings').classList.contains('hidden')) renderSettings(); break;
     case 'commit': commit = m.commit; showCommit($('#settings-commit'), commit); break;
     case 'vibrate': navigator.vibrate?.(m.ms); break;
+    case 'points': setPoints(m); break;
   }
 }
 
@@ -173,6 +177,14 @@ function renderParty() {
   if (!$('#library').classList.contains('hidden')) renderLibrary();
 }
 
+// ---- party points: this phone's own total and place (the podium is on the big screen) ----
+const place = p => (p.of > 1 ? `${ordinal(p.rank)} of ${p.of}` : 'first on the board');
+function setPoints(p) {
+  points = p?.points ? p : null;
+  $('#points').classList.toggle('hidden', !points);
+  if (points) $('#points').innerHTML = `${character(points.look)}<span><b>${points.points}</b> party points, ${place(points)}</span>`;
+}
+
 function setState(s) {
   state = s;
   serverOffset = s.serverNow - Date.now();
@@ -186,11 +198,12 @@ function setState(s) {
   pinBtn.dataset.admin = s.pinned ? 'unpin' : 'pin';
   pinBtn.textContent = s.pinned ? '↩ Unpin · back to rotation' : '📌 Pin this (stop rotating)';
   pinBtn.disabled = !s.pinned && !p;
+  $('#admin-standings').classList.toggle('on', s.showNext);
 
   // now playing
   if (!p) {
-    $('#now-label').textContent = 'vibe hearth';
-    $('#now-title').textContent = s.phase === 'idle' ? 'Nothing playing yet' : '…';
+    $('#now-label').textContent = s.phase === 'show' ? 'On the big screen' : 'vibe hearth';
+    $('#now-title').textContent = s.phase === 'idle' ? 'Nothing playing yet' : s.phase !== 'show' ? '…' : s.show.beats.some(b => b.type === 'podium') ? 'Who’s winning?' : 'Remember this?';
     $('#now-sub').textContent = '';
   } else {
     const labels = { intro: 'Up next', lobby: 'Joining now', playing: 'Now playing', outro: 'Just played' };
@@ -309,6 +322,9 @@ function notePlayed(s) {
 function showRate(play) {
   rated = play;
   $('#rate-title').textContent = play.title;
+  const won = points?.playId === play.playId && points.gained;   // what this game just gave this phone
+  $('#rate-points').classList.toggle('hidden', !won);
+  if (won) $('#rate-points').innerHTML = `🏆 +${points.gained} party points<small>${points.points} in all, ${place(points)}</small>`;
   renderRate();
   $('#rate').classList.remove('hidden');
   const bar = $('#rate-timer');   // restart the countdown
@@ -378,6 +394,7 @@ $('#rejoin').addEventListener('click', () => { net.send({ t: 'rejoin' }); showBo
 // ---- live settings (admin) ------------------------------------------------------
 $('#open-settings').addEventListener('click', () => { renderSettings(); $('#settings').classList.remove('hidden'); });
 $('#settings-close').addEventListener('click', () => $('#settings').classList.add('hidden'));
+confirmTap($('#points-reset'), () => net.send({ t: 'admin', a: 'resetPoints' }));
 $('#settings-reset').addEventListener('click', () => net.send({ t: 'settings', patch: defaultsPatch(settingsSchema) }));
 
 function renderSettings() {

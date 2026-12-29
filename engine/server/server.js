@@ -24,6 +24,7 @@ import { sameCode } from './access-guard.js';
 import { lineageGraph, readLineage } from './lineage.js';
 import { netOf } from './access-guard.js';
 import { Stats } from './stats.js';
+import { Scoreboard } from './scoreboard.js';
 import { scanLibrary } from './library.js';
 import { scanParties } from './parties.js';
 import { serveFile, streamFile } from './static.js';
@@ -99,7 +100,8 @@ export function createVibeServer(opts = {}) {
   // Saved live settings, then command-line/dev overrides on top.
   const settingsFile = config.statsFile === null ? null : path.join(config.dataDir, 'settings.json');
   const saved = settingsFile && fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, 'utf8')) : {};
-  const director = new Director({ stats, config: { ...validateSettings(saved).clean, ...config.director } });
+  const board = new Scoreboard(config.dataDir);
+  const director = new Director({ stats, board, config: { ...validateSettings(saved).clean, ...config.director } });
   // each piece's place in the family tree (library/<slug>/lineage.json), shown in the library
   director.lineageOf = slug => readLineage(config.libraryDir, slug);
   let saveTimer = null;
@@ -219,7 +221,14 @@ export function createVibeServer(opts = {}) {
     if (p === '/api/play') {
       // Debug view of the current play, used by the smoke test.
       const pl = director.play;
-      return json(res, pl && { playId: pl.playId, slug: pl.slug, phase: director.phase, ready: pl.ready, errors: pl.errors, reason: pl.reason, result: pl.result, players: pl.players.size });
+      return json(res, pl && { playId: pl.playId, slug: pl.slug, phase: director.phase, ready: pl.ready, errors: pl.errors, reason: pl.reason, result: pl.result, players: pl.players.size,
+        points: [...pl.points].map(([id, n]) => ({ name: pl.known.get(id), points: n })), highlights: pl.highlights });
+    }
+    // pictures of highlights, for the projector's between-games show
+    if (p.startsWith('/highlights/')) {
+      if (serveFile(req, res, board.imageDir, p.slice('/highlights/'.length), sec)) return;
+      res.writeHead(404, sec);
+      return res.end();
     }
     if (p === '/api/piece-log') {
       // Recent commits touching library/<slug>/, for the projector's debug overlay (read-only).
@@ -354,6 +363,7 @@ export function createVibeServer(opts = {}) {
     hub.close();
     forge?.close();
     stats.flush();
+    board.flush();
     await Promise.all([mainServer, piecesServer].map(s => new Promise(r => s.close(() => r()))));
     mainServer.closeAllConnections?.();
     piecesServer.closeAllConnections?.();

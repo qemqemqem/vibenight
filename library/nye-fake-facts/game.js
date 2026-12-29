@@ -115,6 +115,15 @@ export function scoreBallot(lines, votes) {
 
 export const canPick = (lines, id, k) => Number.isInteger(k) && k >= 0 && k < lines.length && !lines[k].by.includes(id);
 
+/** Party points (0-100) for a score, in proportion to the best one. Taking part is worth 10. */
+export const partyPoints = (score, best) => Math.max(10, Math.round((100 * score) / best));
+
+/** The sentence with these words in its hole, to go inside quotes. If it's over max characters, it loses words at the front. */
+export function told(fact, words, max) {
+  const s = `${fact.before} ${words}${fact.after}`.replaceAll('“', '‘').replaceAll('”', '’');
+  return s.length <= max ? s : `…${s.slice(s.indexOf(' ', s.length - max) + 1)}`;
+}
+
 /** The order to unmask in: the fakes nobody picked (together), then the others from fewest victims to most, then the truth. */
 export function unmaskOrder(lines, votes) {
   const n = lines.map((_, k) => [...votes.values()].filter(v => v === k).length);

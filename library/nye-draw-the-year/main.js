@@ -501,11 +501,17 @@ function finish(book) {
   if (G.ended) return;
   G.ended = true;
   if (!book) return vn.end({ message: 'Nobody drew anything this time.' });
-  const best = book.cover[0];
+  const best = book.cover[0], top = G.rows[0].total;
+  // For the show between games: the cover, and a year's best-liked drawing if it isn't on it.
+  const picture = d => { const cv = h('canvas'); cv.width = cv.height = 800; paintSheet(cv, d.strokes); return cv; };
+  const by = d => roster.get(d.by).name;
+  if (book.winners.length) vn.highlight(`${by(best)} drew “${best.prompt}” for the cover of our 2027 calendar.`, { players: [best.by], emoji: '🖍️', image: picture(best), big: true });
+  const other = [2026, 2027].map(y => drawings.filter(d => d.year === y).sort(byStars)[0]).filter(d => d && !book.cover.includes(d) && d.stars >= 3).sort(byStars)[0];
+  if (other) vn.highlight(`${by(other)} drew “${other.prompt}” and got ${other.stars} stars for it.`, { players: [other.by], emoji: '🖍️', image: picture(other) });
   vn.end({
     ...(book.winners.length ? { winner: list(book.winners.map(id => roster.get(id).name)).slice(0, 40) } : {}),
     message: (book.winners.length ? `On the cover: ${best.prompt}` : 'Nobody gave out any stars.').slice(0, 120),
-    scores: G.rows.slice(0, 16).map(r => ({ name: r.name, score: r.total, color: r.color })),
+    scores: G.rows.map(r => ({ id: r.id, name: r.name, score: r.total, color: r.color, points: top ? Math.max(10, Math.round((100 * r.total) / top)) : 10 })),
   });
 }
 

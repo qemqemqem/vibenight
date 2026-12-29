@@ -4,6 +4,7 @@ import { settingsFormHtml, bindSettingsForm, defaultsPatch, showCommit, confirmT
 import { accessRequestUrl } from './access.js';
 import { emojiLine, VALUES } from './emoji.js';
 import { byline } from './byline.js';
+import { padMove } from './pad-state.js';
 import { initForge } from './forge-phone.js';
 import { idle, mountCharacter, ordinal } from './character.js';
 import { easeOut, pop, ramp } from './ink.js';
@@ -50,6 +51,7 @@ let repoUrl = null;           // the GitHub repo, for the edit-access link (null
 let mine = { playId: 0, vote: null, skip: false, linger: false };   // vote: the emoji that is this phone's vote
 let padOpen = false;          // controller view visible
 let padFor = 0;               // playId the controller was built for
+let joining = 0;              // playId this phone tapped Join for, until the server puts it in or says why not
 // the sheet after a play this phone was in (see showRate)
 const RATE_SECONDS = 15;
 let inPlay = null;            // { playId, slug, title }: the play this phone is playing
@@ -93,6 +95,7 @@ function onMessage(m) {
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       commit = m.commit ?? null;
       setPoints(m.points);
+      joining = 0;   // a join sent before the connection dropped may be lost
       setState(m.state);
       forgeUi.update(m.forge);
       forgeUi.updateAdmin(m.forgeAdmin);
@@ -105,7 +108,7 @@ function onMessage(m) {
     case 'forgeAdmin': forgeUi.updateAdmin(m.admin); break;
     case 'library': pieces = m.pieces; parties = m.parties ?? []; if (!$('#library').classList.contains('hidden')) renderLibrary(); break;
     case 'toast': toast(m.text); break;
-    case 'joinError': toast(m.text); break;
+    case 'joinError': toast(m.text); joining = 0; setState(state); break;
     case 'msg': fromPiece(m.d); break;
     case 'pstate': phoneStates[m.scope] = { playId: m.playId, d: m.d }; toPad({ t: 'state', d: m.d }); break;
     case 'settings': settings = m.settings; if (!$('#settings').classList.contains('hidden')) renderSettings(); break;
@@ -281,9 +284,11 @@ function setState(s) {
 
   // controller
   dropStalePad();
-  if (padOpen && (!p || p.playId !== padFor || !joined)) closePad();
+  if (joined) joining = 0;
+  const move = padMove({ open: padOpen, padFor, playId: p?.playId ?? 0, phase: s.phase, controller: p?.controller, joined, joining });
+  if (move === 'close') { closePad(); padFor = 0; }   // back in later (say, after a dropped connection), it opens again
+  else if (move === 'open') openPad();
   else if (padOpen) renderPadPhase();
-  else if (joined && p.playId !== padFor && s.phase !== 'outro' && p.controller !== 'none') openPad();
 }
 
 // ---- remote buttons --------------------------------------------------------------
@@ -311,7 +316,7 @@ $('#skip').addEventListener('click', () => { mine.skip = !mine.skip; net.send({ 
 $('#linger').addEventListener('click', () => { mine.linger = !mine.linger; net.send({ t: 'linger', on: mine.linger }); setState(state); });
 $('#join').addEventListener('click', () => {
   if (wantNext && !myPlayer()) { wantNext = 0; setState(state); return; }   // cancel "Play next game"
-  if (!myPlayer()) net.send({ t: 'join' });
+  if (!myPlayer()) { joining = state.play.playId; net.send({ t: 'join' }); }
   if (state.play.controller !== 'none') openPad();
 });
 // a new play replaces a kept controller page

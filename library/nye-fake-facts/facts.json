@@ -1,27 +1,18 @@
 [
   {
-    "id": "monkey",
-    "fact": "In 2026 a baby monkey in a Japanese zoo became famous for never letting go of ___",
-    "truth": "a stuffed orangutan",
-    "fakes": ["a zookeeper's left boot", "a stolen TV remote", "a pink hair dryer", "a very patient tortoise", "a visitor's wig", "an empty rice cooker"],
-    "close": ["orangutan", "stuffed", "plush", "toy", "teddy", "ikea"],
-    "detail": "His name is Punch. His mother had abandoned him, so the keepers gave him a toy from IKEA.",
-    "source": "https://www.malaymail.com/news/life/2026/02/20/at-japan-zoo-abandoned-baby-monkey-finds-comfort-in-stuffed-orangutan-charming-zoo-visitors/209773"
-  },
-  {
     "id": "underpants",
     "fact": "An Ig Nobel Prize in 2026 went to scientists who tested the soil in 25 countries by burying ___",
-    "truth": "a thousand pairs of underpants",
-    "fakes": ["frozen pizzas", "their own diaries", "wedding cakes", "one library book per town", "a small piano", "unpaid parking tickets"],
+    "truth": "underpants",
+    "fakes": ["loaves of white bread", "old phones", "their own diaries", "wedding cakes", "library books", "unpaid parking tickets"],
     "close": ["underpant", "underwear", "undies", "pants", "boxer", "brief", "panties", "knicker", "clothes", "socks"],
-    "detail": "Volunteers dug them up again two months later, to see how much was left.",
+    "detail": "Volunteers buried a thousand pairs, then dug them up two months later to see how much was left.",
     "source": "https://www.neatorama.com/2026/09/03/Buried-Underpants-Urinals-and-Smelly-Teenagers-The-2026-Ig-Nobel-Prize-Winners"
   },
   {
     "id": "printer",
     "fact": "Engineers won an Ig Nobel Prize in 2026 for a 3D printer that squeezes its ink out through ___",
     "truth": "a mosquito's snout",
-    "fakes": ["a cat's whisker", "a snake's fang", "a stick of dry spaghetti", "a cactus spine", "a hummingbird's beak", "a whale's eyelash"],
+    "fakes": ["a cat's whisker", "a snake's fang", "a stick of dry spaghetti", "a cactus spine", "a hummingbird's beak", "a bee's stinger"],
     "close": ["mosquito", "proboscis"],
     "detail": "They call it necroprinting, because the mosquito is dead.",
     "source": "https://www.neatorama.com/2026/09/03/Buried-Underpants-Urinals-and-Smelly-Teenagers-The-2026-Ig-Nobel-Prize-Winners"
@@ -30,7 +21,7 @@
     "id": "toilet",
     "fact": "In July, Kansas City firefighters cut open a portable toilet to free a man who had climbed down into the tank for ___",
     "truth": "his bottle of Mountain Dew",
-    "fakes": ["his wedding ring", "a winning lottery ticket", "a World Cup ticket", "a frightened raccoon", "his false teeth", "a five-dollar bill"],
+    "fakes": ["his wedding ring", "a winning lottery ticket", "his phone", "a frightened raccoon", "his false teeth", "a five-dollar bill"],
     "close": ["mountain dew", "dew", "soda", "bottle", "drink", "beer", "coke"],
     "detail": "He had dropped it the night before. He was in there for about eight hours.",
     "source": "https://katu.com/news/nation-world/kansas-city-porta-potty-mountain-dew-bottle-firefighter-rescue-trapped-man-portable-toilet-bizarre-rescue-kansas-city-fire-department"
@@ -39,18 +30,18 @@
     "id": "bus",
     "fact": "In November, a Detroit bus driver lowered the wheelchair ramp and let on ___",
     "truth": "two horses in saddles",
-    "fakes": ["a full marching band", "a man in a canoe", "a couch with people on it", "eleven Santas and a sleigh", "a runaway shopping cart", "somebody's hot tub"],
+    "fakes": ["a full marching band", "a grand piano", "a couch with people on it", "eleven Santas and a sleigh", "a runaway shopping cart", "a man on a riding mower"],
     "close": ["horse", "pony", "ponies", "cowboy", "donkey", "mule"],
     "detail": "“If he can get in here, it is what it is,” the driver said.",
     "source": "https://patch.com/us/across-america/iguana-pizza-sewer-people-other-curiosities-2026-weird-news-oddities"
   },
   {
     "id": "tyson",
-    "fact": "In December, a London judge ruled that Mike Tyson had been free to walk away from a livestream with ___",
+    "fact": "In December, a London judge ruled that Mike Tyson didn't have to go on a casino's livestream with ___",
     "truth": "a giant talking pigeon",
-    "fakes": ["his own wax statue", "a boxing kangaroo", "a hypnotist and a tiger", "a robot Muhammad Ali", "forty yoga teachers", "a man dressed as an ear"],
+    "fakes": ["his own wax statue", "a boxing kangaroo", "a hypnotist", "a robot Muhammad Ali", "a room full of influencers", "a man dressed as an ear"],
     "close": ["pigeon", "bird"],
-    "detail": "A betting company wanted him to teach it to box. Tyson has kept real pigeons since he was a boy.",
+    "detail": "It would have been a man in a costume. Tyson has kept real pigeons since he was a boy.",
     "source": "https://www.casino.org/news/mike-tyson-kos-1-5m-gambling-lawsuit-involving-giant-talking-pigeon/"
   },
   {
@@ -63,19 +54,10 @@
     "source": "https://patch.com/us/across-america/iguana-pizza-sewer-people-other-curiosities-2026-weird-news-oddities"
   },
   {
-    "id": "pizza",
-    "fact": "This year a Florida pizzeria got about 200 calls a day from people who wanted its pizza topped with ___",
-    "truth": "iguana",
-    "fakes": ["alligator nuggets", "edible sunscreen", "key lime and squid", "orange peel and tuna", "live crickets", "a whole lobster"],
-    "close": ["iguana", "lizard", "reptile"],
-    "detail": "Frozen iguanas had been falling out of the trees in a cold snap. The pizza was called the Everglade.",
-    "source": "https://patch.com/us/across-america/iguana-pizza-sewer-people-other-curiosities-2026-weird-news-oddities"
-  },
-  {
     "id": "joust",
-    "fact": "In October, a crowd filled a London park to watch two men in suits of armor ___",
+    "fact": "In October, hundreds of people went to a London park to watch two knights in armor joust on ___",
     "truth": "joust on rental bikes",
-    "fakes": ["get married", "play a tennis match", "eat 100 sausages", "race on roller skates", "wrestle in custard", "bake a wedding cake"],
+    "fakes": ["shopping carts", "office chairs", "riding mowers", "roller skates", "a seesaw", "very nervous donkeys"],
     "close": ["joust", "lance", "bike", "bicycle", "scooter"],
     "detail": "It was only advertised as a joke. They held a rematch at Halloween.",
     "source": "https://www.lbc.co.uk/article/lime-bike-joust-london-5Hjdk5M_2/"
@@ -92,10 +74,10 @@
   {
     "id": "socks",
     "fact": "In November, officers at the airport in Lima, Peru, opened three suitcases full of socks. Inside the socks were ___",
-    "truth": "more than 3,000 tarantulas",
-    "fakes": ["hundreds of parrot eggs", "gold teeth", "sleeping guinea pigs", "stolen church candles", "baby caimans", "somebody's ashes"],
+    "truth": "thousands of tarantulas",
+    "fakes": ["hundreds of parrot eggs", "gold teeth", "sleeping guinea pigs", "fake hundred-dollar bills", "baby caimans", "somebody's ashes"],
     "close": ["tarantula", "spider"],
-    "detail": "They were on their way to Germany. One can sell for about $560 in Europe.",
+    "detail": "There were more than 3,000, on their way to Germany. One can sell for about $560 in Europe.",
     "source": "https://www.smithsonianmag.com/smart-news/more-than-3000-tarantulas-were-found-hidden-in-socks-during-a-major-wildlife-trafficking-bust-at-an-airport-in-lima-peru-180989854/"
   },
   {
@@ -117,24 +99,6 @@
     "source": "https://www.artnews.com/art-news/news/viral-stunt-anish-kapoor-move-bean-man-trapped-inside-1234805130/"
   },
   {
-    "id": "bronze",
-    "fact": "Right after winning Olympic bronze in February, a Norwegian biathlete went on live TV and ___",
-    "truth": "admitted cheating on his girlfriend",
-    "fakes": ["proposed to his coach", "quit to become a baker", "asked for his mother", "ate the flowers", "apologized to his dog", "announced a run for parliament"],
-    "close": ["cheat", "affair", "girlfriend", "unfaithful", "infidel"],
-    "detail": "He hoped it would win her back. “It's hard to forgive,” she told a newspaper.",
-    "source": "https://globalnews.ca/news/11661493/olympics-athlete-admits-cheating-girlfriend-sturla-holm-laegreid-bronze-medal"
-  },
-  {
-    "id": "medals",
-    "fact": "At the Winter Olympics in February, officials had to investigate why the medals ___",
-    "truth": "kept falling apart",
-    "fakes": ["smelled of cheese", "turned people's necks green", "said 2025 on the back", "set off smoke alarms", "were made of chocolate", "stuck to people's tongues"],
-    "close": ["fall", "fell", "break", "broke", "broken", "snap", "apart"],
-    "detail": "They were dropping off their ribbons while the winners jumped up and down.",
-    "source": "https://www.espn.co.uk/olympics/story/_/id/47875313/olympics-giving-maximum-attention-broken-medals-problem"
-  },
-  {
     "id": "hospital",
     "fact": "In January, a hospital in Toulouse, France, was evacuated because a patient had arrived with ___",
     "truth": "a World War One shell inside him",
@@ -142,15 +106,6 @@
     "close": ["shell", "bomb", "ww1", "wwi", "world war", "grenade", "explosive", "missile"],
     "detail": "It was eight inches long. The bomb squad found that it was no longer live.",
     "source": "https://www.lbc.co.uk/article/hospital-evacuated-toulouse-unexploded-bomb-5HjdRkk_2/"
-  },
-  {
-    "id": "hotline",
-    "fact": "At Thanksgiving, a Maryland emergency alert about a closed bridge told drivers to call a number that belonged to ___",
-    "truth": "a sex hotline",
-    "fakes": ["a pizza place in Ohio", "the governor's mother", "a psychic", "a divorce lawyer", "a turkey-cooking helpline", "a retired ferry captain"],
-    "close": ["sex", "adult", "porn", "escort", "strip"],
-    "detail": "Somebody had typed 800 where it should have said 877.",
-    "source": "https://www.wideopencountry.com/?p=319246"
   },
   {
     "id": "porky",
@@ -165,7 +120,7 @@
     "id": "widows",
     "fact": "On New Year's Eve in Ecuador, men stop people in the street and ask for coins, dressed as ___",
     "truth": "grieving widows",
-    "fakes": ["giant babies", "traffic police", "skeletons", "guinea pigs", "the president", "pregnant nuns"],
+    "fakes": ["giant babies", "traffic police", "skeletons", "their own bosses", "the president", "pregnant nuns"],
     "close": ["widow", "women", "woman", "wife", "wives"],
     "detail": "The money is for the funeral of the old year, a dummy that burns at midnight.",
     "source": "https://www.expreso.ec/actualidad/las-viudas-del-ano-viejo-la-tradicion-ecuatoriana-vigente-desde-1950-269585.html"
@@ -198,15 +153,6 @@
     "source": "https://en.wikipedia.org/wiki/Akitu"
   },
   {
-    "id": "y2k",
-    "fact": "To show that the Y2K bug wouldn't crash any planes, bosses at Air China spent the last night of 1999 ___",
-    "truth": "flying one themselves",
-    "fakes": ["asleep on the runway", "handcuffed to the control tower", "unplugging everything", "writing tickets by hand", "answering every phone call", "on a train"],
-    "close": ["fly", "flying", "flight", "plane", "pilot", "air", "sky"],
-    "detail": "Two of the airline's top men took the controls between Beijing and Shenzhen.",
-    "source": "https://www.irishtimes.com/news/no-sign-of-panic-in-asia-as-y2k-alarmism-is-toned-down-1.265742"
-  },
-  {
     "id": "bread",
     "fact": "An old Irish way to keep hunger out of the house in the new year is to ___",
     "truth": "bang bread on the door",
@@ -234,15 +180,6 @@
     "source": "https://www.dutchnews.nl/2014/06/exploding_milk_churns_become_a"
   },
   {
-    "id": "keywest",
-    "fact": "New York drops a ball at midnight on New Year's Eve. In Key West, Florida, a crowd counts down to the drop of ___",
-    "truth": "a drag queen in a giant shoe",
-    "fakes": ["the mayor in a hammock", "a stuffed six-toed cat", "a bathtub full of rum", "an inflatable manatee", "an Elvis on a surfboard", "a very old parrot"],
-    "close": ["drag", "queen", "shoe", "heel"],
-    "detail": "The red high heel has come down from a balcony on Duval Street every year since the 1990s.",
-    "source": "https://atlasobscura.com/places/key-west-high-heel-shoe-drop"
-  },
-  {
     "id": "eastport",
     "fact": "At midnight on New Year's Eve in Eastport, Maine, people bring themselves good luck when they ___",
     "truth": "kiss a giant sardine",
@@ -261,58 +198,13 @@
     "source": "https://www.horniman.ac.uk/story/the-mystery-of-mari-lwyd/"
   },
   {
-    "id": "hats",
-    "fact": "At the first Times Square ball drop, in 1907, waiters in the restaurants nearby wore top hats that ___",
-    "truth": "lit up at midnight",
-    "fakes": ["had live doves inside", "fired confetti", "held a glass of champagne", "played music", "were made of ice", "showed the time"],
-    "close": ["light", "lit", "glow", "bulb", "electric"],
-    "detail": "The hats ran on batteries, and spelled out “1908” in tiny bulbs.",
-    "source": "https://www.timessquarenyc.org/nye/nye-history-times-square-ball"
-  },
-  {
-    "id": "korea",
-    "fact": "Until 2023, by tradition, every January 1 in South Korea was the day that everybody ___",
-    "truth": "turned a year older",
-    "fakes": ["swapped jobs with their boss", "got the same haircut", "slept in their shoes", "went without electricity", "forgave one enemy", "weighed the baby"],
-    "close": ["older", "birthday", "age", "aged", "year old"],
-    "detail": "Babies started at one, so a baby born on December 31 was two the next day.",
-    "source": "https://www.aljazeera.com/news/2023/6/28/s-koreans-become-younger-after-age-counting-method-changed"
-  },
-  {
-    "id": "sketch",
-    "fact": "Every New Year's Eve, millions of Germans watch the same comedy sketch from 1963, in English, about ___",
-    "truth": "a butler who gets drunk",
-    "fakes": ["two nuns and a goose", "a dentist with hiccups", "a man stuck in a lamp", "a vicar who buys a tiger", "a queen who can't sit down", "a duel with umbrellas"],
-    "close": ["butler", "drunk", "waiter", "servant"],
-    "detail": "“Dinner for One” lasts 18 minutes. In Britain, hardly anybody has heard of it.",
-    "source": "https://en.wikipedia.org/wiki/Dinner_for_One"
-  },
-  {
     "id": "hillbrow",
     "fact": "For years, police in the Hillbrow district of Johannesburg spent New Year's Eve watching out for falling ___",
     "truth": "refrigerators",
-    "fakes": ["pianos", "watermelons", "bathtubs", "champagne corks", "wedding cakes", "disco balls"],
+    "fakes": ["pianos", "watermelons", "mannequins", "champagne corks", "wedding cakes", "disco balls"],
     "close": ["fridge", "refrigerator", "freezer", "appliance", "tv", "television", "microwave", "furniture", "couch", "stove", "mattress"],
     "detail": "People saved up old appliances for weeks, then pushed them off tall buildings at midnight.",
     "source": "https://theworld.org/stories/2011-12-31/johannesburg-police-guard-new-years-eve-appliance-tossing-tradition"
-  },
-  {
-    "id": "samoa",
-    "fact": "Nobody in Samoa was born, married or fired on December 30, 2011, because ___",
-    "truth": "the country skipped that day",
-    "fakes": ["the clerk had lost his keys", "everyone was at one wedding", "it rained fish until dark", "the king had banned news", "the whole island had the flu", "the power was out everywhere"],
-    "close": ["skip", "date line", "dateline", "time zone", "timezone", "exist", "no such day", "calendar"],
-    "detail": "Samoa jumped across the date line, to share its week with Australia and New Zealand.",
-    "source": "https://www.aljazeera.com/news/2011/12/30/pacific-islands-lose-a-day-in-dateline-warp"
-  },
-  {
-    "id": "suitcase",
-    "fact": "In Colombia, people who want a year full of travel greet it by running around the block with ___",
-    "truth": "a suitcase",
-    "fakes": ["a globe on their head", "their shoes on backward", "an open umbrella", "a borrowed dog", "a mouthful of grapes", "a paper airplane"],
-    "close": ["suitcase", "luggage", "bag", "backpack", "passport"],
-    "detail": "Some say that the longer the run, the farther you'll go.",
-    "source": "https://www.mentalfloss.com/holidays/latino-new-years-eve-traditions"
   },
   {
     "id": "ashes",

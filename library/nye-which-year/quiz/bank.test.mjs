@@ -1,7 +1,7 @@
 // node --test library/nye-which-year/quiz/bank.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBank, choosePlan, scoreAll, validAnswer, axisFor, hangTags, format, idOf } from './bank.js';
+import { parseBank, choosePlan, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, idOf } from './bank.js';
 
 const one = raw => parseBank([{ q: 'Q?', ...raw }])[0];
 const odds = { source: 'Polymarket, December 29' };
@@ -93,4 +93,25 @@ test('formatting', () => {
   assert.equal(format(one({ number: 95000, prefix: '$' }), 95000), '$95,000');
   assert.equal(format(one({ chance: 12, ...odds }), 12), '12%');
   assert.equal(idOf('Same?'), idOf('same'));
+});
+
+test('party points are in proportion to the best score', () => {
+  assert.deepEqual([5000, 2500, 40, 0].map(s => partyPoints(s, 5000)), [100, 50, 10, 10]);
+});
+
+test('moments: the wildest miss and the only right answer', () => {
+  const name = id => id.toUpperCase(), told = (raw, answers) => moments(one(raw), new Map(Object.entries(answers)), name);
+  const bridge = { q: 'The bridge opened.', year: 1937 };
+  assert.deepEqual(told(bridge, { ada: 1937, bo: 2011, cy: 1940 }).map(m => [m.kind, m.id, m.text]), [
+    ['miss', 'bo', 'BO put this in 2011: “The bridge opened.” It was 1937.'],
+    ['feat', 'ada', 'Only ADA knew the exact year of this: “The bridge opened.” (1937)'],
+  ]);
+  assert.deepEqual(told(bridge, { ada: 1937, bo: 1937, cy: 1940 }), []);        // two knew it, and nobody was far off
+  assert.deepEqual(told(bridge, { ada: 1937, bo: 2011 }), []);                  // too few people to call it a feat or a flop
+  assert.deepEqual(told({ q: 'How many?', number: 50 }, { ada: 5000, bo: 60, cy: 45 }).map(m => m.text), ['Asked “How many?”, ADA said 5,000. It was 50.']);
+  assert.deepEqual(told({ q: 'What chance?', chance: 8, ...odds }, { ada: 95, bo: 8, cy: 20 }).map(m => m.text), ['Asked “What chance?”, ADA said 95%. The markets said 8%.']);
+  assert.equal(told({ q: '“Barbie” opened.', year: 1960 }, { ada: 1960, bo: 1963, cy: 1970 })[0].text, 'Only ADA knew the exact year of this: “‘Barbie’ opened.” (1960)');
+  const pick = { q: 'Which?', options: ['Pug', 'Poodle'], answer: 'Pug' };
+  assert.deepEqual(told(pick, { a: 0, b: 1, c: 1, d: 1, e: 1 }).map(m => m.text), ['Only A got this one right: “Which?” (Pug)']);
+  assert.deepEqual(told({ ...bridge, q: 'A very long sentence about a bridge '.repeat(4) }, { ada: 1937, bo: 2011, cy: 1940 }), []);   // over 140 characters
 });

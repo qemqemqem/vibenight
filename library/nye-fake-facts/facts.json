@@ -1,12 +1,12 @@
 [
   {
     "id": "underpants",
-    "fact": "An Ig Nobel Prize in 2026 went to scientists who tested the soil in 25 countries by burying ___",
+    "fact": "An Ig Nobel Prize in 2026 went to scientists who tested the health of soil by burying ___",
     "truth": "underpants",
     "fakes": ["loaves of white bread", "old phones", "their own diaries", "wedding cakes", "library books", "unpaid parking tickets"],
-    "close": ["underpant", "underwear", "undies", "pants", "boxer", "brief", "panties", "knicker", "clothes", "socks"],
-    "detail": "Volunteers buried a thousand pairs, then dug them up two months later to see how much was left.",
-    "source": "https://www.neatorama.com/2026/09/03/Buried-Underpants-Urinals-and-Smelly-Teenagers-The-2026-Ig-Nobel-Prize-Winners"
+    "close": ["underpant", "underwear", "undies", "pants", "boxer", "brief", "panties", "knicker", "clothes", "socks", "tea", "teabag"],
+    "detail": "Volunteers dug them up two months later. The less that was left, the more life there was in the soil.",
+    "source": "https://www.eurekalert.org/news-releases/1141365"
   },
   {
     "id": "printer",
@@ -41,12 +41,12 @@
     "truth": "a giant talking pigeon",
     "fakes": ["his own wax statue", "a boxing kangaroo", "a hypnotist", "a robot Muhammad Ali", "a room full of influencers", "a man dressed as an ear"],
     "close": ["pigeon", "bird"],
-    "detail": "It would have been a man in a costume. Tyson has kept real pigeons since he was a boy.",
+    "detail": "It would have been a presenter in a costume. Tyson has kept real pigeons since he was a boy.",
     "source": "https://www.casino.org/news/mike-tyson-kos-1-5m-gambling-lawsuit-involving-giant-talking-pigeon/"
   },
   {
     "id": "walrus",
-    "fact": "In January, three men ran out of a New Jersey cheesesteak restaurant with its prized ___",
+    "fact": "In December 2025, three men left a New Jersey cheesesteak restaurant with its prized ___",
     "truth": "walrus penis bone",
     "fakes": ["photo of Frank Sinatra", "two-headed goat", "neon pig", "secret onion recipe", "suit of armor", "bowling ball from 1962"],
     "close": ["walrus", "penis", "bone", "genital"],
@@ -59,7 +59,7 @@
     "truth": "rental bikes",
     "fakes": ["shopping carts", "office chairs", "riding mowers", "roller skates", "a seesaw", "very nervous donkeys"],
     "close": ["joust", "lance", "bike", "bicycle", "scooter"],
-    "detail": "It was only advertised as a joke. They held a rematch at Halloween.",
+    "detail": "It was first advertised as a joke. They held a rematch at Halloween.",
     "source": "https://www.lbc.co.uk/article/lime-bike-joust-london-5Hjdk5M_2/"
   },
   {
@@ -92,7 +92,7 @@
   {
     "id": "bean",
     "fact": "In November, hundreds of people in Chicago pushed on the giant Bean sculpture. They wanted to move it seven inches, to ___",
-    "truth": "free the man trapped inside",
+    "truth": "reach the man trapped inside",
     "fakes": ["win a hot dog", "line it up with the sunset", "settle a bar bet", "dig up a time capsule", "make room for a second bean", "lift a curse on the Cubs"],
     "close": ["trapped", "inside", "free a man", "free the man", "rescue"],
     "detail": "It weighs 110 tons and didn't move. A city alderman has confirmed that nobody is in there.",
@@ -100,12 +100,12 @@
   },
   {
     "id": "hospital",
-    "fact": "In January, a hospital in Toulouse, France, was evacuated because a patient had arrived with ___",
+    "fact": "In 2026 a hospital in Toulouse, France, had to send for police and firefighters. A patient had arrived with ___",
     "truth": "a World War One shell inside him",
     "fakes": ["a live cobra in his overnight bag", "a beehive on his head", "a wolf on a leash", "a suitcase full of live fireworks", "forty angry geese", "a rock that glowed"],
     "close": ["shell", "bomb", "ww1", "wwi", "world war", "grenade", "explosive", "missile"],
-    "detail": "It was eight inches long. The bomb squad found that it was no longer live.",
-    "source": "https://www.lbc.co.uk/article/hospital-evacuated-toulouse-unexploded-bomb-5HjdRkk_2/"
+    "detail": "It was about six inches long. The bomb squad found that it was no longer live.",
+    "source": "https://france3-regions.franceinfo.fr/occitanie/haute-garonne/toulouse/il-se-presente-aux-urgences-avec-un-obus-dans-le-corps-les-demineurs-appeles-en-pleine-nuit-au-bloc-de-l-hopital-3291810.html"
   },
   {
     "id": "porky",
@@ -163,16 +163,16 @@
   },
   {
     "id": "onion",
-    "fact": "For good luck in the new year, the thing to hang on the front door in Greece is ___",
+    "fact": "For good luck in the new year, one thing to hang on your front door in Greece is ___",
     "truth": "an onion",
     "fakes": ["a dried octopus", "a goat's bell", "last year's calendar", "your oldest shoe", "a wet shirt", "a fish head"],
-    "close": ["onion", "garlic", "bulb"],
-    "detail": "An onion goes on sprouting after it's pulled out of the ground, so it stands for new life.",
+    "close": ["onion", "garlic", "bulb", "pomegranate"],
+    "detail": "It's a wild sea onion. It goes on growing after it's pulled out of the ground, so it stands for new life.",
     "source": "https://greekreporter.com/2026/12/26/greek-new-year-traditions-origins"
   },
   {
     "id": "dutch",
-    "fact": "In the Dutch countryside, the loudest bangs on New Year's Eve come from ___",
+    "fact": "In the Dutch countryside, some of the loudest bangs on New Year's Eve come from ___",
     "truth": "exploding milk cans",
     "fakes": ["the ice on the canals", "a cannon full of tulips", "wooden shoes on a bonfire", "cheeses dropped off barns", "farmers cracking whips", "two hundred tubas"],
     "close": ["milk", "churn"],
@@ -221,7 +221,7 @@
     "truth": "the human population would hit infinity",
     "fakes": ["the last drop of oil would be burned", "New York would be under the sea", "a machine would win a Nobel Prize", "we would all have the same last name", "the Moon would leave without us", "every phone number would be taken"],
     "close": ["infinit", "population", "doomsday", "overpopulat", "number of people", "number of humans"],
-    "detail": "“Our great-great-grandchildren will not starve,” the authors wrote. “They will be squeezed to death.”",
+    "detail": "“Our great-great-grandchildren will not starve to death,” they wrote. “They will be squeezed to death.”",
     "source": "https://www.sciencedaily.com/releases/2026/10/261016070639.htm"
   },
   {
@@ -235,7 +235,7 @@
   },
   {
     "id": "sword",
-    "fact": "Experts decided in 2026 that a 1,000-year-old Viking sword was a cheap knockoff. The giveaway was ___",
+    "fact": "In 2026, experts said a 1,000-year-old Viking sword was probably a cheap knockoff. The giveaway was ___",
     "truth": "a typo in the brand name",
     "fakes": ["glue on the handle", "a picture of the wrong god", "runes that just said “sword”", "a price scratched on the back", "that it was left-handed", "how well it cut cheese", "a second, smaller sword inside"],
     "close": ["typo", "spell", "brand", "misspel", "spelt", "letter", "logo"],
@@ -271,11 +271,11 @@
   },
   {
     "id": "kolbeinn",
-    "fact": "Medieval records mention a real Viking who was known as Kolbeinn ___",
+    "fact": "Medieval records mention a real Norseman who was known as Kolbeinn ___",
     "truth": "Butter Penis",
     "fakes": ["Two-Dinners", "the Easily Lost", "Soup-Beard", "Half a Horse", "No-Trousers", "the Slightly Tall", "Cries-at-Sea"],
     "close": ["butter", "penis", "dick", "cock", "willy"],
-    "detail": "Another real one was called Eystein Foul-Fart.",
+    "detail": "An early settler in Iceland was called Eystein Foul-Fart.",
     "source": "https://www.medievalists.net/2025/07/real-viking-nicknames/"
   },
   {
@@ -289,7 +289,7 @@
   },
   {
     "id": "geisha",
-    "fact": "For centuries in Japan, an evening with a geisha was billed by the number of ___",
+    "fact": "In old Japan, an evening with a geisha was billed by the number of ___",
     "truth": "incense sticks burned",
     "fakes": ["cups of tea poured", "songs requested", "times the guest laughed", "fans snapped shut", "mats on the floor", "compliments paid", "sighs"],
     "close": ["incense", "candle", "stick", "burn", "smoke"],
@@ -307,7 +307,7 @@
   },
   {
     "id": "thighbone",
-    "fact": "In March 2027, researchers plan to dig up all that's left of William the Conqueror. It's ___",
+    "fact": "In March 2027, researchers plan to dig up all that's thought to be left of William the Conqueror. It's ___",
     "truth": "one thigh bone",
     "fakes": ["a single tooth", "a belt buckle and some dust", "one very good boot", "half of his crown", "a lock of red hair", "most of a foot", "his second-best sword"],
     "close": ["thigh", "femur", "bone", "leg"],
@@ -325,7 +325,7 @@
   },
   {
     "id": "gravity",
-    "fact": "Physicists sent a message through a brick wall in 2026, using only gravity and ___",
+    "fact": "Physicists have sent a message through a brick wall, using only gravity and ___",
     "truth": "an old elevator",
     "fakes": ["a church bell", "two tons of wet sand", "a borrowed forklift", "a sleepy elephant", "a bathtub full of mercury", "a very heavy tuba player", "a wrecking ball on a rope"],
     "close": ["elevator", "lift", "escalator"],
@@ -365,7 +365,7 @@
     "truth": "fish noises",
     "fakes": ["broken microphone", "seasick cook", "wind, probably", "Soviet submarine", "do not play again", "captain snoring"],
     "close": ["fish", "whoop"],
-    "detail": "It was taped off Bermuda on an office dictation machine, then sat in a drawer until an archivist got curious.",
+    "detail": "It was recorded off Bermuda on an office dictation machine, then sat for 76 years until an archivist got curious.",
     "source": "https://www.smithsonianmag.com/smart-news/listen-to-the-oldest-known-whale-recording-180988239/"
   },
   {
@@ -392,7 +392,7 @@
     "truth": "throw up",
     "fakes": ["faint", "swim into his mouth", "get lost", "jump into a boat", "fall asleep", "turn on each other", "agree to it"],
     "close": ["throw", "threw", "vomit", "puke", "barf", "sick", "upchuck", "regurgitat", "hurl", "spew"],
-    "detail": "Then he eats that. He has been seen doing it ten times in half an hour.",
+    "detail": "Then he eats that. He has been seen making up to ten chases in half an hour.",
     "source": "https://www.smithsonianmag.com/smart-news/meet-bubbles-a-dolphin-in-australia-that-chases-fish-until-they-barf-then-eats-their-upchucked-meals-180989547/"
   },
   {
@@ -419,7 +419,7 @@
     "truth": "some horseshoes and nails",
     "fakes": ["a barrel of eels", "three songs and a bow", "a bucket of river water", "one very old penny", "a loaf shaped like a bishop", "a goose, which it gets back", "a handful of pepper"],
     "close": ["horse", "nail", "shoe", "knife", "knives", "axe", "blade"],
-    "detail": "An official counts them, says “Good number”, and lends them back for next year.",
+    "detail": "They're counted out for a royal official, who says “Good number” and lends them back for next year.",
     "source": "https://www.historic-uk.com/HistoryUK/HistoryofEngland/The-Ceremony-of-Quit-Rents/"
   },
   {
@@ -464,7 +464,7 @@
     "truth": "make their own alcohol",
     "fakes": ["take turns breathing", "drink their own tears", "swallow air in the fall", "turn their blood to jelly", "breathe through their tails", "huddle in a ball", "eat bubbles"],
     "close": ["alcohol", "drunk", "booze", "ethanol", "ferment", "brew", "beer", "wine", "liquor", "antifreeze"],
-    "detail": "A close relative, the crucian carp, can end up over the legal limit for driving.",
+    "detail": "A close relative, the crucian carp, can end up over the drink-driving limit of northern Europe.",
     "source": "https://news.liverpool.ac.uk/2017/08/11/how-goldfish-make-alcohol-to-survive-without-oxygen/"
   },
   {
@@ -500,7 +500,7 @@
     "truth": "marmots",
     "fakes": ["fruit flies", "lab coats", "petri dishes", "rejection letters", "fossils", "sourdough", "handwriting"],
     "close": ["marmot", "rodent", "squirrel", "groundhog", "woodchuck", "animal"],
-    "detail": "It's called OnlyMarms. It had made about $6,000 by the summer.",
+    "detail": "It's called OnlyMarms. It made a few thousand dollars in its first summer.",
     "source": "https://newsroom.ucla.edu/stories/onlymarms-rodents-are-baring-a-bit-of-fur-for-science"
   },
   {
@@ -511,15 +511,6 @@
     "close": ["comma", "punctuat", "fuck", "screw"],
     "detail": "It's “pilkunnussija”. The polite version means “one who files commas”.",
     "source": "https://en.wiktionary.org/wiki/pilkunnussija"
-  },
-  {
-    "id": "zaire",
-    "fact": "In 1997, the new government in Congo was short of cash, so it handed out banknotes with ___",
-    "truth": "a hole where the president was",
-    "fakes": ["room to write your own amount", "an apology printed on them", "a crossword on the back", "nothing on one side", "a free packet of seeds", "a coupon for bread", "numbers in felt-tip pen"],
-    "close": ["hole", "president", "face", "mobutu", "punch", "cut", "portrait", "dictator", "head"],
-    "detail": "It didn't print new ones. It took the old ones and punched out the dictator's face.",
-    "source": "https://learn.planetbanknote.com/zaire-banknotes/"
   },
   {
     "id": "peas",

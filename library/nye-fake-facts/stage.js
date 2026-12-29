@@ -2,7 +2,7 @@
 // A round: everybody writes a lie for a sentence (big rooms write for several sentences at once), then for each
 // sentence everybody picks the line they believe, and the masks come off. Rounds go on until the clock runs short.
 import vn from '/sdk/vibenight.js';
-import { parseFacts, clean, tooClose, shuffled, factsFor, deal, makeBallot, scoreBallot, canPick, unmaskOrder, FOUND } from './game.js';
+import { parseFacts, clean, tooClose, shuffled, factsFor, deal, makeBallot, scoreBallot, canPick, unmaskOrder, told, partyPoints, FOUND } from './game.js';
 import { head, mask } from './heads.js';
 import * as sfx from './sound.js';
 
@@ -90,7 +90,7 @@ const rankOf = c => 1 + active().filter(o => total(o) > total(c)).length;
 const nameOf = id => roster.get(id)?.name ?? 'someone';
 
 // ---- the game's state, and what each phone shows of it ----------------------------------------
-const G = { mode: 'lobby', round: 0, facts: [], turn: 0, writes: new Map(), drafts: new Map(), job: new Map(), refused: new Map(), lines: [], picks: new Map(), results: new Map(), win: 1, endsAt: 0, ended: false };
+const G = { mode: 'lobby', round: 0, facts: [], turn: 0, writes: new Map(), drafts: new Map(), job: new Map(), refused: new Map(), lines: [], picks: new Map(), results: new Map(), lie: null, doubt: null, win: 1, endsAt: 0, ended: false };
 let alive = true;
 async function wait(ms) { await sleep(ms); if (!alive) throw ABORT; }
 
@@ -420,6 +420,12 @@ async function reveal(f) {
     c.nFooled += r.victims.length;
   }
   for (const id of ids) vn.vibrate(id, 40);
+  // For the show between games: the lie that fooled the most people, and a truth that nobody believed.
+  for (const k of order.picked) {
+    const line = G.lines[k], n = order.votes[k];
+    if (line.by.length && line.by.length < 3 && n >= 2 && n > (G.lie?.n ?? 0)) G.lie = { n, of: G.picks.size, by: line.by, fact: f, text: line.text };
+  }
+  if (!ids.length && G.picks.size >= 4 && G.picks.size > (G.doubt?.n ?? 0)) G.doubt = { n: G.picks.size, fact: f };
   remember(f);
   G.mode = 'result';
   sendAll();
@@ -489,12 +495,20 @@ function drawBoard() {
 function finish(ranked) {
   if (G.ended) return;
   G.ended = true;
+  if (G.lie) {
+    const { n, of, by, fact, text } = G.lie, start = `${by.map(id => roster.get(id).name).join(' and ')} fooled ${plural(n, 'person', 'people')} with this: “`;
+    vn.highlight(`${start}${told(fact, text, 139 - start.length)}”`, { players: by, emoji: '🎭', big: n >= 5 && n > of / 2 });
+  }
+  if (G.doubt) {
+    const start = `Not one of ${G.doubt.n} people believed this, but it's true: “`;
+    vn.highlight(`${start}${told(G.doubt.fact, G.doubt.fact.truth, 139 - start.length)}”`, { emoji: '🤯' });
+  }
   if (!ranked.length) { vn.end({ message: 'Nobody scored this time.' }); return; }
   const tied = ranked.filter(c => total(c) === total(ranked[0])), w = ranked[0];
   vn.end({
     winner: tied.map(c => c.name).join(' & ').slice(0, 40),
     message: tied.length > 1 ? `Tied on ${fmt(total(w))} points` : `Found the truth ${times(w.nFound)}, fooled ${plural(w.nFooled, 'person', 'people')}`,
-    scores: ranked.slice(0, 16).map(c => ({ name: c.name, score: total(c), color: c.color })),
+    scores: ranking().map(c => ({ id: c.id, name: c.name, score: total(c), color: c.color, points: partyPoints(total(c), total(w)) })),
   });
 }
 

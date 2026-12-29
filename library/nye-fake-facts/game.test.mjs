@@ -1,7 +1,7 @@
 // node --test library/nye-fake-facts/game.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFacts, clean, key, same, tooClose, factsFor, deal, makeBallot, scoreBallot, canPick, unmaskOrder, PER_FACT } from './game.js';
+import { parseFacts, clean, key, same, tooClose, factsFor, deal, makeBallot, scoreBallot, canPick, unmaskOrder, told, partyPoints, PER_FACT } from './game.js';
 
 const raw = { id: 'x', fact: 'He met ___', truth: 'a giant talking pigeon', fakes: ['a tiger', 'his wax statue', 'a kangaroo', 'two nuns', 'an ear', 'a robot'], close: ['pigeon', 'bird', 'air'], detail: 'Yes.', source: 'https://example.com' };
 const [fact] = parseFacts([raw]);
@@ -53,4 +53,16 @@ test('points: 1,000 for the truth, 500 for each person fooled, twins share', () 
   assert.deepEqual(r.get('e'), { found: 0, fooled: 0, victims: [], pick: 3 });
   assert.ok(!canPick(lines, 'a', 1) && canPick(lines, 'a', 0) && !canPick(lines, 'a', 4) && !canPick(lines, 'a', '0'));
   assert.deepEqual(unmaskOrder(lines, new Map([['b', 1], ['c', 1], ['d', 2]])), { unpicked: [3], picked: [2, 1], truth: 0, votes: [0, 2, 1, 0] });
+});
+
+test('a sentence is told with the lie in it, and loses words at the front when it is long', () => {
+  assert.equal(told(fact, 'two nuns', 50), 'He met two nuns');
+  const long = { before: 'In November, a Detroit bus driver lowered the wheelchair ramp and let on', after: '' };
+  assert.equal(told(long, 'a grand piano', 60), '…driver lowered the wheelchair ramp and let on a grand piano');
+  assert.equal(told({ before: 'The tune “Auld Lang Syne” means', after: '' }, 'tea', 50), 'The tune ‘Auld Lang Syne’ means tea');
+  for (let n = 30; n < 90; n++) assert.ok(told(long, 'a grand piano', n).length <= n);
+});
+
+test('party points are in proportion to the best score', () => {
+  assert.deepEqual([4000, 1000, 0].map(s => partyPoints(s, 4000)), [100, 25, 10]);
 });

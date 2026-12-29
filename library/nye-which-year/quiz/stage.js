@@ -1,7 +1,7 @@
 // The NYE quizzes' big screen. Each quiz's index.html calls runQuiz() with its own words and questions.json;
 // phone.js is the other half. The ball counts each question down, then lands on the answer.
 import vn from '/sdk/vibenight.js';
-import { parseBank, choosePlan, shuffled, scoreAll, validAnswer, axisFor, hangTags, format, firstYear, idOf, PARTS, ROUNDS, THIS_YEAR } from './bank.js';
+import { parseBank, choosePlan, shuffled, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, firstYear, idOf, PARTS, ROUNDS, THIS_YEAR } from './bank.js';
 import { makeBall } from './ball.js';
 import * as sfx from './sound.js';
 
@@ -101,7 +101,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
   const rankOf = c => 1 + active().filter(o => o.score > c.score).length;
 
   // ---- the game -------------------------------------------------------------------------
-  const G = { mode: 'lobby', qi: 0, n: plan.length, q: null, double: false, openAt: 0, endsAt: 0, answers: new Map(), drafts: new Map(), results: new Map(), ended: false };
+  const G = { mode: 'lobby', qi: 0, n: plan.length, q: null, double: false, openAt: 0, endsAt: 0, answers: new Map(), drafts: new Map(), results: new Map(), moments: {}, ended: false };
   let alive = true;
   async function wait(ms) { await sleep(ms); if (!alive) throw ABORT; }
 
@@ -362,6 +362,9 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
       c.score += r.pts;
       for (const [k, n] of Object.entries(r.parts)) c.parts[k] = (c.parts[k] ?? 0) + n;
     }
+    for (const m of moments(q, new Map(ids.map(id => [id, G.answers.get(id)])), id => roster.get(id).name)) {
+      if (m.weight > (G.moments[m.kind]?.weight ?? 0)) G.moments[m.kind] = m;
+    }
     G.mode = 'reveal';
     remember(q);
     const good = [...G.results.values()].some(r => r.pts > 0);
@@ -544,12 +547,13 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
   function finish(ranked) {
     if (G.ended) return;
     G.ended = true;
+    for (const m of Object.values(G.moments)) vn.highlight(m.text, { players: [m.id], emoji: m.emoji, big: m.weight >= 0.9 });
     if (!ranked.length) { vn.end({ message: 'Nobody scored this time.' }); return; }
     const tied = ranked.filter(c => c.score === ranked[0].score);
     vn.end({
       winner: tied.map(c => c.name).join(' & ').slice(0, 40),
       message: tied.length > 1 ? `Tied on ${fmt(ranked[0].score)} points` : `${fmt(ranked[0].score)} points from ${plural(G.qi, 'question')}`,
-      scores: ranked.slice(0, 16).map(c => ({ name: c.name, score: c.score, color: c.color })),
+      scores: ranking().filter(c => !c.gone).map(c => ({ id: c.id, name: c.name, score: c.score, color: c.color, points: partyPoints(c.score, ranked[0].score) })),
     });
   }
 

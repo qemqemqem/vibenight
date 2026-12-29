@@ -21,6 +21,7 @@
   <section id="remote" class="screen hidden">
     <header>
       <div class="logo small">vibe<span>hearth</span></div>
+      <div id="party" class="hidden"></div>
       <button id="me" class="ghost"></button>
     </header>
 
@@ -83,7 +84,7 @@
         <button data-admin="hide">🙈 Hide this</button>
       </div>
       <button id="admin-pin" data-admin="pin">📌 Pin this (stop rotating)</button>
-      <button id="open-settings">⚙️ Settings: run length, pace, votes</button>
+      <button id="open-settings">⚙️ Settings: party, run length, pace, votes</button>
     </div>
     <!-- for everyone: ask on GitHub to be added, prefilled with this phone's name and login -->
     <a id="access" class="access hidden" target="_blank" rel="noopener">✍️ Want to make pieces? <span>Ask for edit access on GitHub →</span></a>
@@ -118,6 +119,11 @@
       <button id="lib-close" class="ghost back">← Back</button>
       <div><div class="label">Library</div><div id="lib-count" class="sub"></div></div>
     </header>
+    <!-- hosts only, while a party is on: guests see just the party -->
+    <div class="seg hidden" id="lib-scope">
+      <button data-scope="party"></button>
+      <button data-scope="all">Everything</button>
+    </div>
     <div class="seg" id="lib-filter">
       <button data-filter="newest" class="on">Newest</button>
       <button data-filter="liked">👍 Liked by me</button>

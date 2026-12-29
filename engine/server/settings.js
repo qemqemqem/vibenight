@@ -3,8 +3,15 @@
 // before starting. Changes apply immediately and are saved.
 //
 // Run lengths apply from the next piece; pace and vote rules apply at once.
+import { SLUG_RE } from './manifest.js';
 
 export const SETTINGS = {
+  // '' = everything; else a party's slug (parties.js)
+  party: { default: '', type: 'party', group: 'What plays', label: 'Party', help: "Guests see and play only the party's pieces. You can still play anything from the library." },
+  playVibes: { default: true, type: 'bool', group: 'What plays', label: '👀 Vibes', help: 'Just watch: visuals with no phone controls. Vibes only = background mode.' },
+  playToys: { default: true, type: 'bool', group: 'What plays', label: '🧸 Toys', help: 'Drop-in, no winning: paint, herd, make music.' },
+  playGames: { default: true, type: 'bool', group: 'What plays', label: '🎮 Games', help: 'Players and a winner. Games only = rapid-fire party games.' },
+
   minSeconds: { default: 30, min: 5, max: 300, step: 5, group: 'Run length', label: 'Shortest run (s)', help: 'Timer pieces run at least this long at 1× pace, whatever their vibe.yaml says.' },
   maxSeconds: { default: 60, min: 10, max: 600, step: 5, group: 'Run length', label: 'Longest run (s)', help: 'Timer pieces are capped at this.' },
   maxGameSeconds: { default: 300, min: 30, max: 900, step: 15, group: 'Run length', label: 'Game cap (s)', help: 'Self-ending games are stopped by this time.' },
@@ -22,10 +29,6 @@ export const SETTINGS = {
   lingerStepSeconds: { default: 15, min: 0, max: 120, step: 5, group: 'Votes', label: 'Linger adds (s per vote)', help: 'Each linger vote adds this much to a timer piece.' },
   newcomerSeconds: { default: 10, min: 0, max: 120, step: 5, group: 'Votes', label: 'A newcomer adds (s)', help: 'When a new phone arrives, or someone joins the game, mid-piece: this much more time (once per phone per piece). 0 = off.' },
   lingerMax: { default: 1, min: 0, max: 4, step: 0.25, group: 'Votes', label: 'Linger cap (× run length)', help: '1 = lingering can at most double a run.' },
-
-  playVibes: { default: true, type: 'bool', group: 'What plays', label: '👀 Vibes', help: 'Just watch: visuals with no phone controls. Vibes only = background mode.' },
-  playToys: { default: true, type: 'bool', group: 'What plays', label: '🧸 Toys', help: 'Drop-in, no winning: paint, herd, make music.' },
-  playGames: { default: true, type: 'bool', group: 'What plays', label: '🎮 Games', help: 'Players and a winner. Games only = rapid-fire party games.' },
 
   showQr: { default: false, type: 'bool', group: 'Projector', label: 'Show the join QR code', help: 'A QR code for the phone page in the bottom-right corner.' },
 
@@ -49,6 +52,11 @@ export function validateSettings(patch) {
     if (!s) { errors.push(`unknown setting "${k}"`); continue; }
     if (s.type === 'bool') {
       if (typeof v !== 'boolean') errors.push(`${k} must be true or false`);
+      else clean[k] = v;
+      continue;
+    }
+    if (s.type === 'party') {
+      if (typeof v !== 'string' || (v && !SLUG_RE.test(v))) errors.push(`${k} must be a party's slug, or empty for everything`);
       else clean[k] = v;
       continue;
     }

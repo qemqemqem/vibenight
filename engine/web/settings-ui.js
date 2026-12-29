@@ -1,17 +1,30 @@
 // The live settings form, shared by the admin phone and the projector's ⚙️ panel.
 import { esc } from './net.js';
 
-export function settingsFormHtml(schema, settings) {
+// room: { parties, pieces } from the server, for the party switch.
+export function settingsFormHtml(schema, settings, room = {}) {
   const groups = {};
   for (const [k, s] of Object.entries(schema)) (groups[s.group] ??= []).push([k, s]);
   return Object.entries(groups).map(([g, items]) => `
     <div class="panel"><div class="label">${esc(g)}</div>
-      ${items.map(([k, s]) => s.type === 'bool'
+      ${items.map(([k, s]) => s.type === 'party' ? partyHtml(k, s, settings[k], room) : s.type === 'bool'
         ? `<label class="set bool"><input type="checkbox" data-set="${k}" ${settings[k] ? 'checked' : ''}>
              <span><b>${esc(s.label)}</b><small>${esc(s.help)}</small></span></label>`
         : `<label class="set"><span><b>${esc(s.label)}</b> <output>${settings[k]}</output><small>${esc(s.help)}${settings[k] !== s.default ? ` (default ${s.default})` : ''}</small></span>
              <input type="range" data-set="${k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${settings[k]}"></label>`).join('')}
     </div>`).join('');
+}
+
+// The party switch: Everything, or one of the parties. Left out until there is one.
+function partyHtml(k, s, value, { parties = [], pieces = [] }) {
+  if (!parties.length) return '';
+  const row = (slug, name, errors = []) => {
+    const n = pieces.filter(p => p.valid && !p.hidden && p.enabled !== false && (!slug || p.parties.includes(slug))).length;
+    return `<label class="set party"><input type="radio" name="${k}" data-set="${k}" value="${esc(slug)}"${value === slug ? ' checked' : ''}>
+      <span><b>${esc(name)}</b><small>${n} piece${n === 1 ? '' : 's'}</small>${errors.map(e => `<small class="bad">⚠️ ${esc(e)}</small>`).join('')}</span></label>`;
+  };
+  return `${row('', 'Everything')}${parties.map(p => row(p.slug, `${p.emoji} ${p.title}`, p.errors)).join('')}
+    <small class="set-help">${esc(s.help)}</small>`;
 }
 
 // Wire a rendered form: changes are batched and sent as one patch.
@@ -21,7 +34,7 @@ export function bindSettingsForm(container, send) {
   container.addEventListener('input', e => {
     const k = e.target.dataset.set;
     if (!k) return;
-    const v = e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value);
+    const v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'radio' ? e.target.value : Number(e.target.value);
     const out = e.target.closest('label').querySelector('output');
     if (out) out.textContent = v;
     pending[k] = v;

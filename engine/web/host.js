@@ -22,6 +22,7 @@ const qrParam = params.has('qr');   // ?qr=1 forces the QR code on for this scre
 let debugOn = params.has('debug');  // ?debug=1 opens the debug overlay
 let settings = null;
 let settingsSchema = null;
+let parties = [];           // every party the host can pick (Settings); the one that's on is state.party
 let pieces = [];
 
 const $ = sel => document.querySelector(sel);
@@ -83,6 +84,7 @@ function onMessage(m) {
       syncQrRepo();
       resumeHearing();
       pieces = m.pieces ?? [];
+      parties = m.parties ?? [];
       skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
       voteSeen = null;                       // the votes already in are old news: no pops for them
       setState(m.state);
@@ -98,6 +100,7 @@ function onMessage(m) {
       break;
     case 'library':
       pieces = m.pieces;
+      parties = m.parties ?? [];
       if (!$('#hostlib').classList.contains('hidden')) renderHostLib();
       break;
     case 'settings':
@@ -302,6 +305,8 @@ function kicker(p) {
   return ['', ''];
 }
 
+const partyLabel = () => (state?.party ? `${state.party.emoji} ${state.party.title}` : '');
+
 let lastInfoKey = '';
 let lastCardKey = '';
 function render() {
@@ -312,7 +317,8 @@ function render() {
   const showCard = s.phase === 'intro' && p.intro.style === 'card';
   if (showCard) {
     const [k, cls] = kicker(p);
-    setCard(`card${p.playId}`, `<div>
+    setCard(`card${p.playId}|${partyLabel()}`, `<div>
+      <div class="party">${esc(partyLabel())}</div>
       <div class="kicker ${cls}">${esc(k || 'Up next')}</div>
       <div class="big">${esc(p.title)}</div>
       <div class="by">by <b>${esc(byline(p))}</b></div>
@@ -325,10 +331,11 @@ function render() {
   renderEmoji();
 
   // info panel
-  const infoKey = `${p.playId}|${s.phase}|${p.players.map(x => x.id + x.name).join(',')}`;
+  const infoKey = `${partyLabel()}|${p.playId}|${s.phase}|${p.players.map(x => x.id + x.name).join(',')}`;
   if (infoKey !== lastInfoKey) {
     lastInfoKey = infoKey;
     const [k, cls] = kicker(p);
+    info.querySelector('.party').textContent = partyLabel();
     const kick = info.querySelector('.kicker');
     kick.textContent = k;
     kick.className = `kicker ${cls}`;
@@ -407,10 +414,11 @@ function renderIdle() {
   $('#qr').classList.toggle('hidden', !qrShown());
   const why = {
     empty: 'Nothing to play yet: merge a piece into <b>library/</b> and it shows up here.',
+    party: `Nothing in ${esc(partyLabel())} can play right now. Tag pieces for it, or pick Everything in ⚙️ Settings.`,
     filtered: 'Nothing matches the current settings. Turn on more of Vibes / Toys / Games in ⚙️ Settings.',
     players: 'Waiting for players: scan the QR code and join on your phone.',
   }[state?.idleReason] ?? 'Starting…';
-  setCard(`idle-${state?.idleReason}`, `<div><div class="logo">vibe<span>hearth</span></div><div class="desc">${why}</div></div>`);
+  setCard(`idle-${state?.idleReason}|${partyLabel()}`, `<div><div class="logo">vibe<span>hearth</span></div><div class="party">${esc(partyLabel())}</div><div class="desc">${why}</div></div>`);
   $('#qr').classList.toggle('hidden', !(qrShown() || state?.idleReason === 'players'));
 }
 
@@ -616,7 +624,7 @@ function syncControls() {
 }
 function renderMaster() {
   showCommit($('#master-commit'), commit);
-  if (settings) $('#master-form').innerHTML = settingsFormHtml(settingsSchema, settings);
+  if (settings) $('#master-form').innerHTML = settingsFormHtml(settingsSchema, settings, { parties, pieces });
 }
 setInterval(() => { if (!$('#master').classList.contains('hidden')) showCommit($('#master-commit'), commit); }, 15_000);
 function toggleMaster() {
@@ -759,8 +767,20 @@ function fam(p) {
   const bits = [p.lineage?.parentTitle ? `🌱 from ${esc(p.lineage.parentTitle)}` : p.lineage ? '🌱 a wish' : '', p.remixes ? `🌿 ${p.remixes} remix${p.remixes === 1 ? '' : 'es'}` : ''].filter(Boolean);
   return bits.length ? `<small class="fam">${bits.join(' · ')}</small>` : '';
 }
+// With a party on, the library opens on its pieces; Everything is one click away.
+let libAll = false;
+const inParty = p => !state?.party || p.parties.includes(state.party.slug);
+$('#hostlib-scope').addEventListener('click', e => {
+  const b = e.target.closest('[data-scope]');
+  if (!b) return;
+  libAll = b.dataset.scope === 'all';
+  renderHostLib();
+});
 function renderHostLib() {
-  const list = pieces.filter(p => p.valid).sort((a, b) => a.title.localeCompare(b.title));
+  $('#hostlib-scope').classList.toggle('hidden', !state?.party);
+  $('#hostlib-scope [data-scope=party]').textContent = partyLabel();
+  for (const b of document.querySelectorAll('#hostlib-scope button')) b.classList.toggle('on', (b.dataset.scope === 'all') === libAll);
+  const list = pieces.filter(p => p.valid && (libAll || inParty(p))).sort((a, b) => a.title.localeCompare(b.title));
   $('#hostlib-grid').innerHTML = list.map(p => {
     const art = p.thumb
       ? `style="background-image:url('${esc(piecesOrigin)}/library/${esc(p.slug)}/${esc(p.thumb)}?v=${esc(p.version)}')">`
@@ -770,9 +790,10 @@ function renderHostLib() {
       .filter(Boolean).join(' · ');
     return `<button class="lcard${now}" data-pin="${esc(p.slug)}"><div class="art" ${art}</div>
       <div class="meta"><b>${esc(p.title)}</b><small>${esc(byline({ author: p.author, wishedBy: p.lineage?.wishedBy }))} · ${esc(extra)}</small>${fam(p)}</div></button>`;
-  }).join('') || '<p>The library is empty.</p>';
+  }).join('') || (state?.party && !libAll ? `<p>Nothing in ${esc(partyLabel())} yet.</p>` : '<p>The library is empty.</p>');
 }
 function openHostLib() {
+  libAll = false;
   renderHostLib();
   $('#hostlib').classList.remove('hidden');
   document.body.classList.add('libopen');

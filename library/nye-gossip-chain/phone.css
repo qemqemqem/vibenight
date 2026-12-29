@@ -1,0 +1,127 @@
+/* Gossip Chain on a phone: sentences on strips of colored paper, drawings on white, lilac behind. */
+@font-face { font-family: Bagel; src: url(fonts/bagel-fat-one.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: Brush; src: url(fonts/caveat-brush.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: Gabarito; src: url(fonts/gabarito.woff2) format('woff2'); font-weight: 400 900; font-display: swap; }
+:root { --ground: #bba0f5; --deep: #a88aee; --ink: #25104a; --paper: #fffdf7; --tint: #ffe15a; --heart: #ef2f1e;
+  font-family: Gabarito, system-ui, sans-serif; font-weight: 600; font-size: 17px; line-height: 1.25; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink); user-select: none; -webkit-user-select: none; }
+[hidden] { display: none !important; }
+section { position: fixed; inset: 0; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 9px; }
+h1 { margin: 0; font: 400 clamp(27px, 8.4vw, 42px)/1.02 Bagel, sans-serif; text-wrap: balance; }
+p { margin: 0; }
+button, textarea { font: inherit; color: inherit; border: 0; border-radius: 8px; }
+button { cursor: pointer; padding: 0 16px; min-height: 48px; background: var(--paper); touch-action: manipulation; }
+button:focus-visible, textarea:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.go { background: var(--ink); color: var(--paper); font-weight: 750; }
+.go:active { background: #7a4fd6; }
+header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.clock { flex: none; min-width: 1.4em; text-align: right; font: 400 36px/1 Bagel, sans-serif; font-variant-numeric: tabular-nums; }
+.clock.hurry { color: var(--heart); animation: beat 1s infinite; }
+@keyframes beat { 30% { transform: scale(1.16); } }
+.tip { font-size: 16px; }
+.note { position: relative; padding: 14px 24px; background: var(--tint); font: 400 clamp(23px, 7vw, 32px)/1.04 Brush, cursive; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.note::before, .note::after, #slip::before, #slip::after { content: ''; position: absolute; top: 0; bottom: 0; width: 11px; background: rgba(37, 16, 74, 0.13); }
+.note::before, #slip::before { left: 0; } .note::after, #slip::after { right: 0; }
+
+/* ---- writing ---- */
+#v-write { gap: 12px; }
+#sheet { flex: 0 1 auto; min-height: 0; display: grid; place-items: center; }
+#sheet canvas { display: block; width: min(100%, 50vh); aspect-ratio: 1; background: var(--paper); transition: width 0.2s; }
+.typing #sheet canvas { width: min(60vw, 25vh); }
+.typing #ideas { display: none; }
+#slip { position: relative; flex: none; padding: 8px 20px; background: var(--tint); }
+#slip textarea { display: block; width: 100%; height: 3.3em; padding: 4px; background: none; resize: none; text-align: center; font: 400 clamp(23px, 6.9vw, 31px)/1.06 Brush, cursive; user-select: text; -webkit-user-select: text; }
+#slip textarea.long { font-size: clamp(19px, 5.3vw, 24px); height: 4.3em; }
+#slip textarea:focus { outline: none; }
+#slip:focus-within { box-shadow: 0 0 0 3px var(--ink); }
+#slip textarea::placeholder { color: rgba(37, 16, 74, 0.55); }
+.done { font-size: 19px; }
+#v-write .done { flex: none; min-height: 54px; }
+#ideas { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+#ideas > div { display: flex; flex-direction: column; gap: 8px; }
+#ideas .idea { width: 100%; min-height: 54px; padding: 8px 16px; text-align: left; font: 400 22px/1.05 Brush, cursive; }
+#others { align-self: flex-start; padding: 0; min-height: 40px; background: none; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- drawing ---- */
+#v-draw { touch-action: none; }
+#prompt { flex: 1; min-width: 0; }
+#prompt .note { padding: 8px 18px; font-size: clamp(20px, 5.9vw, 27px); }
+#board { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+#pad { display: block; background: var(--paper); touch-action: none; }
+#board .tip { position: absolute; left: 0; right: 0; top: 14px; text-align: center; color: #7f748f; pointer-events: none; }
+#inks { flex: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
+.ink { min-height: 0; height: clamp(30px, 5.6vh, 42px); padding: 0; border-radius: 21px; background: var(--c); }
+.ink.on { box-shadow: 0 0 0 3px var(--ground), 0 0 0 6px var(--ink); }
+.ink.eraser { background: var(--paper); font-size: 14px; }
+#tools { flex: none; display: flex; gap: 7px; }
+#pens { flex: 4; display: flex; background: var(--deep); border-radius: 8px; }
+#pens button { flex: 1; padding: 0; background: none; display: grid; place-items: center; }
+#pens button.on { background: var(--paper); }
+#pens svg { width: 32px; height: 32px; overflow: visible; }
+#undo { flex: 1.35; padding: 0; }
+#tools .done { flex: 1.6; padding: 0; }
+
+/* ---- following the playback ---- */
+#stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+#stage .mid { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+#stage canvas { display: block; background: var(--paper); height: 100%; max-width: 100%; aspect-ratio: 1; margin: 0 auto; }
+#stage .art { flex: 0 1 min(88vw, 60vh); min-height: 0; display: flex; align-items: center; justify-content: center; }
+.by { display: flex; align-items: center; gap: 0.4em; }
+.tag { display: inline-block; max-width: 11em; padding: 1px 8px; border-radius: 5px; background: var(--c); color: #1c0c38; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.love { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; font-size: 20px; font-weight: 750; }
+.love svg { width: 34px; height: 34px; }
+.love.on { background: var(--heart); color: #fff; }
+svg.h path { fill: none; stroke: var(--heart); stroke-width: 3; stroke-linejoin: round; }
+.on svg.h path { fill: var(--heart); }
+.love.on svg.h path { fill: #fff; stroke: #fff; }
+.on svg.h { animation: pop 0.3s; }
+@keyframes pop { 40% { transform: scale(1.4); } }
+.yours { flex: none; min-height: 64px; display: grid; place-items: center; font-size: 19px; }
+#poll { flex: none; display: flex; flex-direction: column; gap: 10px; }
+#poll p { font: 400 28px/1 Bagel, sans-serif; }
+#poll div { display: flex; gap: 10px; }
+#poll button { flex: 1; min-height: 84px; font-size: 20px; font-weight: 750; }
+#poll button.on { background: var(--ink); color: var(--paper); }
+#past { flex: none; display: flex; gap: 8px; overflow-x: auto; padding: 2px; }
+.mini { position: relative; flex: 0 0 auto; width: 74px; height: 74px; padding: 0; min-height: 0; border-radius: 3px; overflow: hidden; background: var(--paper); }
+.mini canvas { display: block; width: 100%; height: 100%; }
+.mini .note { width: 100%; height: 100%; padding: 5px 7px; display: grid; place-items: center; overflow: hidden; font-size: 12px; line-height: 1; }
+.mini .note::before, .mini .note::after { width: 3px; }
+.mini svg.h { position: absolute; right: 3px; bottom: 3px; width: 24px; height: 24px; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
+#stage .group { display: grid; gap: 6px; }
+#stage.all { justify-content: flex-start; overflow-y: auto; gap: 18px; }
+#stage.all .group { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+#stage.all .mini { width: calc((100vw - 24px - 16px) / 3); height: calc((100vw - 24px - 16px) / 3); }
+#stage.all .mini .note { font-size: 17px; padding: 6px 9px; }
+#stage.all .mini svg.h { width: 32px; height: 32px; }
+#own { flex: none; font-weight: 750; }
+
+/* ---- everything else ---- */
+#v-msg { justify-content: safe center; padding: 20px; gap: 14px; overflow-y: auto; }
+#what canvas { display: block; width: min(62vw, 36vh); height: min(62vw, 36vh); background: var(--paper); }
+#lines { display: flex; flex-direction: column; gap: 8px; font-size: clamp(18px, 5.2vw, 22px); }
+#lines .sum { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--deep); }
+#lines .sum b { font-weight: 800; font-variant-numeric: tabular-nums; }
+#lines .sum.total { border: 0; font-size: 1.25em; font-weight: 800; }
+#more { align-self: flex-start; }
+.told { display: flex; flex-direction: column; gap: 14px; padding-top: 8px; }
+.told > h2 { margin: 0; font: 400 24px/1.05 Bagel, sans-serif; }
+.told > div { display: flex; flex-direction: column; gap: 6px; }
+.told canvas { display: block; width: 100%; max-width: 420px; aspect-ratio: 1; background: var(--paper); }
+#sheetover { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; padding: 12px; background: var(--ground); }
+#sheetover > div { flex: 1; min-height: 0; overflow-y: auto; }
+
+@media (orientation: landscape) {
+  #v-draw { display: grid; grid-template: 'board head' auto 'board inks' 1fr 'board tools' auto / auto minmax(270px, 1fr); }
+  #v-draw header { grid-area: head; }
+  #board { grid-area: board; height: 100%; width: calc(100vh - 22px); }
+  #inks { grid-area: inks; align-content: center; }
+  #tools { grid-area: tools; }
+  #ideas > div { flex-direction: row; }
+  #v-write.seeing { display: grid; grid-template: 'sheet head' auto 'sheet slip' auto 'sheet tip' auto 'sheet done' 1fr / auto minmax(0, 1fr); }
+  #v-write.seeing header { grid-area: head; } #v-write.seeing #sheet { grid-area: sheet; } #v-write.seeing #slip { grid-area: slip; } #v-write.seeing .done { grid-area: done; align-self: start; }
+  #v-write.seeing #sheet canvas { width: calc(100vh - 22px); }
+  #stage .art { flex-basis: 60vh; }
+}
+@media (prefers-reduced-motion: reduce) { .hurry, .on svg.h { animation: none !important; } }

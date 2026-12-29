@@ -1,0 +1,21 @@
+title: Liars' Ball
+author: qemqemqem
+description: Finish a strange but true sentence with a lie of your own. Then everyone hunts for the one real answer among the fakes. You score for finding the truth, and for every person you fool.
+kind: game
+enabled: true
+
+ends: self
+seconds: 298       # the game watches the clock itself, and always leaves time for the winner and the points
+
+controller: controller.html
+players:
+  min: 1
+  max: 32
+  join: lobby
+  lobby_seconds: 25
+
+intro:
+  style: overlay
+  hint: Write a lie on your phone, then find the truth.
+
+tags: [nye-2027, trivia, bluffing, party]

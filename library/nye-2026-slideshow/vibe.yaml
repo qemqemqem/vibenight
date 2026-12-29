@@ -1,0 +1,14 @@
+title: 2026 in Pictures
+author: qemqemqem
+description: A year of good news, big moments and odd ones, one photo and one fact at a time. It picks up where it left off, so leave it on between games.
+kind: vibe
+enabled: true
+
+ends: timer
+seconds: 60
+
+intro:
+  style: none
+
+tags: [nye-2027, slideshow, '2026', screensaver]
+notes: The slides are in slides.json, and README.md says how to add one. To make this the screen's default at the NYE party, see "Leave it on between games" there.

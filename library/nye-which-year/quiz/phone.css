@@ -1,0 +1,56 @@
+/* The NYE quizzes on a phone: paper keys on the game's crêpe-paper colour (stage.css has the big screen). */
+@font-face { font-family: Shrikhand; src: url(fonts/shrikhand.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: Bricolage; src: url(fonts/bricolage-grotesque.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
+:root { --ground: #0b4a3c; --deep: #07352b; --ink: #fffaf0; --soft: rgba(255, 250, 240, 0.75); --gold: #f6c945; --paper: #fffaf0; --dark: #20160a;
+  font-family: Bricolage, system-ui, sans-serif; }
+:root[data-theme='cracker'] { --ground: #8e1c45; --deep: #6b1233; }
+:root[data-theme='midnight'] { --ground: #17338f; --deep: #0f2368; }
+html, body { background: var(--ground); color: var(--ink); }
+body { font-weight: 600; }
+
+#top { flex: none; display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px 0; font-size: 14px; color: var(--soft); }
+#top b { color: var(--ink); font-weight: 750; }
+#view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 8px 14px 14px; }
+.big { font-family: Shrikhand, serif; font-weight: 400; line-height: 1.02; }
+
+.q { flex: none; font-size: clamp(15px, 4.4vw, 19px); line-height: 1.22; font-weight: 700; }
+.timer { flex: none; height: 6px; border-radius: 3px; background: var(--deep); overflow: hidden; }
+.timer i { display: block; height: 100%; background: var(--gold); transform-origin: left; }
+
+.keys { flex: 1; min-height: 0; display: grid; gap: 8px; }
+.key { border: 0; border-radius: 10px; background: var(--paper); color: var(--ground); font-family: Shrikhand, serif; font-size: clamp(17px, 5.6vw, 27px); min-height: 0; min-width: 0; padding: 0; }
+.key:active { background: #ffe08a; }
+.key.on { background: var(--gold); color: var(--dark); }
+.key:focus-visible, .send:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.keys.y10 { grid-template-columns: 1fr 1fr; }
+.keys.y10 .key { font-size: clamp(24px, 9vw, 40px); }
+.keys.y25 { grid-template-columns: repeat(5, 1fr); }
+.keys.y25 .key { font-size: clamp(15px, 4.7vw, 24px); }
+.keys.decades { flex: 3; grid-template-columns: repeat(4, 1fr); }
+.keys.decades .key { background: var(--deep); color: var(--ink); font-size: clamp(15px, 4.6vw, 23px); }
+.keys.decades .key.on { background: var(--gold); color: var(--dark); }
+.keys.years { flex: 2.4; grid-template-columns: repeat(5, 1fr); }
+.keys.years .key { font-size: clamp(15px, 4.7vw, 24px); }
+.keys.pad { grid-template-columns: repeat(3, 1fr); }
+.keys.pad .key { font-size: clamp(24px, 8vw, 38px); }
+.keys.picks { grid-template-columns: 1fr; }
+.keys.picks .key { display: flex; align-items: center; gap: 14px; padding: 0 16px; text-align: left; font: 700 clamp(17px, 5.2vw, 24px)/1.1 Bricolage, sans-serif; color: var(--dark); }
+.keys.picks .key span:first-child { font-family: Shrikhand, serif; font-weight: 400; color: var(--ground); width: 1.1em; font-size: 1.25em; }
+.entry { flex: none; display: flex; align-items: baseline; justify-content: center; gap: 8px; min-height: 58px; font-size: clamp(38px, 13vw, 58px); color: var(--gold); white-space: nowrap; }
+.entry small { font: 600 17px Bricolage, sans-serif; color: var(--ink); white-space: normal; }
+.entry .none { opacity: 0.4; }
+.note { flex: 2.4; display: grid; place-items: center; color: var(--soft); font-size: 16px; }
+.send { flex: none; height: 58px; border: 0; border-radius: 12px; background: var(--gold); color: var(--dark); font-size: 21px; font-weight: 750; }
+.send:disabled { background: var(--deep); color: var(--soft); }
+
+.mid { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 0 6px; font-size: 18px; line-height: 1.3; }
+.mid .big { font-size: clamp(38px, 13vw, 62px); color: var(--gold); overflow-wrap: anywhere; }
+.mid .big.long { font-size: clamp(28px, 8.6vw, 42px); }
+.mid .soft { color: var(--soft); }
+.mid .closest { align-self: flex-start; background: var(--gold); color: var(--dark); border-radius: 6px; padding: 2px 10px; font-weight: 750; }
+dl.parts { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin: 6px 0 0; padding: 14px 0 0; border-top: 2px solid var(--deep); }
+dl.parts dt { color: var(--soft); }
+dl.parts dd { margin: 0; text-align: right; font-weight: 750; font-variant-numeric: tabular-nums; }
+.pop { animation: pop 0.35s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes pop { from { transform: scale(1.35); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }

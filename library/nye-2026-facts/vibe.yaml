@@ -1,0 +1,21 @@
+title: That Was 2026
+author: qemqemqem
+description: Nine questions about the year that’s ending. Pick an answer or type in a number. The closer you are, the more you score.
+kind: game
+enabled: true
+
+ends: self
+seconds: 295
+
+controller: controller.html
+players:
+  min: 1
+  max: 32
+  join: lobby
+  lobby_seconds: 25
+
+intro:
+  style: overlay
+  hint: Answer on your phone before the ball drops.
+
+tags: [nye-2027, quiz, trivia, party]

@@ -124,7 +124,11 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
   }
   const partsOf = list => Object.keys(PARTS).filter(k => list.some(c => c.parts[k]));
   const send = id => { if (roster.has(id)) vn.phoneState(id, snapshot(id)); };
-  const sendAll = () => { for (const c of active()) send(c.id); };
+  const sendAll = () => { clearTimeout(soon); soon = 0; for (const c of active()) send(c.id); };
+  // Joins and answers come in bursts, and the server drops whatever a screen sends past 200 messages a second. So the
+  // player concerned hears at once, and everyone else gets the new count at most twice a second.
+  let soon = 0;
+  const sendSoon = id => { send(id); soon ||= setTimeout(sendAll, 500); };
   const answerText = q => (q.kind === 'choice' ? q.options[q.worth.indexOf(1)] : format(q, q.answer) + (q.unit && q.unit !== '%' ? ` ${q.unit}` : ''));
 
   function answer(id, qid, v, lock) {
@@ -137,7 +141,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     sfx.locked();
     vn.vibrate(id, 25);
     board.sync();
-    sendAll();
+    sendSoon(id);
     return true;
   }
 
@@ -577,7 +581,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     started = true;
     play().catch(e => { if (e !== ABORT) throw e; });
   });
-  vn.onEnd(() => { alive = false; sfx.stop(); });
+  vn.onEnd(() => { alive = false; clearTimeout(soon); sfx.stop(); });
 
   // Late joiners answer the question that's up, or the next one if this one has closed. Nothing restarts for them.
   vn.onJoin(p => {
@@ -588,7 +592,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     sfx.join();
     drawLobby();
     board.sync();
-    sendAll();
+    sendSoon(p.id);
   });
   vn.onLeave(p => {
     const c = roster.get(p.id);

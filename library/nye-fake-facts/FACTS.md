@@ -27,7 +27,8 @@ that's missing, too long or too close to the truth.
 ## What makes a good one
 
 The room plays two games with each fact: writing a lie that somebody will believe, then picking the truth out of a list. A
-fact is good when both are fun. In order of importance:
+fact is good when both are fun. The room is smart, curious and well read, so go for odd history, strange science, words, customs and old
+predictions, more than for local news. In order of importance:
 
 1. **The truth sounds like one of the lies.** On the list it should be neither the sensible answer nor the silliest one.
    When it's revealed, people should say "no way!", not "of course" and not "who cares".
@@ -50,6 +51,8 @@ fact is good when both are fun. In order of importance:
     strange foreigners".
 11. **It's true, and only the truth is true.** It comes from a page that was read, not from a headline or a listicle, and it's worded so
     that it stays true: a year, or "one way to…", where that's needed.
+
+Before you add it, read the sentence aloud with the truth in it, then with each of the lies. They should all sound right.
 
 Across the whole set, mix the subjects. Two facts about animals in luggage are one fact too many, and so are ten that open with "In November".
 

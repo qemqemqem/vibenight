@@ -1,0 +1,55 @@
+@font-face { font-family: Shrikhand; src: url(fonts/shrikhand.woff2) format('woff2'); font-display: block; }
+@font-face { font-family: Bricolage; src: url(fonts/bricolage-grotesque.woff2) format('woff2'); font-weight: 200 800; font-display: block; }
+
+:root {
+  --u: min(1vw, 1.78vh);     /* the type grows with the screen, whatever its shape */
+  --gold: #f6c945;
+  --paper: #fffaf0;
+  --night: 10, 7, 22;
+  --low: 11vh;               /* how far bottom captions sit off the edge; show.js raises it over the engine's overlays */
+  --high: 7vh;
+}
+
+* { margin: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; background: #000; cursor: none; }
+#show { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+#caption {
+  position: fixed;
+  width: max-content;
+  max-width: calc(44 * var(--u));
+  color: var(--paper);
+  font-family: Bricolage, sans-serif;
+  text-shadow: 0 0 .5em rgba(var(--night), .55), 0 .04em .1em rgba(var(--night), .7);
+}
+[data-place$=l]#caption { left: 5vw; }
+[data-place$=r]#caption { right: 5vw; }
+[data-place^=t]#caption { top: var(--high); }
+[data-place^=b]#caption { bottom: var(--low); }
+
+#date { font: 400 calc(4 * var(--u))/1 Shrikhand, serif; color: var(--gold); margin-bottom: .28em; }
+#fact { font-size: calc(3.1 * var(--u)); line-height: 1.14; font-weight: 650; letter-spacing: -.012em; text-wrap: balance; }
+#note { font-size: calc(1.5 * var(--u)); line-height: 1.3; font-weight: 500; margin-top: .8em; }
+#note:empty { display: none; }
+#credit { font-size: calc(1.12 * var(--u)); line-height: 1.35; font-weight: 450; margin-top: .5em; }
+#note:empty + #credit { margin-top: 1.1em; }
+
+/* The shade behind the words, only in their corner. */
+#scrim {
+  position: fixed; width: 76vw; height: 90vh;
+  background: radial-gradient(ellipse 100% 100% at var(--at), rgba(var(--night), .86), rgba(var(--night), .74) 34%, rgba(var(--night), .4) 62%, rgba(var(--night), 0) 100%);
+}
+[data-place=tl]#scrim { left: 0; top: 0; --at: 0% 0%; }
+[data-place=tr]#scrim { right: 0; top: 0; --at: 100% 0%; }
+[data-place=bl]#scrim { left: 0; bottom: 0; --at: 0% 100%; }
+[data-place=br]#scrim { right: 0; bottom: 0; --at: 100% 100%; }
+
+/* Words leave quickly and arrive one line after another. */
+#scrim { opacity: 0; transition: opacity .45s ease-in; }
+#caption > p { opacity: 0; translate: 0 calc(1.2 * var(--u)); transition: opacity .3s ease-in, translate .3s ease-in; }
+.on#scrim { opacity: 1; transition: opacity .9s ease-out; }
+.on#caption > p { opacity: 1; translate: 0 0; transition: opacity .7s ease-out, translate .9s cubic-bezier(.16, 1, .3, 1); }
+.on#caption > #credit { opacity: .82; }
+.on#caption > #fact { transition-delay: .14s; }
+.on#caption > #note { transition-delay: .3s; }
+.on#caption > #credit { transition-delay: .4s; }

@@ -1,0 +1,56 @@
+/* Tomorrow's Headlines on a phone. The keyboard covers the lower half while someone writes, so everything they need is at the top. */
+@font-face { font-family: Bill; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: block; }
+@font-face { font-family: Masthead; src: url(fonts/besley-italic.woff2) format('woff2'); font-weight: 400 900; font-style: italic; font-display: block; }
+
+:root { --ground: #0a6163; --ink: #14131f; --white: #ffffff; --lemon: #fff06a; --hot: #ff4f93; font-family: Bill, sans-serif; font-weight: 600; }
+html, body { background: var(--ground); color: var(--white); }
+.off { display: none !important; }
+#timer { flex: none; height: 7px; background: var(--ink); }
+#timer i { display: block; height: 100%; background: var(--lemon); transform-origin: left; transform: scaleX(0); }
+#view { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 11px; font-size: 18px; line-height: 1.28; }
+.section { font-family: Masthead, serif; font-style: italic; font-weight: 900; font-size: 19px; line-height: 1; color: var(--lemon); }
+.bill { padding: 10px 13px 11px; background: var(--white); color: var(--ink); border: 4px solid var(--ink); font-weight: 850; font-stretch: 80%; font-size: 24px; line-height: 1.08; overflow-wrap: anywhere; text-align: left; }
+.bill.small { font-size: 19px; }
+.bill mark { background: linear-gradient(transparent 8%, var(--lemon) 8%); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0 0.12em; }
+.hole { display: inline-block; width: 3.6em; height: 0.85em; background: var(--lemon); vertical-align: -0.1em; }
+.soft { font-size: 17px; opacity: 0.88; }
+
+textarea { display: block; flex: none; width: 100%; height: 3em; padding: 0.4em 0.5em; border: 4px solid var(--ink); border-radius: 0; background: var(--lemon); color: var(--ink); font: inherit; font-weight: 750; font-size: 21px; line-height: 1.15; resize: none; user-select: text; -webkit-user-select: text; touch-action: auto; }
+textarea::placeholder { color: rgba(20, 19, 31, 0.55); }
+textarea:focus { outline: 4px solid var(--white); outline-offset: 0; }
+.row { display: flex; gap: 10px; }
+button { border: 0; border-radius: 0; min-height: 54px; padding: 8px 14px; font: inherit; font-weight: 800; font-size: 19px; line-height: 1.1; color: var(--ink); background: var(--white); touch-action: manipulation; }
+button:focus-visible { outline: 4px solid var(--white); outline-offset: 2px; }
+button:active { transform: translateY(2px); }
+.row button { flex: 1; }
+.send { background: var(--hot); color: var(--ink); }
+.send:disabled { background: none; color: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.35); }
+.idea { background: none; color: var(--white); box-shadow: inset 0 0 0 3px var(--white); }
+
+.hint { font-weight: 800; font-size: 20px; }
+.lines { display: flex; flex-direction: column; gap: 10px; }
+.lines button { width: 100%; padding: 9px 13px 12px; text-align: left; background: var(--bg); border: 4px solid var(--ink); font-weight: 700; line-height: 1.14; transition: opacity 0.2s; }
+.lines small { display: block; margin-bottom: 5px; font-family: Masthead, serif; font-style: italic; font-weight: 800; font-size: 15px; }
+.lines b { font-weight: 900; font-stretch: 75%; font-size: 24px; line-height: 1.03; overflow-wrap: anywhere; }
+.lines span b { font-size: inherit; font-stretch: 85%; }
+.lines.done button { opacity: 0.55; }
+.lines.done button.on { opacity: 1; box-shadow: 0 0 0 4px var(--white); }
+.lines button:disabled { opacity: 0.55; }
+
+.mid { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 14px; }
+.big { font-family: Masthead, serif; font-style: italic; font-weight: 900; font-size: 42px; line-height: 1.02; }
+.big.long { font-size: 33px; }
+.mine { width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.mine .bill { width: 100%; }
+.mine button { min-height: 44px; font-size: 17px; }
+
+#tray { flex: none; display: flex; flex-wrap: wrap; gap: 0 6px; padding: 9px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--ink); }
+#tray p { flex: 0 0 100%; margin: 0; text-align: center; font-size: 16px; }
+#tray button { flex: 1; min-width: 0; min-height: 56px; padding: 0; font-size: 29px; background: none; }
+#tray button:active { transform: translateY(-8px) scale(1.2); }
+
+.sum { width: 100%; max-width: 350px; border-collapse: collapse; background: var(--white); color: var(--ink); font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: left; }
+.sum td { padding: 10px 14px; border-top: 3px solid var(--ink); }
+.sum td:last-child { text-align: right; }
+.sum small { display: block; font-size: 16px; font-weight: 550; line-height: 1.2; }
+.sum .total td { font-size: 26px; background: var(--lemon); }

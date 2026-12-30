@@ -1,6 +1,6 @@
 title: Liars' Ball
 author: qemqemqem
-description: Finish a strange but true sentence with a lie of your own. Then everyone hunts for the one real answer among the fakes. You score for finding the truth, and for every person you fool.
+description: Finish a strange but true sentence with a lie. Then find the real answer among everyone’s lies.
 kind: game
 enabled: true
 
@@ -16,6 +16,5 @@ players:
 
 intro:
   style: overlay
-  hint: Write a lie on your phone, then find the truth.
 
 tags: [nye-2027, trivia, bluffing, party]

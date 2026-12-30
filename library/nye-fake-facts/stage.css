@@ -1,6 +1,7 @@
 /* Liars' Ball on the big screen. Everything sits in a 16:9 stage; 1u = 1% of its width.
    A masked ball: harlequin diamonds in blood orange, answers on ivory slips, gold kept for the truth. */
 @import url(../nye-which-year/quiz/photos.css);
+@import url(guests.css);
 @font-face { font-family: Swash; src: url(fonts/sansita-swashed.woff2) format('woff2'); font-weight: 300 900; font-display: block; }
 @font-face { font-family: Sansita; src: url(fonts/sansita-700.woff2) format('woff2'); font-weight: 700; font-display: block; }
 
@@ -13,6 +14,17 @@
 html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ivory); background: var(--ground); }
 #ground { position: fixed; inset: 0; background-size: calc(var(--u) * 10) calc(var(--u) * 17); background-position: 50% 50%;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 170' preserveAspectRatio='none'%3E%3Cpath d='M50 0L100 85L50 170L0 85Z' fill='%23a92a10'/%3E%3C/svg%3E"); }
+#ground::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 18%, rgba(255, 176, 60, 0.34), rgba(255, 150, 50, 0) 62%); }
+/* velvet at the sides, for the lobby and the winner */
+#drapes { position: fixed; inset: 0; overflow: hidden; }
+#drapes svg { position: absolute; top: 0; left: 0; height: 100%; width: calc(var(--u) * 24); transform: translateX(-104%); transition: transform 0.9s cubic-bezier(.3, 1, .4, 1); }
+#drapes svg.r { left: auto; right: 0; transform: translateX(104%) scaleX(-1); }
+#drapes.in svg { transform: translateX(-52%); } #drapes.in svg.r { transform: translateX(52%) scaleX(-1); }
+#drapes.close svg { transform: none; } #drapes.close svg.r { transform: scaleX(-1); }
+/* the front of a box at the theater: whoever is behind it leans on its gold rail */
+.rail { left: -100vw; right: -100vw; bottom: -100vh; height: calc(100vh + var(--u) * var(--rail)); border-top: calc(var(--u) * 0.9) solid var(--gold); background: repeating-linear-gradient(90deg, rgba(44, 12, 18, 0.22) 0 calc(var(--u) * 0.5), transparent calc(var(--u) * 0.5) calc(var(--u) * 5)), #7d1226; box-shadow: 0 calc(var(--u) * -0.35) 0 var(--ink), inset 0 calc(var(--u) * 0.35) 0 var(--ink); }
+.person { position: relative; flex: none; aspect-ratio: 140 / 150; }
+.person.cloak { position: absolute; z-index: 5; }
 #app { position: fixed; left: 50%; top: 50%; width: calc(var(--u) * 100); height: calc(var(--u) * 56.25); transform: translate(-50%, -50%); }
 #app > section { position: absolute; inset: 0; transition: opacity 0.35s; }
 #app > section.off { opacity: 0; pointer-events: none; }
@@ -25,18 +37,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ivory); bac
 .tag.waiting { background: rgba(44, 12, 18, 0.35); color: var(--ivory); box-shadow: inset 0 0 0 calc(var(--u) * 0.16) var(--c); }
 .tag.more { background: none; color: inherit; padding: 0 0.2em; }
 
-/* masks and heads (heads.js) */
+.tag.faced { padding-left: 2.1em; position: relative; }
+.tag.faced .person { position: absolute; left: 0; bottom: 0; height: 2.25em; }
+.tag.waiting .person { --c: inherit; }
+
+/* masks (heads.js) */
 .cloth { fill: var(--ink); }
 .holes path { fill: var(--ivory); }
-.head { overflow: visible; }
-.head .skin { fill: #c9a98a; }
-.head .face circle { fill: var(--ink); }
-.head .face path { stroke: var(--ink); }
-.head .rays path { fill: #e08a00; }
-.head .face, .head .rays { opacity: 0; }
-.head.off .face, .head.off .rays { opacity: 1; }
-.head.off .skin { fill: var(--c, #c9a98a); }
-.head.off .mask { visibility: hidden; }
 
 /* the clock: masks come off at midnight */
 #clock { right: calc(var(--u) * 3); top: calc(var(--u) * 2.2); width: calc(var(--u) * 13); height: calc(var(--u) * 13); transition: opacity 0.3s; }
@@ -54,12 +61,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ivory); bac
 
 /* ---- lobby ---- */
 #lobby .title { left: calc(var(--u) * 5); top: calc(var(--u) * 3); font-size: calc(var(--u) * 13); letter-spacing: -0.02em; white-space: nowrap; }
-#lobby .big-mask { right: calc(var(--u) * 7); top: calc(var(--u) * 5); width: calc(var(--u) * 17); transform: rotate(8deg); animation: nod 2.6s ease-in-out infinite alternate; }
-@keyframes nod { from { transform: rotate(9deg); } to { transform: rotate(-4deg) translateY(6%); } }
+#lobby .big-mask { right: calc(var(--u) * 7); top: calc(var(--u) * 5); width: calc(var(--u) * 17); transform: rotate(8deg); animation: bob 2.6s ease-in-out infinite alternate; }
+#lobby .big-mask .cloth { fill: var(--gold); stroke: var(--ink); stroke-width: 2.5; }
+#lobby .big-mask .holes path { fill: var(--ink); }
+@keyframes bob { from { transform: rotate(9deg); } to { transform: rotate(-4deg) translateY(6%); } }
 /* the engine's box, with everyone who has joined, has the lower left */
 #lobby .example { left: calc(var(--u) * 5.5); top: calc(var(--u) * 18.4); font-size: calc(var(--u) * 3.4); white-space: nowrap; }
-#lobby .how { left: calc(var(--u) * 43); right: calc(var(--u) * 5); top: calc(var(--u) * 27); font-size: calc(var(--u) * 3); line-height: 1.25; }
-#lobby .how p { margin: 0 0 0.6em; }
+#lobby .how { left: calc(var(--u) * 43); right: calc(var(--u) * 5); top: calc(var(--u) * 26); font-size: calc(var(--u) * 3.6); line-height: 1.15; }
+#lobby.full .title { left: calc(var(--u) * 43); font-size: calc(var(--u) * 8.6); }
+#lobby.full .example { left: calc(var(--u) * 43); font-size: calc(var(--u) * 2.3); }
+#lobby.full .big-mask { right: calc(var(--u) * 4.5); top: calc(var(--u) * 5.4); width: calc(var(--u) * 9.5); }
+#lobby .how p { margin: 0 0 0.5em; }
+#lobby .how .pay { font-size: calc(var(--u) * 2.1); opacity: 0.85; }
+#lobby .rail { --rail: 3.2; z-index: 3; }
+#lobby .crowd { left: calc(var(--u) * 41); width: calc(var(--u) * 56); bottom: calc(var(--u) * 3.2); height: calc(var(--u) * 12); }
+#lobby .crowd .person { position: absolute; transform: translateX(-50%); transition: left 0.4s, height 0.4s, bottom 0.4s; }
+.arrives { animation: arrives 0.5s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes arrives { from { translate: 0 60%; opacity: 0; } }
 
 /* ---- the hole in a sentence ---- */
 .hole { display: inline-flex; vertical-align: -0.2em; align-items: center; justify-content: center; min-width: 3.4em; height: 1.12em; padding: 0 0.3em; margin: 0 0.05em; border-radius: 0.2em; background: var(--ivory); color: var(--ink); line-height: 1; }
@@ -71,23 +89,35 @@ html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ivory); bac
 #write .head-line .swash { font-size: calc(var(--u) * 5.2); }
 #write .head-line .in { margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 2.2); color: var(--soft); }
 #write .facts { left: calc(var(--u) * 5); right: calc(var(--u) * 5); top: calc(var(--u) * 16.5); bottom: calc(var(--u) * 5.5); display: grid; align-content: start; gap: calc(var(--u) * 2) calc(var(--u) * 4); --k: calc(0.62 + var(--f) * 0.13); }
-#write .facts.many { grid-template-columns: 1fr 1fr; }
+#write .facts.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #write .fact { display: flex; flex-direction: column; gap: calc(var(--u) * var(--f) * 0.35); min-width: 0; }
 #write .words { font-size: calc(var(--u) * var(--f)); line-height: 1.16; }
-#write .writers { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 0.6); }
+#write .writers { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 0.9) calc(var(--u) * 0.6); }
+/* a full room with long names: only their faces */
+.faces .tag { width: 2.3em; padding: 0; background: none; box-shadow: none; }
+.faces .tag > span { display: none; }
+/* with one or two sentences there's room for the writers themselves */
+.big .writers { gap: calc(var(--u) * 0.5) calc(var(--u) * 1.4); margin-top: calc(var(--u) * var(--f) * 0.35); }
+.writer { display: flex; flex-direction: column; align-items: center; --tall: calc(var(--u) * 11); }
+.many .writer { --tall: calc(var(--u) * 6.6); }
+.writer .person { height: var(--tall); }
+.writer .tag { position: relative; margin-top: calc(var(--u) * -0.5); }
+.many .writer .tag span { max-width: 6em; }
 
 /* ---- the ballot ---- */
-#ballot .words { left: calc(var(--u) * 4); top: calc(var(--u) * 2.6); width: calc(var(--u) * 77); height: calc(var(--u) * 11); line-height: 1.14; display: flex; align-items: center; text-wrap: balance; }
+#ballot .words { left: calc(var(--u) * 4); top: calc(var(--u) * 2.1); width: calc(var(--u) * 77); height: calc(var(--u) * 11); line-height: 1.14; display: flex; align-items: center; text-wrap: balance; }
 #ballot.told .words { width: calc(var(--u) * 92); }
-#ballot .note { left: calc(var(--u) * 4); width: calc(var(--u) * 92); top: calc(var(--u) * 14.2); height: calc(var(--u) * 3); display: flex; align-items: center; gap: calc(var(--u) * 2.4); font-size: calc(var(--u) * 2.1); color: var(--soft); white-space: nowrap; }
-#ballot .slips { left: calc(var(--u) * 4); width: calc(var(--u) * 92); top: calc(var(--u) * 18.2); display: flex; flex-direction: column; gap: calc(var(--u) * 0.5); }
-.slip { position: relative; height: calc(var(--u) * var(--h)); display: flex; align-items: center; gap: calc(var(--u) * 1.2); padding: 0 calc(var(--u) * 1.4) 0 calc(var(--u) * 0.9); border-radius: calc(var(--u) * 0.7); background: var(--ivory); color: var(--ink); transition: background 0.3s, opacity 0.3s, transform 0.3s; }
-.slip .head { height: 86%; flex: none; }
+#ballot .note { left: calc(var(--u) * 4); width: calc(var(--u) * 92); top: calc(var(--u) * 13.1); height: calc(var(--u) * 3); display: flex; align-items: center; gap: calc(var(--u) * 2.4); font-size: calc(var(--u) * 2.1); color: var(--soft); white-space: nowrap; }
+#ballot .slips { left: calc(var(--u) * 4); width: calc(var(--u) * 92); top: calc(var(--u) * 18.8); display: flex; flex-direction: column; gap: calc(var(--u) * 0.5); }
+.slip { position: relative; height: calc(var(--u) * var(--h)); display: flex; align-items: center; gap: calc(var(--u) * 1.2); padding: 0 calc(var(--u) * 1.4) 0 calc(var(--u) * (var(--h) * 1.21 + 1.3)); border-radius: calc(var(--u) * 0.7); background: var(--ivory); color: var(--ink); transition: background 0.3s, opacity 0.3s, transform 0.3s; }
+.slip .person { position: absolute; left: calc(var(--u) * 0.5); bottom: 0; height: calc(var(--u) * var(--h) * 1.3); }
 .slip .text { flex: none; max-width: calc(var(--u) * 46); font-size: calc(var(--u) * var(--h) * 0.68); line-height: 1.1; white-space: nowrap; text-transform: lowercase; }
+.slip .text.two { white-space: normal; text-wrap: balance; line-height: 1.15; }
 .slip .fell, .slip .by { display: flex; align-items: center; gap: calc(var(--u) * 0.5); font-size: calc(var(--u) * 1.75 * var(--k)); white-space: nowrap; }
-.slip .fell { flex: 1; min-width: 0; overflow: hidden; height: 100%; }
+.slip .fell { flex: 1; min-width: 0; overflow: hidden; align-self: stretch; }
 .slip .fell > * { flex: none; }
-.slip .by { flex: none; margin-left: auto; }
+.slip .fell .faced { margin-top: 0.4em; }
+.slip .by { flex: none; margin-left: auto; transform-origin: 100% 50%; }
 .slip .by.masked { visibility: hidden; }
 .slip .by:empty, .slip .fell:empty { display: none; }
 .slip .pts { font-size: calc(var(--u) * 2.3); font-variant-numeric: tabular-nums; }
@@ -102,25 +132,39 @@ html, body { margin: 0; height: 100%; overflow: hidden; color: var(--ivory); bac
 #ballot .print { --tilt: 1.6deg; right: calc(var(--u) * 3.5); top: calc(var(--u) * 18.6); width: calc(var(--u) * 47); height: calc(var(--u) * 31.5); }
 
 /* ---- the winner ---- */
-#winner .label { left: 0; right: 0; top: calc(var(--u) * 12); text-align: center; font-size: calc(var(--u) * 3.2); }
-#winner .big-mask { left: 50%; top: calc(var(--u) * 20.5); width: calc(var(--u) * 34); margin-left: calc(var(--u) * -17); z-index: 2; }
-#winner .big-mask svg { display: block; }
-#winner .name { left: calc(var(--u) * 5); right: calc(var(--u) * 5); top: calc(var(--u) * 20); height: calc(var(--u) * 15); display: flex; align-items: center; justify-content: center; font-size: calc(var(--u) * 13); white-space: nowrap; color: var(--gold); opacity: 0; }
+#winner .label { left: 0; right: 0; top: calc(var(--u) * 1); text-align: center; font-size: calc(var(--u) * 3); }
+#winner .stars { left: 0; right: 0; top: calc(var(--u) * 7); height: calc(var(--u) * 32.6); display: flex; justify-content: center; align-items: flex-end; }
+#winner .person { height: var(--tall); margin-bottom: calc(var(--u) * -1.4); }   /* the crown stays clear of the line above it */
+#winner .cloak { bottom: 0; }
+#winner .rail { --rail: 17.4; }
+#winner .name { left: calc(var(--u) * 14); right: calc(var(--u) * 14); top: calc(var(--u) * 40); height: calc(var(--u) * 10); display: flex; align-items: center; justify-content: center; font-size: calc(var(--u) * 9); white-space: nowrap; color: var(--gold); opacity: 0; }
 #winner .name.on { opacity: 1; animation: slap 0.45s cubic-bezier(.2, 1.6, .4, 1); }
-#winner .pts { left: 0; right: 0; top: calc(var(--u) * 39); text-align: center; font-size: calc(var(--u) * 3.6); opacity: 0; transition: opacity 0.4s; }
+#winner .pts { left: 0; right: 0; top: calc(var(--u) * 50); text-align: center; font-size: calc(var(--u) * 2.9); opacity: 0; transition: opacity 0.4s; }
 #winner .pts.on { opacity: 1; }
 @keyframes slap { from { transform: scale(1.7) rotate(-5deg); opacity: 0; } }
 
 /* ---- where the points came from ---- */
 /* the engine's title tag sits below 50u at the lower left, so the rows stop above it */
-#board .title { left: calc(var(--u) * 5); top: calc(var(--u) * 2.4); font-size: calc(var(--u) * 4.6); }
-#board .cols { left: calc(var(--u) * 5); width: calc(var(--u) * 78); top: calc(var(--u) * 8); display: grid; gap: calc(var(--u) * 5); }
-#board .cols.two { width: calc(var(--u) * 90); grid-template-columns: 1fr 1fr; }
-#board table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: calc(var(--u) * var(--f)); font-variant-numeric: tabular-nums; align-self: start; }
-#board th { font: inherit; width: 17%; height: calc(var(--u) * 4.2); font-size: calc(var(--u) * 1.6); line-height: 1.1; padding: 0 calc(var(--u) * 0.6) calc(var(--u) * 0.6); text-align: right; vertical-align: bottom; color: var(--soft); }
-#board th.rank { width: 9%; }
-#board th.who { width: auto; }
-#board td { height: calc(var(--u) * var(--rh)); padding: 0 calc(var(--u) * 0.6); text-align: right; border-top: calc(var(--u) * 0.12) solid rgba(255, 243, 217, 0.3); }
-#board td.who { text-align: left; }
-#board td.who .tag { font-size: 0.92em; height: 1.55em; }
-#board td.total { color: var(--gold); }
+#board .title { left: calc(var(--u) * 5); top: calc(var(--u) * 2.2); font-size: calc(var(--u) * 5); }
+#board .key { right: calc(var(--u) * 5); top: calc(var(--u) * 3.6); display: flex; gap: calc(var(--u) * 2); font-size: calc(var(--u) * 1.8); }
+#board .key span { display: flex; align-items: center; gap: 0.5em; opacity: 0.45; transition: opacity 0.3s; }
+#board .key span.on { opacity: 1; }
+#board .key i { width: calc(var(--u) * 4); height: calc(var(--u) * 1.3); }
+#board .key i, .nose i.on { border: calc(var(--u) * 0.22) solid var(--ink); }
+#board .truth i, .nose .truth { background: var(--gold); }
+#board .fooled i, .nose .fooled { background: repeating-linear-gradient(90deg, #e8b480 0 calc(var(--u) * 1.6), #c07a45 calc(var(--u) * 1.6) calc(var(--u) * 1.9)); }
+#board .cols { left: calc(var(--u) * 5); right: calc(var(--u) * 5); top: calc(var(--u) * 9.4); display: grid; gap: calc(var(--u) * 3); --who: 17; }
+#board .cols.two { grid-template-columns: repeat(2, minmax(0, 1fr)); --who: 12; }
+.liar { display: flex; align-items: center; height: calc(var(--u) * var(--rh)); font-size: calc(var(--u) * var(--f)); }
+.liar .name { flex: none; width: calc(var(--u) * var(--who)); padding-right: 0.4em; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
+.cols:not(.two) .liar .name { white-space: normal; line-height: 1.05; max-height: 2.2em; }
+.liar .person { height: calc(var(--u) * var(--rh) * 1.16); }
+.nose { position: relative; z-index: 1; display: flex; align-items: center; height: calc(var(--u) * max(0.8, var(--rh) * 0.2)); margin-left: calc(var(--u) * var(--rh) * -0.55); }
+.nose i { width: 0; height: 100%; transition: width 1s cubic-bezier(.3, .8, .4, 1); }
+.nose .truth.on + .fooled.on { border-left: 0; }
+.nose i.on { border-radius: 0 calc(var(--u) * 1) calc(var(--u) * 1) 0; }
+.nose .truth.on:has(+ .fooled.on) { border-radius: 0; }
+.nose b { margin-left: 0.5em; font-variant-numeric: tabular-nums; }
+.liar .person + .nose:has(i:not(.on) + i:not(.on)) b { margin-left: calc(var(--u) * var(--rh) * 0.6); }
+.liar.first { color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .arrives, #winner .name.on { animation: none; } #drapes svg { transition: none; } }

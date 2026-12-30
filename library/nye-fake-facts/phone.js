@@ -1,6 +1,6 @@
 // Liars' Ball on a phone: draws whatever the big screen's latest state for this player says (stage.js, snapshot()).
 import vnc from '/sdk/controller.js';
-import { mask } from './heads.js';
+import { guest, lookOf } from './guests.js';
 
 document.body.insertAdjacentHTML('afterbegin', '<div id="timer"><i></i></div><div id="view"></div>');
 const view = document.getElementById('view'), bar = document.querySelector('#timer i');
@@ -24,7 +24,10 @@ const names = list => (list.length > 4 ? `${list.slice(0, 3).join(', ')} and ${l
 const swash = (text, cls = '') => h('div', `swash big pop ${cls} ${String(text).length > 13 ? 'long' : ''}`, text);
 const mid = (...kids) => h('div', 'mid', ...kids);
 const sentence = (f, cls = '', fill = null) => h('div', `fact ${cls}`, `${f.before} `, fill === null ? h('span', 'hole') : h('span', 'gold', fill), f.after);
-const masked = () => { const d = h('div'); d.innerHTML = mask(); return d; };
+let myColor = '';
+/** Me at the ball (guests.js), dressed as on the big screen. */
+const me = (how, cls = '') => { const d = h('div', `me ${cls}`); d.innerHTML = guest({ look: lookOf(myColor), ...how }); return d; };
+const masked = () => me({ masked: true });
 const standing = () => `${fmt(S.total)} points${S.of > 1 ? `, ${ordinal(S.rank)} of ${S.of}` : ''}`;
 
 // ---- writing ------------------------------------------------------------------------------
@@ -47,9 +50,9 @@ function tell(v) {
 }
 
 function writer() {
-  const box = h('textarea'), send = h('button', 'send', 'Tell this lie'), another = h('button', 'idea', 'Write one for me');
+  const box = h('textarea'), send = h('button', 'send', 'Submit'), another = h('button', 'idea', 'Suggest');
   box.maxLength = 45;
-  box.placeholder = 'Something false but believable';
+  box.placeholder = 'Your lie';
   box.value = S.draft;
   for (const [k, v] of Object.entries({ autocapitalize: 'none', autocomplete: 'off', spellcheck: 'true', enterkeyhint: 'send', 'aria-label': 'Your lie' })) box.setAttribute(k, v);
   const refresh = () => { send.disabled = !box.value.trim(); };
@@ -61,13 +64,12 @@ function writer() {
     touched = true;
     idea++;
     box.value = S.ideas[idea % S.ideas.length];
-    another.textContent = 'Another one';
     view.querySelector('.refused').textContent = '';
     refresh();
     draft(box.value);
   });
   refresh();
-  return [sentence(S.fact), box, h('div', 'refused'), h('div', 'row', another, send), h('div', 'soft', 'Finish the sentence with a lie. You score for everyone who believes it.')];
+  return [sentence(S.fact), box, h('div', 'refused'), h('div', 'row', another, send), h('div', 'quiet', 'You score when people believe it.')];
 }
 
 // ---- picking --------------------------------------------------------------------------------
@@ -83,20 +85,20 @@ function ballot() {
       vnc.send({ t: 'pick', f: picked.f, v: text });
       vnc.vibrate(20);
       for (const x of list.children) x.classList.toggle('on', x === b);
-      view.querySelector('.hint').textContent = 'Got it. You can still change your mind.';
     });
     list.append(b);
   });
-  return [sentence(S.fact, 'small'), h('div', 'hint', myPick() === null ? 'Which one is true?' : 'Got it. You can still change your mind.'), list];
+  return [sentence(S.fact, 'small'), h('div', 'hint', 'Which one is true?'), list];
 }
 
 function result() {
   const r = S.res, out = [];
-  if (r.found) out.push(swash('You found it!', 'gold'), h('div', '', '1,000 points for the truth.'));
+  if (r.found) out.push(swash('You found it!', 'gold'), h('div', '', '1,000 points'));
   else if (r.fell) out.push(swash('You were fooled'), h('div', '', r.fell.by.length ? `“${r.fell.text}” was ${names(r.fell.by)}’s lie.` : `We made up “${r.fell.text}”.`));
   else out.push(swash('The truth is out'));
-  if (r.victims.length) out.push(h('div', 'gold', `Your lie fooled ${names(r.victims)}: ${fmt(r.fooled)} points${r.shared.length ? `, shared with ${names(r.shared)}, who told the same lie` : ''}.`));
-  return [mid(...out, sentence(S.fact, 'small', S.fact.truth), h('div', 'soft', S.fact.detail), h('div', '', standing()))];
+  if (r.victims.length) out.push(h('div', 'gold', `Your lie fooled ${names(r.victims)}: ${fmt(r.fooled)} points${r.shared.length ? `, shared with ${names(r.shared)}` : ''}.`));
+  const mood = r.found ? 'laugh' : r.fell ? (r.victims.length ? 'sly' : 'shock') : r.victims.length ? 'laugh' : 'sly';
+  return [mid(me({ mood }, 'small'), ...out, sentence(S.fact, 'small', S.fact.truth), h('div', 'soft', S.fact.detail), h('div', '', standing()))];
 }
 
 function sum() {
@@ -105,22 +107,23 @@ function sum() {
   row('', 'Finding the truth', nFound ? `You got it right ${times(nFound)}` : 'Not this time', found);
   row('', 'Fooling people', nFooled ? `Your lies fooled ${people(nFooled)}` : 'Nobody believed your lies', fooled);
   row('total', 'Total', '', S.total);
-  return [mid(swash(S.of > 1 ? `${ordinal(S.rank)} of ${S.of}` : 'Your points'), t)];
+  const top = S.rank === 1 && S.total > 0;
+  return [mid(me({ mood: top ? 'laugh' : S.total ? 'sly' : 'sad', crown: top }), swash(S.of > 1 ? `${ordinal(S.rank)} of ${S.of}` : 'Your points'), t)];
 }
 
 // ---- the page ----------------------------------------------------------------------------------
 function page() {
   switch (S.s) {
-    case 'lobby': return [mid(masked(), swash('You’re in!'), h('div', '', 'You’ll get a strange but true sentence with a piece missing. Fill it with a lie that people will believe.'))];
+    case 'lobby': return [mid(masked(), swash('You’re in!'))];
     case 'write':
-      if (!S.fact) return [mid(masked(), swash('You’re in!'), h('div', '', 'The others are finishing their lies. You’re in for the next part: finding the truth.'))];
-      if (S.mine !== null || sent?.f === S.fact.id) return [mid(h('div', '', 'You’re telling them'), sentence(S.fact, '', S.mine ?? sent.v), h('div', 'soft', 'Keep a straight face.'))];
+      if (!S.fact) return [mid(masked(), swash('You’re in!'), h('div', '', 'You can vote in a moment.'))];
+      if (S.mine !== null || sent?.f === S.fact.id) return [mid(me({ mood: 'hush' }), sentence(S.fact, '', S.mine ?? sent.v), h('div', 'quiet', 'Waiting for the others'))];
       return writer();
-    case 'judging': return [mid(masked(), swash('Masks on'), h('div', '', 'The lies are in. Find the truth.'))];
+    case 'judging': return [mid(masked(), swash('Find the truth'))];
     case 'ballot': return ballot();
-    case 'reveal': return [mid(masked(), swash('Masks off'), h('div', '', S.pick === null ? 'Watch the big screen.' : `You picked “${S.lines[S.pick]}”.`))];
+    case 'reveal': return [mid(masked(), ...(S.pick === null ? [] : [h('div', '', `You picked “${S.lines[S.pick]}”.`)]))];
     case 'result': return result();
-    case 'winner': return [mid(masked(), swash(S.rank === 1 && S.total ? 'The best liar is you!' : 'The best liar is…'), h('div', '', S.rank === 1 && S.total ? standing() : 'Watch the big screen.'))];
+    case 'winner': return [mid(S.rank === 1 && S.total ? me({ mood: 'laugh', crown: true }) : masked(), swash(S.rank === 1 && S.total ? 'The best liar is you!' : 'The best liar is…'), ...(S.rank === 1 && S.total ? [h('div', '', standing())] : []))];
     case 'board': return sum();
     default: throw new Error(`unknown screen ${S.s}`);
   }
@@ -140,7 +143,7 @@ function draw() {
   const box = typing && view.querySelector('textarea');
   if (box && !box.value && !touched && S.draft) { box.value = S.draft; box.dispatchEvent(new Event('fill')); }
   if (typing && S.refused) {
-    view.querySelector('.refused').textContent = `“${S.refused}” is too close to the truth! Keep it to yourself, and write something else.`;
+    view.querySelector('.refused').textContent = `“${S.refused}” is too close to the truth. Write something else.`;
   }
 }
 
@@ -171,4 +174,5 @@ setInterval(() => {
   bar.style.transform = `scaleX(${on ? Math.max(0, Math.min(1, (deadline - performance.now()) / S.win)) : 0})`;
 })();
 
+vnc.onPlayer(p => { if (!p) return; myColor = p.color; document.documentElement.style.setProperty('--c', p.color); if (S.s !== 'write' && S.s !== 'ballot') { drawn = ''; draw(); } });
 draw();

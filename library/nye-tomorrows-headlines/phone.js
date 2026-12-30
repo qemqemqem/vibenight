@@ -1,6 +1,6 @@
 // Tomorrow's Headlines on a phone: draws whatever the big screen's latest state for this player says (stage.js, snapshot()).
 import vnc from '/sdk/controller.js';
-import { clean, poster } from './game.js';
+import { clean, poster, same } from './game.js';
 import { PAPERS, TOSS } from './look.js';
 import { pigeon } from './pigeon.js';
 import { city } from './city.js';
@@ -50,47 +50,45 @@ function file(j, v) {
 }
 
 function writer(j) {
-  const box = h('textarea'), send = button('send', 'File it', () => file(j, box.value)), top = h('div');
+  const box = h('textarea'), send = button('send', 'Submit', () => file(j, box.value)), top = h('div');
   const many = S.jobs.length > 1, preview = () => top.replaceChildren(headline(j, box.value.trim()));
   box.maxLength = 60;
-  box.placeholder = 'Fill the hole';
   box.value = (redo === j.p ? mine(j) : j.draft) ?? '';
-  for (const [k, v] of Object.entries({ autocapitalize: 'none', autocomplete: 'off', spellcheck: 'true', enterkeyhint: 'send', 'aria-label': 'Your part of the headline' })) box.setAttribute(k, v);
-  const refresh = () => { send.disabled = !clean(box.value); preview(); };
-  const borrow = button('idea', 'Borrow one', () => {
+  for (const [k, v] of Object.entries({ autocapitalize: 'none', autocomplete: 'off', spellcheck: 'true', enterkeyhint: 'send', 'aria-label': 'Finish the headline' })) box.setAttribute(k, v);
+  let hinted = '';
+  const cost = h('div', 'cost', 'Half points unless you change it');
+  const refresh = () => { send.disabled = !clean(box.value); cost.classList.toggle('off', !hinted || !same(hinted, box.value)); preview(); };
+  const hint = button('idea', 'Hint', () => {
     touched = true;
     idea++;
-    const { ideas } = S.jobs.find(x => x.p === j.p) ?? j;      // the latest list: others may have borrowed some
-    box.value = ideas[idea % ideas.length];
-    borrow.textContent = 'Another one';
-    note.textContent = 'Borrowed lines earn half. Change it and it’s all yours.';
+    const { ideas } = S.jobs.find(x => x.p === j.p) ?? j;      // the latest list: others may have used some
+    box.value = hinted = ideas[idea % ideas.length];
     refresh();
     draft(j.p, box.value);
   });
-  const note = h('div', 'soft', S.s === 'write' ? 'No right answer. Make the room laugh.' : 'You’re just in time: this story hasn’t run yet.');
   box.addEventListener('fill', refresh);
   box.addEventListener('input', () => { touched = true; if (box.value.includes('\n')) box.value = box.value.replace(/\n/g, ' '); refresh(); draft(j.p, box.value); });
   box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); file(j, box.value); } });
   refresh();
   const typist = h('div', 'typist');
   typist.innerHTML = pigeon({ mood: 'type', holds: 'writer' });
-  return [h('div', 'section', many ? `${j.section}, ${S.jobs.indexOf(j) + 1} of ${S.jobs.length}` : j.section), h('div', 'desk', typist, top), box, h('div', 'row', borrow, send), note];
+  return [h('div', 'section', many ? `${S.jobs.indexOf(j) + 1} of ${S.jobs.length}` : ''), h('div', 'desk', typist, top), box, h('div', 'row', hint, send), cost, h('div', 'aside', 'Make the room laugh.')];
 }
 function filed() {
-  return [mid(big('Filed!'), ...S.jobs.map(j => {
+  return [mid(big('Submitted!'), ...S.jobs.map(j => {
     const b = headline(j, mine(j));
-    return h('div', 'mine', b, button('idea', 'Change it', () => { redo = j.p; draw(); }));
-  }), h('div', 'soft', 'It runs when everyone’s in.'))];
+    return h('div', 'mine', b, button('idea', 'Edit', () => { redo = j.p; draw(); }));
+  }))];
 }
 
 // ---- voting --------------------------------------------------------------------------------
 const myPick = () => (picked?.p === S.page.p ? picked.k : S.pick);
 function ballot() {
-  const { final } = S.page, list = h('div', 'lines'), hint = h('div', 'hint', final ? 'Pick the front page of the year' : 'Which one would you buy?');
+  const { final } = S.page, list = h('div', 'lines'), hint = h('div', 'hint', final ? 'Which was the funniest tonight?' : 'Which is the funniest?');
   S.lines.forEach((l, k) => {
     const b = h('button', myPick() === k ? 'on' : '');
     b.style.setProperty('--bg', PAPERS[l.paper].bg);
-    b.append(h('small', '', l.own ? 'Yours. Nice try.' : PAPERS[l.paper].name), final ? h('span', '', l.before, h('b', '', l.text), l.after) : h('b', '', poster(l.text)));
+    b.append(l.own ? h('small', '', 'Yours') : '', final ? h('span', '', l.before, h('b', '', l.text), l.after) : h('b', '', poster(l.text)));
     b.disabled = l.own;
     b.addEventListener('click', () => {
       engaged = true;
@@ -98,35 +96,34 @@ function ballot() {
       vnc.send({ t: 'pick', p: picked.p, k, v: l.text });
       vnc.vibrate(20);
       for (const x of list.children) x.classList.toggle('on', x === b);
-      hint.textContent = 'Sold! Tap another to switch.';
       list.classList.add('done');
       showTray();
     });
     list.append(b);
   });
-  if (myPick() !== null) { list.classList.add('done'); hint.textContent = 'Sold! Tap another to switch.'; }
+  if (myPick() !== null) list.classList.add('done');
   return [final ? '' : headline(S.page, '', 'small'), hint, list];
 }
 
 function result() {
   const r = S.res, out = [];
   if (r) {
-    out.push(big(r.sweep && !S.page.final ? 'Sold out!' : r.votes ? `${plural(r.votes, 'vote')}` : 'No sale'));
-    out.push(h('div', '', r.sweep && !S.page.final ? `Every vote was for ${quote(r.text)}, so it’s double points: ${fmt(r.points)}.` : r.votes ? `${fmt(r.points)} points for ${quote(r.text)}${r.best ? ', the best seller' : ''}.` : `Nobody bought ${quote(r.text)}. Ahead of its time.`));
-    if (r.borrowed && r.votes) out.push(h('div', 'soft', 'Half points, since you borrowed it.'));
+    out.push(big(r.sweep && !S.page.final ? 'Clean sweep!' : r.votes ? plural(r.votes, 'vote') : 'No votes'));
+    out.push(h('div', '', r.sweep && !S.page.final ? `Double points for ${quote(r.text)}: ${fmt(r.points)}` : r.votes ? `${fmt(r.points)} points for ${quote(r.text)}` : `${quote(r.text)} was ahead of its time.`));
+    if (r.borrowed && r.votes) out.push(h('div', 'soft', 'Half points for a hint'));
   }
-  if (S.liked) out.push(...(r ? [] : [big('Sold')]), h('div', '', S.liked.house ? `${quote(S.liked.text)} was ours. Thank you.` : `You bought ${S.liked.by}’s ${quote(S.liked.text)}.`));
-  if (!out.length) out.push(big('The papers are in'));
+  if (S.liked) { const who = S.liked.house ? 'the computer' : S.liked.by; out.push(...(r ? [h('div', '', `You voted for ${who}.`)] : [big(`You voted for ${who}`), h('div', '', quote(S.liked.text))])); }
+  if (!out.length) out.push(big('The votes are in'));
   return [mid(...out, h('div', 'soft', standing()))];
 }
 
 function sum() {
-  const t = h('table', 'sum'), row = (cls, what, note, n) => t.append(h('tr', cls, h('td', '', what, note ? h('small', '', note) : ''), h('td', '', fmt(n))));
+  const t = h('table', 'sum'), row = (what, note, n, cls = '') => t.append(h('tr', cls, h('td', '', what, note ? h('small', '', note) : ''), h('td', '', fmt(n))));
   const { votes, nVotes, soldOut, nSoldOut, front, nFront } = S.sum;
-  row('', 'Votes', nVotes ? `${plural(nVotes, 'person').replace('persons', 'people')} bought your lines` : 'Nobody was ready for your work', votes);
-  row('', 'Sold out', nSoldOut ? `You took every vote ${nSoldOut === 1 ? 'once' : nSoldOut === 2 ? 'twice' : `${nSoldOut} times`}` : 'For taking every vote on a story', soldOut);
-  row('', 'Front page', nFront ? `${plural(nFront, 'vote')} for page one` : 'Votes in the final', front);
-  row('total', 'Total', '', S.total);
+  row(nVotes ? plural(nVotes, 'vote') : 'Votes', '', votes);
+  row(nSoldOut > 1 ? `${nSoldOut} clean sweeps` : 'Clean sweep', nSoldOut ? 'Every vote on a headline' : '', soldOut);
+  row('Final', nFront ? plural(nFront, 'vote') : '', front);
+  row('Total', '', S.total, 'total');
   return [mid(big(S.of > 1 ? `${ordinal(S.rank)} of ${S.of}` : 'Your points'), t)];
 }
 
@@ -146,13 +143,13 @@ function page(now) {
     case 'writer': return writer(todo());
     case 'filed': return filed();
     case 'result': return result();
-    case 'board': return S.sum ? sum() : [mid(big('Thanks for reading'))];
-    case 'lobby': return [mid(big('You’re hired'), h('div', '', 'You write headlines for December 2027. You’ll get one with a hole in it. Fill the hole with something funny.'))];
-    case 'write': return [mid(big('You’re hired'), h('div', '', 'The others are on deadline. You vote on their work first, then you write.'))];
-    case 'show': return [mid(big(S.page.on ? 'One of these is yours' : 'Read all about it'), h('div', '', S.page.on ? 'Act natural.' : S.page.final ? 'The best sellers of the night, one more time.' : 'The rival versions are going up on the stand. You vote next.'))];
-    case 'vote': return [mid(big('One of these is yours'), h('div', '', 'The room is voting. Act natural.'))];
-    case 'count': return [mid(big('Counting'), h('div', '', 'Watch the stand.'))];
-    case 'front': return [mid(big(S.front.mine ? 'You made the front page!' : 'Front page of the year'), headline(S.front, S.front.text), h('div', '', `By ${S.front.mine ? 'you' : S.front.name}`))];
+    case 'board': return S.sum ? sum() : [mid(big('Thanks for playing'))];
+    case 'lobby': return [mid(big('You’re in!'), h('div', '', 'Finish the headline. The funniest one wins.'))];
+    case 'write': return [mid(big('You’re in!'), h('div', '', 'You’ll vote first, then write.'))];
+    case 'show': return [mid(big(S.page.on ? 'One of these is yours' : S.page.final ? 'The final' : 'You vote next'), S.page.on ? h('div', '', 'Act natural.') : '')];
+    case 'vote': return [mid(big('One of these is yours'), h('div', '', 'Act natural.'))];
+    case 'count': return [mid(big('Counting votes'))];
+    case 'front': return [mid(big(S.front.mine ? 'You made the front page!' : 'Headline of the night'), headline(S.front, S.front.text), h('div', '', `By ${S.front.mine ? 'you' : S.front.name}`))];
     default: throw new Error(`unknown screen ${now}`);
   }
 }
@@ -185,7 +182,7 @@ function pose(now) {
 vnc.onPlayer(p => document.documentElement.style.setProperty('--c', p.color));
 
 // Something to throw, whenever there's nothing to write or decide.
-tray.append(h('p', '', 'Throw something at the stand'));
+tray.append(h('p', '', 'Throw something'));
 for (const e of TOSS) tray.append(button('', e, () => {
   engaged = true;
   if (performance.now() - (tray.at ?? 0) < 250) return;

@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Midnight: the parts</title>
+<link rel="stylesheet" href="gala.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  .at { position: absolute; }
+  .opt { left: calc(var(--u) * 5); width: calc(var(--u) * 52); height: calc(var(--u) * 5); font-size: calc(var(--u) * 2.3); font-weight: 600; display: flex; align-items: center; padding: 0 calc(var(--u) * 1.6); box-sizing: border-box; gap: 1em; }
+  .opt .who { font-size: 0.72em; margin-left: auto; } .opt .who + .who { margin-left: 0; }
+</style>
+<body>
+<!-- ?part=title | question | reveal, &scene=… -->
+<script type="module">
+  import { gala } from './gala.js';
+  const q = new URLSearchParams(location.search), part = q.get('part') ?? 'title', u = n => `calc(var(--u) * ${n})`;
+  const g = window.g = await gala({ scene: q.get('scene') ?? 'city' });
+  const put = (html, css) => { const e = document.createElement('div'); e.innerHTML = html; const x = e.firstElementChild; x.classList.add('at'); Object.assign(x.style, css); document.body.append(x); return x; };
+  const P = [['Ravi', '#ff5d5d'], ['Mia', '#4dabff'], ['Theodora', '#ffd23f'], ['Jo', '#4ce08a'], ['Ada', '#c77dff'], ['Bo', '#ff9f43']], who = i => `<span class="who" style="--c:${P[i][1]}">${P[i][0]}</span>`;
+  if (part === 'title') {
+    put('<div class="display title gilt">Which Year<br>Was It?</div>', { left: u(5), top: u(6), fontSize: u(9.6) });
+    put('<div>The closer you are, the more you score.</div>', { left: u(5.4), top: u(28.5), fontSize: u(2.2) });
+    put(`<div style="display:flex;gap:1.4em;flex-wrap:wrap">${P.map((_, i) => who(i)).join('')}</div>`, { left: u(44), top: u(48), fontSize: u(1.9) });
+    g.ball.set({ x: 78, y: 19, r: 10 });
+  } else {
+    const right = part === 'reveal';
+    put('<div class="display" >Which of these did a museum in Illinois get a speeding ticket for?</div>', { left: u(5), top: u(5), width: u(62), fontSize: u(3.9) });
+    ['A steam tractor', 'The Popemobile', 'A talking car', 'A parade float'].forEach((t, i) => put(`<div class="card opt ${right ? (i === 2 ? 'right' : 'wrong') : ''}">${t}${right ? who(i) + (i === 2 ? who(5) : '') : ''}</div>`, { top: u(18.5 + i * 6.1) }));
+    put(`<div class="glass" style="padding:.9em 1.2em;display:grid;gap:.55em;grid-template-columns:1fr auto">${P.map((_, i) => who(i) + `<span>${(6 - i) * 850}</span>`).join('')}</div>`, { right: u(4), top: u(18.5), width: u(24), boxSizing: 'border-box', fontSize: u(1.75) });
+    g.set({ dim: right ? 0.15 : 0.55, wash: right ? 0.6 : 0.25 }); g.ball.set({ x: 84, y: 8.5, r: 4.5 });
+    if (right) setTimeout(() => { g.ball.to({ x: 5, y: 33.2, r: 3 }, 0.6).then(() => { g.flash(); g.glitter({ x: 5, y: 33 }, { spread: 26 }); g.show(3, 1.5); }); }, 700);
+  }
+</script>

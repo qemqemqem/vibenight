@@ -1,0 +1,46 @@
+/* Black tie for the New Year's Eve games: black, gold and ivory, with player colors kept to a small gem.
+   Load it from a game's stage.css or phone.css with @import url(/library/nye-gala/gala.css); it must come first. kit.html shows every part. */
+@import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500..800;1,6..96,500..800&family=Jost:wght@400..700&display=block');
+
+:root {
+  --u: min(1vw, 1.7778vh);                 /* 1% of a 16:9 stage's width */
+  --black: #050507; --coal: #0d0c10; --smoke: rgba(7, 6, 9, 0.78); --ivory: #f8f3e7; --soft: rgba(248, 243, 231, 0.72);
+  --gold: #e3b45c; --gold-hi: #fff0c4; --gold-lo: #a06f25; --line: rgba(227, 180, 92, 0.42);
+  --display: 'Bodoni Moda', Didot, 'Bodoni 72', serif; --text: Jost, Futura, 'Century Gothic', sans-serif;
+  --leaf: linear-gradient(100deg, #b9822f 0%, #f7dc9a 22%, #d49c43 42%, #fff3cf 55%, #c98f39 72%, #f3d58e 100%);
+}
+html { background: var(--black); }
+body { color: var(--ivory); font-family: var(--text); }
+
+/* Words in gold leaf. The sheen drifts across, as if the ball's light were moving over it. */
+.gilt { background: var(--leaf) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 9s ease-in-out infinite alternate; padding: 0.08em 0.06em 0.12em; margin: -0.08em -0.06em -0.12em; }
+@keyframes sheen { to { background-position: 100% 0; } }
+/* opsz is held low: at its own large sizes Bodoni's thin strokes vanish across a room. */
+.display { font-family: var(--display); font-weight: 650; font-variation-settings: 'opsz' 14; line-height: 1.06; letter-spacing: -0.02em; }
+.display.title { font-weight: 700; font-variation-settings: 'opsz' 22; letter-spacing: -0.025em; }
+
+/* Black glass with a hairline of gold, for text over the light show. */
+.glass { background: var(--smoke); box-shadow: inset 0 0 0 1px var(--line), 0 0.6em 2.2em rgba(0, 0, 0, 0.55); border-radius: 0.18em; }
+/* Ivory card, for things to choose from. .right turns to gold, .wrong steps back. */
+.card { background: var(--ivory); color: #17130d; box-shadow: 0 0.25em 1.1em rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(160, 111, 37, 0.35); border-radius: 0.18em; }
+.card.right { background: var(--leaf) 0 0 / 220% 100%; color: #1a1206; box-shadow: 0 0 2.4em rgba(255, 205, 110, 0.55); animation: sheen 3s ease-in-out infinite alternate; }
+.card.wrong { background: #1b191e; color: rgba(248, 243, 231, 0.5); box-shadow: inset 0 0 0 1px rgba(227, 180, 92, 0.16); }
+
+/* A player: ivory name, and a cut gem in their color (set --c). */
+.who { display: inline-flex; align-items: center; gap: 0.42em; color: var(--ivory); font-weight: 500; white-space: nowrap; }
+.who::before { content: ''; flex: none; width: 0.62em; height: 0.62em; transform: rotate(45deg); background: linear-gradient(135deg, color-mix(in oklab, var(--c, var(--gold)) 45%, white) 0 34%, var(--c, var(--gold)) 34% 66%, color-mix(in oklab, var(--c, var(--gold)) 62%, black) 66%); box-shadow: 0 0 0.7em color-mix(in oklab, var(--c, var(--gold)) 55%, transparent); }
+.card .who, .card.who { color: #17130d; } .card .who::before { box-shadow: none; }
+.card.wrong .who { color: rgba(248, 243, 231, 0.62); }
+
+/* Phones. */
+body.phone { margin: 0; min-height: 100dvh; box-sizing: border-box; background: radial-gradient(120% 60% at 50% -8%, rgba(227, 180, 92, 0.22), transparent 62%), var(--black); font-size: 18px; }
+.phone button, .phone .btn { font: 600 19px/1.15 var(--text); color: #1a1206; background: var(--leaf) 30% 0 / 220% 100%; border: 0; border-radius: 5px; padding: 15px 18px; min-height: 52px; }
+.phone button.quiet { background: none; color: var(--gold-hi); box-shadow: inset 0 0 0 1.5px var(--line); }
+.phone button.option { background: var(--ivory); color: #17130d; text-align: left; font-weight: 500; }
+.phone button:active { filter: brightness(1.18); transform: translateY(1px); }
+.phone button:disabled { opacity: 0.4; }
+.phone textarea, .phone input { font: 500 22px/1.25 var(--text); color: #17130d; background: var(--ivory); border: 0; border-radius: 5px; padding: 14px; box-sizing: border-box; width: 100%; user-select: text; -webkit-user-select: text; }
+.phone :is(button, textarea, input):focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 2px; }
+.phone .hush { color: rgba(248, 243, 231, 0.55); font-style: italic; font-size: 16px; }
+
+@media (prefers-reduced-motion: reduce) { .gilt, .card.right { animation: none; } }

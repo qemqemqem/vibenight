@@ -141,7 +141,7 @@ function land(el, tilt, power = 1) {
   setTimeout(() => { sfx.slam(tilt > 0 ? 1 : 0); pop(power); }, 270);
 }
 
-/** Something thrown at the papers lands on the edge of one, so the words stay readable. */
+/** Something thrown at the papers lands low on the edge of one, so the words stay readable. */
 let inAir = 0;
 function toss(emoji, name) {
   if (!alive || inAir > 14 || G.mode === 'board') return;
@@ -150,13 +150,14 @@ function toss(emoji, name) {
   if (papers.length) {
     const r = papers[(rand() * papers.length) | 0].getBoundingClientRect(), a = $('#app').getBoundingClientRect(), s = a.width / 100, side = rand();
     x = ((side < 0.4 ? r.left : side < 0.8 ? r.right : r.left + rand() * r.width) - a.left) / s;
-    y = ((side < 0.8 ? r.top + (0.25 + rand() * 0.7) * r.height : r.bottom) - a.top) / s;
+    y = ((side < 0.8 ? r.top + (0.68 + rand() * 0.3) * r.height : r.bottom) - a.top) / s;
   }
   const el = h('div', '', h('i', 'coin', h('span', '', emoji)), h('small', '', name ?? ''));
-  el.style.left = u(Math.min(97, Math.max(3, x)));
   el.style.top = u(y);
-  el.style.setProperty('--r', `${((rand() - 0.5) * 30).toFixed(0)}deg`);
+  el.style.setProperty('--r', `${((rand() - 0.5) * 24).toFixed(0)}deg`);
   $('#thrown').append(el);
+  const half = el.offsetWidth / g.uPx() / 2 + 0.5;
+  el.style.left = u(Math.min(100 - half, Math.max(half, x)));
   inAir++;
   setTimeout(() => { el.remove(); inAir--; }, 2800);
   sfx.toss();
@@ -371,7 +372,7 @@ async function putUp(pg, k) {
     await wait(420 * k);
     const seal = h('div', 'seal display');
     seal.innerHTML = `${SEAL}<div>Clean<br>sweep!</div>`;
-    seal.style.setProperty('--seal', n > 3 ? 8.6 : n > 2 ? 10 : 11.6);
+    seal.style.setProperty('--seal', n > 3 ? 8.6 : n > 2 ? 9.6 : 11.6);
     s.append(seal);
     setTimeout(() => g.sparks(g.at(seal), { count: 90, speed: 20 }), 300);
     sfx.soldOut();
@@ -404,7 +405,7 @@ async function frontPage(w, also) {
   vn.busy();
   await wait(1040);
   pop(2.4, { ...g.at(sheet, 0.5, 0.98) });
-  for (const fx of [0, 1]) g.glitter(g.at(sheet, fx, 0.3), { count: 280, spread: 24, up: 18 });
+  for (const fx of [0, 1]) g.glitter(g.at(sheet, fx * 1.06 - 0.03, 0.3), { count: 280, spread: 24, up: 18 });
   const wide = innerWidth / g.uPx();
   for (let i = 0; i < 9; i++) setTimeout(() => { if (alive) g.rocket({ x: i % 2 ? wide - 3 - rand() * 9 : 3 + rand() * 9, y: 6 + rand() * 22 }, { kind: i % 3 === 2 ? 'willow' : 'shell', c: ['gold', 'white', 'pale'][i % 3], power: 1 + rand() * 0.5 }); }, i * 480);
   sfx.fanfare();
@@ -418,12 +419,12 @@ const PARTS = [['votes', 'Votes'], ['soldOut', 'Clean sweep'], ['front', 'Final'
 async function scores() {
   const list = active().sort((a, b) => a.seq - b.seq), n = list.length, few = n <= 10, best = Math.max(1, ...list.map(total)), col = Math.min(14, 94 / n), wide = Math.min(col * 0.72, 6.4), box = $('#board');
   // The tallest pile leaves room for its gem, its points and the mirror ball.
-  const upright = col < 4.6, base = few ? 48 : 41, each = Math.min(3, ((base - (upright ? 25 : 22.6)) * 100) / best), left = 50 - (col * n) / 2;
+  const upright = col < 4.6, base = few ? 48 : upright ? 39.6 : 41, each = Math.min(4, ((base - (upright ? 25 : 22.6)) * 100) / best), left = 50 - (col * n) / 2;
   box.className = `${few ? 'few' : 'many'} ${upright ? 'upright' : ''}`;
   box.style.setProperty('--sum', u(few ? 3 : upright ? 1.8 : Math.min(2.4, col * 0.42)));
   box.style.setProperty('--gem', u(Math.min(2.2, col * 0.5)));
   box.querySelector('.floor').style.top = u(base + 0.15);
-  box.querySelector('.key').replaceChildren(...PARTS.map(([k, label]) => h('span', k, h('i', `sheaf ${k}`), label)));
+  box.querySelector('.key').replaceChildren(...PARTS.filter(([k]) => list.some(c => c[k])).map(([k, label]) => h('span', k, h('i', `sheaf ${k}`), label)));
   const lanes = list.map((c, i) => {
     const pile = h('div', 'pile'), sum = h('b', '', '0'), name = h('div', 'name', h('span', '', c.name)), gem = who(c, 'gem'), el = h('div', 'lane', sum, gem, pile, name);
     gem.textContent = '';
@@ -433,7 +434,7 @@ async function scores() {
   });
   box.querySelector('.cols').replaceChildren(...lanes.map(l => l.el));
   // one size for every name, on up to two lines, the largest at which they all fit
-  const fits = ({ name }) => { const r = name.getBoundingClientRect(), s = name.firstChild.getBoundingClientRect(); return s.width <= r.width + 1 && s.height <= (few ? 5.4 * g.uPx() : r.height + 1) && name.scrollWidth <= name.clientWidth + 1; };
+  const fits = ({ name }) => { const r = name.getBoundingClientRect(), s = name.firstChild.getBoundingClientRect(); return s.width <= r.width + 1 && s.height <= (few ? 5.4 * g.uPx() : r.height + 1) && (!few || name.scrollWidth <= name.clientWidth + 1); };
   for (let f = few ? 2.2 : 2; ; f -= 0.1) { box.style.setProperty('--name', u(f)); if (f < 1.55 || lanes.every(fits)) break; }
   if (!lanes.every(fits)) box.classList.add('tight');
   await wait(1100);

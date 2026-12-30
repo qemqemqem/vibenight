@@ -2,7 +2,8 @@
 // one and the room gives out stars. The favorites become a 2027 calendar, with the winner's drawing on the cover.
 // phone.js is the other half (its messages are listed there), rules.js decides who gets what, ink.js holds drawings.
 import vn from '/sdk/vibenight.js';
-import { INK, simplify, ballotPoints, pack, unpack, paintSheet } from './ink.js';
+import { gala, DEFAULTS, SCENES } from '/library/nye-gala/gala.js';
+import { simplify, ballotPoints, pack, unpack, paintSheet } from './ink.js';
 import { STARS, MONTHS, deal, ballotOk, count, byStars, standings, bind, monthCells, gridFor } from './rules.js';
 import { SAMPLES } from './samples.js';
 import { crayon, peek, peekStick, pencil } from './crayon.js';
@@ -20,6 +21,8 @@ const ABORT = Symbol('abort');
 
 const PROMPTS = await fetch(new URL('./prompts.json', import.meta.url)).then(r => r.json());
 
+const g = window.g = await gala({ scene: 'sky' });       // the night sky behind it all, and the lights
+
 document.body.insertAdjacentHTML('afterbegin', `
 <div id="wall">${doodles()}</div>
 <div id="app">
@@ -29,7 +32,7 @@ document.body.insertAdjacentHTML('afterbegin', `
     <div class="abs" id="block"><div class="under"></div><div class="under"></div><div class="leaf"><b></b><span></span><small>seconds</small></div></div>
     <div class="abs in"></div></section>
   <section id="show" class="off"><div class="abs cap"><div></div></div><div class="abs ask"></div><div class="abs big left"></div></section>
-  <section id="fave" class="off"><div class="abs veil"><i></i></div><div class="abs what"></div><div class="abs cap"></div><div class="abs by"></div><div class="abs star-of-it"></div></section>
+  <section id="fave" class="off"><div class="abs what"></div><div class="abs cap"></div><div class="abs by"></div><div class="abs star-of-it"></div></section>
   <section id="calendar" class="off"></section>
   <section id="glance" class="off"></section>
   <section id="scores" class="off"><div class="abs title"></div><div class="abs lanes"></div><div class="abs front"></div></section>
@@ -54,6 +57,8 @@ function star(color) {
   return t.content.firstChild;
 }
 const svg = (cls, html, color) => { const e = h('div', cls); e.innerHTML = html; if (color) e.style.setProperty('--c', color); e.style.setProperty('--d', `${(-rand() * 4).toFixed(2)}s`); return e; };
+/** The night sky, with these changes to it. The ball only hangs in the lobby and over the scores. */
+function lights(values, s = 0.8) { g.to({ ...DEFAULTS, ...SCENES.sky, ...values }, s); if (g.ball.at.r) g.ball.to({ y: -14, light: 0 }, 0.8); }
 /** Crayon lettering in place of what's in el. It's all there at once; colorIn() does it again, slowly. */
 function wax(el, text, size, w, o = {}) {
   const c = waxText(text.split('\n'), { size, w, u: px(), ...o });
@@ -63,7 +68,7 @@ function wax(el, text, size, w, o = {}) {
   return c;
 }
 /** Color the lettering in over s seconds, with a big crayon doing the work. tall: the crayon's height in u. */
-async function colorIn(canvas, s, tall, color = '#fff3df') {
+async function colorIn(canvas, s, tall, color = '#e3b45c') {
   const tool = svg('tool-at', pencil(), color), host = canvas.parentElement, wide = tall * 200 / 350, t0 = now();
   Object.assign(tool.style, { width: u(wide), height: u(tall) });
   host.append(tool);
@@ -71,14 +76,15 @@ async function colorIn(canvas, s, tall, color = '#fff3df') {
     k = Math.min(1, (now() - t0) / (s * 1000));
     const [x, y] = canvas.draw(k * (2 - k) * 0.35 + k * 0.65);
     tool.style.transform = `translate(${u(x - wide / 2)}, ${u(y - tall * 0.971)}) rotate(24deg)`;
+    if (rand() < 0.4) { const at = g.at(canvas, 0, 0); g.sparks({ x: at.x + x, y: at.y + y }, { count: 5, speed: 6 }); }
     await new Promise(requestAnimationFrame);
   }
   tool.animate([{ opacity: 1 }, { opacity: 0, translate: `${px() * 14}px ${px() * -16}px` }], { duration: 320, easing: 'ease-in', fill: 'forwards' }).onfinish = () => tool.remove();
 }
 /** First prize, with how many stars it took. */
-const rosette = n => `<svg viewBox="0 0 100 150" aria-hidden="true"><path d="M30 78L16 142L34 130L46 146L54 90ZM70 78L84 142L66 130L54 146L46 90Z" fill="#a01c4d" stroke="#2b1108" stroke-width="4.5" stroke-linejoin="round"/>
-  <path d="${Array.from({ length: 32 }, (_, i) => { const a = i * Math.PI / 16, r = i % 2 ? 40 : 47; return `${i ? 'L' : 'M'}${(50 + r * Math.cos(a)).toFixed(1)} ${(50 + r * Math.sin(a)).toFixed(1)}`; }).join('')}Z" fill="#ffc93c" stroke="#2b1108" stroke-width="4.5" stroke-linejoin="round"/>
-  <circle cx="50" cy="50" r="30" fill="#fff3df" stroke="#2b1108" stroke-width="4"/><text x="50" y="${n > 9 ? 61 : 63}" text-anchor="middle" font-family="Shrikhand" font-size="${n > 9 ? 31 : 38}" fill="#a01c4d">${n}</text></svg>`;
+const rosette = n => `<svg viewBox="0 0 100 150" aria-hidden="true"><path d="M30 78L16 142L34 130L46 146L54 90ZM70 78L84 142L66 130L54 146L46 90Z" fill="#17130d" stroke="#e3b45c" stroke-width="3" stroke-linejoin="round"/>
+  <path d="${Array.from({ length: 32 }, (_, i) => { const a = i * Math.PI / 16, r = i % 2 ? 40 : 47; return `${i ? 'L' : 'M'}${(50 + r * Math.cos(a)).toFixed(1)} ${(50 + r * Math.sin(a)).toFixed(1)}`; }).join('')}Z" fill="#e3b45c" stroke="#17130d" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="50" cy="50" r="30" fill="#fffaf0" stroke="#17130d" stroke-width="2.5"/><text x="50" y="${n > 9 ? 61 : 63}" text-anchor="middle" font-family="Shrikhand" font-size="${n > 9 ? 31 : 38}" fill="#17130d">${n}</text></svg>`;
 /** The largest font size (in u) from max down to min at which el fits its box. */
 function fit(el, max, min) {
   const box = el.parentElement;
@@ -119,7 +125,7 @@ class Sheet {
   /** The crayon who drew it, looking over the top. Leave room for it: see HEAD. */
   artist(p, mood) {
     if (!this.who) {
-      this.who = svg('who', '', p.color);
+      this.who = svg('artist', '', p.color);
       this.who.append(h('div', 'up'));
       const hands = h('div', 'hands', h('i'), h('i'));
       hands.style.setProperty('--c', p.color);
@@ -140,10 +146,10 @@ class Sheet {
   name(p) {
     this.el.querySelector('.name')?.remove();
     // a long name gets smaller print before it gets cut
-    const t = tag(p), size = clamp(Math.min(this.s * 0.19, (this.s + 1.2) / (0.62 * p.name.length + 1.1)), 1.35, 2.3);
+    const t = tag(p), size = clamp(Math.min(this.s * 0.19, (this.s + 1.2) / (0.6 * p.name.length + 1.85)), 1.35, 2);
     t.classList.add('name');
     t.style.setProperty('--k', size / 1.5 * 20 / this.s);
-    t.firstChild.style.maxWidth = `${Math.max(3, (this.s + 1.4) / size - 1.1)}em`;
+    t.firstChild.style.maxWidth = `${Math.max(3, (this.s + 1.4) / size - 1.85)}em`;
     this.el.append(t);
   }
 }
@@ -277,11 +283,14 @@ async function drawRound(year) {
   show('year');
   colorIn(wax($('#year .num'), String(year), 25, 84, { align: 'center', seed: year, step: 1.5 }), 1.9, 27);
   sfx.title();
+  lights({ dim: 0.1 });
+  g.show(TITLE, 1.6, { top: 6, bottom: 20 });
   go('draw');
   vn.busy();
   await wait(TITLE);
   Object.assign(G, { startsAt: now(), endsAt: now() + seconds * 1000 });
   leafFace(Math.round(seconds));
+  lights({ dim: 0.45 });
   show('draw');
   sendAll();
   const everyone = () => { const here = [...G.works].filter(([id]) => !roster.get(id).gone); return here.length > 0 && here.every(([, w]) => w.done); };
@@ -336,6 +345,7 @@ async function showAndVote() {
   const tool = svg('tool-at', pencil());         // draws each one again, in the colors it was drawn in, so it gives nobody away
   Object.assign(tool.style, { width: u(13.7), height: u(24), zIndex: 10 });
   $('#show').append(tool);
+  lights({ dim: 0.6 });
   show('show');
   if (!one) go('vote');
   for (const [i, d] of G.hall.entries()) {
@@ -401,6 +411,7 @@ async function landing() {
     d.sheet.stickers.append(e);
     e.animate([{ transform: `translate(0, ${px() * -6}px) scale(2.6) rotate(${rand() * 120 - 60}deg)`, opacity: 0 }, { transform: `rotate(${rand() * 40 - 20}deg)`, opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3, .8, .4, 1)', fill: 'forwards' });
     d.sheet.el.animate([{ rotate: '0deg' }, { rotate: `${rand() < 0.5 ? -2.5 : 2.5}deg` }, { rotate: '0deg' }], { duration: 200 });
+    { const r = e.getBoundingClientRect(), k = px(); g.sparks({ x: (r.left + r.width / 2) / k, y: (r.top + r.height / 2) / k }, { count: 26, speed: 9 }); }
     sfx.star(Math.floor(i / all.length * 12));
     await wait(step);
   }
@@ -423,7 +434,7 @@ async function landing() {
   else wax(F.querySelector('.what'), `The favorite\nof ${G.year}`, 6, 47);
   F.querySelector('.cap').textContent = best.length > 1 ? '' : best[0].prompt;
   F.querySelector('.by').replaceChildren(...(best.length > 1 ? [] : [tag(roster.get(best[0].by)), h('span', '', from(best[0]))]));
-  if (best.length === 1) F.querySelector('.by .tag').style.fontSize = u(clamp(27 / (0.56 * roster.get(best[0].by).name.length + 1.1), 1.8, 4));
+  if (best.length === 1) F.querySelector('.by .tag').style.fontSize = u(clamp(27 / (0.56 * roster.get(best[0].by).name.length + 1.85), 1.8, 4));
   best.forEach((d, i) => {
     const s = new Sheet(F, G.year, String(d.n), d.strokes);
     if (best.length === 1) {
@@ -443,6 +454,10 @@ async function landing() {
     s.paint();
   });
   show('fave');
+  lights({ searchlights: 0.9 }, 0.3);
+  g.flash(0.9);
+  g.show(4, 1.1, { left: 52, right: 96, top: 5, bottom: 12, colors: ['gold'] });
+  g.glitter({ x: best.length > 1 ? 50 : 25, y: 46 }, { count: 320, spread: 24, up: 22 });
   sfx.favorite();
   vn.busy();
   await wait(4);
@@ -489,7 +504,7 @@ function coverLeaf(book) {
   const who = book.winners.map(id => roster.get(id));
   const cast = who.length ? who.slice(0, 4) : [roster.get(book.cover[0].by)];
   el.append(h('div', 't', who.length > 1 ? 'Drawn by our winners' : who.length ? 'Drawn by our winner' : 'Drawn by'),
-    h('div', 'cast', ...cast.map(p => { const e = h('div', '', svg('', crayon({ mood: 'joy', crown: who.length > 0 }), p.color), tag(p)); e.style.setProperty('--room', u(Math.min(30, 46 / cast.length - 1.5))); e.lastChild.style.fontSize = u(clamp(Math.min(30, 46 / cast.length - 1.5) / (0.56 * p.name.length + 1.2), 1.5, 3)); return e; })));
+    h('div', 'cast', ...cast.map(p => { const e = h('div', '', svg('', crayon({ mood: 'joy', crown: who.length > 0 }), p.color), tag(p)); e.style.setProperty('--room', u(Math.min(30, 46 / cast.length - 1.5))); e.lastChild.style.fontSize = u(clamp(Math.min(30, 46 / cast.length - 1.5) / (0.56 * p.name.length + 1.9), 1.5, 3)); return e; })));
   if (n === 1) el.append(h('div', 'words', h('span', '', book.cover[0].prompt)));
   return el;
 }
@@ -504,6 +519,7 @@ async function calendar() {
   const leaves = pages.map((p, i) => { const el = leaf(p.drawing, p.months, roster.get(p.drawing.by)); el.style.zIndex = 30 - i; return el; });
   cal.append(blank, ...leaves);
   show('calendar');
+  lights({ dim: 0.35 });
   sfx.title();
   await wait(2);
   const each = clamp((vn.timeLeft() - 25) / Math.max(1, pages.length), 0.6, pages.length > 8 ? 1.15 : 1.9);
@@ -525,7 +541,10 @@ async function calendar() {
   await wait(0.35);
   sfx.pin();
   sfx.auldLangSyne();
-  shower();
+  lights({ searchlights: 0.7 }, 0.3);
+  g.flash(1);
+  g.show(8, 1.5, { top: 3, bottom: 16 });
+  for (const x of [2, 98]) g.confetti({ x, y: 55 }, { count: 130, spread: 14, up: 46, colors: ['gold', [0.05, 0.05, 0.06]] });      // no white: it glares on the paper
   // Pages go from fewest stars to most, so someone with two is told about the better one.
   G.places = new Map([...pages.map(p => [p.drawing.by, p.months]), ...book.cover.map(d => [d.by, 'cover'])]);
   sendAll();
@@ -575,7 +594,7 @@ async function scores() {
     const name = h('div', 'nm', tag(r));
     const cell = h('div', 'cell', name, num(r.y26, 'y26'), num(r.y27, 'y27'));
     Object.assign(cell.style, { left: u(left + i * col), width: u(col) });
-    cell.style.setProperty('--nf', u(few ? clamp((col - 0.6) / (0.56 * Math.max(...r.name.split(/\s+/).map(w => w.length)) + 1.1), 1.3, 2.1) : clamp(Math.min(col * 0.52, 9.2 / (0.62 * r.name.length + 1.2)), 1.2, 1.8)));
+    cell.style.setProperty('--nf', u(few ? clamp((col - 0.6) / (0.56 * Math.max(...r.name.split(/\s+/).map(w => w.length)) + 1.85), 1.2, 2.1) : clamp(Math.min(col * 0.52, 9.2 / (0.62 * r.name.length + 2)), 1.2, 1.8)));
     return { r, lane, stick, cell };
   });
   W.replaceChildren(...lanes.map(l => l.lane));
@@ -585,6 +604,9 @@ async function scores() {
   front.replaceChildren(h('div', 'keys', h('span', 'y26', '2026'), h('span', 'y27', '2027')), ...lanes.map(l => l.cell));
   const climb = (l, v) => { const y = low + (v / best) * high; l.stick.style.transform = `translateY(${u(-y)})`; l.lane.lastChild.style.transform = `translateY(${u(-y)})`; };
   for (const l of lanes) climb(l, 0);
+  lights({ city: 1, dim: 0.15 });
+  g.ball.set({ x: innerWidth / px() - 11, y: -8, r: 5.2, light: 1 });
+  g.ball.to({ y: 9 }, 1.6);
   show('scores');
   go('scores');
   vn.busy();
@@ -604,7 +626,13 @@ async function scores() {
       const first = l.r.total === best && l.r.total > 0;
       l.stick.firstChild.innerHTML = peekStick(first ? 'joy' : l.r.total ? 'smile' : 'sad', first);
       l.lane.classList.add('out');
-      if (first) l.lane.classList.add('first');
+      if (first) {
+        l.lane.classList.add('first');
+        const at = g.at(l.stick, 0.5, 0);
+        g.flash(0.8);
+        g.glitter({ x: at.x, y: at.y - 2 }, { count: 360, spread: 20, up: 18 });
+        g.show(5, 1.5, { top: 5, bottom: 18 });
+      }
       if (l.r.total) sfx.star(Math.floor((l.r.total / best) * 11));
     }
     await wait(0.016);
@@ -644,27 +672,10 @@ async function play() {
   finish(book);
 }
 
-// ---- scraps of paper for the cover, and the clock ------------------------------------------------------------
-const top = vn.canvas({ background: 'transparent' });
-Object.assign(top.canvas.style, { zIndex: 5, pointerEvents: 'none' });
-const scraps = [];
-function shower() { for (let i = 0; i < 170; i++) scraps.push({ x: rand() * 100, y: -rand() * 40, vx: (rand() - 0.5) * 6, vy: 9 + rand() * 9, a: rand() * 6, va: (rand() - 0.5) * 9, w: 0.7 + rand() * 0.7, c: INK[1 + Math.floor(rand() * 8)] }); }
-vn.loop(dt => {
+// ---- the clock ------------------------------------------------------------------------------------------------
+vn.loop(() => {
   if (G.mode === 'draw' && G.endsAt) tick();
   sfx.tune(G.mode === 'draw' && G.endsAt > 0 && alive);
-  const { ctx, width: W, height: H } = top, s = px();
-  ctx.clearRect(0, 0, W, H);
-  for (let i = scraps.length - 1; i >= 0; i--) {
-    const p = scraps[i];
-    p.x += (p.vx + Math.sin(p.a) * 3) * dt; p.y += p.vy * dt; p.a += p.va * dt;
-    if (p.y > 60) { scraps.splice(i, 1); continue; }
-    ctx.save();
-    ctx.translate(W / 2 + (p.x - 50) * s, H / 2 + (p.y - 28) * s);
-    ctx.rotate(p.a);
-    ctx.fillStyle = p.c;
-    ctx.fillRect(-p.w * s / 2, -p.w * s * 0.7, p.w * s, p.w * s * 1.4 * Math.abs(Math.cos(p.a * 1.6)));
-    ctx.restore();
-  }
 });
 
 // ---- people -----------------------------------------------------------------------------------------------------
@@ -740,9 +751,10 @@ vn.onInput((p, input) => {
 });
 addEventListener('resize', () => { for (const s of [...roster.values()].map(p => p.sheet)) if (s && G.mode === 'lobby') s.paint(); });
 
-await Promise.all([document.fonts.load('20px Shrikhand'), document.fonts.load('700 20px Bricolage')]);
+await Promise.all([document.fonts.load('20px Shrikhand'), document.fonts.load('600 20px Jost')]);
+g.ball.set({ x: 33, y: 7.6, r: 4.8 });
 lobby();
-colorIn(wax($('#lobby .title'), 'Draw\nthe Year', 8.4, 42, { step: 0.62 }), 1.5, 20);
+colorIn(wax($('#lobby .title'), 'Draw\nthe Year', 7.8, 42, { step: 0.62 }), 1.5, 20);
 vn.ready();
 // A slow machine: hold the crayons still and spend the time on the drawings.
 setInterval(() => document.body.classList.toggle('calm', vn.fps < (document.body.classList.contains('calm') ? 50 : 28)), 3000);

@@ -1,6 +1,7 @@
 // The NYE quizzes' phone page, for all three games: a year picker, a number pad or a list of options.
 // It draws whatever the big screen's latest state for this player says (stage.js, snapshot()).
 import vnc from '/sdk/controller.js';
+import { sourceLink } from '/sdk/padkit.js';
 
 document.body.insertAdjacentHTML('afterbegin', '<div id="top"><span></span><b></b></div><div id="view"></div>');
 const view = document.getElementById('view');
@@ -133,12 +134,12 @@ function page() {
     case 'judging': return [v === null ? mid(me('off'), big('Time’s up')) : mid(me(), h('div', '', 'Your answer'), big(shown(q, v)))];
     case 'reveal': {
       const r = S.res, out = [me(r?.pts ? 'lit' : 'off'), h('div', '', S.lead), big(S.answer)];
-      if (!r) return [mid(...out, soft('You didn’t answer.'), h('div', '', standing()), S.fact ? soft(S.fact) : '')];
+      if (!r) return [mid(...out, soft('You didn’t answer.'), h('div', '', standing()), S.fact ? soft(S.fact) : '', sourceLink(S.links))];
       const off = q.kind === 'choice' || !r.off ? '' : `, ${q.kind === 'year' ? `${r.off} year${r.off === 1 ? '' : 's'}` : shown({ ...q, kind: 'number' }, +r.off.toPrecision(6))} off`;
       if (!(q.kind === 'choice' && r.best)) out.push(h('div', '', `You said ${shown(q, v)}${off}.`));
       if (q.kind !== 'choice' && r.off === 0) out.push(h('div', 'closest', 'Spot on'));
       else if (q.kind !== 'choice' && r.best && S.players > 1) out.push(h('div', 'closest', 'Closest'));
-      return [mid(...out, big(r.pts ? `+${fmt(r.pts)}` : 'No points'), h('div', '', standing()), S.fact ? soft(S.fact) : '')];
+      return [mid(...out, big(r.pts ? `+${fmt(r.pts)}` : 'No points'), h('div', '', standing()), S.fact ? soft(S.fact) : '', sourceLink(S.links))];
     }
     case 'final': return [mid(me(), big('Who won?'))];
     case 'scores': return [mid(me(S.score ? 'lit' : 'off'), big(!S.score ? 'No points this time' : S.rank === 1 ? 'You win!' : `${ordinal(S.rank)} place`), S.score ? h('div', '', `${fmt(S.score)} points`) : '',

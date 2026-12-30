@@ -135,7 +135,7 @@ function snapshot(id) {
   }
   if (G.mode === 'result') {
     const f = G.facts[G.turn], r = G.results.get(id), line = r && r.pick !== null ? G.lines[r.pick] : null;
-    s.fact = { id: f.id, before: f.before, after: f.after, truth: f.truth, detail: f.detail };
+    s.fact = { id: f.id, before: f.before, after: f.after, truth: f.truth, detail: f.detail, source: f.source };
     s.res = { found: r?.found ?? 0, fooled: r?.fooled ?? 0, victims: (r?.victims ?? []).map(nameOf), shared: (G.lines.find(l => l.by.includes(id))?.by ?? []).filter(p => p !== id).map(nameOf), fell: line && !line.truth ? { text: line.text, by: line.by.map(nameOf) } : null, voted: !!line };
   }
   if (G.mode === 'board' && c) s.sum = { found: c.found, nFound: c.nFound, fooled: c.fooled, nFooled: c.nFooled };
@@ -458,6 +458,7 @@ async function reveal(f) {
   sentence(words.firstChild, f, f.truth);
   fit(words.firstChild, words, 4.4, 2.4);
   say(f.detail);
+  vn.source([`${f.before} ${f.truth}${f.after}`, f.detail], f.source);
   for (const [id, r] of G.results) {
     const c = roster.get(id);
     if (!c) continue;

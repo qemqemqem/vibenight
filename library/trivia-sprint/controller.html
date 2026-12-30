@@ -56,7 +56,7 @@
 <div id="view"></div>
 <script type="module">
   import vnc from '/sdk/controller.js';
-  import { playerColor } from '/sdk/padkit.js';
+  import { playerColor, sourceLink } from '/sdk/padkit.js';
 
   const LETTERS = ['A', 'B', 'C', 'D'];
   const COLORS = ['#ff6b57', '#22c8b4', '#ffbe2e', '#9d7bff'];
@@ -187,6 +187,7 @@
           fact.style.setProperty('--c', S.cat?.color ?? '#c8ff3d');
           box.append(fact);
         }
+        box.append(sourceLink(S.links));
         break;
       }
       case 'podium': {

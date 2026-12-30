@@ -1,5 +1,5 @@
 // Checks Trivia Sprint's question bank: run `node library/trivia-sprint/check-bank.mjs` from the repo root.
-// Every entry needs a known category, a question, four different answers (correct first) and an optional short fact,
+// Every entry needs a known category, a question, four different answers (correct first), a link to a source and an optional short fact,
 // all short enough for the projector and the phone buttons. Exits non-zero on any problem.
 import { BANK, CATEGORIES } from './questions.js';
 
@@ -10,7 +10,7 @@ const norm = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 BANK.forEach((e, i) => {
   const where = `#${i} ${JSON.stringify((e.q ?? '').slice(0, 50))}`;
-  const keys = Object.keys(e).filter(k => !['c', 'q', 'a', 'f'].includes(k));
+  const keys = Object.keys(e).filter(k => !['c', 'q', 'a', 'f', 's'].includes(k));
   if (keys.length) problems.push(`${where}: unknown keys ${keys.join(', ')}`);
   if (!CATEGORIES[e.c]) problems.push(`${where}: unknown category ${JSON.stringify(e.c)}`);
   if (typeof e.q !== 'string' || !e.q.trim()) problems.push(`${where}: missing question`);
@@ -28,6 +28,8 @@ BANK.forEach((e, i) => {
       for (const a of e.a) if (a.length > LIMITS.a) problems.push(`${where}: answer "${a}" is ${a.length} chars (max ${LIMITS.a})`);
     }
   }
+  const links = [e.s ?? []].flat();
+  if (!links.length || links.length > 2 || !links.every(u => /^https:\/\/\S+$/.test(u))) problems.push(`${where}: needs s, a web page that says so (https://…), or a list of two`);
   if (e.f !== undefined) {
     if (typeof e.f !== 'string' || !e.f.trim()) problems.push(`${where}: empty fact`);
     else if (e.f.length > LIMITS.f) problems.push(`${where}: fact is ${e.f.length} chars (max ${LIMITS.f})`);

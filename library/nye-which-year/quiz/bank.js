@@ -33,15 +33,18 @@ function parseOne(raw, bad) {
   const shapes = Object.keys(KEYS).filter(k => (k === 'choice' ? raw.options !== undefined : raw[k] !== undefined));
   if (shapes.length !== 1) return bad(`needs exactly one of year, options, number, odds, chance (has ${shapes.join(', ') || 'none'})`);
   const shape = shapes[0];
-  for (const k of Object.keys(raw)) if (!['id', 'q', 'fact', ...KEYS[shape]].includes(k)) bad(`unknown key "${k}" for a ${shape} question`);
+  for (const k of Object.keys(raw)) if (!['id', 'q', 'fact', 'link', ...KEYS[shape]].includes(k)) bad(`unknown key "${k}" for a ${shape} question`);
   for (const k of ['id', 'q', 'fact', 'unit', 'source']) {
     if (raw[k] === undefined && k !== 'q') continue;
     if (!isText(raw[k])) bad(`${k} must be text`);
     else if (raw[k].length > LIMITS[k]) bad(`${k} is ${raw[k].length} characters (at most ${LIMITS[k]})`);
   }
+  // Phones link to it with the answer, so anyone can check.
+  const links = [raw.link ?? []].flat();
+  if (!links.length || links.length > 2 || !links.every(u => /^https:\/\/\S+$/.test(u))) bad('needs a link: a web page that says so (https://…), or a list of two');
   // Whose odds these are, e.g. "Kalshi". '' for a question with a real answer.
   const market = isText(raw.source) ? raw.source.split(',')[0] : '';
-  const q = { id: raw.id ?? idOf(String(raw.q)), shape, text: raw.q, fact: raw.fact ?? '', source: raw.source ?? '', market };
+  const q = { id: raw.id ?? idOf(String(raw.q)), shape, text: raw.q, fact: raw.fact ?? '', source: raw.source ?? '', links, market };
 
   const options = list => {
     if (list.length < 2 || list.length > 6) bad(`needs 2 to 6 options (has ${list.length})`);

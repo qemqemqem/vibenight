@@ -41,3 +41,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: none; }
 .pk-many .pk-buttons { display: grid; grid-template-columns: repeat(2, auto); align-content: center; justify-content: center; gap: 3vh 3vw; }
 .pk-many .pk-btn { width: min(20vw, 19vh); height: min(20vw, 19vh); font-size: 1em; }
 .pk-many .pk-buttons .pk-btn-1 { transform: none; }
+
+/* sourceLink(): quiet, with room around the link for a thumb */
+.vn-source { font-size: 0.85em; opacity: 0.75; }
+.vn-source a { color: inherit; display: inline-block; padding: 0.7em 0.2em; margin: -0.7em -0.2em; touch-action: manipulation; }

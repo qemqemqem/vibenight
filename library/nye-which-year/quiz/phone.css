@@ -47,6 +47,7 @@ body.phone { min-height: 0; font-size: 18px; font-weight: 500; }
 .mid .big.long { font-size: clamp(30px, 9.4vw, 44px); }
 .mid .soft { color: var(--soft); font-size: 18px; }
 .mid .closest { align-self: flex-start; background: var(--leaf); color: #1a1206; border-radius: 4px; padding: 1px 12px 2px; font-weight: 600; }
+@media (max-height: 540px) { .mid { gap: 7px; } }   /* a short phone: room for the source at the bottom */
 dl.parts { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin: 6px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); }
 dl.parts dt { color: var(--soft); }
 dl.parts dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }

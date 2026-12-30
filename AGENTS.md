@@ -318,6 +318,26 @@ play that gave points or registered a highlight (a highlight from one play comes
 back after the next). Standalone, both show up as notes in the corner. In
 scripts, `h.play()` has `points` and `highlights`.
 
+## Facts need a source
+
+**Whenever your piece states a fact, give phones a link to check it.** That goes
+for quiz answers, slideshows, and the true answer in a bluffing game. Say it when
+the fact appears, and not before, or it gives the answer away:
+
+```js
+vn.source('The Great Emu War ended in 1932.', 'https://en.wikipedia.org/wiki/Emu_War');
+vn.source([question, answer, detail], [url, anotherUrl]);   // the parts of a quiz answer; up to 3 links
+```
+
+- Every phone shows it under "Now playing", joined or not, and keeps the night's
+  facts in a "Sources" list. So a watch-only piece needs nothing else.
+- **On your own controller page, put the link under the fact too:**
+  `import { sourceLink } from '/sdk/padkit.js'`, then `box.append(sourceLink(url))`.
+  It opens in a new tab. Style it with `.vn-source`.
+- Use a page that really says it, and that anyone can read: no paywall, login or
+  raw data. Keep the link with the fact in your data file, and have your check
+  script refuse a fact without one.
+
 ## The SDK (`/sdk/vibenight.js`)
 
 ```js
@@ -380,6 +400,7 @@ vn.points(p.id, 40);                // party points, which carry over between ga
                                     // usually an id on your vn.end() scores is all you need
 vn.highlight('Ada won it on the last turn', { players: [p.id], emoji: '💥', image: c.canvas });
                                     // a moment a later show may call back to. See Party points and highlights
+vn.source('Bananas are berries.', url);   // a fact, and a page that says so: phones link to it. See Facts need a source
 vn.end({ winner: 'Ada', message: 'Photo finish!', scores: [{ id: p.id, name: 'Ada', score: '0:41.3', color: '#f55' }] });
 // The engine shows this in a result box in the centre for ~6 s, so don't draw your own winner banner.
 // winner ≤ 40 chars, message ≤ 120, up to 16 scores shown in the order given; score is a number or text ≤ 20.

@@ -4,7 +4,7 @@
 //                  (react 😍 / 👍 / 👎 is also the phone's rating of the piece; skip and linger { on: false }
 //                  take the vote back; rate { playId, e } is the sheet after a play, which may have finished)
 //                  (a phone the host booted is ignored until it sends rejoin)
-// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate | points | highlight), skip, admin, settings,
+// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate | points | highlight | source), skip, admin, settings,
 //                  roster { on } (the player list: pushed while it's open), boot { p }
 //                  (skip { on }: a projector's own skip vote, one per connection; on: false takes it back)
 //                  A projector opened without the admin key only watches: hello, hostReady and piece,
@@ -57,6 +57,7 @@ export class Hub {
       else if (ev.type === 'toast') this.broadcast({ t: 'toast', text: ev.text });
       else if (ev.type === 'settings') this.toAdmins({ t: 'settings', settings: director.settings() });
       else if (ev.type === 'toPhone') this.sendPhone(ev.phoneId, ev.msg);
+      else if (ev.type === 'source') this.toPhones({ t: 'source', source: ev.source });
       else if (ev.type === 'pieceError') console.log(`[piece ${ev.slug}] ${ev.fatal ? 'FATAL ' : ''}${ev.message}`);
     });
   }
@@ -249,7 +250,7 @@ export class Hub {
       ...(c.admin ? { settings: this.director.settings(), settingsSchema: SETTINGS } : {}),
       ...(this.forge ? { forge: this.forge.publicView() } : {}),
       ...(this.forge && c.admin ? { forgeAdmin: this.forge.adminView() } : {}),
-      ...(c.role === 'phone' ? { phoneStates: this.phoneStatesFor(c.phoneId), booted: this.director.isBooted(c.phoneId), points: this.director.board.standingOf(c.phoneId) } : {}),
+      ...(c.role === 'phone' ? { phoneStates: this.phoneStatesFor(c.phoneId), booted: this.director.isBooted(c.phoneId), points: this.director.board.standingOf(c.phoneId), sources: this.director.sources } : {}),
     });
     if (c.role === 'host') this.updateHosts();
   }
@@ -271,6 +272,7 @@ export class Hub {
       case 'end': d.pieceEnded(playId, m.result); break;
       case 'points': d.piecePoints(playId, m.p, m.n); break;
       case 'highlight': d.pieceHighlight(playId, m.h); break;
+      case 'source': d.pieceSource(playId, m.s); break;
       case 'error': d.pieceError(playId, { message: m.message, fatal: !!m.fatal }); break;
       case 'toPhone':
         if (d.isPlayer(m.p)) this.sendPhone(m.p, { t: 'msg', d: m.d });
@@ -381,6 +383,10 @@ export class Hub {
   toHosts(msg) {
     const s = JSON.stringify(msg);
     for (const c of this.clients) if (c.role === 'host' && c.ws.readyState === 1) c.ws.send(s);
+  }
+  toPhones(msg) {
+    const s = JSON.stringify(msg);
+    for (const c of this.clients) if (c.role === 'phone' && c.ws.readyState === 1) c.ws.send(s);
   }
   toAdmins(msg) {
     const s = JSON.stringify(msg);

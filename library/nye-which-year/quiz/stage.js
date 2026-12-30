@@ -199,7 +199,7 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
       s.late = c?.late === G.qi && !G.answers.has(id);
     }
     if (G.mode === 'question') Object.assign(s, { ends: Math.max(0, Math.round(G.endsAt - performance.now())), win: seconds * 1000, in: G.answers.size, of: active().length, draft: G.drafts.get(id) ?? null });
-    if (G.mode === 'reveal') Object.assign(s, { lead: !q.market ? 'The answer is' : q.kind === 'choice' ? `${q.market}’s favorite is` : `${q.market} says`, answer: answerText(q), fact: q.fact, res: G.results.get(id) ?? null });
+    if (G.mode === 'reveal') Object.assign(s, { lead: !q.market ? 'The answer is' : q.kind === 'choice' ? `${q.market}’s favorite is` : `${q.market} says`, answer: answerText(q), fact: q.fact, links: q.links, res: G.results.get(id) ?? null });
     if (G.mode === 'scores' && c) s.parts = partsOf([c]).map(k => [PARTS[k], c.parts[k]]);
     if (c) Object.assign(s, { score: c.score, rank: rankOf(c), players: active().length });
     return s;
@@ -484,6 +484,7 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
     for (const c of active()) vn.vibrate(c.id, G.results.get(c.id)?.pts ? 70 : 20);
     board.gains();
     sendAll();
+    vn.source([q.text, answerText(q), q.fact], q.links);
     const fact = $('#fact');
     fact.replaceChildren(q.fact, q.source ? h('span', 'src', `${q.fact ? ' ' : ''}Source: ${q.source}.`) : '');
     fact.classList.add('on');

@@ -99,6 +99,7 @@ function snapshot(id) {
     s.correct = G.q.correct;
     s.res = G.results.get(id) ?? null;
     if (G.q.fact) s.fact = G.q.fact;
+    s.links = G.q.links;
   }
   // joined after this question closed: they play from the next one
   if (c?.waitQ === G.qi && (G.mode === 'judging' || G.mode === 'reveal')) s.wait = true;
@@ -145,7 +146,7 @@ function chooseQuestions(n, r) {
 
 function prepare(raw, r = rand) {
   const order = shuffle([0, 1, 2, 3], r);
-  return { text: raw.q, answers: order.map(i => raw.a[i]), correct: order.indexOf(0), cat: CATEGORIES[raw.c], fact: raw.f ?? '' };
+  return { text: raw.q, answers: order.map(i => raw.a[i]), correct: order.indexOf(0), cat: CATEGORIES[raw.c], fact: raw.f ?? '', links: [raw.s].flat() };
 }
 
 // The whole quiz, answer order included, is decided here at load, so every projector's copy asks the same one.
@@ -468,6 +469,7 @@ async function reveal(how) {
     fact.classList.add('show');
     fit(fact, fact, 1.45, 1.1, 1);
   }
+  vn.source([q.text, q.answers[q.correct], q.fact], q.links);
   const right = byTime.filter(c => G.results.get(c.id).ok);
   if (right.length === 1 && byTime.length >= 3 && byTime.length >= (G.stumper?.of ?? 0)) G.stumper = { c: right[0], of: byTime.length, q };
   if (right.length) {

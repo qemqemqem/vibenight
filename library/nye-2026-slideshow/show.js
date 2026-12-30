@@ -181,6 +181,7 @@ function say(slide) {
   caption.dataset.place = scrim.dataset.place = place;
   $('date').textContent = slide.date;
   $('fact').textContent = slide.fact;
+  vn.source(slide.fact, slide.source);
   const c = slide.credit;
   $('note').textContent = slide.note ?? '';
   $('credit').textContent = `${c.label ?? 'Photo'}: ${c.author}, ${c.licence}`;

@@ -1,6 +1,7 @@
 // Trivia Sprint's question bank: hard, specialist questions for a room of curious, well-read people.
 // Every question here is original to this piece.
-// Format: { c: category key, q: question, a: [correct, wrong, wrong, wrong], f: optional one-line fact shown at the reveal }.
+// Format: { c: category key, q: question, a: [correct, wrong, wrong, wrong], f: optional one-line fact shown at the reveal,
+//           s: the web page that says so, or a list of two. Phones link to it with the answer }.
 // The correct answer is always first here; the game shuffles the order on screen.
 // Keep questions to about 140 characters, answers to about 32 and facts to about 110, so they fit the projector
 // and the phone buttons. `node library/trivia-sprint/check-bank.mjs` checks the format.

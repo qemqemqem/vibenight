@@ -1,8 +1,10 @@
 // node --test library/nye-which-year/quiz/bank.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBank, choosePlan, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, idOf } from './bank.js';
+import { parseBank as parse, choosePlan, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, idOf } from './bank.js';
 
+const link = 'https://en.wikipedia.org/wiki/Quiz';
+const parseBank = list => parse(list.map(q => ({ link, ...q })));   // every question needs a link
 const one = raw => parseBank([{ q: 'Q?', ...raw }])[0];
 const odds = { q: 'According to Polymarket, what’s most likely?', source: 'Polymarket, December 29' };
 const alone = (q, v) => scoreAll(q, new Map([['a', v]])).get('a').pts;   // nobody to be closer than
@@ -123,4 +125,11 @@ test('moments: the wildest miss and the only right answer', () => {
   const pick = { q: 'Which?', options: ['Pug', 'Poodle'], answer: 'Pug' };
   assert.deepEqual(told(pick, { a: 0, b: 1, c: 1, d: 1, e: 1 }).map(m => m.text), ['Only A got this one right: “Which?” (Pug)']);
   assert.deepEqual(told({ ...bridge, q: 'A very long sentence about a bridge '.repeat(4) }, { ada: 1937, bo: 2011, cy: 1940 }), []);   // over 140 characters
+});
+
+test('a question needs a link to a page that says so, or two', () => {
+  const q = { q: 'The bridge opened.', year: 1937 };
+  assert.deepEqual(one(q).links, [link]);
+  assert.deepEqual(one({ ...q, link: [link, 'https://a.example/'] }).links, [link, 'https://a.example/']);
+  for (const bad of [undefined, '', 'Wikipedia', 'http://a.example/', [], [link, link, link]]) assert.throws(() => one({ ...q, link: bad }), /needs a link/);
 });

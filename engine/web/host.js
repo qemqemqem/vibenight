@@ -268,6 +268,9 @@ window.addEventListener('message', ev => {
     case 'highlight':
       if (primary) net.send({ t: 'piece', ev: 'highlight', playId: frame.playId, h: m.h });
       break;
+    case 'source':
+      if (primary) net.send({ t: 'piece', ev: 'source', playId: frame.playId, s: m.s });
+      break;
     case 'toPhone':
       net.send({ t: 'piece', ev: 'toPhone', playId: frame.playId, p: m.p, d: m.d });
       break;

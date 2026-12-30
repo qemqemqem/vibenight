@@ -95,8 +95,10 @@ function onMessage(m) {
       if (m.settings) { settings = m.settings; settingsSchema = m.settingsSchema; }
       commit = m.commit ?? null;
       setPoints(m.points);
+      sources = m.sources ?? [];
       joining = 0;   // a join sent before the connection dropped may be lost
       setState(m.state);
+      renderSources();
       forgeUi.update(m.forge);
       forgeUi.updateAdmin(m.forgeAdmin);
       showBooted(!!m.booted);
@@ -115,6 +117,7 @@ function onMessage(m) {
     case 'commit': commit = m.commit; showCommit($('#settings-commit'), commit); break;
     case 'vibrate': navigator.vibrate?.(m.ms); break;
     case 'points': setPoints(m); break;
+    case 'source': sources = [m.source, ...sources.filter(s => s.text !== m.source.text)]; renderSources(); break;
   }
 }
 
@@ -191,6 +194,25 @@ function setPoints(p) {
   mountCharacter($('#points i'), points.look);
 }
 
+// ---- where the facts come from (vn.source) ------------------------------------------
+const FEW = 3;
+let sources = [];          // newest first
+let sourcesOpen = false;   // the whole list, not just the last few
+let sourcesPlay = -1;      // the play they were last drawn for
+const sourceHtml = s => `<span>${esc(s.text)}</span><small>${s.links.length > 1 ? 'Sources' : 'Source'}: ${s.links.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.site)}</a>`).join(', ')}</small>`;
+function renderSources() {
+  sourcesPlay = state?.play?.playId ?? 0;
+  // the fact that's up now goes with "Now playing"; the rest are in the list
+  const now = sources[0]?.playId === state?.play?.playId ? sources[0] : null, rest = now ? sources.slice(1) : sources;
+  $('#now-source').classList.toggle('hidden', !now);
+  $('#now-source').innerHTML = now ? sourceHtml(now) : '';
+  $('#sources').classList.toggle('hidden', !rest.length);
+  $('#sources-list').innerHTML = rest.slice(0, sourcesOpen ? undefined : FEW).map(s => `<li class="source">${sourceHtml(s)}</li>`).join('');
+  $('#sources-all').textContent = sourcesOpen ? 'Show fewer' : `Show all ${rest.length}`;
+  $('#sources-all').classList.toggle('hidden', rest.length <= FEW);
+}
+$('#sources-all').addEventListener('click', () => { sourcesOpen = !sourcesOpen; renderSources(); });
+
 // after a game: this phone's character jumps for joy while its points count up
 function celebrate({ look, gained, points: total, rank, of }) {
   const line = n => { $('#rate-points b').textContent = `+${n}`; };
@@ -215,6 +237,7 @@ function setState(s) {
   renderParty();
   notePlayed(s);   // before mine resets: the sheet lights the vote this phone gave
   if (p && p.playId !== mine.playId) mine = { playId: p.playId, vote: null, skip: false, linger: false };
+  if ((p?.playId ?? 0) !== sourcesPlay) renderSources();
 
   // admin: pin / unpin what's playing (the same pin as the projector's library)
   const pinBtn = $('#admin-pin');
@@ -584,7 +607,7 @@ function openPad() {
   if (!padFrame || padFramePlay !== p.playId) {
     const f = document.createElement('iframe');
     f.allow = 'autoplay; accelerometer; gyroscope; vibrate';
-    f.sandbox = 'allow-scripts allow-same-origin';
+    f.sandbox = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox';   // popups: a source link opens in a new tab
     f.src = controllerUrl(p);
     $('#pad-body').replaceChildren(f);
     padFrame = f;

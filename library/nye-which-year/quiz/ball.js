@@ -1,5 +1,5 @@
-// The New Year's ball: a faceted sphere that hangs on a pole, counts a question down, and lands on the answer.
-// Everything is in u (1u = 1% of the 16:9 stage's width); stage.js scales the canvas.
+// The New Year's ball: it counts a question down and lands on the answer. Everything is in u (1u = 1% of the 16:9
+// stage's width). This says where it is; gala.js draws and lights it, and draw() is a flat stand-in where there's no WebGPU.
 
 const FACES = (() => {
   // an icosahedron, each face split twice: 320 little panes, like the real one's crystal triangles
@@ -19,10 +19,10 @@ const FACES = (() => {
 })();
 
 const LIGHT = [-0.45, -0.6, 0.66];
-const PANES = [[255, 214, 92], [255, 247, 224], [244, 178, 40], [255, 236, 170], [255, 255, 255]];
+const PANES = [[227, 180, 92], [248, 243, 231], [184, 140, 70], [255, 240, 196], [214, 210, 200]];
 
 export function makeBall() {
-  const b = { x: 80, y: 14, r: 7, spin: 0.35, turn: 0, text: '', glow: 0.35, pole: null, shown: true, anim: null };
+  const b = { x: 79, y: 18.5, r: 10, spin: 0.35, turn: 0, glow: 0.7, anim: null };
 
   /** Move (and resize) over ms. ease: 'io' (default), 'fall' (gathers speed, then a small bounce), 'lin'. Resolves when there. */
   b.to = (target, ms, ease = 'io') => new Promise(resolve => {
@@ -51,13 +51,6 @@ export function makeBall() {
   };
 
   b.draw = (ctx, time) => {
-    if (b.pole) {
-      const { x, top, bottom } = b.pole;
-      ctx.fillStyle = 'rgba(255, 250, 240, 0.28)';
-      ctx.fillRect(x - 0.2, top, 0.4, bottom - top);
-      ctx.fillRect(x - 1.6, bottom, 3.2, 0.5);
-    }
-    if (!b.shown) return;
     const { x, y, r } = b;
     const halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 2.1);
     halo.addColorStop(0, `rgba(255, 220, 120, ${0.55 * b.glow})`);
@@ -85,16 +78,6 @@ export function makeBall() {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    }
-    if (b.text) {
-      ctx.font = `${r * (b.text.length > 2 ? 0.8 : 1.15)}px Shrikhand, serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = r * 0.3;
-      ctx.strokeStyle = '#2a1600';
-      ctx.strokeText(b.text, x, y + r * 0.06);
-      ctx.fillStyle = '#fffaf0';
-      ctx.fillText(b.text, x, y + r * 0.06);
     }
   };
   return b;

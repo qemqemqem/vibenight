@@ -46,7 +46,7 @@ const draft = v => { engaged = true; vnc.send({ t: 'draft', q: S.q.id, v }); };
 function sendButton() {
   const b = h('button', 'send');
   const value = () => (entry === '' || entry === '.' ? null : Number(entry));
-  b.refresh = () => { b.disabled = value() === null; b.textContent = value() === null ? (S.q.kind === 'year' ? 'Pick a year' : 'Type a number') : `Send ${shown(S.q, value())}`; };
+  b.refresh = () => { b.disabled = value() === null; b.textContent = value() === null ? 'Submit' : `Submit ${shown(S.q, value())}`; };
   b.addEventListener('click', () => { if (value() !== null) submit(value()); });
   b.refresh();
   return b;
@@ -69,7 +69,7 @@ function yearPicker(q) {
   if (span <= 25) return [grid(span <= 10 ? 'y10' : 'y25', q.lo, q.hi), send];
   // a hundred years: the decade first, then the year
   const decades = h('div', 'keys decades');
-  let years = h('div', 'note', 'Pick a decade, then the year.');
+  let years = h('div', 'note hush', 'Pick a decade');
   const open = (d, b) => {
     for (const k of decades.children) k.classList.toggle('on', k === b);
     const g = grid('years', Math.max(q.lo, d), Math.min(q.hi, d + 9));
@@ -82,7 +82,7 @@ function yearPicker(q) {
 }
 
 function numberPad(q) {
-  const send = sendButton(), box = h('div', 'entry big');
+  const send = sendButton(), box = h('div', 'entry display');
   const refresh = () => {
     const [whole, part] = entry.split('.');
     const text = entry === '' ? '0' : Number(whole || 0).toLocaleString('en-US') + (part === undefined ? '' : `.${part}`);
@@ -113,33 +113,35 @@ const optionList = q => [h('div', 'keys picks', ...q.options.map((o, i) => key([
 
 // ---- the page ---------------------------------------------------------------------------
 const mid = (...kids) => h('div', 'mid', ...kids);
-const big = (text, cls = '') => h('div', `big pop ${cls} ${String(text).length > 12 ? 'long' : ''}`, text);
+/** The player's own gem, as on the big screen. how: 'lit' once it has brought them something, 'off' if it hasn't. */
+const me = (how = '') => h('div', `me ${how}`, h('span', 'who'));
+const big = (text, cls = '') => h('div', `big display title gilt pop ${cls} ${String(text).length > 12 ? 'long' : ''}`, text);
 const soft = text => h('div', 'soft', text);
 const standing = () => `${fmt(S.score)} points${S.score && S.players > 1 ? `, ${ordinal(S.rank)} of ${S.players}` : ''}`;
 
 function page() {
   const q = S.q, v = mine();
-  if (S.late && S.s !== 'question') return [mid(big('You’re in!'), h('div', '', 'The next question is yours to answer.'))];
+  if (S.late && S.s !== 'question') return [mid(me(), big('You’re in!'), h('div', '', 'You can answer the next question.'))];
   switch (S.s) {
-    case 'lobby': return [mid(big('You’re in!'), h('div', '', 'Questions come up on the big screen. Answer them here, before the ball reaches the bottom.'))];
-    case 'round': return [mid(big(`The last ${S.round} years`), h('div', '', 'Get ready to pick a year.'))];
+    case 'lobby': return [mid(me(), big('You’re in!'))];
+    case 'round': return [mid(me(), big(`The last ${S.round} years`))];
     case 'question': {
-      if (v !== null) return [mid(h('div', '', 'You sent'), big(shown(q, v)), soft(`${Math.max(S.in, S.mine === null ? 1 : 0)} of ${S.of} answered`))];
+      if (v !== null) return [mid(me(), h('div', '', 'Your answer'), big(shown(q, v)), soft(`${Math.max(S.in, S.mine === null ? 1 : 0)} of ${S.of} answered`))];
       const text = h('div', 'q', q.text), timer = h('div', 'timer', h('i'));
       return [text, timer, ...(q.kind === 'choice' ? optionList(q) : q.kind === 'year' ? yearPicker(q) : numberPad(q))];
     }
-    case 'judging': return [v === null ? mid(big('Time’s up'), soft('No answer from you on this one.')) : mid(h('div', '', 'You sent'), big(shown(q, v)), soft('Watch the ball.'))];
+    case 'judging': return [v === null ? mid(me('off'), big('Time’s up')) : mid(me(), h('div', '', 'Your answer'), big(shown(q, v)))];
     case 'reveal': {
-      const r = S.res, out = [h('div', '', S.lead), big(S.answer)];
-      if (!r) return [mid(...out, soft('No answer from you on this one.'), h('div', '', standing()), S.fact ? soft(S.fact) : '')];
+      const r = S.res, out = [me(r?.pts ? 'lit' : 'off'), h('div', '', S.lead), big(S.answer)];
+      if (!r) return [mid(...out, soft('You didn’t answer.'), h('div', '', standing()), S.fact ? soft(S.fact) : '')];
       const off = q.kind === 'choice' || !r.off ? '' : `, ${q.kind === 'year' ? `${r.off} year${r.off === 1 ? '' : 's'}` : shown({ ...q, kind: 'number' }, +r.off.toPrecision(6))} off`;
-      if (!(q.kind === 'choice' && r.best)) out.push(h('div', '', `You sent ${shown(q, v)}${off}.`));
+      if (!(q.kind === 'choice' && r.best)) out.push(h('div', '', `You said ${shown(q, v)}${off}.`));
       if (q.kind !== 'choice' && r.off === 0) out.push(h('div', 'closest', 'Spot on'));
       else if (q.kind !== 'choice' && r.best && S.players > 1) out.push(h('div', 'closest', 'Closest'));
       return [mid(...out, big(r.pts ? `+${fmt(r.pts)}` : 'No points'), h('div', '', standing()), S.fact ? soft(S.fact) : '')];
     }
-    case 'final': return [mid(big('Who won?'), h('div', '', 'Watch the big screen.'))];
-    case 'scores': return [mid(big(!S.score ? 'No points this time' : S.rank === 1 ? 'You win!' : `${ordinal(S.rank)} place`), S.score ? h('div', '', `${fmt(S.score)} points`) : '',
+    case 'final': return [mid(me(), big('Who won?'))];
+    case 'scores': return [mid(me(S.score ? 'lit' : 'off'), big(!S.score ? 'No points this time' : S.rank === 1 ? 'You win!' : `${ordinal(S.rank)} place`), S.score ? h('div', '', `${fmt(S.score)} points`) : '',
       h('dl', 'parts', ...(S.parts ?? []).flatMap(([name, n]) => [h('dt', '', name), h('dd', '', fmt(n))])))];
     default: throw new Error(`unknown screen ${S.s}`);
   }
@@ -166,6 +168,7 @@ vnc.onState(s => {
   if (plan && plan !== planSent) { planSent = plan; vnc.send({ t: 'plan', ids: S.plan }); }
   draw();
 });
+vnc.onPlayer(p => { if (p?.color) document.documentElement.style.setProperty('--me', p.color); });
 vnc.onReady(() => vnc.send({ t: 'hello' }));
 
 setInterval(() => { if (engaged) vnc.alive(); }, 3000);

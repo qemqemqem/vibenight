@@ -11,10 +11,10 @@ const POLE = { x: 72.6, top: 7.4, bottom: 46 };         // the ball's way down w
 const LINE = { x: 4, y: 29.5, w: 63, h: 15.8 };         // as in stage.css
 const BALL_R = 2.6;
 const LOBBY_BALL = { x: 79, y: 18.5, r: 10 };
-/** Each game's light (gala.js). lobby: if its scene needs a change there. quiet: behind a question. loud: as the ball lands on the answer, with fireworks at bursts. */
+/** Each game's light (gala.js). lobby: if its scene needs a change there. quiet: behind a question. loud: as the ball lands on the answer, with fireworks at bursts, in the gap between the question and the board. */
 const LIGHTS = {
-  city: { quiet: { dim: 0.62, wash: 0.12 }, loud: { dim: 0.1, wash: 0.5 }, bursts: [{ x: 60, y: 11, power: 0.9, after: 0 }] },
-  rooftop: { quiet: { dim: 0.62, wash: 0.12, searchlights: 0.3 }, loud: { dim: 0.05, wash: 0.5, searchlights: 1 }, bursts: [{ x: 58, y: 10, power: 0.8, after: 0 }, { x: 34, y: 7, power: 0.6, after: 260, c: 'pale' }, { x: 73, y: 17, power: 0.7, after: 480, c: 'white' }] },
+  city: { quiet: { dim: 0.62, wash: 0.12 }, loud: { dim: 0.1, wash: 0.5 }, bursts: [{ x: 70, y: 11, power: 0.9, after: 0 }] },
+  rooftop: { quiet: { dim: 0.62, wash: 0.12, searchlights: 0.3 }, loud: { dim: 0.05, wash: 0.5, searchlights: 1 }, bursts: [{ x: 70, y: 8, power: 0.8, after: 0 }, { x: 73, y: 24, power: 0.6, after: 260, c: 'pale' }, { x: 68, y: 16, power: 0.7, after: 480, c: 'white' }] },
   club: { lobby: { lasers: 0.5 }, quiet: { dim: 0.62, wash: 0.12, lasers: 0 }, loud: { dim: 0.05, wash: 0.5, lasers: 1.1 }, bursts: [] },
 };
 const BOARD_ROWS = 12, ROW_U = 3;
@@ -381,7 +381,7 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
     axis.at = v => Math.max(0, Math.min(1, (v - axis.lo) / (axis.hi - axis.lo))) * LINE.w;
     line.replaceChildren(h('div', 'bar'));
     for (const v of axis.minor) { const t = h('div', 't'); t.style.left = u(axis.at(v)); line.append(t); }
-    for (const v of axis.ticks) { const l = h('div', 'l', format(q, v)); l.style.left = u(axis.at(v)); line.append(l); }
+    for (const v of axis.ticks) { const l = h('div', 'l', format(q, v)); l.style.left = u(axis.at(v)); l.classList.toggle('end', axis.at(v) === LINE.w); line.append(l); }
     line.classList.remove('off', 'landed');
     return axis;
   }
@@ -649,7 +649,7 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
       const x = mid - (col * n) / 2 + (i + 0.5) * col, column = h('div', 'column'), rider = h('div', 'rider'), sum = h('b', '', '0'), name = h('div', 'name', c.name);
       Object.assign(column.style, { left: u(x), top: u(base), width: u(Math.min(4.6, col * 0.62)) });
       Object.assign(rider.style, { left: u(x), top: u(base) });
-      Object.assign(name.style, { left: u(x), top: u(base + 0.9), width: u(few ? col - 0.4 : 10.4), fontSize: u(few ? 2.2 : Math.min(1.8, col * 0.52)) });
+      Object.assign(name.style, { left: u(x), top: u(base + 0.9), width: u(few ? col - 0.4 : 13.4), fontSize: u(few ? 2.2 : Math.min(1.8, col * 0.52)) });
       rider.append(gem(c), sum);
       return { c, x, column, rider, sum, name, up: 0, points: 0 };
     });

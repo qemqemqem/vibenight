@@ -5,6 +5,12 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body { font-weight: 500; }
+/* Without WebGPU there's no light show (gala.js sets .gala when there is): a night with a few stars. */
+html:not(.gala) body { background:
+  radial-gradient(75% 48% at 50% 106%, rgba(176, 122, 42, 0.5), transparent),
+  radial-gradient(circle at 31% 22%, rgba(255, 240, 196, 0.8) 0 0.09vw, transparent 0.16vw) 0 0 / 17vw 13vw,
+  radial-gradient(circle at 70% 64%, rgba(255, 255, 255, 0.5) 0 0.07vw, transparent 0.13vw) 3vw 2vw / 11vw 15vw,
+  radial-gradient(circle at 48% 41%, rgba(227, 180, 92, 0.6) 0 0.08vw, transparent 0.15vw) 1vw 5vw / 23vw 9vw, var(--black); }
 #app, #over { position: fixed; left: 50%; top: 50%; width: calc(var(--u) * 100); height: calc(var(--u) * 56.25); transform: translate(-50%, -50%); }
 #app > section { position: absolute; inset: 0; transition: opacity 0.4s; }
 #app > section.off { opacity: 0; pointer-events: none; }
@@ -34,7 +40,7 @@ body { font-weight: 500; }
 #round .note { left: calc(var(--u) * 5.4); top: calc(var(--u) * 38.4); font-size: calc(var(--u) * 3); }
 
 /* ---- the question ---- */
-#head { left: calc(var(--u) * 4); top: calc(var(--u) * 2.3); display: flex; align-items: baseline; gap: calc(var(--u) * 1.8); font-size: calc(var(--u) * 1.8); color: var(--soft); }
+#head { left: calc(var(--u) * 4); top: calc(var(--u) * 2.3); display: flex; align-items: baseline; gap: calc(var(--u) * 1.1); font-size: calc(var(--u) * 1.8); color: var(--soft); }
 #head .display { font-size: calc(var(--u) * 2.2); }
 #head .double { color: #1a1206; background: var(--leaf); padding: 0.06em 0.6em; border-radius: 0.15em; font-weight: 600; }
 #head .double:empty { display: none; }
@@ -53,6 +59,7 @@ body { font-weight: 500; }
 #line .bar { position: absolute; left: 0; right: 0; top: calc(var(--u) * -0.1); height: calc(var(--u) * 0.2); background: linear-gradient(90deg, var(--gold-lo), var(--gold-hi) 50%, var(--gold-lo)); }
 #line .t { position: absolute; top: calc(var(--u) * -0.9); width: calc(var(--u) * 0.12); height: calc(var(--u) * 0.9); margin-left: calc(var(--u) * -0.06); background: var(--gold); opacity: 0.75; }
 #line .l { position: absolute; top: calc(var(--u) * -3.7); transform: translateX(-50%); font-size: calc(var(--u) * 2); white-space: nowrap; font-variant-numeric: tabular-nums; transition: opacity 0.4s; }
+#line .l.end { transform: translateX(calc(-100% + var(--u) * 0.5)); }     /* clear of the ball on its way down */
 #line.landed .l { opacity: 0.4; }
 #line.landed .l.under { opacity: 0; }
 #line .string { position: absolute; top: 0; width: calc(var(--u) * 0.14); margin-left: calc(var(--u) * -0.07); background: rgba(227, 180, 92, 0.7); transform-origin: top; }

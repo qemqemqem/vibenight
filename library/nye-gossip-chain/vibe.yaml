@@ -1,6 +1,6 @@
 title: Gossip Chain
 author: qemqemqem
-description: Write a sentence. Someone draws it, someone else says what the drawing shows, and on it goes. Then the big screen plays back how each story fell apart.
+description: Write a sentence. Someone draws it, someone else describes the drawing, and so on. Then see how each story fell apart.
 kind: game
 enabled: true
 
@@ -16,6 +16,5 @@ players:
 
 intro:
   style: overlay
-  hint: Write and draw on your phone. Bad drawings make it better.
 
 tags: [nye-2027, drawing, writing, party]

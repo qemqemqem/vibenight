@@ -11,7 +11,7 @@ import { city } from './city.js';
 import * as sfx from './sound.js';
 
 const TITLE = 'Tomorrow’s Headlines';
-const FRONT_S = 7.5, BOARD_S = 9.5, FINAL_S = 21;
+const FRONT_S = 6, BOARD_S = 9.5, FINAL_S = 21;
 const END_S = FRONT_S + BOARD_S + 2;       // always kept back for the front page and the points
 const ABORT = Symbol('abort');
 
@@ -22,10 +22,10 @@ document.body.insertAdjacentHTML('afterbegin', `
   <section id="lobby"><svg class="abs wire" viewBox="-50 24 200 6" aria-hidden="true"><path d="M-50 25.4Q-25 31.8 0 25.4Q25 31.8 50 25.4Q75 31.8 100 25.4Q125 31.8 150 25.4"/></svg><div class="abs title">Tomorrow’s<br>Headlines</div>
     <div class="abs story"><div></div></div><div class="abs stand"></div></section>
   <section id="write" class="off"><div class="abs big">Deadline</div><div class="abs secs"></div>
-    <div class="abs rules">${VOTE} points for every vote. Win every vote on the stand and you’re sold out: double points.</div><div class="abs rack"></div></section>
+    <div class="abs rules">${VOTE} points a vote. Win every vote for double points.</div><div class="abs rack"></div></section>
   <section id="page" class="off"><div class="abs pic"></div><div class="abs story"><div></div></div><div class="abs stand"></div></section>
   <section id="front" class="off"></section>
-  <section id="board" class="off"><div class="abs title">Circulation figures</div><div class="abs key"></div><div class="abs counter"></div><div class="abs cols"></div></section>
+  <section id="board" class="off"><div class="abs title">Final scores</div><div class="abs key"></div><div class="abs counter"></div><div class="abs cols"></div></section>
   <div class="abs" id="flock"></div>
   <div class="abs" id="thrown"></div>
 </div>`);
@@ -76,7 +76,7 @@ const total = c => c.votes + c.soldOut + c.front;
 const active = () => [...roster.values()].filter(c => !c.gone);
 const ranking = () => active().sort((a, b) => total(b) - total(a) || a.seq - b.seq);
 const rankOf = c => 1 + active().filter(o => total(o) > total(c)).length;
-const nameOf = id => (id === null ? 'the night editor' : roster.get(id)?.name ?? 'someone');
+const nameOf = id => (id === null ? 'the computer' : roster.get(id)?.name ?? 'someone');
 
 // ---- the game's state, and what each phone shows of it ----------------------------------------
 // pages: this round's stories, [{ id, x: headline, back: days before the 31st, writers, final }]. page: the one on the stand, with
@@ -298,7 +298,7 @@ function toss(emoji, name) {
 // ---- screens ------------------------------------------------------------------------------------------
 // While people join: one headline after another, finished by the house.
 async function attract() {
-  sign('Late edition', date(0));
+  sign('', date(0));
   status('');
   const samples = shuffled(headlines.filter(x => x.house.every(a => a.length < 34) && x.before.length > 24), dice(1)).slice(0, 12);
   for (let i = 0; G.mode === 'lobby' && alive; i++) {
@@ -368,7 +368,7 @@ function drawRack() {
   });
   // too late for this one: they watch from the pavement
   flockOf(active().filter(c => !people.includes(c))).forEach((b, i) => { b.look({ mood: 'look' }); b.to(4 + i * 4.6, 55.2, 5); });
-  status(`${n - waiting.size} of ${plural(n, 'writer')} in`);
+  status(`${n - waiting.size} of ${n} done`);
 }
 
 async function writing(round) {
@@ -381,7 +381,7 @@ async function writing(round) {
   G.late.clear();
   Object.assign(G, { mode: 'write', turn: -1, page: null });
   startClock(writeSeconds(round.each));
-  sign(G.round === 1 ? 'First edition' : 'Next edition', 'December 2027');
+  sign(`Round ${G.round}`, 'December 2027');
   $('#write').classList.remove('hurry');
   rackOf = '';
   for (const b of strays) offstage(b);
@@ -451,7 +451,7 @@ async function onTheStand(pg, k) {
   });
   stand.replaceChildren(...slots);
   show('page');
-  if (pg.final) { const w = box.querySelector('.story > div'); w.textContent = 'Which one makes the front page of the year?'; fit(w, w.parentElement, 6, 3); }
+  if (pg.final) { const w = box.querySelector('.story > div'); w.textContent = 'Which was the funniest tonight?'; fit(w, w.parentElement, 6, 3); }
   else {
     drawStory(box.querySelector('.story'), pg.x, 5.2, 3);
     // the photo comes in as big as the news, and makes way for the posters
@@ -520,7 +520,7 @@ async function onTheStand(pg, k) {
   box.classList.add('known');
   versions.forEach((v, i) => {
     const r = result[i], c = roster.get(v.by), foot = slots[i].querySelector('.foot'), by = foot.querySelector('.by'), extra = pg.final ? 0 : r.bonus;
-    by.textContent = `${v.borrowed ? 'Borrowed by' : 'By'} ${nameOf(v.by)}`;
+    by.textContent = `By ${nameOf(v.by)}${v.borrowed ? ' (hint)' : ''}`;
     authors[i]?.look({ mood: r.best ? 'proud' : r.voters.length ? 'idle' : 'sad', hat: v.by === null ? 'visor' : 'press', flip: true });
     for (const b of settled[i]) b.look({ mood: r.best ? 'proud' : 'sad' });
     const paid = v.by !== null && r.points;
@@ -535,14 +535,14 @@ async function onTheStand(pg, k) {
     if (r.best) buzz(v.by, r.sweep ? 120 : 50);
   });
   if (!pg.final) versions.forEach((v, i) => { if (v.by !== null && !v.borrowed) sold.push({ by: v.by, name: nameOf(v.by), text: v.text, x: pg.x, votes: result[i].voters.length, share: result[i].voters.length / Math.max(1, order.length), back: pg.back }); });
-  if (order.length) box.classList.add('told'); else status('Nobody bought a paper');
+  if (order.length) box.classList.add('told'); else status('No votes');
   const swept = pg.final ? -1 : result.findIndex(r => r.sweep), s = slots[swept];
   if (s) {
     slots.forEach((o, i) => { if (o !== s) { o.style.setProperty('--side', i < swept ? -1 : 1); o.classList.add('fallen'); } });
     sfx.flop();
     authors.forEach((b, i) => { if (i !== swept) b?.to(b.x + (i < swept ? -1.2 : 1.2), b.y + (i < swept ? 0.2 : 1.6), b.size, { z: 12, ms: 420 }); });
     await wait(420 * k);
-    const stamp = h('div', 'stamp', 'Sold out!');
+    const stamp = h('div', 'stamp', 'Clean sweep!');
     stamp.style.fontSize = u(n > 3 ? 2.9 : 3.4);
     s.firstChild.after(stamp);
     stamp.style.top = `calc(${s.firstChild.offsetTop}px + var(--u) * 2.15)`;     // on the masthead, so the line and the buyers on top stay in sight
@@ -601,7 +601,7 @@ async function frontPage(w, also) {
 }
 
 /** Everybody on top of the papers they sold: first the votes, then what selling out was worth, then the front page. */
-const PARTS = [['votes', 'Votes'], ['soldOut', 'Sold out'], ['front', 'Front page']];
+const PARTS = [['votes', 'Votes'], ['soldOut', 'Clean sweep'], ['front', 'Final']];
 async function circulation() {
   const list = active().sort((a, b) => a.seq - b.seq), n = list.length, few = n <= 9, best = Math.max(1, ...list.map(total)), col = Math.min(11, 94 / n), wide = Math.min(col * 0.8, 8);
   // the tallest pile, whoever is on it in a crown, and their points all fit under the title
@@ -672,7 +672,7 @@ async function finale() {
   if (active().length) {
     G.mode = 'board';
     confetti.length = 0;
-    sign('The final count', date(0));
+    sign('', date(0));
     status('');
     show('board');
     sendAll();
@@ -710,7 +710,7 @@ function clipping(s) {
 /** One or two moments worth bringing up again later tonight: the front page, and the biggest clean sweep if it's another line. */
 function remembered(front) {
   const short = (...all) => all.find(t => t.length <= 140) ?? all.at(-1).slice(0, 140);
-  if (front?.votes > 1) vn.highlight(short(`The room put ${front.name}’s headline on the front page of the year: “${told(front)}”`, `${front.name} made the front page of the year: “${told(front)}”`, `${front.name} made the front page of the year with “${front.text}”`),
+  if (front?.votes > 1) vn.highlight(short(`${front.name} wrote the headline of the night: “${told(front)}”`, `${front.name} wrote the headline of the night with “${front.text}”`),
     { players: [front.by], emoji: front.x.photo, image: clipping(front), big: front.share === 1 && front.votes > 4 });
   const sweep = sold.filter(s => s.share === 1 && s.votes > 3 && s !== front).sort((a, b) => b.votes - a.votes)[0];
   if (sweep) vn.highlight(short(`All ${sweep.votes} voters picked ${sweep.name}’s headline: “${told(sweep)}”`, `All ${sweep.votes} voters picked ${sweep.name}: “${told(sweep)}”`, `All ${sweep.votes} voters picked ${sweep.name}’s ending to a headline: “${sweep.text}”`),
@@ -724,8 +724,8 @@ function finish(front) {
   // Everyone's row goes in, since the evening's points add up from them; someone who left keeps what they earned.
   const ranked = [...roster.values()].filter(c => !c.gone || total(c)).sort((a, b) => total(b) - total(a) || a.seq - b.seq), best = ranked.length ? total(ranked[0]) : 0;
   const scores = ranked.map(c => ({ id: c.id, name: c.name, score: total(c), color: c.color, points: best ? Math.round((100 * total(c)) / best) : 0 }));
-  if (!best) { vn.end({ message: 'Nobody sold a single paper.', scores }); return; }
-  const full = front ? `Front page: ${told(front)}` : '';
+  if (!best) { vn.end({ message: 'Nobody got a vote.', scores }); return; }
+  const full = front ? `“${told(front)}”` : '';
   vn.end({
     winner: ranked.filter(c => total(c) === best).map(c => c.name).join(' & ').slice(0, 40),
     message: full && full.length <= 120 ? full : `${fmt(best)} points`,

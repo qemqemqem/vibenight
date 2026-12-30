@@ -32,7 +32,7 @@ document.body.insertAdjacentHTML('afterbegin', `
   <section id="fave" class="off"><div class="abs veil"><i></i></div><div class="abs what"></div><div class="abs cap"></div><div class="abs by"></div><div class="abs star-of-it"></div></section>
   <section id="calendar" class="off"></section>
   <section id="glance" class="off"></section>
-  <section id="scores" class="off"><div class="abs title"></div><div class="abs note">Every star is one point.</div><div class="abs lanes"></div><div class="abs front"></div></section>
+  <section id="scores" class="off"><div class="abs title"></div><div class="abs lanes"></div><div class="abs front"></div></section>
 </div>`);
 
 // ---- helpers -------------------------------------------------------------------------------
@@ -181,20 +181,20 @@ function snapshot(id) {
   switch (G.mode) {
     case 'lobby': return { s: 'lobby' };
     case 'draw':
-      if (!w) return hold('You’re in!', `Next you give out stars.${G.year === 2026 ? ' Then you draw too.' : ''}`);
+      if (!w) return hold('You’re in!', G.year === 2026 ? 'You’ll vote first, then draw.' : 'You vote next.');
       return { ...base, s: 'draw', choices: w.choices, text: w.text, done: w.done, left, in: [...G.works.values()].filter(x => x.done).length, of: G.works.size };
-    case 'collect': return w?.text ? { ...base, s: 'collect' } : hold('Pens down!', 'Now look at the big screen.');
+    case 'collect': return w?.text ? { ...base, s: 'collect' } : hold('Pens down!');
     case 'vote': {
-      if (!G.hall.some(d => d.by !== id)) return hold('Only yours this time', 'So there’s nothing to give stars to.');
+      if (!G.hall.some(d => d.by !== id)) return hold('Only you drew this time');
       const j = active().findIndex(p => p.id === id);
       return { ...base, s: 'vote', follow: G.follow, now: G.now, own: G.hall.find(d => d.by === id)?.id ?? null, off: Math.floor(Math.max(0, j) * G.hall.length / active().length), stars: G.ballots.get(id) ?? {}, left };
     }
-    case 'landing': return hold('Time’s up', 'Watch the stars land.');
+    case 'landing': return hold('Time’s up');
     case 'stars': { const d = G.hall.find(x => x.by === id); return { ...base, s: 'stars', got: d ? d.stars : null, from: d?.fans.length ?? 0 }; }
     case 'calendar': return { ...base, s: 'calendar', ...(G.places ? { place: G.places.get(id) ?? null } : {}) };
     case 'scores': {
       const row = G.rows.find(x => x.id === id);
-      return row ? { ...base, s: 'scores', rank: row.rank, tied: G.rows.filter(x => x.rank === row.rank).length > 1, of: G.rows.length, y26: row.y26, y27: row.y27, total: row.total } : hold('That’s 2027 drawn', 'You joined right at the end.');
+      return row ? { ...base, s: 'scores', rank: row.rank, tied: G.rows.filter(x => x.rank === row.rank).length > 1, of: G.rows.length, y26: row.y26, y27: row.y27, total: row.total } : hold('Thanks for playing!');
     }
     default: throw new Error(`unknown mode ${G.mode}`);
   }
@@ -269,7 +269,7 @@ async function drawRound(year) {
   if (!seconds) return false;
   for (const w of document.querySelectorAll('#draw .sheet')) w.remove();
   const text = year === 2026 ? 'Draw something\nfrom 2026' : 'Draw something\nfor 2027';
-  $('#year .line').textContent = year === 2026 ? 'First, draw something that happened.' : 'Now draw something that might happen.';
+  $('#year .line').textContent = year === 2026 ? 'What happened?' : 'What might happen?';
   wax($('#draw .head'), text, 3.7, 37);
   $('#draw').classList.toggle('y2027', year === 2027);
   for (const p of active()) enroll(p);

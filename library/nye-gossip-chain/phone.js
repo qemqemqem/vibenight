@@ -64,7 +64,7 @@ function finish() {
   const empty = kind === 'draw' ? !strokes.length : !box.value.trim();
   if (empty) {
     const tip = $(kind === 'draw' ? '#board .tip' : '#v-write .tip');
-    tip.textContent = kind === 'draw' ? 'Draw something first. Anything.' : kind === 'write' ? 'Write something first, or borrow one below.' : 'Write something first. A wild guess is fine.';
+    tip.textContent = kind === 'draw' ? 'Draw something first' : 'Write something first';
     tip.hidden = false;
     return;
   }
@@ -102,7 +102,7 @@ function writePage() {
   $('#ideas').hidden = seeing;
   size();
   $('#slip').style.setProperty('--tint', tintAt(step - 1));
-  box.placeholder = seeing ? 'One sentence about this drawing' : 'Something from 2026, or something that happens in 2027';
+  box.placeholder = seeing ? '' : 'About 2026 or 2027';
   if (seeing) { const c = $('#sheet canvas'); c.width = c.height = Math.round(Math.min(innerWidth, 520) * dpr); paintSheet(c, unpack(S.hand.d) ?? []); } else showIdeas();
   $('#peek').replaceChildren(mouth(seeing ? 'listen' : 'work'));
   view('v-write');
@@ -189,7 +189,7 @@ INK.forEach((c, i) => {
     pen = i;
     for (const o of $('#pens').children) o.classList.toggle('on', o === b);
     $('#board .tip').hidden = i !== FILL;
-    $('#board .tip').textContent = 'Draw an outline and it fills itself in.';
+    $('#board .tip').textContent = 'Fills the shape you draw';
   });
   $('#pens').append(b);
 });
@@ -239,7 +239,7 @@ function mini(l, i, size) {
 }
 let built = '';
 function showPage() {
-  if (!SHOW) return message('Time to look back', ['Watch the big screen.'], { mood: 'listen' });
+  if (!SHOW) return message('Watch the big screen', [], { mood: 'listen' });
   view('v-show');
   const stage = $('#stage'), want = `${SHOW.id} ${SHOW.page ? 'page' : SHOW.chains[0].length} ${SHOW.ask}`;
   if (saidOf !== SHOW.id) { saidOf = SHOW.id; said = null; }
@@ -252,7 +252,7 @@ function showPage() {
     else {
       const c = SHOW.chains[0], i = c.length - 1, l = c[i];
       const face = (l, i) => (l.kind === 'draw' ? h('div', 'art', picture(l.d, Math.min(innerWidth, 420))) : note(l.text, i));
-      stage.replaceChildren(...(SHOW.ask ? [h('div', 'mid', h('p', '', 'How it started'), face(c[0], 0), h('p', '', 'How it ended'), face(l, i))] : [h('div', 'mid', byline(l, i), face(l, i)), l.id === S.me ? h('div', 'yours', 'This one’s yours. Watch their faces.') : loveButton(l, 'love', heart(), h('span'))]));
+      stage.replaceChildren(...(SHOW.ask ? [h('div', 'mid', h('p', '', 'How it started'), face(c[0], 0), h('p', '', 'How it ended'), face(l, i))] : [h('div', 'mid', byline(l, i), face(l, i)), l.id === S.me ? h('div', 'yours', 'This one’s yours') : loveButton(l, 'love', heart(), h('span'))]));
       if (!SHOW.ask && l.id !== S.me) paintLove(stage.lastChild);
       $('#past').replaceChildren(...(SHOW.ask ? c : c.slice(0, -1)).map((l, i) => mini(l, i, 74)));
       $('#past').scrollLeft = 1e5;
@@ -260,7 +260,7 @@ function showPage() {
   }
   for (const b of document.querySelectorAll('#poll button')) b.classList.toggle('on', (said ?? S.said) === !!b.dataset.yes);
   $('#own').hidden = !S.chain || SHOW.ask;
-  $('#own').textContent = S.chain?.mine ? 'See the whole chain you started' : 'See a whole chain you were in';
+  $('#own').textContent = 'See your chain';
 }
 for (const b of document.querySelectorAll('#poll button')) b.addEventListener('click', () => { said = !!b.dataset.yes; vnc.send({ t: 'verdict', id: SHOW.id, yes: said }); vnc.vibrate(25); showPage(); });
 /** A whole chain, to scroll through. */
@@ -286,7 +286,7 @@ function message(big, lines, { made = false, more = false, chain = null, mood = 
   if (chain) $('#chain .told').prepend(h('h2', '', chain.mine ? 'The chain you started' : 'A chain you were in'));
   view('v-msg');
 }
-const counted = () => (S.of && count?.k === S.k ? `${count.in} of ${count.of} are done.` : S.of ? '' : 'The game starts in a moment.');
+const counted = () => (S.of && count?.k === S.k ? `${count.in} of ${count.of} done` : '');
 let page = '';
 function draw() {
   const once = (name, fn) => { if (page !== name) { page = name; fn(); } };
@@ -295,18 +295,18 @@ function draw() {
     case 'hello': return;
     case 'write': case 'tell': case 'draw':
       openStep();
-      if (S.done) return once(`done ${S.k} ${counted()}`, () => message('Handed in', [counted()], { made: true, more: true, mood: 'zip' }));
+      if (S.done) return once(`done ${S.k} ${counted()}`, () => message('Done!', [counted()], { made: true, more: true, mood: 'zip' }));
       return once(`${S.s} ${S.k}`, S.s === 'draw' ? drawPage : writePage);
     case 'collect':
       return once(`collect ${S.k}`, () => {
         if (S.k === step) { lift(); send({ final: true }); }
         box.blur();
-        message('Time’s up!', ['Passing it on.'], { made: S.k === step, mood: 'panic' });
+        message('Time’s up!', [], { made: S.k === step, mood: 'panic' });
       });
     case 'wait': return once(`wait ${S.big}`, () => message(S.big, S.lines));
     case 'show': page = 'show'; return showPage();
     case 'scores': return once('scores', () => message(S.rank === 1 && S.total ? (S.tied ? 'You tied for first!' : 'You win!') : `${ordinal(S.rank)} of ${S.of}`, [
-      ['Hearts for your drawings', S.drawings], ['Hearts for your sentences', S.sentences], ['Stories that survived', S.intact], ['Your points', S.total, true]], { chain: S.chain, mood: S.rank === 1 && S.total ? 'joy' : 'smile', crown: S.rank === 1 && !!S.total }));
+      ['Hearts for your drawings', S.drawings], ['Hearts for your sentences', S.sentences], ['Stories that survived', S.intact], ['Total', S.total, true]], { chain: S.chain, mood: S.rank === 1 && S.total ? 'joy' : 'smile', crown: S.rank === 1 && !!S.total }));
     default: throw new Error(`unknown page ${S.s}`);
   }
 }

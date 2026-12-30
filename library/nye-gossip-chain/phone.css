@@ -1,8 +1,9 @@
 /* Gossip Chain on a phone: sentences on strips of colored paper, drawings on white, lilac behind. */
+@import url(blabs.css);
 @font-face { font-family: Bagel; src: url(fonts/bagel-fat-one.woff2) format('woff2'); font-display: swap; }
 @font-face { font-family: Brush; src: url(fonts/caveat-brush.woff2) format('woff2'); font-display: swap; }
 @font-face { font-family: Gabarito; src: url(fonts/gabarito.woff2) format('woff2'); font-weight: 400 900; font-display: swap; }
-:root { --ground: #bba0f5; --deep: #a88aee; --ink: #25104a; --paper: #fffdf7; --tint: #ffe15a; --heart: #ef2f1e;
+:root { --ground: #bba0f5; --deep: #a88aee; --ink: #25104a; --paper: #fffdf7; --tint: #ffe15a; --heart: #ef2f1e; --c: #fffdf7;
   font-family: Gabarito, system-ui, sans-serif; font-weight: 600; font-size: 17px; line-height: 1.25; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink); user-select: none; -webkit-user-select: none; }
@@ -31,8 +32,9 @@ header { flex: none; display: flex; align-items: center; justify-content: space-
 .typing #sheet canvas { width: min(60vw, 25vh); }
 .typing #ideas { display: none; }
 #slip { position: relative; flex: none; padding: 8px 20px; background: var(--tint); }
-#slip textarea { display: block; width: 100%; height: 3.3em; padding: 4px; background: none; resize: none; text-align: center; font: 400 clamp(23px, 6.9vw, 31px)/1.06 Brush, cursive; user-select: text; -webkit-user-select: text; }
-#slip textarea.long { font-size: clamp(19px, 5.3vw, 24px); height: 4.3em; }
+#slip textarea { display: block; width: 100%; height: 4.4em; padding: 4px; background: none; resize: none; text-align: center; font: 400 clamp(23px, 6.9vw, 31px)/1.06 Brush, cursive; user-select: text; -webkit-user-select: text; }
+#slip textarea.long { font-size: clamp(19px, 5.3vw, 24px); height: 5.7em; }
+.typing.seeing #slip textarea { height: 3.3em; } .typing.seeing #slip textarea.long { height: 4.3em; }
 #slip textarea:focus { outline: none; }
 #slip:focus-within { box-shadow: 0 0 0 3px var(--ink); }
 #slip textarea::placeholder { color: rgba(37, 16, 74, 0.55); }
@@ -42,6 +44,13 @@ header { flex: none; display: flex; align-items: center; justify-content: space-
 #ideas > div { display: flex; flex-direction: column; gap: 8px; }
 #ideas .idea { width: 100%; min-height: 54px; padding: 8px 16px; text-align: left; font: 400 22px/1.05 Brush, cursive; }
 #others { align-self: flex-start; padding: 0; min-height: 40px; background: none; text-decoration: underline; text-underline-offset: 3px; }
+
+/* your blabbermouth (blab.js) under the page, where there's room for it */
+.face { aspect-ratio: 130 / 124; }
+#peek { flex: 1 1 0; min-height: 0; container-type: size; display: flex; align-items: flex-end; justify-content: center; }
+#peek .face { height: min(100%, 22vh); }
+@container (max-height: 74px) { #peek .face { display: none; } }
+.typing #peek { display: none; }
 
 /* ---- drawing ---- */
 #v-draw { touch-action: none; }
@@ -68,6 +77,8 @@ header { flex: none; display: flex; align-items: center; justify-content: space-
 #stage canvas { display: block; background: var(--paper); height: 100%; max-width: 100%; aspect-ratio: 1; margin: 0 auto; }
 #stage .art { flex: 0 1 min(88vw, 60vh); min-height: 0; display: flex; align-items: center; justify-content: center; }
 .by { display: flex; align-items: center; gap: 0.4em; }
+.by .face { flex: none; height: 46px; }
+#stage .by .face { height: 64px; }
 .tag { display: inline-block; max-width: 11em; padding: 1px 8px; border-radius: 5px; background: var(--c); color: #1c0c38; font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .love { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; font-size: 20px; font-weight: 750; }
 .love svg { width: 34px; height: 34px; }
@@ -94,11 +105,15 @@ svg.h path { fill: none; stroke: var(--heart); stroke-width: 3; stroke-linejoin:
 #stage.all .group { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
 #stage.all .mini { width: calc((100vw - 24px - 16px) / 3); height: calc((100vw - 24px - 16px) / 3); }
 #stage.all .mini .note { font-size: 17px; padding: 6px 9px; }
+.mini .note.long { font-size: 9px; }
+#stage.all .mini .note.long { font-size: 13px; }
 #stage.all .mini svg.h { width: 32px; height: 32px; }
 #own { flex: none; font-weight: 750; }
 
 /* ---- everything else ---- */
 #v-msg { justify-content: safe center; padding: 20px; gap: 14px; overflow-y: auto; }
+#me .face { height: clamp(96px, 21vh, 190px); margin: 0 0 4px -6px; }
+#me .face:has(.hat) { margin-top: clamp(24px, 6vh, 50px); }   /* room for the crown */
 #what canvas { display: block; width: min(62vw, 36vh); height: min(62vw, 36vh); background: var(--paper); }
 #lines { display: flex; flex-direction: column; gap: 8px; font-size: clamp(18px, 5.2vw, 22px); }
 #lines .sum { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--deep); }

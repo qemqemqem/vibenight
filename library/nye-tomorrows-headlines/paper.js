@@ -52,6 +52,7 @@ export function setType(el, max) {
       if (!largest()) ending.style.overflowWrap = 'anywhere';
     }
   }
+  pic.style.flexBasis = ''; pic.style.flexBasis = `${Math.min(pic.offsetWidth, pic.offsetHeight * 1.9)}px`;      // never a letterbox
   const { clientWidth: w, clientHeight: t } = pic;
   if (w > 8 && t > 8) pic.replaceChildren(photo(el.x.photo, w, t, Math.round(w / (px * 0.24))));
 }

@@ -19,6 +19,6 @@ intro:
 
 reactions:
   hint: Throw something
-  floats: false    # the piece lands them on the posters itself
+  floats: false    # the piece lands them on the papers itself
 
 tags: [nye-2027, comedy, writing, party]

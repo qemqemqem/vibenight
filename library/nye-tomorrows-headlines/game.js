@@ -32,7 +32,7 @@ export const clean = text => String(text ?? '').replace(/\s+/g, ' ').trim().slic
 export const key = text => String(text).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** Same answer, give or take capitals and punctuation. (Answers made only of emoji are compared as they are.) */
 export const same = (a, b) => (key(a) || a) === (key(b) || b);
-/** A line that stands on its own on a poster starts with a capital. */
+/** A line that stands on its own, as it does on the phones, starts with a capital. */
 export const poster = text => text.replace(/^([^\p{L}\p{N}]*)(\p{L})/u, (_, lead, c) => lead + c.toUpperCase());
 
 export function shuffled(list, random) {
@@ -61,7 +61,7 @@ export function pageSizes(n, per, each) {
 /**
  * The next round for n people with `seconds` to spend: { per, each, sizes, seconds }, or null if there's no time for one.
  * Head-to-heads are the most fun, so pages stay as small as the clock allows; half the time or less leaves room for another round.
- * The first round always happens: everyone gets a line on the stand, however big the room.
+ * The first round always happens: everyone gets a line on the big screen, however big the room.
  */
 export function planRound(n, seconds, first) {
   const plans = [];
@@ -82,7 +82,7 @@ export function deal(ids, sizes, each, random) {
 }
 
 /**
- * The versions of one headline that go on the stand, shuffled: [{ text, by, borrowed }], by = null for a house line.
+ * The versions of one headline that go up together, shuffled: [{ text, by, borrowed }], by = null for a house line.
  * People who wrote nothing are left out. A line with no rival gets one from the house; a page nobody wrote for is null.
  */
 export function makePage(headline, writers, texts, random) {

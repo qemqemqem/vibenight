@@ -208,7 +208,7 @@ function drawNames() {
     Object.assign(box.style, { gridTemplateColumns: `repeat(${cols}, ${cols === 1 ? 'auto' : 'minmax(0, 1fr)'})`, gridTemplateRows: `repeat(${rows}, auto)`, gridAutoFlow: 'column' });
     box.style.setProperty('--gap', u(row - size * 1.45));
     box.replaceChildren(...people.map(c => { const e = who({ name: '', color: c.color }), name = h('span', '', c.name); e.dataset.id = c.id; e.append(name); return e; }));
-    for (const e of box.children) for (let f = size; ; f -= 0.1) { e.style.fontSize = u(f); if (f < 1.55 || e.firstChild.scrollWidth <= e.firstChild.clientWidth + 1) break; }
+    for (const e of box.children) for (let f = size; ; f -= 0.1) { e.style.fontSize = u(f); if (f < 1.55 || e.lastChild.scrollWidth <= e.lastChild.clientWidth + 1) break; }
   }
   for (const e of box.children) {
     const done = !waiting.has(e.dataset.id);
@@ -402,7 +402,7 @@ async function frontPage(w, also) {
   vn.busy();
   await wait(1040);
   pop(2.4, { ...g.at(sheet, 0.5, 0.98) });
-  for (const fx of [0, 1]) g.glitter(g.at(sheet, fx, 0.3), { count: 420, spread: 15, up: 18 });
+  for (const fx of [0, 1]) g.glitter(g.at(sheet, fx, 0.3), { count: 280, spread: 24, up: 18 });
   const wide = innerWidth / g.uPx();
   for (let i = 0; i < 9; i++) setTimeout(() => { if (alive) g.rocket({ x: i % 2 ? wide - 3 - rand() * 9 : 3 + rand() * 9, y: 6 + rand() * 22 }, { kind: i % 3 === 2 ? 'willow' : 'shell', c: ['gold', 'white', 'pale'][i % 3], power: 1 + rand() * 0.5 }); }, i * 480);
   sfx.fanfare();
@@ -464,7 +464,7 @@ async function scores() {
   g.to({ rays: 1.4, spots: 1.3 }, 1);
   await g.ball.to({ y: at.y - r - 1.4 }, 0.9);
   pop(0.8);
-  for (const l of won) g.glitter(g.at(l.gem), { count: 320, spread: 14, up: 12 });
+  for (const l of won) g.glitter(g.at(l.gem), { count: 200, spread: 22, up: 14 });
   g.show(3, 1.3, { top: 6, bottom: 20 });
 }
 

@@ -1,6 +1,6 @@
 title: Draw the Year
 author: qemqemqem
-description: Draw something from 2026, then something for 2027. Everyone gives stars to the drawings they like best, and the favorites become a 2027 calendar.
+description: Draw something from 2026, then something for 2027. The room’s favorites become a 2027 calendar.
 kind: game
 
 ends: self
@@ -15,6 +15,5 @@ players:
 
 intro:
   style: overlay
-  hint: Draw on your phone. You don't have to be good at it.
 
 tags: [nye-2027, drawing, voting, party]

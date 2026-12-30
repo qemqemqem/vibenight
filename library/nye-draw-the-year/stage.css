@@ -114,7 +114,6 @@ section.off { opacity: 0; pointer-events: none; visibility: hidden; transition: 
 
 /* ---- the scores: a box of crayons ---- */
 #scores .title { left: calc(var(--u) * 2.6); top: calc(var(--u) * 0.6); }
-#scores .note { right: calc(var(--u) * 4); top: calc(var(--u) * 3.6); font-size: calc(var(--u) * 2.3); }
 #scores .lanes { inset: 0 0 auto; height: var(--rim); overflow: hidden; }
 .lane { position: absolute; top: 100%; height: 0; }
 .stick { position: absolute; left: 0; top: 0; width: 100%; }

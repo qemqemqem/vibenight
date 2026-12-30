@@ -77,6 +77,15 @@ export function shuffled(list, rnd) {
 /** How many sentences this many people write for at once. */
 export const factsFor = players => Math.max(1, Math.ceil(players / PER_FACT));
 
+/**
+ * Seconds for the next vote, sharing what's left of the clock over the ballots to come. If they don't all fit, the
+ * last ones are dropped and the rest share the clock. 0 when not even one fits.
+ */
+export function voteTime(secondsLeft, ballots, { reveal, shortest, longest }) {
+  const fit = Math.min(ballots, Math.floor(secondsLeft / (reveal + shortest)));
+  return fit < 1 ? 0 : Math.min(longest, Math.round(secondsLeft / fit - reveal));
+}
+
 /** Share the writers out over the sentences, as evenly as they go: Map id → sentence number. */
 export const deal = (ids, facts, rnd) => new Map(shuffled(ids, rnd).map((id, i) => [id, i % facts]));
 

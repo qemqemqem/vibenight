@@ -1,7 +1,7 @@
 // node --test library/nye-fake-facts/game.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFacts, clean, key, same, tooClose, factsFor, deal, makeBallot, scoreBallot, canPick, unmaskOrder, told, partyPoints, PER_FACT } from './game.js';
+import { parseFacts, clean, key, same, tooClose, factsFor, deal, makeBallot, scoreBallot, canPick, unmaskOrder, told, partyPoints, PER_FACT, voteTime } from './game.js';
 
 const raw = { id: 'x', fact: 'He met ___', truth: 'a giant talking pigeon', fakes: ['a tiger', 'his wax statue', 'a kangaroo', 'two nuns', 'an ear', 'a robot'], close: ['pigeon', 'bird', 'air'], detail: 'Yes.', source: 'https://example.com' };
 const [fact] = parseFacts([raw]);
@@ -65,4 +65,14 @@ test('a sentence is told with the lie in it, and loses words at the front when i
 
 test('party points are in proportion to the best score', () => {
   assert.deepEqual([4000, 1000, 0].map(s => partyPoints(s, 4000)), [100, 25, 10]);
+});
+
+test('a short clock drops the last ballots, not all of them', () => {
+  const o = { reveal: 18, shortest: 7, longest: 20 };
+  assert.equal(voteTime(200, 4, o), 20);     // plenty of time: the longest vote
+  assert.equal(voteTime(120, 4, o), 12);     // shared over all four
+  assert.equal(voteTime(100, 4, o), 7);      // just fits
+  assert.equal(voteTime(80, 4, o), 9);       // three fit, and share the clock
+  assert.equal(voteTime(26, 4, o), 8);       // one fits
+  assert.equal(voteTime(24, 4, o), 0);       // none do
 });

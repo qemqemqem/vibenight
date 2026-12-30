@@ -2,8 +2,10 @@
 import vnc from '/sdk/controller.js';
 import { clean, poster } from './game.js';
 import { PAPERS, TOSS } from './look.js';
+import { pigeon } from './pigeon.js';
+import { city } from './city.js';
 
-document.body.insertAdjacentHTML('afterbegin', '<div id="timer"><i></i></div><div id="view"></div><div id="tray" class="off"></div>');
+document.body.insertAdjacentHTML('afterbegin', '<div id="timer"><i></i></div><div id="view"></div><div id="perch"><div id="town"></div><div id="me"></div></div><div id="tray" class="off"></div>');
 const view = document.getElementById('view'), bar = document.querySelector('#timer i'), tray = document.getElementById('tray');
 
 let S = { s: 'lobby', of: 0, jobs: [] };
@@ -70,7 +72,9 @@ function writer(j) {
   box.addEventListener('input', () => { touched = true; if (box.value.includes('\n')) box.value = box.value.replace(/\n/g, ' '); refresh(); draft(j.p, box.value); });
   box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); file(j, box.value); } });
   refresh();
-  return [h('div', 'section', many ? `${j.section}, ${S.jobs.indexOf(j) + 1} of ${S.jobs.length}` : j.section), top, box, h('div', 'row', borrow, send), note];
+  const typist = h('div', 'typist');
+  typist.innerHTML = pigeon({ mood: 'type', holds: 'writer' });
+  return [h('div', 'section', many ? `${j.section}, ${S.jobs.indexOf(j) + 1} of ${S.jobs.length}` : j.section), h('div', 'desk', typist, top), box, h('div', 'row', borrow, send), note];
 }
 function filed() {
   return [mid(big('Filed!'), ...S.jobs.map(j => {
@@ -153,6 +157,33 @@ function page(now) {
   }
 }
 
+// ---- you, in the flock -----------------------------------------------------------------------------
+/** How your pigeon takes it, or null on a page that needs the room. */
+function mood(now) {
+  switch (now) {
+    case 'ballot': case 'writer': return null;
+    case 'filed': return { mood: 'proud', holds: 'copy' };
+    case 'result': return S.res ? { mood: S.res.votes ? 'proud' : 'sad', hat: 'press' } : { mood: S.liked ? 'proud' : 'idle' };
+    case 'board': return S.sum ? { mood: S.total ? (S.rank === 1 ? 'proud' : 'idle') : 'sad', hat: S.rank === 1 && S.total ? 'crown' : '' } : { mood: 'idle' };
+    case 'show': return { mood: S.page.on ? 'sly' : 'look' };
+    case 'vote': return { mood: 'sly' };
+    case 'count': return { mood: 'wow' };
+    case 'front': return S.front.mine ? { mood: 'proud', hat: 'press' } : { mood: 'look' };
+    default: return { mood: 'proud', hat: 'press' };
+  }
+}
+let posed = '';
+function pose(now) {
+  const m = mood(now), key = JSON.stringify(m);
+  if (key === posed) return;
+  posed = key;
+  document.getElementById('perch').classList.toggle('off', !m);
+  document.getElementById('perch').classList.toggle('low', now === 'filed');
+  if (m) document.getElementById('me').innerHTML = pigeon(m);
+}
+{ let n = 7; document.getElementById('town').innerHTML = city(() => (n = (n * 16807) % 2147483647) / 2147483647); }
+vnc.onPlayer(p => document.documentElement.style.setProperty('--c', p.color));
+
 // Something to throw, whenever there's nothing to write or decide.
 tray.append(h('p', '', 'Throw something at the stand'));
 for (const e of TOSS) tray.append(button('', e, () => {
@@ -176,6 +207,7 @@ function draw() {
     drawn = what;
     view.replaceChildren(...page(now));
     view.scrollTop = 0;
+    pose(now);
   }
   showTray();
   // After a reload, what was typed comes back from the big screen, a moment after the page does.

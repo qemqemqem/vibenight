@@ -1,13 +1,16 @@
 /* Tomorrow's Headlines on a phone. The keyboard covers the lower half while someone writes, so everything they need is at the top. */
+@import url(birds.css);
 @font-face { font-family: Bill; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: block; }
 @font-face { font-family: Masthead; src: url(fonts/besley-italic.woff2) format('woff2'); font-weight: 400 900; font-style: italic; font-display: block; }
 
-:root { --ground: #0a6163; --ink: #14131f; --white: #ffffff; --lemon: #fff06a; --hot: #ff4f93; font-family: Bill, sans-serif; font-weight: 600; }
+:root { --ground: #0a6163; --ink: #14131f; --white: #ffffff; --lemon: #fff06a; --hot: #ff4f93; --c: #9fb0b8; font-family: Bill, sans-serif; font-weight: 600; }
 html, body { background: var(--ground); color: var(--white); }
 .off { display: none !important; }
 #timer { flex: none; height: 7px; background: var(--ink); }
 #timer i { display: block; height: 100%; background: var(--lemon); transform-origin: left; transform: scaleX(0); }
 #view { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 11px; font-size: 18px; line-height: 1.28; }
+.desk { position: relative; }
+.typist { position: absolute; right: 8px; bottom: calc(100% - 5px); width: 48px; height: 45px; }
 .section { font-family: Masthead, serif; font-style: italic; font-weight: 900; font-size: 19px; line-height: 1; color: var(--lemon); }
 .bill { padding: 10px 13px 11px; background: var(--white); color: var(--ink); border: 4px solid var(--ink); font-weight: 850; font-stretch: 80%; font-size: 24px; line-height: 1.08; overflow-wrap: anywhere; text-align: left; }
 .bill.small { font-size: 19px; }
@@ -43,6 +46,16 @@ button:active { transform: translateY(2px); }
 .mine { width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
 .mine .bill { width: 100%; }
 .mine button { min-height: 44px; font-size: 17px; }
+
+/* your pigeon, on the counter's edge, with the town behind */
+#perch { flex: none; position: relative; height: min(31vh, 230px); overflow: hidden; border-bottom: 5px solid var(--hot); background: linear-gradient(rgba(15, 143, 138, 0), rgba(15, 143, 138, 0.55)); }
+#perch.low { height: min(20vh, 150px); }
+#town { position: absolute; left: -260px; bottom: -34px; width: 1100px; height: 220px; opacity: 0.75; }
+#town svg { display: block; width: 100%; height: 100%; }
+#me { position: absolute; left: 50%; bottom: -5px; height: 82%; aspect-ratio: 150 / 140; transform: translateX(-50%); animation: hopin 0.4s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes hopin { from { transform: translate(-50%, 30%); } }
+@media (max-height: 480px) { #perch, .typist { display: none; } }
+@media (prefers-reduced-motion: reduce) { #me { animation: none; } }
 
 #tray { flex: none; display: flex; flex-wrap: wrap; gap: 0 6px; padding: 9px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--ink); }
 #tray p { flex: 0 0 100%; margin: 0; text-align: center; font-size: 16px; }

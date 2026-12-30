@@ -2,7 +2,7 @@
 // A round: everybody writes a lie for a sentence (big rooms write for several sentences at once), then for each
 // sentence everybody picks the line they believe, and the masks come off. Rounds go on until the clock runs short.
 import vn from '/sdk/vibenight.js';
-import { parseFacts, clean, tooClose, shuffled, factsFor, deal, makeBallot, scoreBallot, canPick, unmaskOrder, told, partyPoints, FOUND } from './game.js';
+import { parseFacts, clean, tooClose, shuffled, factsFor, voteTime, deal, makeBallot, scoreBallot, canPick, unmaskOrder, told, partyPoints, FOUND } from './game.js';
 import { mask } from './heads.js';
 import { guest, sun, lookOf } from './guests.js';
 import { loadPhotos, makePrint } from '/library/nye-which-year/quiz/photos.js';
@@ -654,11 +654,10 @@ async function play() {
     silent = G.writes.size ? 0 : silent + 1;
     if (silent > 1) break;
     for (let k = 0; k < n; k++) {
-      // Share what's left of the clock over the sentences still to come, so nobody's lie goes unseen.
-      const spare = (vn.timeLeft() - END_S) / (n - k) - REVEAL_S;
-      if (spare < VOTE_MIN_S - 4) break;   // skip votes have eaten the clock
+      const seconds = voteTime(vn.timeLeft() - END_S, n - k, { reveal: REVEAL_S, shortest: VOTE_MIN_S - 4, longest: VOTE_S });
+      if (!seconds) break;   // skip votes have eaten the clock
       G.turn = k;
-      await choosing(G.facts[k], k, Math.round(Math.max(VOTE_MIN_S - 4, Math.min(VOTE_S, spare))));
+      await choosing(G.facts[k], k, seconds);
       silent = G.picks.size ? 0 : silent + 1;
       if (silent > 1) break;                // the room has wandered off
       await reveal(G.facts[k]);

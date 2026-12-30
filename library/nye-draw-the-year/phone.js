@@ -9,6 +9,8 @@
 import vnc from '/sdk/controller.js';
 import { INK, COLOR_NAMES, ERASER, PENS, FILL, MAX_POINTS, pack, unpack, thin, simplify, countPoints, paint, paintSheet } from './ink.js';
 import { STARS, monthNames } from './rules.js';
+import { crayon, peek } from './crayon.js';
+import { doodles } from './wax.js';
 
 const $ = s => document.querySelector(s);
 const h = (tag, cls = '', ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
@@ -259,13 +261,17 @@ function zoom(id) {
 function closeZoom() { $('#zoom').hidden = true; $('#zoom').replaceChildren(); }
 
 // ---- pages -------------------------------------------------------------------------------------
-function message(big, lines, { art = false, more = false } = {}) {
+// mood: how your crayon takes it. It looks over the top of your drawing, or stands below the words.
+function message(big, lines, { art = false, more = false, mood = 'smile', crown = false } = {}) {
   $('#v-msg h1').textContent = big;
   $('#lines').replaceChildren(...lines.filter(Boolean).map(l => (Array.isArray(l) ? h('p', 'sum', h('span', '', l[0]), h('b', '', String(l[1]))) : h('p', '', l))));
   $('#more').hidden = !more;
   const mini = $('#mini');
   mini.hidden = !art || !strokes.length;
   if (!mini.hidden) { mini.width = mini.height = 600; paintSheet(mini, strokes); }
+  $('#over').hidden = mini.hidden;
+  $('#over i').innerHTML = mini.hidden ? '' : peek(mood);
+  $('#stand').innerHTML = mini.hidden ? crayon({ mood, crown }) : '';
   show('v-msg');
 }
 function pickPage() {
@@ -290,23 +296,23 @@ function draw() {
     case 'draw': {
       if (S.r !== round) { openRound(S.r); $('#own input').value = ''; }
       const text = picked ?? S.text;
-      if (S.done) { page = 'done'; return message('Handed in!', [text, `${S.in} of ${S.of} are done.`], { art: true, more: true }); }
+      if (S.done) { page = 'done'; return message('Handed in!', [text, `${S.in} of ${S.of} are done.`], { art: true, more: true, mood: 'joy' }); }
       if (!text || changing) return once(`pick ${S.r}`, pickPage);
       return once(`pad ${S.r} ${text}`, () => { padPage(text, true); repaint(); });
     }
     case 'collect':
-      return once(`collect ${S.r}`, () => { if (S.r === round) handIn(); message('Pens down!', ['Now look at the big screen.'], { art: S.r === round }); });
+      return once(`collect ${S.r}`, () => { if (S.r === round) handIn(); message('Pens down!', ['Now look at the big screen.'], { art: S.r === round, mood: 'wow' }); });
     case 'vote': page = 'vote'; return voteOn();
-    case 'wait': return once(`wait ${S.big}`, () => message(S.big, S.lines));
+    case 'wait': return once(`wait ${S.big}`, () => message(S.big, S.lines, { mood: S.big.startsWith('Time') ? 'wow' : 'smile' }));
     case 'stars': return once(`stars ${S.r}`, () => message(S.got === null ? 'You didn’t draw this time' : S.got ? plural(S.got, 'star') : 'No stars',
-      [S.got === null ? null : S.got ? `from ${plural(S.from, 'person', 'people')}, for your ${S.year} drawing` : 'It was ahead of its time.'], { art: S.got !== null && S.r === round }));
+      [S.got === null ? null : S.got ? `from ${plural(S.from, 'person', 'people')}, for your ${S.year} drawing` : 'It was ahead of its time.'], { art: S.got !== null && S.r === round, mood: S.got ? 'joy' : S.got === null ? 'smile' : 'sad' }));
     case 'calendar': return once(`calendar ${JSON.stringify(S.place)}`, () => {
-      if (S.place === undefined) return message('The 2027 calendar', ['Look for your drawing on the big screen.']);
-      if (S.place === 'cover') return message('You’re the cover!', ['Yours is the first thing everyone sees in 2027.']);
-      message(S.place ? `You’re ${monthNames(S.place)}` : 'Not this year', [S.place ? 'Your drawing is in the 2027 calendar.' : 'The calendar is full. There’s always 2028.']);
+      if (S.place === undefined) return message('The 2027 calendar', ['Look for your drawing on the big screen.'], { mood: 'wow' });
+      if (S.place === 'cover') return message('You’re the cover!', ['Yours is the first thing everyone sees in 2027.'], { mood: 'joy', crown: true });
+      message(S.place ? `You’re ${monthNames(S.place)}` : 'Not this year', [S.place ? 'Your drawing is in the 2027 calendar.' : 'The calendar is full. There’s always 2028.'], { mood: S.place ? 'joy' : 'smug' });
     });
     case 'scores': return once('scores', () => message(S.rank === 1 && S.total ? (S.tied ? 'You tied for first!' : 'You win!') : `${ordinal(S.rank)} of ${S.of}`, [
-      ['Stars for your 2026 drawing', S.y26 ?? 'no drawing'], ['Stars for your 2027 drawing', S.y27 ?? 'no drawing'], ['Your points', S.total], 'Every star is one point.']));
+      ['Stars for your 2026 drawing', S.y26 ?? 'no drawing'], ['Stars for your 2027 drawing', S.y27 ?? 'no drawing'], ['Your points', S.total], 'Every star is one point.'], { mood: S.rank === 1 && S.total ? 'joy' : S.total ? 'smile' : 'smug', crown: S.rank === 1 && S.total > 0 }));
     default: throw new Error(`unknown page ${S.s}`);
   }
 }
@@ -318,7 +324,7 @@ vnc.onState(s => {
   if (S.left != null) deadline = performance.now() + S.left;
   draw();
 });
-vnc.onPlayer(p => { me = p.color; });
+vnc.onPlayer(p => { me = p.color; document.documentElement.style.setProperty('--c', p.color); });
 vnc.onReady(() => vnc.send({ t: 'hi' }));
 
 setInterval(() => {
@@ -332,4 +338,7 @@ setInterval(() => {
 // Drawing, watching and choosing are all playing, even without a touch: don't let the engine think the room is idle.
 setInterval(() => { if (document.visibilityState === 'visible' && !['lobby', 'wait'].includes(S.s) && !(S.s === 'draw' && !(picked ?? S.text))) vnc.alive(); }, 4000);
 
+$('#wall').innerHTML = doodles(66, 130);
+$('#v-pick h1').after(h('div', 'looks'));
+$('.looks').innerHTML = peek('smile');
 draw();

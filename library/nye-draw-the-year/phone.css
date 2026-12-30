@@ -1,14 +1,18 @@
+@import './moods.css';
 /* Draw the Year on a phone. The paper is the brightest thing on the page; everything else stays flat around it. */
 @font-face { font-family: Shrikhand; src: url(fonts/shrikhand.woff2) format('woff2'); font-display: swap; }
 @font-face { font-family: Bricolage; src: url(fonts/bricolage-grotesque.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
-:root { --ground: #ee5a24; --deep: #c94412; --cream: #fff3df; --paper: #fffdf7; --dark: #2b1108; --gold: #ffc93c; --y: #a01c4d; --me: #ffc93c;
+:root { --ground: #ee5a24; --deep: #c94412; --cream: #fff3df; --paper: #fffdf7; --dark: #2b1108; --gold: #ffc93c; --y: #a01c4d; --c: #ffc93c;
   font-family: Bricolage, system-ui, sans-serif; font-weight: 600; font-size: 17px; line-height: 1.25; }
 :root[data-year='2027'] { --y: #1d3fa8; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--dark); user-select: none; -webkit-user-select: none; }
 [hidden] { display: none !important; }
+#wall { position: fixed; inset: 0; }
+#wall svg { width: 100%; height: 100%; stroke: #c9400f; opacity: 0.36; }
 section { position: fixed; inset: 0; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 9px; }
-h1 { margin: 0; font: 400 clamp(32px, 10.5vw, 52px)/1.04 Shrikhand, serif; color: var(--cream); text-wrap: balance; }
+h1 { margin: 0; font: 400 clamp(32px, 10.5vw, 52px)/1.04 Shrikhand, serif; color: var(--cream); text-wrap: balance;
+  text-shadow: 2px 0 var(--dark), -2px 0 var(--dark), 0 2px var(--dark), 0 -2px var(--dark), 1.5px 1.5px var(--dark), -1.5px 1.5px var(--dark), 1.5px -1.5px var(--dark), -1.5px -1.5px var(--dark), 1px 4px var(--dark), 2px 3px var(--dark), -1px 4px var(--dark); }
 button, input { font: inherit; color: inherit; border: 0; border-radius: 10px; }
 button { cursor: pointer; padding: 0 14px; min-height: 48px; background: var(--paper); touch-action: manipulation; }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--dark); outline-offset: 2px; }
@@ -41,6 +45,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--dark); outl
 
 /* ---- choosing what to draw ---- */
 #v-pick { padding-top: 18px; gap: 14px; }
+.looks { flex: none; width: 106px; height: 86px; margin: -86px 4px -14px auto; overflow: hidden; }
+.looks svg { height: 88.7px; }
+#v-pick h1 { padding-right: 60px; }
 #choices { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .choice { flex: 1; max-height: 180px; padding: 8px 18px; text-align: left; font-size: clamp(19px, 5.8vw, 26px); font-weight: 750; line-height: 1.12; border-top: 8px solid var(--y); border-radius: 4px; }
 #own { flex: none; display: flex; gap: 8px; }
@@ -79,9 +86,16 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--dark); outl
 #zoom nav button { flex: 1; }
 
 /* ---- everything else ---- */
-#v-msg { justify-content: center; padding: 22px; gap: 14px; }
+#v-msg { padding: 5vh 22px 0; gap: 14px; }
+#paper { position: relative; align-self: center; }
+#over { height: 92px; position: relative; clip-path: inset(-40px 0 0 0); }
+#over i { position: absolute; left: 50%; bottom: 0; width: 112px; height: 93.7px; margin-left: -56px; animation: up 0.42s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes up { from { transform: translateY(102%); } }
+#over b { display: none; }
+#stand { flex: 1; min-height: 0; align-self: center; margin: 14px 0 3vh; max-height: 52vh; aspect-ratio: 212 / 392; animation: up 0.45s cubic-bezier(.3, 1.4, .5, 1); }
+#stand:empty { display: none; }
 #v-msg h1 { overflow-wrap: anywhere; }
-#mini { width: min(62vw, 38vh); height: min(62vw, 38vh); border-top: 8px solid var(--y); border-radius: 4px; }
+#mini { display: block; width: min(70vw, 40vh); height: min(70vw, 40vh); border-top: 8px solid var(--y); border-radius: 4px; }
 #lines { display: flex; flex-direction: column; gap: 8px; font-size: clamp(18px, 5.2vw, 23px); }
 #lines p { margin: 0; }
 #lines .sum { display: flex; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--deep); padding-bottom: 6px; }
@@ -89,6 +103,12 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--dark); outl
 #more { align-self: flex-start; }
 
 @media (orientation: landscape) {
+  #v-msg { display: grid; grid-template-columns: auto 1fr; grid-auto-rows: min-content; column-gap: 26px; align-content: center; padding: 10px 22px; }
+  #paper, #stand { grid-column: 1; grid-row: 1 / 9; }
+  #v-msg h1, #lines, #more { grid-column: 2; }
+  #stand { height: 74vh; margin: 0; }
+  #over { height: 60px; } #over i { width: 73px; height: 61px; margin-left: -36px; }
+  #mini { width: min(40vw, 58vh); height: min(40vw, 58vh); }
   #v-draw { display: grid; grid-template: 'board head' auto 'board inks' 1fr 'board tools' auto / auto minmax(270px, 1fr); }
   #v-draw header { grid-area: head; }
   #board { grid-area: board; height: 100%; width: calc(100vh - 22px); }
@@ -103,4 +123,4 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--dark); outl
   .solo .give { align-self: start; }
   #zoom nav { max-width: none; }
 }
-@media (prefers-reduced-motion: reduce) { .hurry, .mine svg, #left.no { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hurry, .mine svg, #left.no, #over i, #stand { animation: none; } }

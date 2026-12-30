@@ -79,15 +79,19 @@ export function simplify(strokes, max = MAX_POINTS) {
 // A finger that runs off the paper leaves points on its border. A corner there stays square, so a filled sky reaches it.
 const border = (s, i) => [s[2 + 2 * i], s[3 + 2 * i]].some(v => v === 0 || v === 1000);
 
-/** Draw strokes on a square of the given size. progress below 1 stops partway, to replay the drawing. */
+/**
+ * Draw strokes on a square of the given size. progress below 1 stops partway, to replay the drawing.
+ * Returns where the pen ended up: { x, y } from 0 to 1000 and its color, or null if nothing was drawn.
+ */
 export function paint(ctx, strokes, size, progress = 1) {
-  let left = progress >= 1 ? Infinity : Math.round(countPoints(strokes) * progress);
+  let left = progress >= 1 ? Infinity : Math.round(countPoints(strokes) * progress), pen = null;
   const k = size / 1000;
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const s of strokes) {
     const all = (s.length - 2) / 2, n = Math.min(all, left);
-    if (n <= 0) return;
+    if (n <= 0) return pen;
     left -= all;
+    pen = { x: s[2 * n], y: s[1 + 2 * n], color: INK[s[0]] };
     const X = i => s[2 + 2 * i] * k, Y = i => s[3 + 2 * i] * k, fill = s[1] === FILL;
     ctx.fillStyle = ctx.strokeStyle = INK[s[0]];
     ctx.lineWidth = Math.max(0.8, (fill ? PENS[0] : PENS[s[1]]) * size);
@@ -104,11 +108,12 @@ export function paint(ctx, strokes, size, progress = 1) {
     if (fill) { ctx.closePath(); ctx.fill(); }
     ctx.stroke();
   }
+  return pen;
 }
 /** Clear a canvas to paper and draw on it, at its full pixel size. */
 export function paintSheet(canvas, strokes, progress = 1) {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  paint(ctx, strokes, canvas.width, progress);
+  return paint(ctx, strokes, canvas.width, progress);
 }

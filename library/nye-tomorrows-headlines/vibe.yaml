@@ -1,6 +1,6 @@
 title: Tomorrow’s Headlines
 author: qemqemqem
-description: It’s December 2027 and the front page has a hole in it. Finish the headline, then vote for the version you’d buy. There’s no right answer, only funnier ones.
+description: Finish a headline from December 2027. The room votes for the funniest.
 kind: game
 enabled: true
 
@@ -16,10 +16,9 @@ players:
 
 intro:
   style: overlay
-  hint: Finish the headline on your phone. Funniest one sells.
 
 reactions:
-  hint: Throw something at the newsstand
+  hint: Throw something
   floats: false    # the piece lands them on the posters itself
 
 tags: [nye-2027, comedy, writing, party]

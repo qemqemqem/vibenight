@@ -39,7 +39,9 @@ function parseOne(raw, bad) {
     if (!isText(raw[k])) bad(`${k} must be text`);
     else if (raw[k].length > LIMITS[k]) bad(`${k} is ${raw[k].length} characters (at most ${LIMITS[k]})`);
   }
-  const q = { id: raw.id ?? idOf(String(raw.q)), shape, text: raw.q, fact: raw.fact ?? '', source: raw.source ?? '' };
+  // Whose odds these are, e.g. "Kalshi". '' for a question with a real answer.
+  const market = isText(raw.source) ? raw.source.split(',')[0] : '';
+  const q = { id: raw.id ?? idOf(String(raw.q)), shape, text: raw.q, fact: raw.fact ?? '', source: raw.source ?? '', market };
 
   const options = list => {
     if (list.length < 2 || list.length > 6) bad(`needs 2 to 6 options (has ${list.length})`);
@@ -48,6 +50,9 @@ function parseOne(raw, bad) {
   };
   // Odds go stale, so the screen always says whose they are and from which day.
   if ((shape === 'odds' || shape === 'chance') && !isText(raw.source)) bad('needs a source with its date (e.g. "Polymarket, December 29")');
+  // Nobody knows the answer yet, so the question asks what the market thinks, never what will happen.
+  if (market && !String(raw.q).includes(market)) bad(`must say whose odds these are ("According to ${market}, …")`);
+  if (shape === 'odds' && !/most likely/i.test(raw.q)) bad('must ask what’s "most likely", because nobody knows yet');
 
   if (shape === 'year') {
     const oldest = firstYear(ROUNDS.at(-1));
@@ -170,7 +175,7 @@ export const partyPoints = (score, best) => Math.max(10, Math.round((100 * score
  * text is a full sentence. Returns [{ kind: 'miss' | 'feat', id, text, emoji, weight }]; weight (0-1) says how good it is.
  */
 export function moments(q, answers, nameOf) {
-  const all = [...answers], out = [], said = q.text.replaceAll('“', '‘').replaceAll('”', '’');
+  const all = [...answers], out = [], said = q.text.replace(/^According to [^,]+, (.)/, (_, c) => c.toUpperCase()).replaceAll('“', '‘').replaceAll('”', '’');
   const add = m => { if (m.text.length <= 140) out.push(m); };
   if (all.length < 3) return out;
 
@@ -179,7 +184,7 @@ export function moments(q, answers, nameOf) {
     const [id, v] = all.reduce((a, b) => (size(b[1]) > size(a[1]) ? b : a));
     const wild = q.kind === 'year' ? Math.abs(v - q.answer) >= q.miss : size(v) >= (q.lo === null ? 0.2 : 0.5);
     const text = q.kind === 'year' ? `${nameOf(id)} put this in ${v}: “${said}” It was ${q.answer}.`
-      : `Asked “${said}”, ${nameOf(id)} said ${format(q, v)}. ${q.shape === 'chance' ? 'The markets said' : 'It was'} ${format(q, q.answer)}.`;
+      : `Asked “${said}”, ${nameOf(id)} said ${format(q, v)}. ${q.market ? `${q.market} said` : 'It was'} ${format(q, q.answer)}.`;
     if (wild) add({ kind: 'miss', id, text, emoji: '🙈', weight: Math.min(1, size(v)) });
   }
 

@@ -73,6 +73,7 @@ const G = {
   answers: new Map(),      // id → { choice, t }
   results: new Map(),      // id → { ok, pts, bonus, streak, t }
   asked: 0,
+  stumper: null,           // the question that beat everyone but one player: { c, of, q }, for a highlight
   ended: false,
 };
 
@@ -468,6 +469,7 @@ async function reveal(how) {
     fit(fact, fact, 1.45, 1.1, 1);
   }
   const right = byTime.filter(c => G.results.get(c.id).ok);
+  if (right.length === 1 && byTime.length >= 3 && byTime.length >= (G.stumper?.of ?? 0)) G.stumper = { c: right[0], of: byTime.length, q };
   if (right.length) {
     sfx.correct();
     const r = list[q.correct].getBoundingClientRect();
@@ -577,8 +579,9 @@ function finish(quiet = false) {
   if (G.ended) return;
   G.ended = true;
   const ranked = ranking().filter(c => !c.gone);
-  const scores = ranked.slice(0, 16).map(c => ({ name: c.name, score: c.score, color: c.color }));
   const top = ranked[0];
+  // party points in proportion to the winner's score, so a close quiz stays close; never less than 10 for playing
+  const scores = ranked.slice(0, 16).map(c => ({ id: c.id, name: c.name, score: c.score, color: c.color, points: Math.max(10, Math.round(100 * c.score / Math.max(1, top.score))) }));
   if (!top) { vn.end({ message: 'Everyone sprinted off before the finish!' }); return; }
   const tied = ranked.filter(c => c.score === top.score);
   if (top.score <= 0) { vn.end({ message: 'The questions win this time. Rematch?', scores }); return; }
@@ -586,7 +589,28 @@ function finish(quiet = false) {
   const message = quiet ? `Stopped after ${G.asked} question${G.asked === 1 ? '' : 's'}: the room went quiet`
     : tied.length > 1 ? `A dead heat at ${fmt(top.score)} points!`
     : `${top.right} of ${G.asked} right · best streak ${top.best}`;
+  highlights(ranked);
   vn.end({ winner, message, scores });
+}
+
+// The best one or two moments of the quiz, for a later show to call back to.
+function highlights(ranked) {
+  const [a, b] = ranked;
+  const out = [];
+  const perfect = G.asked >= 5 && ranked.find(c => c.right === G.asked);
+  if (perfect) out.push([`${perfect.name} got all ${G.asked} questions right in a brutally hard trivia quiz`, [perfect], '🧠', true]);
+  if (b && G.asked >= 3 && a.score - b.score <= 150) {
+    out.push([a.score === b.score ? `${a.name} and ${b.name} tied for first at trivia, on exactly ${fmt(a.score)} points each`
+      : `${a.name} beat ${b.name} at trivia by just ${a.score - b.score} points, ${fmt(a.score)} to ${fmt(b.score)}`, [a, b], '🏁']);
+  }
+  if (G.stumper) {
+    const { c, of, q } = G.stumper, ans = q.answers[q.correct];
+    const full = `Out of ${of} players, only ${c.name} knew this: ${q.text} ${ans}`;
+    out.push([full.length <= 140 ? full : `Out of ${of} players, only ${c.name} got a nasty ${q.cat.name} question right. The answer was “${ans}”`, [c], q.cat.emoji]);
+  }
+  const hot = [...ranked].sort((x, y) => y.best - x.best)[0];
+  if (hot !== perfect && hot.best >= 5) out.push([`${hot.name} got ${hot.best} hard trivia questions right in a row`, [hot], '🔥']);
+  for (const [text, who, emoji, big] of out.slice(0, 2)) vn.highlight(text, { players: who.map(c => c.id), emoji, big });
 }
 
 async function runGame() {

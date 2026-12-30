@@ -24,6 +24,7 @@ const SPARK_SPEED = 440, BLADE_R = 50, LR = 15;
 const AUTO_PICK = 12;     // seconds before a human's level-up picks itself
 const MAX_BUGS = 320, MAX_MOTES = 420, MAX_PARTS = 1400;
 const SHADE_EVERY = 38;   // an elite Shade rises this often
+const PARTY_POINTS = [100, 80, 65, 55, 45, 40, 35, 30, 25, 20]; // by place, CPU lanterns counted; the last one for everyone after
 
 // The circle: [hold s, shrink s, new radius as a fraction of the current one, damage per second outside]
 const STAGES = [[22, 18, 0.6, 3], [14, 16, 0.55, 6], [12, 14, 0.5, 10], [10, 12, 0.45, 16], [8, 12, 0, 30]];
@@ -86,7 +87,7 @@ function makeLantern({ id, name, color }, cpu) {
     fireT: rnd(0.5), boltT: 1 + rnd(), pulseT: 2, chainT: 1.5, trailT: 0, cometT: 2, bladeA: rnd(TAU),
     inv: 1.5, slow: 0, emberT: 0,
     lv: 1, xp: 0, need: 5, ups: {}, choices: [], pending: 0, pickT: 0, seq: 0,
-    alive: true, left: false, kills: 0, place: 0, diedAt: 0, killer: null, lastHit: null, lastHitT: -99,
+    alive: true, left: false, low: 1, kills: 0, place: 0, diedAt: 0, killer: null, lastHit: null, lastHitT: -99,
     flash: 0, action: 0, spotAt: -99, bob: rnd(TAU), hitBy: new Map(), ai: { t: 0, wx: rnd(-1, 1), wy: rnd(-1, 1), dir: rnd() < 0.5 ? -1 : 1, wt: 0 },
   };
   lanterns.push(L); byId.set(id, L);
@@ -441,7 +442,7 @@ function hurt(L, amt, src, how = '') {
     num(L.x + rnd(-8, 8), L.y - LR * 1.6, Math.max(1, Math.round(amt)), '#ff5d6e', 1);
   }
   L.hp -= amt; if (how !== 'zone') L.flash = 0.12; // the dark burns steadily: no hit flash every frame
-  if (L.hp > 0) return;
+  if (L.hp > 0) { L.low = Math.min(L.low, L.hp / L.max); return; }
   if (L.phoenix && !L.phoenixUsed) { // rise from the ashes
     L.phoenixUsed = true; L.hp = L.max / 2; L.inv = 2.5;
     burst(L.x, L.y, 60, ['#ffae3a', '#ff5d3a', '#fff6d8'], 340, 1.2, 5, { add: true, g: -120 });
@@ -485,12 +486,32 @@ function checkEnd() {
   if (winner) { winner.place = 1; cam.spot = winner.id; }
   if (mode !== 'play') return;
   const ranked = [...lanterns].sort((a, b) => a.place - b.place);
+  highlight();
   vn.end({
     winner: winner ? winner.name.slice(0, 40) : 'Nobody',
     message: winner ? `The last lantern burning${winner.cpu ? ' (a CPU!)' : ''} · ${winner.kills} snuffed` : 'The dark won',
-    scores: ranked.slice(0, 16).map(l => ({ name: l.name + (l.cpu ? ' (CPU)' : ''), score: `#${l.place} · ${l.kills} KO`, color: l.color })),
+    scores: ranked.map(l => ({
+      ...(!l.cpu && { id: l.id, points: PARTY_POINTS[Math.min(l.place, PARTY_POINTS.length) - 1] }),
+      name: l.name + (l.cpu ? ' (CPU)' : ''), score: `#${l.place} · ${l.kills} KO`, color: l.color,
+    })),
   });
   [64, 69, 73, 76, 81].forEach((m, i) => setTimeout(() => vn.tone(440 * 2 ** ((m - 69) / 12), 0.4, { type: 'sine', gain: 0.1 }), 200 + i * 110));
+}
+
+// The best moment of the match, if it had one, for a later show to call back to.
+function highlight() {
+  const W = winner, people = lanterns.filter(l => !l.cpu);
+  if (!W || lanterns.length < 3) return;
+  const opt = { players: [W.id], emoji: '🏮' };
+  const top = [...people].sort((a, b) => b.kills - a.kills)[0];
+  if (W.cpu) {
+    const names = people.map(l => l.name);
+    const who = names.length > 2 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : names.join(' and ');
+    if (people.length > 1) vn.highlight(`A computer-played lantern named ${W.name} outlasted ${who} and won`, { players: people.map(l => l.id), emoji: '🤖' });
+  } else if (W.phoenixUsed) vn.highlight(`${W.name}'s lantern went out, rose from the ashes, and was the last one burning`, { ...opt, emoji: '🔥' });
+  else if (W.low <= 0.1) vn.highlight(`${W.name}'s lantern was down to ${Math.max(1, Math.round(W.low * 100))}% and still outlasted ${lanterns.length - 1} others`, opt);
+  else if (W.kills === 0 && lanterns.length > 4) vn.highlight(`${W.name} won a lantern battle royale against ${lanterns.length - 1} others without snuffing out anyone`, { ...opt, emoji: '🕊️' });
+  if (top?.kills >= 4) vn.highlight(`${top.name} snuffed out ${top.kills} other lanterns in a single match${top === W ? '' : ', and still lost'}`, { players: [top.id], emoji: '💨' });
 }
 
 function readHuman(L) {

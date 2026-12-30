@@ -22,6 +22,7 @@ const FIGHT_SECONDS = 140;
 const SUDDEN_SECONDS = 20;
 const COUNTDOWN = 3;
 const WARMUP = 15;           // seconds of warm-up once someone has joined (the engine lobby used to be 20)
+const PARTY_POINTS = [100, 80, 65, 55, 45, 40];   // by place, CPUs counted; the last one for everyone after
 const CPU_PAD = 3;           // mid-match, CPUs only pad the field up to this many fighters
 const CPU_NAMES = ['Bramble', 'Nimbus', 'Pebble', 'Gusto', 'Mochi', 'Rumpus', 'Taffy', 'Ziggy'];
 
@@ -375,7 +376,13 @@ function finishGame() {
   ended = true;
   const { order, how, winner } = decided;
   const nm = f => (f.cpu ? `${f.name} (CPU)` : f.name);
-  const scores = order.map(f => ({ name: nm(f), score: `${ordinal(f.place || order.indexOf(f) + 1)} · ${f.kos} KO${f.kos === 1 ? '' : 's'}`, color: f.color }));
+  const scores = order.map((f, i) => {
+    const place = f.place || i + 1;
+    return {
+      ...(f.playerId && { id: f.playerId, points: PARTY_POINTS[Math.min(place, PARTY_POINTS.length) - 1] }),
+      name: nm(f), score: `${ordinal(place)} · ${f.kos} KO${f.kos === 1 ? '' : 's'}`, color: f.color,
+    };
+  });
   const res = { scores };
   if (winner) {
     res.winner = nm(winner);
@@ -385,7 +392,25 @@ function finishGame() {
       : how === 'cpu' ? 'The CPUs take this one. Rematch?'
       : `${winner.kos} KO${winner.kos === 1 ? '' : 's'} · ${lives} ${lives === 1 ? 'life' : 'lives'} left`;
   } else res.message = 'Double KO! Nobody made it.';
+  highlights();
   vn.end(res);
+}
+
+// The best one or two moments of the match, for a later show to call back to.
+function highlights() {
+  const { order, how, winner: w } = decided;
+  const rivals = order.length - 1, out = [];
+  if (!w) {
+    const [a, b] = order;
+    if (a?.playerId && b?.playerId) out.push([`${a.name} and ${b.name} knocked each other into the void at the same moment, so nobody won`, [a, b], '💥']);
+  } else if (w.playerId && rivals > 0) {
+    if (how === 'sudden') out.push([`${w.name} won a platform brawl in sudden death, where one good hit ends it`, [w], '☄️']);
+    else if (how === 'ko' && w.stocks === 1 && w.damage >= 100) out.push([`${w.name} was on their last life with ${Math.floor(w.damage)}% damage, and still won the brawl`, [w], '😤']);
+    else if (how === 'ko' && w.stocks === STOCKS && rivals > 1) out.push([`${w.name} beat ${rivals} other fighters without losing a single life`, [w], '👑']);
+  }
+  const top = order.filter(f => f.playerId).sort((a, b) => b.kos - a.kos)[0];
+  if (top?.kos >= 5) out.push([`${top.name} knocked fighters off the screen ${top.kos} times in one match${top === w ? '' : ' and still lost'}`, [top], '🥊']);
+  for (const [text, who, emoji] of out.slice(0, 2)) vn.highlight(text, { players: who.map(f => f.playerId), emoji });
 }
 
 function updateMode(dt) {

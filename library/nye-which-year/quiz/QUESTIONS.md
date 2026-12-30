@@ -42,6 +42,19 @@ Any question can also have:
 - **`id`**: a name for the question, such as `"Y10-01"`. A browser remembers which questions it has asked and picks new ones for the next game.
 - **`miss`** (numbers only): how far off a guess can be before it scores nothing. It's half the answer unless you say otherwise.
 
+## Photos
+
+A question can have a photo of its answer. It drops onto the big screen after the reveal, so it can't give anything away.
+
+1. Save it as `photos/<id>.jpg` in the quiz's folder: landscape, about 1400 pixels wide, up to 260 KB, and free to share (CC0, CC BY, CC BY-SA or public domain).
+2. Add it to the quiz's `photos.json`:
+
+```json
+"Y10-01": { "credit": "Jane Doe, CC BY 4.0", "page": "https://the-photo's-page", "note": "Optional: say so here if it isn't the thing itself" }
+```
+
+A question without a photo shows its fact and nothing else.
+
 ## Scoring
 
 - A guess scores up to 1000 points. The closer it is, the more it scores.

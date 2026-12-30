@@ -4,11 +4,12 @@
 import vn from '/sdk/vibenight.js';
 import { parseFacts, clean, tooClose, shuffled, factsFor, deal, makeBallot, scoreBallot, canPick, unmaskOrder, told, partyPoints, FOUND } from './game.js';
 import { head, mask } from './heads.js';
+import { loadPhotos, makePrint } from '/library/nye-which-year/quiz/photos.js';
 import * as sfx from './sound.js';
 
 const TITLE = 'Liars’ Ball';
 const WRITE_S = 40, VOTE_S = 20, VOTE_MIN_S = 11;
-const REVEAL_S = 17;              // the longest a reveal takes
+const REVEAL_S = 18;              // the longest a reveal takes
 const WINNER_S = 5.5, BOARD_S = 9.5;
 const END_S = WINNER_S + BOARD_S + 2;
 const ABORT = Symbol('abort');
@@ -72,6 +73,7 @@ const [facts] = await Promise.all([
   document.fonts.load('800 20px Swash'), document.fonts.load('700 20px Sansita'),
 ]);
 const byId = new Map(facts.map(f => [f.id, f]));
+const photos = await loadPhotos(byId);
 
 // This browser remembers which facts it has used, so a second game tonight has new ones while there are any. The first
 // screen's list goes out to the phones, and they pass it to any other screen showing this game (see 'plan' below).
@@ -361,6 +363,7 @@ function drawFell(el, ids, label) {
 }
 
 async function reveal(f) {
+  const print = makePrint(photos, f.id);   // loads while the lies come out
   const slips = [...document.querySelectorAll('#ballot .slip')], order = unmaskOrder(G.lines, G.picks);
   const pickers = k => [...G.picks].filter(([, v]) => v === k).map(([id]) => id);
   G.results = scoreBallot(G.lines, G.picks);
@@ -432,7 +435,13 @@ async function reveal(f) {
   remember(f);
   G.mode = 'result';
   sendAll();
-  await wait(5600);
+  if (!print?.ready) { await wait(5600); return; }
+  await wait(2700);               // long enough to see who lied
+  $('#ballot').append(print.el);
+  sfx.snap();
+  await wait(4000);
+  print.el.classList.add('leaving');
+  setTimeout(() => print.el.remove(), 400);
 }
 
 // ---- the end --------------------------------------------------------------------------------------------------------

@@ -424,6 +424,8 @@ function drawVoted() {
   status(all.length === 1 ? `${all[0].name} decides` : `Vote on your phone: ${n} of ${all.length}`, lastSec);
 }
 
+/** How tall the words are. Sideways names stick out where they start, and scrollHeight doesn't count that side. */
+const textHeight = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().height; };
 /** The middle of an element, in stage units. */
 const middle = el => { const r = el.getBoundingClientRect(), a = $('#app').getBoundingClientRect(), z = a.width / 100; return [(r.left + r.width / 2 - a.left) / z, (r.top + r.height / 2 - a.top) / z]; };
 const sold = [];        // every line that has had its vote: { by, text, x, votes, share, back }
@@ -617,7 +619,7 @@ async function circulation() {
     return { c, el, x, pile, sum, name, bird: birds.get(c.id), y: base, points: 0 };
   });
   box.querySelector('.cols').replaceChildren(...lanes.map(l => l.el));
-  for (const { name } of lanes) for (let f = few ? 2.1 : Math.min(1.9, col * 0.5); ; f -= 0.08) { name.style.fontSize = u(f); if (f < 1.1 || (name.scrollWidth <= name.clientWidth + 1 && name.scrollHeight <= name.clientHeight + 1)) break; }
+  for (const { name } of lanes) for (let f = few ? 2.1 : Math.min(1.9, col * 0.5); ; f -= 0.08) { name.style.fontSize = u(f); if (f < 1.1 || (name.scrollWidth <= name.clientWidth + 1 && name.scrollHeight <= name.clientHeight + 1 && (few || textHeight(name) <= name.clientHeight + 1))) break; }
   // a crowd's totals sit side by side: as big as the longest of them allows
   if (!few) { const longest = Math.max(...list.map(c => fmt(total(c)).length)); box.style.setProperty('--sum', u(Math.min(num, (col - 0.25) / (longest * 0.53)))); }
   else box.style.setProperty('--sum', u(num));

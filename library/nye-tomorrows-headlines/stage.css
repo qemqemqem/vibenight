@@ -124,7 +124,7 @@ html, body { height: 100%; overflow: hidden; background: var(--ground); }
 @keyframes spin { from { transform: rotate(-1080deg) scale(0.02); } to { transform: none; } }
 #front .mast { flex: none; margin: calc(var(--u) * -1.2) calc(var(--u) * -2.6) 0; padding: calc(var(--u) * 0.6) calc(var(--u) * 2.6) calc(var(--u) * 0.8); display: flex; justify-content: space-between; align-items: baseline; background: var(--lemon); color: var(--ink); border-bottom: calc(var(--u) * 0.45) solid var(--ink); font-family: Masthead, serif; font-style: italic; font-weight: 900; font-size: calc(var(--u) * 5.4); line-height: 1.1; white-space: nowrap; }
 #front .mast span:last-child { font-family: Bill, sans-serif; font-style: normal; font-weight: 750; font-size: calc(var(--u) * 2.3); }
-#front .main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr calc(var(--u) * 23); gap: calc(var(--u) * 2); padding: calc(var(--u) * 1.6) 0 calc(var(--u) * 1); }
+#front .main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / 1fr calc(var(--u) * 23); gap: calc(var(--u) * 2); padding: calc(var(--u) * 1.6) 0 calc(var(--u) * 1); }
 #front .head { min-height: 0; overflow: hidden; }
 #front .head > div { font-weight: 900; font-stretch: 68%; line-height: 0.97; padding-bottom: 0.06em; }
 #front mark { background: linear-gradient(transparent 17%, var(--lemon) 17%); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0 0.1em; margin: 0 -0.1em; }

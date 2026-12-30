@@ -88,7 +88,7 @@ svg.h path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linejoi
 .mini .face canvas { display: block; width: 100%; height: 100%; }
 .mini .note { width: 100%; height: 100%; padding: 3px 5px; display: grid; place-items: center; overflow: hidden; font-size: 13px; line-height: 1.12; }
 .mini .note::after { display: none; }
-.mini .long .note { font-size: 10px; }
+.mini .long .note { font-size: 9.5px; line-height: 1.08; }
 .under { height: 32px; display: grid; place-items: center; font-size: 15px; color: var(--soft); }
 .under svg.h { width: 26px; height: 26px; color: var(--gold); }
 .mini.on .face { box-shadow: 0 0 0 2.5px var(--gold); }
@@ -120,7 +120,7 @@ svg.h path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linejoi
 .told > div { display: flex; flex-direction: column; gap: 6px; }
 .told canvas { display: block; width: 100%; max-width: 420px; aspect-ratio: 1; background: var(--paper); }
 #sheetover { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; padding: 12px; background: var(--black); }
-#sheetover > div { flex: 1; min-height: 0; overflow-y: auto; }
+#sheetover > div { flex: 1; min-height: 0; margin: 8px -8px 0; padding: 0 8px; overflow-y: auto; }   /* the gems reach a little past the edge */
 
 @media (orientation: landscape) {
   #v-draw { display: grid; grid-template: 'board head' auto 'board inks' 1fr 'board tools' auto / auto minmax(270px, 1fr); }

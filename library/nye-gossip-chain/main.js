@@ -328,9 +328,12 @@ function hang(p, x, y, tall, size, slot) {
     const least = Math.max(1.5, size * 0.8), room = (slot - 0.3) * px();
     for (let s = size; s >= least - 0.01 && nm.offsetWidth > room; s -= 0.1) nm.style.fontSize = u(s);
     if (nm.offsetWidth > room) nm.classList.add('two');
-    const w = nm.offsetWidth / px() / 2 + 0.6;
-    nm.style.marginLeft = u(clamp(x, w, S.wide - w) - x);
+    p.half = nm.offsetWidth / px() / 2 + 0.6;
+    nm.style.marginLeft = u(clamp(x, p.half, S.wide - p.half) - x);
   }
+  // In a full lobby the engine's box, which lists everybody, comes up over the chains: whoever would be cut off by it leaves the picture.
+  const box = page === 'lobby' && vn.overlays?.info, k = px(), top = y + S.y / S.k;
+  p.el.classList.toggle('behind', !!box && (x + p.half) * k > box.x && (x - p.half) * k < box.x + box.w && (top + tall + size * 2.3) * k > box.y && top * k < box.y + box.h);
   if (!p.landed) { p.landed = true; if (page === 'lobby') g.sparks({ x, y: y + S.y / S.k + tall * 0.5 }, { count: 26, speed: 7 }); }
   const t = G.tasks.get(p.id), busy = page === 'work' && t && !t.done;
   if (p.lit === !busy) return;
@@ -640,6 +643,13 @@ function setLanes() {
     return { r, x, rider, sum, name, up: 0, from: 0, to: 0, at: 0, phase: rand() * 6 };
   });
   box.querySelector('.lanes').replaceChildren(...LANES.map(l => l.rider));
+  // in a crowd, two long numbers side by side at the same height would read as one: the second goes a line lower
+  if (!few) LANES.reduce((a, l) => {
+    const same = a && !a.low && Math.min(a.r.total, l.r.total) >= 1000 && Math.abs(a.r.total - l.r.total) * per < num;
+    l.low = same;
+    l.rider.classList.toggle('low', !!same);
+    return l;
+  }, null);
   for (const { name } of LANES) {
     // the biggest type in which the name fits: on two lines, or on its side on one
     const fits = f => { name.style.fontSize = u(f); return few ? name.scrollWidth <= name.clientWidth + 1 && name.scrollHeight < f * px() * 2.8 : name.scrollHeight <= name.clientHeight + 1; };
@@ -666,7 +676,7 @@ async function grow(lanes, s) {
     g.bubbles({ x: at.x, y: 58 }, { count: 70 / won.length + 20, spread: 16 });
   }
   sfx.toast();
-  g.flash(0.8);
+  g.flash(LANES.length > 12 ? 0.4 : 0.8);
   g.to({ dim: 0.05, wash: 0.3 }, 0.5);
   g.ball.to({ light: 1.35 }, 0.6);
   for (let s = 0; s < 11; s += 0.45 + rand() * 0.4) setTimeout(rocket, s * 1000);
@@ -675,8 +685,8 @@ async function grow(lanes, s) {
 function rocket() {
   const low = x => Math.max(RAIL, ...LANES.filter(l => Math.abs(l.x - x) < 7).map(l => RAIL + l.up * per + 8));
   const sky = Array.from({ length: 22 }, (_, i) => 8 + i * 4).map(x => ({ x, y: low(x) + 7 })).sort((a, b) => a.y - b.y).slice(0, 8);
-  const at = sky[Math.floor(rand() * sky.length)], kind = rand() < 0.3 ? 'willow' : 'shell', c = ['gold', 'pale', 'white'][Math.floor(rand() * 3)];
-  g.rocket(inWindow(at.x + rand() * 3 - 1.5, Math.min(at.y, 47)), { from: inWindow(at.x, 58), kind, c, power: 0.6 + rand() * 0.5 });
+  const at = sky[Math.floor(rand() * sky.length)], crowd = LANES.length > 12, kind = !crowd && rand() < 0.3 ? 'willow' : 'shell', c = ['gold', 'pale', 'white'][Math.floor(rand() * 3)];
+  g.rocket(inWindow(at.x + rand() * 3 - 1.5, Math.min(at.y, 47)), { from: inWindow(at.x, 58), kind, c, power: crowd ? 0.35 : 0.6 + rand() * 0.5 });
 }
 function drawLanes(t) {
   gc.save();

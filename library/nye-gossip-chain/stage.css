@@ -16,7 +16,8 @@ section.off { opacity: 0; pointer-events: none; visibility: hidden; transition: 
 /* ---- the necklace: a gem for everyone, dark while they're at work ---- */
 #cast { position: fixed; inset: 0; pointer-events: none; transition: opacity 0.4s; }
 #cast.off { opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0s 0.4s; }
-.pend { position: absolute; left: 0; top: 0; width: 0; font-size: var(--text); }
+.pend { position: absolute; left: 0; top: 0; width: 0; font-size: var(--text); transition: opacity 0.3s; }
+.pend.behind { opacity: 0; }
 .gem { position: absolute; left: calc(var(--tall) * -0.333); top: calc(var(--tall) * -0.06); width: calc(var(--tall) * 0.667); height: var(--tall); overflow: visible; transform-origin: 50% 8%; animation: swing 5s ease-in-out infinite alternate; }
 .pend:nth-child(3n) .gem { animation-delay: -1.7s; } .pend:nth-child(3n + 1) .gem { animation-delay: -3.6s; }
 @keyframes swing { from { transform: rotate(-3.5deg); } to { transform: rotate(3.5deg); } }
@@ -141,7 +142,8 @@ section.off { opacity: 0; pointer-events: none; visibility: hidden; transition: 
 .rider .name { position: absolute; left: calc(var(--col) / -2); width: var(--col); top: calc(var(--tall) * 1.02 + var(--num) * 1.2); max-height: 2.4em; line-height: 1.15; overflow: hidden; }
 /* a block, not a flexbox: a name that's too long then loses its end, never its first letters */
 .many .rider b { letter-spacing: -0.03em; }
-.many .rider .name { left: 0; transform: translateX(-50%); width: auto; height: calc(var(--u) * 10); max-height: none; writing-mode: vertical-rl; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.many .rider .name { left: 0; transform: translateX(-50%); width: auto; height: calc(var(--u) * 13.5); max-height: none; writing-mode: vertical-rl; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.rider.low > :not(.gem) { margin-top: calc(var(--num) * 1.05); }
 .over .rider:not(.first) { opacity: 0.86; }
 .rider.first .gem { transform: scale(1.22); transform-origin: 50% 8%; transition: transform 0.4s cubic-bezier(.2, 1.8, .4, 1); }
 .rider.first .gem g { filter: brightness(1.15) drop-shadow(0 0 calc(var(--u) * 1.4) var(--c)); }

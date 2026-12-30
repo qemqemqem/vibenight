@@ -62,7 +62,7 @@ export const chainOpen = () => { [60, 67, 72, 79].forEach((m, i) => ting(m, i * 
 export const closed = seconds => { run(9, 0, seconds); ting(84, seconds, 0.06, 0.5); };
 export const question = () => { [67, 70, 66].forEach((m, i) => ting(m, i * 0.16, 0.06, 0.6)); };
 export const intact = () => { [60, 64, 67, 72, 76, 79].forEach((m, i) => { note(m, i * 0.07, 0.9, { gain: 0.07 }); note(m + 12, i * 0.07, 0.5, { type: 'sine', gain: 0.04 }); }); clink(0.5); };
-export const lost = () => { paper(0, 0.06, { gain: 0.16, from: 5200, to: 1800, attack: 0.002 }); ting(81, 0, 0.09, 0.3); run(12, 0.1, 0.5, 0.022); [86, 82, 77, 80].forEach((m, i) => ting(m, 0.62 + i * 0.13, 0.04 - i * 0.008, 0.2)); note(43, 0.1, 1.1, { type: 'sine', gain: 0.1, slide: -5, attack: 0.02 }); };
+export const lost = () => { paper(0, 0.06, { gain: 0.12, from: 5200, to: 1800, attack: 0.002 }); ting(81, 0, 0.09, 0.3); run(12, 0.1, 0.5, 0.022); [86, 82, 77, 80].forEach((m, i) => ting(m, 0.62 + i * 0.13, 0.04 - i * 0.008, 0.2)); note(43, 0.1, 1.1, { type: 'sine', gain: 0.1, slide: -5, attack: 0.02 }); };
 export const points = () => { [55, 60, 64, 67, 72].forEach((m, i) => { note(m, i * 0.08, 1.2, { gain: 0.07 }); note(m + 12, i * 0.08, 0.8, { type: 'sine', gain: 0.035 }); }); run(26, 0.2, 2.6, 0.012); };
 const clink = at => { ting(91, at, 0.06, 1.3); ting(93.4, at + 0.03, 0.045, 1.1); };
 /** Glasses, and the fizz. */
@@ -79,7 +79,7 @@ export function tune(on) {
   if (step < 0 || nextAt < ac.currentTime - 0.5) { step = 0; nextAt = ac.currentTime + 0.1; }
   while (nextAt < ac.currentTime + 0.25) {
     const at = nextAt - ac.currentTime, i = step % 32, beat = i >> 1, off = i % 2;
-    if (!off) { note(BASS[beat], at, 0.42, { gain: 0.1, attack: 0.008 }); note(BASS[beat] + 12, at, 0.12, { type: 'sine', gain: 0.03 }); }
+    if (!off) { note(BASS[beat], at, 0.42, { gain: 0.06, attack: 0.008 }); note(BASS[beat] + 12, at, 0.12, { type: 'sine', gain: 0.03 }); }
     if (beat % 2 ? true : !off) paper(at, 0.09, { gain: beat % 2 && !off ? 0.016 : 0.009, from: 7000, to: 8200, attack: 0.012 });
     if (i % 8 === 3 || i % 16 === 14) for (const m of CHORDS[i >> 3]) { note(m, at, 0.8, { type: 'sine', gain: 0.013, attack: 0.004 }); }
     if (step % 128 >= 32 && step % 128 < 96 && LEAD[i]) { note(LEAD[i], at, 0.9, { type: 'sine', gain: 0.035, attack: 0.004 }); note(LEAD[i] + 24, at, 0.2, { type: 'sine', gain: 0.007, attack: 0.002 }); }

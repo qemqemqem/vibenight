@@ -1,11 +1,9 @@
 // Tomorrow's Headlines on a phone: draws whatever the big screen's latest state for this player says (stage.js, snapshot()).
 import vnc from '/sdk/controller.js';
 import { clean, poster, same } from './game.js';
-import { PAPERS, TOSS } from './look.js';
-import { pigeon } from './pigeon.js';
-import { city } from './city.js';
+import { TOSS } from './look.js';
 
-document.body.insertAdjacentHTML('afterbegin', '<div id="timer"><i></i></div><div id="view"></div><div id="perch"><div id="town"></div><div id="me"></div></div><div id="tray" class="off"></div>');
+document.body.insertAdjacentHTML('afterbegin', '<div id="timer"><i></i></div><div id="view"></div><div id="tray" class="off"></div>');
 const view = document.getElementById('view'), bar = document.querySelector('#timer i'), tray = document.getElementById('tray');
 
 let S = { s: 'lobby', of: 0, jobs: [] };
@@ -21,11 +19,11 @@ const fmt = n => Math.round(n ?? 0).toLocaleString('en-US');
 const ordinal = n => { const v = n % 100; return n + (['th', 'st', 'nd', 'rd'][(v - 20) % 10] ?? ['th', 'st', 'nd', 'rd'][v] ?? 'th'); };
 const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
 const quote = text => (/^[“"].*[”"]$/.test(text) ? text : `“${text}”`);
-const mid = (...kids) => h('div', 'mid', ...kids);
-const big = text => h('div', `big ${text.length > 16 ? 'long' : ''}`, text);
+const mid = (...kids) => h('div', 'mid', h('div', 'who gem'), ...kids);       // your gem, over whatever there is to say
+const big = text => h('div', `big display title gilt ${text.length > 16 ? 'long' : ''}`, text);
 const standing = () => `${fmt(S.total)} points${S.of > 1 ? `, ${ordinal(S.rank)} of ${S.of}` : ''}`;
 /** The headline, its hole empty or filled. */
-const headline = (j, fill = '', cls = '') => h('div', `bill ${cls}`, j.before, fill ? h('mark', '', fill) : h('span', 'hole'), j.after);
+const headline = (j, fill = '', cls = '') => h('div', `headline ${cls}`, j.before, fill ? h('b', '', fill) : h('span', 'hole'), j.after);
 const button = (cls, text, tap) => { const b = h('button', cls, text); b.addEventListener('click', tap); return b; };
 
 // ---- writing ------------------------------------------------------------------------------
@@ -58,7 +56,7 @@ function writer(j) {
   let hinted = '';
   const cost = h('div', 'cost', 'Half points unless you change it');
   const refresh = () => { send.disabled = !clean(box.value); cost.classList.toggle('off', !hinted || !same(hinted, box.value)); preview(); };
-  const hint = button('idea', 'Hint', () => {
+  const hint = button('quiet idea', 'Hint', () => {
     touched = true;
     idea++;
     const { ideas } = S.jobs.find(x => x.p === j.p) ?? j;      // the latest list: others may have used some
@@ -70,14 +68,12 @@ function writer(j) {
   box.addEventListener('input', () => { touched = true; if (box.value.includes('\n')) box.value = box.value.replace(/\n/g, ' '); refresh(); draft(j.p, box.value); });
   box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); file(j, box.value); } });
   refresh();
-  const typist = h('div', 'typist');
-  typist.innerHTML = pigeon({ mood: 'type', holds: 'writer' });
-  return [h('div', 'section', many ? `${S.jobs.indexOf(j) + 1} of ${S.jobs.length}` : ''), h('div', 'desk', typist, top), box, h('div', 'row', hint, send), cost, h('div', 'aside', 'Make the room laugh.')];
+  return [many ? h('div', 'section', `${S.jobs.indexOf(j) + 1} of ${S.jobs.length}`) : '', top, box, h('div', 'row', hint, send), cost, h('div', 'aside hush', 'Make the room laugh.')];
 }
 function filed() {
   return [mid(big('Submitted!'), ...S.jobs.map(j => {
     const b = headline(j, mine(j));
-    return h('div', 'mine', b, button('idea', 'Edit', () => { redo = j.p; draw(); }));
+    return h('div', 'mine', b, button('quiet', 'Edit', () => { redo = j.p; draw(); }));
   }))];
 }
 
@@ -86,8 +82,7 @@ const myPick = () => (picked?.p === S.page.p ? picked.k : S.pick);
 function ballot() {
   const { final } = S.page, list = h('div', 'lines'), hint = h('div', 'hint', final ? 'Which was the funniest tonight?' : 'Which is the funniest?');
   S.lines.forEach((l, k) => {
-    const b = h('button', myPick() === k ? 'on' : '');
-    b.style.setProperty('--bg', PAPERS[l.paper].bg);
+    const b = h('button', `option ${myPick() === k ? 'on' : ''}`);
     b.append(l.own ? h('small', '', 'Yours') : '', final ? h('span', '', l.before, h('b', '', l.text), l.after) : h('b', '', poster(l.text)));
     b.disabled = l.own;
     b.addEventListener('click', () => {
@@ -154,36 +149,11 @@ function page(now) {
   }
 }
 
-// ---- you, in the flock -----------------------------------------------------------------------------
-/** How your pigeon takes it, or null on a page that needs the room. */
-function mood(now) {
-  switch (now) {
-    case 'ballot': case 'writer': return null;
-    case 'filed': return { mood: 'proud', holds: 'copy' };
-    case 'result': return S.res ? { mood: S.res.votes ? 'proud' : 'sad', hat: 'press' } : { mood: S.liked ? 'proud' : 'idle' };
-    case 'board': return S.sum ? { mood: S.total ? (S.rank === 1 ? 'proud' : 'idle') : 'sad', hat: S.rank === 1 && S.total ? 'crown' : '' } : { mood: 'idle' };
-    case 'show': return { mood: S.page.on ? 'sly' : 'look' };
-    case 'vote': return { mood: 'sly' };
-    case 'count': return { mood: 'wow' };
-    case 'front': return S.front.mine ? { mood: 'proud', hat: 'press' } : { mood: 'look' };
-    default: return { mood: 'proud', hat: 'press' };
-  }
-}
-let posed = '';
-function pose(now) {
-  const m = mood(now), key = JSON.stringify(m);
-  if (key === posed) return;
-  posed = key;
-  document.getElementById('perch').classList.toggle('off', !m);
-  document.getElementById('perch').classList.toggle('low', now === 'filed');
-  if (m) document.getElementById('me').innerHTML = pigeon(m);
-}
-{ let n = 7; document.getElementById('town').innerHTML = city(() => (n = (n * 16807) % 2147483647) / 2147483647); }
 vnc.onPlayer(p => document.documentElement.style.setProperty('--c', p.color));
 
 // Something to throw, whenever there's nothing to write or decide.
 tray.append(h('p', '', 'Throw something'));
-for (const e of TOSS) tray.append(button('', e, () => {
+for (const e of TOSS) tray.append(button('coin', h('span', '', e), () => {
   engaged = true;
   if (performance.now() - (tray.at ?? 0) < 250) return;
   tray.at = performance.now();
@@ -204,7 +174,6 @@ function draw() {
     drawn = what;
     view.replaceChildren(...page(now));
     view.scrollTop = 0;
-    pose(now);
   }
   showTray();
   // After a reload, what was typed comes back from the big screen, a moment after the page does.

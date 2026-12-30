@@ -1,0 +1,3 @@
+/* An emoji struck in gold: what people throw, on the big screen and on the phones. */
+.coin { border-radius: 50%; font-style: normal; background: radial-gradient(circle, transparent 58%, rgba(90, 55, 10, 0.75) 59% 62%, transparent 63%), linear-gradient(115deg, #a8741f, #ffeec0 28%, #d49c43 50%, #fff3cf 66%, #a8741f); box-shadow: 0 0.1em 0.5em rgba(0, 0, 0, 0.6); }
+.coin span { font-size: calc(var(--coin) * 0.52); line-height: 1; filter: grayscale(1) contrast(1.35) brightness(0.92); mix-blend-mode: multiply; opacity: 0.88; }

@@ -8,7 +8,7 @@ import { gala } from '/library/nye-gala/gala.js';
 import * as sfx from './sound.js';
 
 const POLE = { x: 72.6, top: 7.4, bottom: 46 };         // the ball's way down while a question is up
-const LINE = { x: 4, y: 29.5, w: 63, h: 14.5 };         // as in stage.css
+const LINE = { x: 4, y: 29.5, w: 63, h: 15.8 };         // as in stage.css
 const BALL_R = 2.6;
 const LOBBY_BALL = { x: 79, y: 18.5, r: 10 };
 /** Each game's light (gala.js). lobby: if its scene needs a change there. quiet: behind a question. loud: as the ball lands on the answer, with fireworks at bursts. */
@@ -525,18 +525,23 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
 
     const line = $('#line'), axis = drawAxis(q, ids.map(id => G.answers.get(id)));
     // A gem hangs at each guess, with the name beside it, as big as they can be with every row under the line.
-    let tags, k = 1.2, hung, pitch, down = 1.3;
+    let tags, k, hung, pitch, down = 1.2;
     const hang = make => { line.querySelectorAll('.who').forEach(e => e.remove()); tags = ids.map(id => { const el = make(roster.get(id), format(q, G.answers.get(id))); line.append(el); return { id, el, x: axis.at(G.answers.get(id)) }; }); };
+    const fits = smallest => {
+      for (k = 1.2; k >= smallest; k -= 0.05) {
+        line.style.setProperty('--k', k);
+        const s = px(), em = tags.length ? parseFloat(getComputedStyle(tags[0].el).fontSize) / s : 1;
+        pitch = em * 1.45;
+        hung = thread(tags.map(t => ({ x: t.x, w: t.el.offsetWidth / s })), LINE.w, em * 0.44, 0.6);
+        if (down + hung.rows * pitch <= LINE.h) return true;
+      }
+      return false;
+    };
     hang(who);
-    for (;; k -= 0.06) {
-      line.style.setProperty('--k', k);
-      const s = px(), em = tags.length ? parseFloat(getComputedStyle(tags[0].el).fontSize) / s : 1;
-      pitch = em * 1.5;
-      hung = thread(tags.map(t => ({ x: t.x, w: t.el.offsetWidth / s })), LINE.w, em * 0.44, 0.6);
-      if (down + hung.rows * pitch <= LINE.h || k < 0.84) break;
-    }
+    let named = fits(0.95);
+    if (!named) { hang(c => who(c)); named = fits(0.8); }      // the line says what they guessed: the names alone are shorter
     // In a crowd the names would be too small to read: only gems then, and names for the closest once the answer is out.
-    const crowd = k < 0.84;
+    const crowd = !named;
     if (crowd) {
       const size = tags.length > 18 ? 2.4 : 2.9;
       pitch = size; down = 1;

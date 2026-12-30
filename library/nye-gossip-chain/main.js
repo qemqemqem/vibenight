@@ -1,11 +1,12 @@
 // Gossip Chain, on the big screen. Everyone writes a sentence; then all the chains pass along together, drawn, said,
 // drawn again, each person seeing only the step before theirs. Then the big screen plays them back.
-// phone.js is the other half (its messages are listed there), rules.js decides who gets what, ink.js holds drawings.
+// phone.js is the other half (its messages are listed there), rules.js decides who gets what, ink.js holds drawings,
+// chain.js is the gold chain that runs through all of it, and nye-gala is the city, the mirror ball and the fireworks.
 import vn from '/sdk/vibenight.js';
-import { INK, simplify, pack, unpack, paintSheet } from './ink.js';
+import { gala, uPx as px } from '/library/nye-gala/gala.js';
+import { simplify, pack, unpack, paintSheet } from './ink.js';
 import * as R from './rules.js';
-import { TINTS, PLAIN, drawLinks, linksSvg } from './rings.js';
-import { blab } from './blab.js';
+import { drawChain, along, ready, Rope, PITCH } from './chain.js';
 import { EXAMPLE } from './samples.js';
 import * as sfx from './sound.js';
 
@@ -14,40 +15,38 @@ const SCORES = 8.5;                               // how long the points stay up
 const PHONE_POINTS = 520, OWN_POINTS = 1000;      // how much of a drawing goes back to phones: in the show, and in your own chain
 const ABORT = Symbol('abort');
 
-const STARTERS = await fetch(new URL('./starters.json', import.meta.url)).then(r => r.json());
+const [STARTERS, g] = await Promise.all([fetch(new URL('./starters.json', import.meta.url)).then(r => r.json()), gala({ scene: 'city' })]);
 
 document.body.insertAdjacentHTML('afterbegin', `
-<div id="wall"></div>
-<canvas id="garland"></canvas>
+<canvas id="gold"></canvas>
 <div id="cast"></div>
 <div id="app">
-  <section id="lobby"><div class="abs big title">Gossip <br>Chain</div><div class="abs" id="demo"><div class="world"></div></div></section>
-  <section id="work" class="off"><div class="abs big head"></div><div class="abs big clock"></div><div class="abs steps"></div><div class="abs side"><div class="sub"></div><div class="in"></div></div></section>
-  <section id="show" class="off"><div class="abs big which"></div><div class="world"></div>
+  <section id="lobby"><div class="abs display title gilt">Gossip <br>Chain</div><div class="abs" id="demo"><div class="world"></div></div></section>
+  <section id="work" class="off"><div class="abs display head"></div><div class="abs display clock"></div><div class="abs steps"></div><div class="abs side"><div class="sub"></div><div class="in"></div></div></section>
+  <section id="show" class="off"><div class="abs display which"></div><div class="world"></div>
     <div class="abs off" id="verdict"></div></section>
-  <section id="page" class="off"><div class="abs big head">Meanwhile, in other chains</div><div class="abs rows"></div></section>
-  <section id="scores" class="off"><div class="abs big title">Final scores</div><div class="abs key"></div><div class="abs floor"></div><div class="abs lanes"></div></section>
+  <section id="page" class="off"><div class="abs display head">Other chains</div><div class="abs rows"></div></section>
+  <section id="scores" class="off"><div class="abs display title gilt">Final scores</div><div class="abs key"></div><div class="abs lanes"></div><div class="abs rail"></div></section>
 </div>`);
 
 // ---- helpers -------------------------------------------------------------------------------
 const $ = s => document.querySelector(s);
 const h = (tag, cls = '', ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
 const html = text => { const t = document.createElement('template'); t.innerHTML = text; return t.content.firstChild; };
-const u = n => `calc(var(--u) * ${+n.toFixed(3)})`;
-const px = () => Math.min(innerWidth, innerHeight * 16 / 9) / 100;      // 1u in CSS px
+const u = n => `calc(var(--u) * ${+n.toFixed(3)})`;       // u: 1% of the stage's width; px() is 1u in CSS px
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const plural = (n, word, words = `${word}s`) => `${n} ${n === 1 ? word : words}`;
 const list = names => (names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 const now = () => performance.now();
 const rand = vn.rng();       // for looks; decisions use vn.random(), which is the same on every screen
 const again = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 const HEART = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 29C5 21 2 15 2 10a7.4 7.4 0 0 1 14-3.4A7.4 7.4 0 0 1 30 10c0 5-3 11-14 19Z"/></svg>';
-const tag = p => { const t = h('span', 'tag', h('i', '', p.name)); t.style.setProperty('--c', p.color); return t; };
+const who = p => { const t = h('span', 'who', h('i', '', p.name)); t.style.setProperty('--c', p.color); return t; };
 /** A long name gets smaller to fit w u, and if that isn't enough it loses its end. */
-function slim(t, w) {
+function slim(t, w, least = 0.72) {
   const room = w * px();
-  t.firstChild.style.maxWidth = 'none';
-  for (let k = 1; k >= 0.66 && t.offsetWidth > room; k -= 0.06) t.style.fontSize = `${k.toFixed(2)}em`;
+  for (let k = 1; k >= least && t.offsetWidth > room; k -= 0.05) t.style.fontSize = `${k.toFixed(2)}em`;
   if (t.offsetWidth > room) t.style.maxWidth = u(w);
 }
 /** The largest font size (in u) from max down to min at which text fits a box of w × ht u. */
@@ -58,95 +57,110 @@ function fit(el, max, min, w, ht) {
   }
 }
 const words = (text, live) => h('div', 'words', ...(live ? text.split(' ').flatMap((w, i) => { const s = h('span', 'word', w); s.style.setProperty('--i', i); return i ? [' ', s] : [s]; }) : [text]));
-const show = id => { for (const s of document.querySelectorAll('#app > section')) s.classList.toggle('off', s.id !== id); $('#garland').classList.toggle('off', !['lobby', 'work', 'scores'].includes(id)); $('#cast').classList.toggle('off', id !== 'lobby' && id !== 'work'); };
-const still = matchMedia('(prefers-reduced-motion: reduce)');
-const calm = () => still.matches || document.body.classList.contains('calm');
-/** A blabbermouth (blab.js) in somebody's color, and a change of face for one. */
-function mouth(color, mood, cls = '') {
-  const el = h('div', `face ${cls}`);
-  el.style.setProperty('--c', color);
-  el.style.setProperty('--d', `${(-rand() * 4).toFixed(2)}s`);
-  dress(el, mood);
-  return el;
-}
-function dress(el, mood, crown = false) {
-  const want = mood + (crown ? ' crown' : '');
-  if (el.dataset.mood === want) return;
-  el.dataset.mood = want;
-  el.innerHTML = blab({ mood, crown });
-}
-/** Scraps of colored paper, thrown from a spot (in u) on the stage. */
-function scraps(x, y, n = 28) {
-  if (calm()) return;
-  for (let i = 0; i < n; i++) {
-    const s = h('i', 'scrap'), a = rand() * Math.PI * 2, far = 8 + rand() * 20;
-    Object.assign(s.style, { left: u(x), top: u(y), background: TINTS[i % TINTS.length] });
-    $('#app').append(s);
-    s.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${u(Math.cos(a) * far)}, ${u(Math.sin(a) * far * 0.5 - 5)}) rotate(${rand() * 500 - 250}deg)`, opacity: 1, offset: 0.45, easing: 'ease-in' }, { transform: `translate(${u(Math.cos(a) * far * 1.25)}, ${u(24 + rand() * 12)}) rotate(${rand() * 900 - 450}deg)`, opacity: 0 }], { duration: 1500 + rand() * 700, easing: 'cubic-bezier(.1, .8, .4, 1)' }).onfinish = () => s.remove();
-  }
+const print = (strokes, size, progress) => { const c = h('canvas'); c.width = c.height = Math.round(clamp(size * px() * Math.min(2, devicePixelRatio || 1), 60, 1100)); paintSheet(c, strokes, progress); return h('div', 'sheet', c); };
+/** A cut gem on a ring, in somebody's color. */
+const GEM = '<svg class="gem" viewBox="0 0 40 60" aria-hidden="true"><circle cx="20" cy="6.5" r="4.4" fill="none" stroke="#e9bf6b" stroke-width="2.2"/><g><path d="M20 10L35 31L20 58L5 31Z" fill="var(--c)"/><path d="M20 10L5 31L13 31L20 20Z" fill="#fff" fill-opacity=".62"/><path d="M20 10L35 31L27 31L20 20Z" fill="#fff" fill-opacity=".3"/><path d="M5 31L20 58L20 44L13 31Z" fill="#000" fill-opacity=".18"/><path d="M35 31L20 58L20 44L27 31Z" fill="#000" fill-opacity=".46"/><path d="M20 20L27 31L13 31Z" fill="#fff" fill-opacity=".24"/></g></svg>';
+/** What the room looks like behind each page: quiet while people read. */
+const ROOM = { lobby: { dim: 0.12, wash: 0.2, stars: 1 }, work: { dim: 0.55, wash: 0, stars: 0.6 }, show: { dim: 0.62, wash: 0, stars: 0.6 }, page: { dim: 0.68, wash: 0, stars: 0.5 }, scores: { dim: 0.45, wash: 0, stars: 0.7 } };
+let page = 'lobby';
+function show(id) {
+  page = id;
+  for (const s of document.querySelectorAll('#app > section')) s.classList.toggle('off', s.id !== id);
+  $('#cast').classList.toggle('off', id !== 'lobby' && id !== 'work');
+  g.to(ROOM[id], 0.9);
+  hangBall();
 }
 
-// ---- a chain on the wall -------------------------------------------------------------------
-const WIDE = 34, STEP = 43;
+// ---- the gold --------------------------------------------------------------------------------
+// Every chain on the screen is on one canvas under the page, redrawn each frame: cards and gems cover the chain's ends.
+const gold = $('#gold'), gc = gold.getContext('2d');
+let S = { k: 1, x: 0, y: 0, wide: 100 };     // the stage on that canvas: 1u in its pixels, its top left corner, the window's width in u
+function sizeGold() {
+  const dpr = Math.min(1.5, devicePixelRatio || 1), w = Math.round(innerWidth * dpr), t = Math.round(innerHeight * dpr), k = px() * dpr;
+  if (gold.width !== w || gold.height !== t) { gold.width = w; gold.height = t; }
+  S = { k, x: (w - 100 * k) / 2, y: (t - 56.25 * k) / 2, wide: w / k };
+}
+/** Links whose places are in u from the stage's top left. */
+function lay(links, half, t, more = {}, to = gc) {
+  for (const l of links) { l.x = S.x + l.x * S.k; l.y = S.y + l.y * S.k; }
+  drawChain(to, links, { half: half * S.k, t: still.matches ? 0 : t, ...more });
+}
+/** From the stage's u to the window's, which is what the light show uses. */
+const inWindow = (x, y) => ({ x: x + (S.wide - 100) / 2, y: y + S.y / S.k });
+
+// ---- one chain of the game, card by card -----------------------------------------------------
+const WIDE = 36, STEP = 48, MID = WIDE / 2, LINK = 1.16, HOLD = 0.55, GROW = 420;      // HOLD: how far a clasp reaches past its card
 class Track {
-  constructor(el) { this.el = el; this.items = []; }
-  clear() { this.items = []; this.el.replaceChildren(); this.cam(33, 8.5, 1, 0); }
+  /** at: the corner of its box on the stage, in u. from: chains fade out to the left of here. */
+  constructor(el, { at = () => [0, 0], from = -100 } = {}) { Object.assign(this, { el, at, from, items: [], view: { x: 32, y: 5.6, s: 1 }, move: null }); }
+  clear() { this.items = []; this.el.replaceChildren(); this.el.classList.remove('small'); }
   add(link, { live = true, replay = 2.4 } = {}) {
-    const i = this.items.length, el = h('div', `link${live ? ' new' : ''}`), it = { link, el, at: now(), replay };
+    const i = this.items.length, el = h('div', `link${live ? ' new' : ''}`), it = { link, el, at: now(), replay, wait: i ? 620 : 420 };
     el.style.left = u(i * STEP);
+    el.style.setProperty('--wait', `${i ? 0.3 : 0.12}s`);
     if (link.kind === 'draw') {
-      it.canvas = h('canvas');
-      it.canvas.width = it.canvas.height = Math.round(clamp(WIDE * px() * Math.min(2, devicePixelRatio || 1), 60, 1100));
-      paintSheet(it.canvas, link.strokes, live ? 0 : 1);
-      el.append(h('div', 'sheet', it.canvas));
-    } else {
-      const text = words(link.text, live), strip = h('div', 'strip', text);
-      strip.style.setProperty('--tint', TINTS[(i / 2 | 0) % TINTS.length]);
-      el.append(strip);
-      it.text = text;
+      const sheet = print(link.strokes, WIDE, live ? 0 : 1);
+      it.canvas = sheet.firstChild;
+      el.append(sheet);
+    } else el.append(h('div', 'note', it.text = words(link.text, live)));
+    if (i) {
+      this.items.at(-1).el.append(h('i', 'clasp b'));
+      el.append(h('i', 'clasp a'));
+      it.rope = new Rope({ x: (i - 1) * STEP + WIDE + HOLD, y: MID }, { x: i * STEP - HOLD, y: MID }, LINK, 1.05);
     }
-    if (i) { const j = h('div', 'join'); j.innerHTML = linksSvg([TINTS[(i * 2) % 5], PLAIN[0], TINTS[(i * 2 + 1) % 5]], { rx: 27, ry: 17, step: 36 }); el.append(j); }
-    if (link.name) {
-      it.face = mouth(link.color, link.kind === 'draw' ? 'work' : 'talk');
-      el.append(h('div', 'cap', it.face, h('span', '', tag(link), link.kind === 'draw' ? 'drew this' : i ? 'saw this' : 'started it'), heartsOf(link)));
-      if (it.text) { const tail = html('<svg class="tail" viewBox="0 0 40 60" aria-hidden="true"><path d="M8 0H36Q30 34 4 58Q14 30 8 0Z"/></svg>'); tail.style.fill = TINTS[(i / 2 | 0) % TINTS.length]; el.append(tail); }
-    }
-    el.style.setProperty('--tilt', `${[-0.9, 0.8, 0.6, -0.7][i % 4]}deg`);
+    if (link.name) el.append(h('div', 'cap', who(link), heartsOf(link)));
     this.el.append(el);
-    if (it.text) fit(it.text, 5, 2, WIDE - 6.8, 25);
-    if (it.face) slim(el.querySelector('.tag'), 17.4);
+    if (it.text) fit(it.text, 5, 2.2, WIDE - 6, 27);
+    if (link.name) slim(el.querySelector('.who'), 27);
     this.items.push(it);
     return it;
   }
-  cam(x, y, s, ms) { Object.assign(this.el.style, { transition: ms ? `transform ${ms}ms cubic-bezier(.35, .8, .3, 1)` : 'none', transform: `translate(${u(x)}, ${u(y)}) scale(${s})` }); }
+  cam(x, y, s, ms) { const to = { x, y, s }; if (ms) this.move = { from: { ...this.view }, to, at: now(), ms }; else { this.move = null; this.view = to; this.aim(); } }
+  aim() { const v = this.view; this.el.style.transform = `translate(${u(v.x)}, ${u(v.y)}) scale(${v.s.toFixed(4)})`; }
   /** Link i on the right with the one before it on the left, or the first one alone. */
-  focus(i, ms = 650) { this.cam(i ? 71.5 - WIDE / 2 - i * STEP : 33, 8.5, 1, ms); }
+  focus(i, ms = 700) { this.cam(i ? 100 - (100 - STEP - WIDE) / 2 - WIDE - i * STEP : (100 - WIDE) / 2, 5.6, 1, ms); }
   /** The whole chain in a band along the bottom. */
   overview(ms = 800) {
-    const w = (this.items.length - 1) * STEP + WIDE, s = Math.min(0.46, 92 / w);
-    this.cam((100 - w * s) / 2, 44.2 - (WIDE + 8.5) * s / 2, s, ms);
+    const w = (this.items.length - 1) * STEP + WIDE, s = Math.min(0.42, 92 / w);
+    this.el.classList.add('small');
+    this.cam((100 - w * s) / 2, 43.4 - (WIDE + 6) * s / 2, s, ms);
   }
-  paint() {
-    for (const it of this.items) {
-      if (!it.canvas || it.done) continue;
-      const k = (now() - it.at - 450) / (it.replay * 1000);
-      it.done = k >= 1;
-      paintSheet(it.canvas, it.link.strokes, clamp(k, 0, 1));
+  paint(t, dt) {
+    if (this.move) {
+      const m = this.move, k = Math.min(1, (now() - m.at) / m.ms), e = 1 - (1 - k) ** 3;
+      for (const p in this.view) this.view[p] = m.from[p] + (m.to[p] - m.from[p]) * e;
+      this.aim();
+      if (k >= 1) this.move = null;
     }
-    this.items.forEach((it, i) => { if (it.face) dress(it.face, this.mood(i)); });
-  }
-  /** Whoever made the newest link is busy with it. The one before is all ear, and then sees what became of theirs. */
-  mood(i) {
-    const it = this.items[i], last = this.items.at(-1), over = last.canvas ? last.done : now() - last.at > 450 + last.link.text.split(' ').length * 75;
-    if (it === last) return it.canvas ? (over ? 'joy' : 'work') : over ? 'smile' : 'talk';
-    if (i < this.items.length - 2) return 'smile';
-    return !over ? 'listen' : last.canvas ? 'joy' : 'gasp';
+    const [ox, oy] = this.at(), v = this.view;
+    for (const it of this.items) {
+      if (it.canvas && !it.done) {
+        const k = (now() - it.at - it.wait) / (it.replay * 1000);
+        it.done = k >= 1;
+        paintSheet(it.canvas, it.link.strokes, clamp(k, 0, 1));
+      }
+      const r = it.rope;
+      if (!r) continue;
+      // The chain grows out of the last card, a link at a time, and the next card closes it.
+      const age = now() - it.at, k = it.el.classList.contains('new') ? age / GROW : 1;
+      r.shown = k >= 1 ? r.n : r.n * k;
+      r.move(dt);
+      if (k >= 1 && !it.shut) { it.shut = true; if (it.el.classList.contains('new')) { for (const p of r.p) p.oy -= 0.05; const p = r.b; this.onshut?.(ox + v.x + p.x * v.s, oy + v.y + p.y * v.s); } }
+      const links = r.links();
+      for (const l of links) {
+        const landed = age - (l.i + 0.5) / r.n * GROW;
+        l.flash = k < 1 || landed < 260 ? clamp(1 - landed / 260, 0, 1) * 0.9 : 0;
+        l.x = ox + v.x + l.x * v.s;
+        l.y = oy + v.y + l.y * v.s;
+        l.alpha = clamp((l.x - this.from) / 5, 0, 1);
+      }
+      if (links.some(l => l.alpha > 0 && l.x > -4 && l.x < S.wide)) lay(links.filter(l => l.alpha > 0), LINK * v.s, t);
+    }
   }
 }
 /** The heart count of a link, kept up to date while it's on screen. */
 function heartsOf(link) {
   const el = h('span', 'hearts', html(HEART), h('em'));
-  el.lastChild.style.fontStyle = 'normal';
   link.badge = el;
   drawHearts(link);
   return el;
@@ -161,8 +175,8 @@ function flyHeart(link) {
   if (!at) return;
   const f = html(HEART);
   f.classList.add('fly');
-  f.style.left = `${15 + rand() * 60}%`;
-  f.style.setProperty('--r', `${rand() * 50 - 25}deg`);
+  f.style.left = `${12 + rand() * 70}%`;
+  f.style.setProperty('--r', `${rand() * 40 - 20}deg`);
   f.addEventListener('animationend', () => f.remove());
   at.append(f);
   again(link.badge, 'bump');
@@ -247,95 +261,107 @@ let counting = 0;
 const tellCount = () => { counting ||= setTimeout(() => { counting = 0; if (G.mode === 'work') tell('*'); }, 500); };
 setInterval(flush, 100);
 
-// ---- the paper garland: everyone is a link in it ------------------------------------------------
-const cast = $('#cast'), garland = $('#garland'), gc = garland.getContext('2d');
-const rowsFor = n => (n <= 10 ? 1 : n <= 20 ? 2 : 3);
-// By how many rows there are: the names' size, the room for a row, how tall a blabbermouth is, and how far the chain sags (all in u).
-const HANG = { lobby: [[1.75, 0, 6.6, 1.6], [1.45, 8.6, 4.7, 1.3], [1.2, 6.4, 3.5, 1.3]], work: [[2.1, 0, 12, 1.8], [1.75, 11.6, 7.2, 1.3], [1.4, 8.2, 5, 1.3]] };
-function drawGarland(t) {
-  const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
-  if (garland.width !== W || garland.height !== H) { garland.width = W; garland.height = H; }
-  gc.setTransform(1, 0, 0, 1, 0, 0);
-  gc.clearRect(0, 0, W, H);
-  if (garland.classList.contains('off')) return;
-  const U = px(), top = (innerHeight - 56.25 * U) / 2;
-  if (G.mode === 'scores') { gc.setTransform(dpr * U, 0, 0, dpr * U, (innerWidth - 100 * U) / 2 * dpr, top * dpr); return drawStrings(t); }
-  const people = here(), rows = rowsFor(people.length), per = Math.ceil(people.length / rows) || 0, wide = innerWidth / U;   // wide: the window, in u
-  gc.setTransform(dpr * U, 0, 0, dpr * U, 0, top * dpr);
-  const [size, room, tall, sag] = HANG[G.mode === 'lobby' ? 'lobby' : 'work'][rows - 1], n = Math.max(rows === 1 ? 19 : 21, per * 2 + 3), gap = (wide + 5) / (n - 1), rx = gap * 0.67, ry = Math.min(rx * 0.62, [2.4, 1.75, 1.35][rows - 1]);
+// ---- the necklace: everyone hangs from it by a gem ---------------------------------------------
+const cast = $('#cast'), ROW = 11;
+const rowsFor = n => (n <= 10 ? 1 : n <= 2 * ROW ? 2 : 3);
+// By how many rows there are, in u: a name's size, the room for a row, a gem's height, how far the chain sags, half a link.
+const HANG = { lobby: [[1.9, 0, 3.7, 2.6, 1], [1.55, 8.3, 2.7, 1.5, 0.78], [1.5, 7.3, 2.3, 1.2, 0.66]], work: [[2.1, 0, 4.4, 3, 1.12], [1.7, 9.4, 3.1, 1.7, 0.84], [1.5, 8, 2.6, 1.3, 0.7]] };
+const TOP = 1.1, BALL = { lobby: 3.7, work: 2.5 };
+let passed = -1e9;                 // when the chains last went along to the next person: a light runs down the necklace
+const curve = (row, [, room, , sag]) => f => ({ x: -2.5 + (S.wide + 5) * f, y: TOP + row * room + 4 * f * (1 - f) * sag });
+const hanging = () => { const people = here(), rows = rowsFor(people.length); return { people, rows, per: Math.ceil(people.length / rows) || 0, look: HANG[page === 'lobby' ? 'lobby' : 'work'][rows - 1] }; };
+/** The mirror ball hangs from the middle of the lowest row, and is out of the picture while the chains are played back. */
+function hangBall() {
+  sizeGold();
+  const { rows, look } = hanging(), r = BALL[page] ?? 0, low = curve(rows - 1, look)(0.5).y, mid = S.wide / 2, top = S.y / S.k;
+  if (page === 'scores') return void (g.ball.set({ x: mid + 38, y: -8, r: 4.2, cord: -2, light: 0.7 }), g.ball.to({ y: top + 6.6 }, 1.4));
+  if (!r) return void g.ball.to({ y: -9, cord: -14 }, 0.9);
+  const y = top + low + r + 1.6;
+  if (g.ball.at.r === 0) g.ball.set({ x: mid, y, r, cord: top + low });
+  g.ball.to({ x: mid, y, r, cord: top + low, light: page === 'lobby' ? 1 : 0.45 }, 0.9);
+}
+const neck = document.createElement('canvas'), nc = neck.getContext('2d');       // it hardly moves, so it's only drawn twenty times a second
+let neckAt = 0;
+function drawNecklace(t) {
+  const run = (now() - passed) / 1100;
+  if (now() - neckAt > (run < 1 ? 0 : 48) || neck.width !== gold.width || neck.height !== gold.height) {
+    neckAt = now();
+    neck.width = gold.width;       // which clears it
+    neck.height = gold.height;
+    string(t, run);
+  }
+  gc.drawImage(neck, 0, 0);
+}
+function string(t, run) {
+  const { people, rows, per, look } = hanging(), [size, , tall, , half] = look, W = S.wide;
   for (let r = 0; r < rows; r++) {
-    const mine = people.slice(r * per, (r + 1) * per), at = new Map(mine.map((p, j) => [Math.round(1 + (j + 0.5) * (n - 2) / mine.length - 0.5), p])), slot = Math.floor((n - 2) / Math.max(1, mine.length)) * gap;   // nobody on the end links, half out of the picture
-    const links = Array.from({ length: n }, (_, i) => {
-      const f = i / (n - 1), p = at.get(i), sway = p || calm() ? 0 : Math.sin(t * 0.9 + i * 0.5 + r) * 0.16, pop = p ? clamp((now() - p.at) / 350, 0, 1) : 1, task = p && G.mode !== 'lobby' ? G.tasks.get(p.id) : null;
-      if (p) { const want = task && !task.done ? 1 : 0; p.open = (p.open ?? 0) + (want - (p.open ?? 0)) * 0.14; }
-      const grow = p ? 0.6 + 0.4 * pop + 0.35 * Math.sin(pop * Math.PI) : 1;
-      return { x: -2.5 + i * gap, y: ry + 0.7 + r * room + 4 * f * (1 - f) * sag + sway, rx: rx * grow, ry: ry * grow, color: p ? p.color : PLAIN[i % 2], open: p ? p.open : 0, tilt: (0.5 - f) * -0.12 + sway * 0.12, p };
+    const mine = people.slice(r * per, (r + 1) * per), at = curve(r, look), row = along(at, half), last = r === rows - 1;
+    // Half of them go on each side of the ball.
+    const gap = last ? 9 : 0, left = Math.ceil(mine.length / 2), slot = Math.min(last && mine.length < 7 ? 13 : 99, (W - 2 - gap) / 2 / Math.max(1, last ? left : mine.length / 2));
+    if (run < 1) for (const l of row.links) l.flash = clamp(1 - Math.abs(l.f - run * 1.1) * 22, 0, 1) * 0.8;
+    mine.forEach((p, j) => {
+      const x = !last ? W / 2 + (j - (mine.length - 1) / 2) * slot : j < left ? W / 2 - gap / 2 - (left - j - 0.5) * slot : W / 2 + gap / 2 + (j - left + 0.5) * slot;
+      const l = row.links.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
+      hang(p, l.x, l.y + row.half * (l.i % 2 ? 0.2 : 0.5), tall, size, slot);
     });
-    drawLinks(gc, links);
-    for (const l of links) if (l.p) hang(l.p, l.x * U, (l.y + ry * 0.9) * U + top, Math.min(tall, slot * 0.9) * U, size * U, slot * U);
+    for (const l of row.links) l.x -= (W - 100) / 2;
+    lay(row.links, row.half, t, {}, nc);
   }
 }
-/** Peg somebody to their link: x, y is where the peg goes, in px. They only move when the row changes. */
-function hang(p, x, y, tall, text, slot) {
+/** x, y: where the gem's ring goes, in u from the window's left and the stage's top. They only move when the row changes. */
+function hang(p, x, y, tall, size, slot) {
   if (!p.el) {
-    p.el = h('div', 'blabber', mouth(p.color, 'talk'), h('i', 'peg'), h('span', 'nm', p.name));
+    p.el = h('div', 'pend', html(GEM), h('span', 'nm', p.name));
+    p.el.style.setProperty('--c', p.color);
     cast.append(p.el);
+    p.landed = false;
+    p.lit = undefined;
   }
-  const want = [x, y, tall, text, slot].map(Math.round).join(' ');
+  const want = [x, y, tall, size, slot, px(), p.name].map(v => v.toFixed?.(2) ?? v).join(' ');
   if (p.hung !== want) {
     p.hung = want;
-    p.spot = { x, y: y + tall * 0.45 };
-    const at = clamp(x, tall * 0.52, innerWidth - tall * 0.66);
-    p.el.style.cssText = `--tall: ${tall.toFixed(1)}px; --text: ${text.toFixed(1)}px; --slot: ${(slot * 0.97).toFixed(1)}px; transform: translate(${at.toFixed(1)}px, ${y.toFixed(1)}px)`;
-    // long names get smaller before they get cut
+    p.el.style.cssText = `--c: ${p.color}; --tall: ${u(tall)}; --slot: ${u(slot - 0.3)}; --text: ${u(size)}; transform: translate(${u(x)}, ${u(y + S.y / S.k)})`;
     const nm = p.el.lastChild;
-    nm.style.fontSize = '';
-    const k = Math.min(1, (slot * 0.97) / (nm.scrollWidth || 1));
-    if (k < 1) nm.style.fontSize = `${Math.max(0.66, k * 0.98) * text}px`;
-    // and the ones at the ends stay in the picture
-    const half = nm.offsetWidth / 2 + text * 0.4, mid = at + tall * 0.12;
-    nm.style.marginLeft = `${(clamp(mid, half, innerWidth - half) - mid).toFixed(1)}px`;
+    nm.textContent = p.name;
+    nm.className = 'nm';
+    // A long name gets a little smaller, then takes two lines, then loses its end. The ones at the sides stay in the picture.
+    const least = Math.max(1.5, size * 0.8), room = (slot - 0.3) * px();
+    for (let s = size; s >= least - 0.01 && nm.offsetWidth > room; s -= 0.1) nm.style.fontSize = u(s);
+    if (nm.offsetWidth > room) nm.classList.add('two');
+    p.half = nm.offsetWidth / px() / 2 + 0.6;
+    nm.style.marginLeft = u(clamp(x, p.half, S.wide - p.half) - x);
   }
-  if (p.el.lastChild.textContent !== p.name) { p.el.lastChild.textContent = p.name; p.hung = null; }
-  p.el.firstChild.style.setProperty('--c', p.color);
-  dress(p.el.firstChild, moodOf(p));
-}
-function moodOf(p) {
-  if (G.mode === 'lobby') return p.early?.done ? 'zip' : now() - p.at < 1800 ? 'talk' : 'smile';
-  const t = G.tasks.get(p.id);
-  if (!t) return 'listen';
-  if (t.done) return now() - (p.psst ?? 0) < 1100 ? 'talk' : 'zip';     // a last whisper, and then not a word
-  return G.endsAt - now() < 10000 ? 'panic' : 'work';
-}
-/** A new step: everybody slips a folded note to the next one along. */
-function passNotes() {
-  const all = here().filter(p => p.spot);
-  if (all.length < 2 || calm()) return;
-  all.forEach((p, i) => {
-    const a = p.spot, b = all[(i + 1) % all.length].spot, n = html('<svg class="passing" viewBox="0 0 40 30" aria-hidden="true"><path d="M2 3L37 1L39 27L3 29Z" fill="#fffdf7"/><path d="M2 3L20 18L37 1M3 29L15 14M39 27L26 13" fill="none" stroke="#a88aee" stroke-width="2.4"/></svg>');
-    cast.append(n);
-    const lift = Math.min(innerHeight * 0.14, Math.hypot(b.x - a.x, b.y - a.y) * 0.4), at = (k, y, s, turn) => `translate(${(a.x + (b.x - a.x) * k).toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${s}) rotate(${turn}deg)`;
-    n.animate([{ transform: at(0, a.y, 0.4, -20) }, { transform: at(0.5, (a.y + b.y) / 2 - lift, 1.15, 170), offset: 0.5, easing: 'ease-in' }, { transform: at(1, b.y, 0.4, 340) }], { duration: 760, delay: i * 14, easing: 'ease-out', fill: 'both' }).onfinish = () => n.remove();
-  });
+  // In a full lobby the engine's box, which lists everybody, comes up over the chains: whoever would be cut off by it leaves the picture.
+  const box = page === 'lobby' && vn.overlays?.info, k = px(), top = y + S.y / S.k;
+  p.el.classList.toggle('behind', !!box && (x + p.half) * k > box.x && (x - p.half) * k < box.x + box.w && (top + tall + size * 2.3) * k > box.y && top * k < box.y + box.h);
+  if (!p.landed) { p.landed = true; if (page === 'lobby') g.sparks({ x, y: y + S.y / S.k + tall * 0.5 }, { count: 26, speed: 7 }); }
+  const t = G.tasks.get(p.id), busy = page === 'work' && t && !t.done;
+  if (p.lit === !busy) return;
+  p.el.classList.toggle('busy', !!busy);
+  if (!busy && p.lit === false && page === 'work') { again(p.el, 'lit'); g.sparks({ x, y: y + S.y / S.k + tall * 0.55 }, { count: 22, speed: 6 }); }
+  p.lit = !busy;
 }
 
 // ---- the lobby ----------------------------------------------------------------------------------
-const demo = new Track($('#demo .world'));
+const DEMO = [39.5, 0];
+const demo = new Track($('#demo .world'), { at: () => DEMO, from: 41 });
 function drawLobby() {
   // The engine's box at the lower left grows with every few names, so in a fuller room the title moves over, onto one line.
   const n = here().length, rows = rowsFor(n), full = n > 6;
   $('#lobby').classList.toggle('full', full);
-  $('#lobby .title').style.top = u(full ? [15, 20.4, 22.4][rows - 1] : 14.4);
-  $('#demo').style.top = u(full ? [22.4, 28, 30][rows - 1] : 16.6);
+  $('#lobby .title').style.top = u(full ? [15.4, 20.6, 26.2][rows - 1] : 14);
+  DEMO[1] = full ? [23.6, 28.4, 33.2][rows - 1] : 16.6;
+  $('#demo').style.top = u(DEMO[1]);
+  hangBall();
 }
 async function runDemo() {
-  const S = 0.64, cam = (i, ms) => demo.cam(i ? 57 - WIDE * S - i * STEP * S : 18, 2, S, ms);
+  const cam = (i, ms) => { const s = rowsFor(here().length) === 3 ? 0.5 : 0.62; demo.cam(i ? 57 - WIDE * s - i * STEP * s : 18, 1.6, s, ms); };
   for (;;) {
     demo.clear();
     for (const [i, l] of EXAMPLE.entries()) {
-      cam(i, i ? 650 : 0);
+      cam(i, i ? 700 : 0);
       demo.add(l, { live: i > 0 });
-      await wait(l.kind === 'draw' ? 4.2 : i ? 3 : 1.6);
+      await wait(l.kind === 'draw' ? 4.4 : i ? 3.2 : 1.6);
       if (G.mode !== 'lobby') return;
     }
     await wait(1.5);
@@ -343,33 +369,39 @@ async function runDemo() {
 }
 
 // ---- writing, drawing, saying what you see -------------------------------------------------------
-const HEADS = {
-  write: ['Write a sentence', 'About 2026 or 2027'],
-  draw: ['Draw the sentence', ''],
-  tell: ['What do you see?', ''],
-};
+const HEADS = { write: 'Write a sentence', draw: 'Draw the sentence', tell: 'What do you see?' };
+const LINES = '<svg viewBox="0 0 44 29" aria-hidden="true"><path d="M10 10h24M10 16h24M15 22h14"/></svg>', VIEW = '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 28L14 15l6 8 4-4 7 9Z"/><circle cx="25" cy="11" r="3"/></svg>';
 function drawWork() {
-  const [head, sub] = HEADS[G.kind];
-  $('#work .head').textContent = head;
-  $('#work .sub').textContent = G.step < 4 ? sub : `Passed on ${G.step - 1} times`;
-  const steps = $('#work .steps');
-  steps.replaceChildren();
-  for (let k = 1; k <= G.steps; k++) {
-    if (k > 1) steps.append(html(linksSvg([PLAIN[0], PLAIN[1]])));
-    const b = h('b', `${k % 2 ? '' : 'pic'}${k < G.step ? ' past' : k === G.step ? ' now' : ''}`);
-    b.style.setProperty('--tint', TINTS[((k - 1) / 2 | 0) % TINTS.length]);
-    steps.append(b);
-  }
-  drawCount();
+  $('#work .head').textContent = HEADS[G.kind];
+  $('#work .sub').textContent = G.kind === 'write' ? 'About 2026 or 2027' : '';
+  // The steps so far and to come, as little cards on a chain.
+  const gap = Math.min(8.6, 52 / G.steps);
+  $('#work .steps').replaceChildren(...Array.from({ length: G.steps }, (_, i) => {
+    const b = h('b', `${i % 2 ? 'pic' : ''}${i + 1 < G.step ? ' past' : i + 1 === G.step ? ' now' : ''}`, html(i % 2 ? VIEW : LINES));
+    b.style.left = u((i + 0.5) * gap);
+    return b;
+  }));
+  G.gap = gap;
   show('work');
+  drawCount();
   again($('#work'), 'swap');
+}
+let stepsAt = 0;      // how far down the stage the steps are, in u
+function drawSteps(t) {
+  const links = along(f => ({ x: 6 + G.gap * (0.5 + (G.steps - 1) * f), y: stepsAt }), 0.42);
+  for (const l of links.links) l.alpha = l.f * (G.steps - 1) < G.step - 1 ? 1 : 0.3;
+  if (G.steps > 1) lay(links.links, links.half, t);
 }
 function drawCount() {
   const rows = rowsFor(here().length);
   $('#work').classList.toggle('crowd', rows > 1);
-  $('#work').style.setProperty('--top', [21.5, 27, 28.6][rows - 1]);
+  const top = [21, 25.4, 29.4][rows - 1];
+  $('#work').style.setProperty('--top', top);
+  stepsAt = top + (rows > 1 ? 14.4 : 17);
+  $('#work .steps').style.top = u(stepsAt);
   const w = working(), done = w.filter(p => G.tasks.get(p.id).done).length;
   $('#work .in').textContent = done === w.length ? 'Everyone’s done' : `${done} of ${w.length} done`;
+  hangBall();
 }
 
 const inks = text => { const s = unpack(text); return s?.length ? simplify(s) : null; };
@@ -385,9 +417,8 @@ async function playStep() {
   const long = { write: R.WRITE, draw: R.DRAW, tell: R.TELL }[G.kind] * G.speed, from = now();
   G.mode = 'work';
   G.endsAt = from + long * 1000;
-  if (G.step > 1) sfx.pass();
   drawWork();
-  if (G.step > 1) passNotes();
+  if (G.step > 1) { passed = now(); sfx.pass(); }
   tellAll();
   tell('*');
   const allDone = () => working().every(p => G.tasks.get(p.id).done);
@@ -425,14 +456,16 @@ function commit() {
 
 // ---- the playback ----------------------------------------------------------------------------------
 const track = new Track($('#show .world'));
+track.onshut = (x, y) => g.sparks(inWindow(x, y), { count: 40, speed: 9 });
 const rushed = () => time() < SCORES + 3.5;
 const beat = s => until(rushed, s);
 let showId = 0;
 async function playChain(chain, k, of, speed) {
   Object.assign(G, { mode: 'show', at: 0, verdict: null, now: { id: ++showId, chains: [chain], page: false } });
+  tie = null;
   $('#verdict').classList.add('off');
   $('#show .which').style.opacity = 1;
-  $('#show .which').textContent = of > 1 ? `Chain ${k} of ${of}` : 'The chain';
+  $('#show .which').textContent = of > 1 ? `Chain ${k} of ${of}` : '';
   track.clear();
   show('show');
   sfx.chainOpen();
@@ -440,9 +473,10 @@ async function playChain(chain, k, of, speed) {
     const pace = l.up ? speed * 0.5 : speed;     // a chain that split in two starts with links everyone has seen
     G.at = i;
     l.up = true;
-    track.focus(i, i ? 650 : 0);
-    track.add(l, { replay: 2.3 * pace });
-    if (l.kind === 'draw') sfx.scribble(2.2 * pace); else sfx.say(l.text.split(' ').length);
+    track.focus(i, i ? 700 : 0);
+    track.add(l, { replay: 2.2 * pace });
+    if (l.kind === 'draw') sfx.scribble(2.1 * pace, i ? 0.6 : 0.4); else sfx.say(l.text.split(' ').length, i ? 0.4 : 0.1);
+    if (i) sfx.closed(GROW / 1000);
     tell('*');
     if (!i) tellAll();                           // phones that were drawing turn into the show's
     await beat((l.kind === 'draw' ? 4.4 : i ? 3 : 4) * pace);
@@ -452,27 +486,26 @@ async function playChain(chain, k, of, speed) {
   G.shown.add(chain);
   tellAll();                                     // whoever started it can now look at it on their phone
 }
-/** The first sentence beside the last, and everyone says whether it's still the same story. */
+/** The first sentence beside the last with a chain between them, and everyone says whether it's still the same story. Then the chain holds or breaks. */
+const TIE = { a: { x: 40.9, y: 19 }, b: { x: 59.1, y: 19 } };
+let tie = null;      // { rope, at, held: when it was found to hold, lost: when it broke }
 async function verdict(chain, speed) {
   G.verdict = { open: true, votes: new Map() };
   const side = (l, cls, title) => {
-    const face = mouth(l.color, 'listen', cls === 'b' ? 'flip' : ''), box = h('div', `abs side ${cls}`, face, h('div', 'how', title));
-    box.face = face;
-    if (l.kind === 'draw') { const c = h('canvas'); c.width = c.height = Math.round(17 * px()); paintSheet(c, l.strokes); box.append(h('div', 'sheet', c)); } else {
-      const t = words(l.text), strip = h('div', 'strip', t);
-      strip.style.setProperty('--tint', TINTS[(chain.links.indexOf(l) / 2 | 0) % TINTS.length]);
-      box.append(strip);
-      box.text = t;
-    }
+    const box = h('div', `abs side ${cls}`, h('div', 'how', title));
+    if (l.kind === 'draw') box.append(print(l.strokes, 17)); else box.append(h('div', 'note', box.text = words(l.text)));
+    box.lastChild.append(h('i', `clasp ${cls === 'a' ? 'b' : 'a'}`));
     return box;
   };
   const a = side(chain.links[0], 'a', 'How it started'), b = side(chain.links.at(-1), 'b', 'How it ended');
-  const half = cls => h('div', `half ${cls}`, h('span', '', h('b'), h('em')), h('div', 'heads'));
-  $('#verdict').replaceChildren(h('div', 'abs big ask', 'Did the story survive?'), a, b, h('div', 'abs poll', half('yes'), half('no')));
+  const half = cls => h('div', `half ${cls}`, h('span', '', h('b'), h('em')), h('div', 'beads'));
+  $('#verdict').className = 'abs';
+  $('#verdict').replaceChildren(h('div', 'abs display ask', 'Did the story survive?'), a, b, h('div', 'abs poll', half('yes'), half('no')));
   $('#show .which').style.opacity = 0;
   track.overview();
-  $('#verdict').classList.remove('off');
-  for (const s of [a, b]) if (s.text) fit(s.text, 4.6, 1.8, 38, 14);
+  for (const s of [a, b]) if (s.text) fit(s.text, 3.8, 2, 32, 14);
+  tie = { rope: new Rope(TIE.a, TIE.b, 1.42, 1.05), at: now() + 350 };
+  tie.rope.shown = 0;
   sfx.question();
   drawPoll();
   tell('*');
@@ -482,66 +515,101 @@ async function verdict(chain, speed) {
   tell('*');
   const all = [...G.verdict.votes.values()], yes = all.filter(Boolean).length, ok = yes * 2 > all.length;
   if (all.length) {
-    if (ok) { G.survived.push(chain); sfx.intact(); } else sfx.lost();
     $('#verdict .ask').remove();
-    $('#verdict').append(h('div', `abs big stamp${ok ? ' yes' : ''}`, ok ? 'It survived!' : LOST[G.lost++ % LOST.length]));
-    dress(a.face, ok ? 'joy' : 'gasp');
-    dress(b.face, ok ? 'joy' : 'sad');
-    if (ok) scraps(50, 6);
+    $('#verdict').append(h('div', `abs display stamp${ok ? ' gilt' : ''}`, ok ? 'It survived!' : 'It didn’t survive'));
+    $('#verdict').classList.add(ok ? 'held' : 'lost');
+    const mid = inWindow(50, 19.6);
+    if (ok) {
+      G.survived.push(chain);
+      tie.held = now();
+      sfx.intact();
+      g.to({ dim: 0.3 }, 0.3);
+      g.flash(0.55);
+      for (let i = -2; i <= 2; i++) g.glitter({ x: mid.x + i * 4, y: mid.y }, { count: 70, spread: 15, up: 13 });
+      g.bubbles({ x: mid.x, y: mid.y + 34 }, { count: 90, spread: 46 });
+    } else {
+      tie.lost = now();
+      tie.rope.snap();
+      sfx.lost();
+      g.sparks(mid, { count: 90, speed: 17 });
+    }
   }
   await beat(2 * speed);
 }
-const LOST = R.shuffled(['Lost on the way', 'Not a word of it', 'Never happened', 'A different story'], vn.random);
-G.lost = 0;
-/** The votes so far: a count, and that many paper mouths. They're blank, because nobody has to say who said what. */
+function drawTie(t, dt) {
+  const { rope, at } = tie, grown = clamp((now() - at) / 480, 0, 1), k = tie.held ? clamp((now() - tie.held) / 260, 0, 1) : 0;
+  rope.shown = rope.n * grown;
+  if (tie.held) rope.step = (TIE.b.x - TIE.a.x) / rope.n * (1.05 - 0.049 * k);      // pulled tight
+  rope.move(dt);
+  const links = rope.links();
+  if (grown < 1) for (const l of links) l.flash = clamp(1 - (grown - l.i / rope.n) * 4, 0, 1);
+  if (k && k < 1) for (const l of links) l.flash = 1 - k;
+  lay(links, rope.half, t, { glow: tie.held ? k * (0.75 + 0.25 * Math.sin(t * 5)) : 0, shine: tie.held ? 0.5 : 0.13 });
+}
+/** The votes so far: a count, and a bead for each. Nobody's name is on them. */
 function drawPoll() {
   const all = [...G.verdict.votes.values()], yes = all.filter(Boolean).length;
-  for (const [cls, n, one, more, mood] of [['yes', yes, 'says yes', 'say yes', 'smile'], ['no', all.length - yes, 'says no', 'say no', 'gasp']]) {
-    const half = $(`#verdict .${cls}`), heads = half.querySelector('.heads');
+  for (const [cls, n, one, more] of [['yes', yes, 'says yes', 'say yes'], ['no', all.length - yes, 'says no', 'say no']]) {
+    const half = $(`#verdict .${cls}`), beads = half.querySelector('.beads');
     half.querySelector('b').textContent = n;
     half.querySelector('em').textContent = n === 1 ? one : more;
-    while (heads.children.length > n) heads.lastChild.remove();
-    while (heads.children.length < n) heads.append(mouth('#fffdf7', mood, 'head'));
-    heads.style.setProperty('--w', u(Math.min(3.7, 27 / Math.max(1, n))));
+    while (beads.children.length > n) beads.lastChild.remove();
+    while (beads.children.length < n) beads.append(h('i'));
+    beads.style.setProperty('--w', u(Math.min(1.9, 28 / Math.max(1, n))));
   }
 }
 /** A few chains at once, whole. */
+let joins = [];       // the chains between their cards: { a, b, y, at }
 async function playPage(chains) {
   Object.assign(G, { mode: 'show', verdict: null, now: { id: ++showId, chains, page: true } });
-  const rows = $('#page .rows'), room = 44 / chains.length - 3.4;
+  tie = null;
+  const rows = $('#page .rows'), room = 44.6 / chains.length - 3.6;
   rows.replaceChildren();
   show('page');
   sfx.chainOpen();
   for (const c of chains) {
-    const pics = c.links.filter(l => l.kind === 'draw').length, say = c.links.length - pics, g = 2.6, ratio = c.links.length > 5 ? 1.25 : 1.6;
-    const ht = Math.min(room, (94 - (c.links.length - 1) * (g - 0.5)) / (pics + say * ratio)), row = h('div', 'row');
+    const pics = c.links.filter(l => l.kind === 'draw').length, say = c.links.length - pics, gap = c.links.length > 5 ? 2.6 : c.links.length > 3 ? 4 : 7, wide = 94 - (c.links.length - 1) * gap, least = c.links.length > 5 ? 1.25 : 1.6;
+    const ht = Math.min(room, wide / (pics + say * least)), ratio = clamp((wide / ht - pics) / say, least, 2.3), row = h('div', 'row');
     row.style.setProperty('--h', u(ht));
-    row.style.setProperty('--g', u(g));
+    row.style.gap = u(gap);
     c.links.forEach((l, i) => {
-      if (i) row.append(html(linksSvg([PLAIN[1], PLAIN[0], PLAIN[1]], { rx: 27, ry: 17, step: 34 })));
       const w = l.kind === 'draw' ? ht : ht * ratio, cell = h('div', 'cell');
       cell.style.width = u(w);
       cell.style.setProperty('--i', i);
-      if (l.kind === 'draw') { const cv = h('canvas'); cv.width = cv.height = Math.round(ht * px() * Math.min(2, devicePixelRatio || 1)); paintSheet(cv, l.strokes); cell.append(h('div', 'sheet', cv)); } else {
-        const t = words(l.text), strip = h('div', 'strip', t);
-        strip.style.setProperty('--tint', TINTS[(i / 2 | 0) % TINTS.length]);
-        cell.append(strip);
-        cell.fit = () => fit(t, 3, 1.1, w - 2.2, ht - 1);
+      if (l.kind === 'draw') cell.append(print(l.strokes, ht)); else {
+        const text = words(l.text);
+        cell.append(h('div', 'note', text));
+        cell.fit = () => fit(text, 3.2, 1.2, w - 1.6, ht - 0.8);
       }
-      const face = mouth(l.color, l.kind === 'draw' ? 'joy' : 'smile');
-      face.firstChild.classList.add('still');
-      cell.append(h('div', 'by', face, tag(l), heartsOf(l)));
-      cell.slim = () => slim(cell.querySelector('.tag'), w - 2.9);
+      cell.append(h('div', 'by', who(l), heartsOf(l)));
+      cell.slim = () => slim(cell.querySelector('.who'), w + (i < c.links.length - 1 ? gap - 1 : 0), 0.88);
       row.append(cell);
       l.up = true;
     });
     rows.append(row);
     for (const cell of row.children) { cell.fit?.(); cell.slim?.(); }
   }
+  joinUp();
   tell('*');
   tellAll();
   await beat(R.PAGE - 0.4);
   for (const c of chains) G.shown.add(c);
+}
+function joinUp() {
+  const from = joins.from ?? now(), at = r => ({ l: r.left / px() - (S.wide - 100) / 2, r: r.right / px() - (S.wide - 100) / 2, y: (r.top + r.height / 2) / px() - S.y / S.k });
+  sizeGold();
+  joins = [...document.querySelectorAll('#page .row')].flatMap(row => [...row.children].slice(1).map((cell, i) => {
+    const p = at(row.children[i].firstChild.getBoundingClientRect()), q = at(cell.firstChild.getBoundingClientRect());
+    return { a: p.r, b: q.l, y: (p.y + q.y) / 2, at: from + i * 500 + 300 };
+  }));
+  joins.from = from;
+}
+addEventListener('resize', () => { if (page === 'page') joinUp(); });
+function drawJoins(t) {
+  for (const j of joins) {
+    const k = clamp((now() - j.at) / 260, 0, 1), { links, half } = along(f => ({ x: j.a - 0.3 + (j.b - j.a + 0.6) * f, y: j.y + 1.1 * f * (1 - f) }), 0.55);
+    lay(links.slice(0, Math.ceil(links.length * k)), half, t);
+  }
 }
 async function playShow() {
   const { shows, speed } = R.planShow(G.chains, Math.min(R.SHOW_MAX, time() - R.ENDING));
@@ -550,72 +618,95 @@ async function playShow() {
   for (const [i, s] of shows.entries()) {
     const need = s.page ? R.PAGE : R.chainTime(s.full.links.length) * speed;
     if (time() - SCORES - 4 < need * 0.7) continue;     // the clock ran faster than planned
+    joins = [];
     if (s.page) await playPage(s.page); else await playChain(s.full, i + 1 - shows.slice(0, i).filter(x => x.page).length, shows.filter(x => x.full).length, speed);
   }
 }
 
 // ---- the points --------------------------------------------------------------------------------------
-// Everybody floats up on a paper chain of their own, a loop for every heart and every story that survived (or for a few, in
-// a big room). LANES is what drawStrings draws.
-const PARTS = [['drawings', 'Hearts for drawings', TINTS[1]], ['sentences', 'Hearts for sentences', TINTS[0]], ['intact', 'Stories that survived', TINTS[2]]];
-let LANES = [];
+// Everybody has a chain with their gem at the end of it, as long as their points: yellow gold for drawings, white gold for
+// sentences, rose gold for stories that survived.
+const PARTS = [['drawings', 'Hearts for drawings', 'gold'], ['sentences', 'Hearts for sentences', 'white'], ['intact', 'Stories that survived', 'rose']], RAIL = 13.6;
+let LANES = [], per = 1, half = 1;       // per: u for each point. half: half a link
 function setLanes() {
-  const rows = [...roster.keys()].map(id => G.rows.find(r => r.id === id)).filter(Boolean), n = rows.length, few = n <= 9, col = Math.min(13, 94 / n), base = few ? 48.4 : 44.4;
-  const tall = Math.min(8.4, col * (few ? 0.8 : 1.1)), num = few ? 2.9 : Math.min(2, col * 0.42), best = Math.max(1, ...rows.map(r => r.total)), room = base - 13.6 - tall * 1.22 - num * 1.2;
-  const unit = R.HEART * Math.ceil(best / R.HEART / 20), pitch = Math.min(3.2, room / (best / unit)), box = $('#scores');
+  const rows = [...roster.keys()].map(id => G.rows.find(r => r.id === id)).filter(Boolean), n = rows.length, few = n <= 9, col = Math.min(12, 95 / n), box = $('#scores');
+  const tall = few ? 5 : clamp(col * 0.95, 2.6, 4), num = few ? 3 : clamp(col * 0.42, 1.45, 2.2), best = Math.max(1, ...rows.map(r => r.total));
+  per = Math.min(5 / R.HEART, (few ? 27 : 24.6 - tall - num) / best);
+  half = few ? 0.95 : clamp(col * 0.2, 0.55, 0.9);
+  ready(half * S.k, PARTS.map(p => p[2]));
   box.classList.toggle('many', !few);
-  box.querySelector('.floor').style.top = u(base);
-  box.querySelector('.key').replaceChildren(...PARTS.map(([k, label, color]) => { const s = h('span', k, html(linksSvg([color, color])), label); return s; }));
+  box.querySelector('.rail').style.top = u(RAIL);
+  box.querySelector('.key').replaceChildren(...PARTS.map(([k, label]) => h('span', k, h('i'), label)));
   LANES = rows.map((r, i) => {
-    const p = roster.get(r.id), x = 50 - (col * n) / 2 + (i + 0.5) * col, sum = h('b', '', '0'), face = mouth(p.color, 'smile'), rider = h('div', 'rider', face, sum), name = h('div', 'name', h('span', '', p.name));
-    Object.assign(name.style, { left: u(x), top: u(base + 0.9), width: u(few ? col - 0.4 : 8), fontSize: u(few ? 2.2 : Math.min(1.8, col * 0.5)) });
-    rider.style.setProperty('--tall', u(tall));
-    rider.style.setProperty('--num', u(num));
-    return { r, x, base, pitch, unit, tall, thick: Math.min(pitch * 0.42, col * 0.24, 1.25), rider, face, sum, name, up: 0, from: 0, to: 0, at: 0, phase: rand() * 6, loops: [] };
+    const p = roster.get(r.id), x = 50 - (col * n) / 2 + (i + 0.5) * col, sum = h('b', 'display', '0'), name = h('div', 'name', h('span', '', p.name)), rider = h('div', 'rider', html(GEM), sum, name);
+    for (const [k, v] of [['--c', p.color], ['--tall', u(tall)], ['--num', u(num)], ['--col', u(few ? col - 0.6 : 8)]]) rider.style.setProperty(k, v);
+    return { r, x, rider, sum, name, up: 0, from: 0, to: 0, at: 0, phase: rand() * 6 };
   });
-  box.querySelector('.lanes').replaceChildren(...LANES.flatMap(l => [l.name, l.rider]));
-  for (const { name } of LANES) for (let f = few ? 2.2 : Math.min(1.8, col * 0.5); f > 0.95 && (Math.max(name.scrollWidth, name.firstChild.offsetWidth) > name.clientWidth + 1 || Math.max(name.scrollHeight, name.firstChild.offsetHeight) > name.clientHeight + 1); f -= 0.08) name.style.fontSize = u(f);
+  box.querySelector('.lanes').replaceChildren(...LANES.map(l => l.rider));
+  // in a crowd, two long numbers side by side at the same height would read as one: the second goes a line lower
+  if (!few) LANES.reduce((a, l) => {
+    const same = a && !a.low && Math.min(a.r.total, l.r.total) >= 1000 && Math.abs(a.r.total - l.r.total) * per < num;
+    l.low = same;
+    l.rider.classList.toggle('low', !!same);
+    return l;
+  }, null);
+  for (const { name } of LANES) {
+    // the biggest type in which the name fits: on two lines, or on its side on one
+    const fits = f => { name.style.fontSize = u(f); return few ? name.scrollWidth <= name.clientWidth + 1 && name.scrollHeight < f * px() * 2.8 : name.scrollHeight <= name.clientHeight + 1; };
+    let f = few ? 2.5 : clamp(col * 0.5, 1.5, 1.8);
+    while (!fits(f) && f > 1.51) f -= 0.1;
+    name.style.overflowWrap = fits(f) ? '' : 'anywhere';
+  }
   return LANES;
 }
 async function grow(lanes, s) {
-  for (const [k, , color] of PARTS) {
+  for (const [k] of PARTS) {
     if (!lanes.some(l => l.r[k])) continue;
     $(`#scores .key .${k}`).classList.add('on');
-    for (const l of lanes) {
-      if (!l.r[k]) continue;
-      l.from = l.up;
-      l.to = l.up + l.r[k] / l.unit;
-      while (l.loops.length < Math.round(l.to)) l.loops.push(color);
-      l.at = now();
-      l.long = s * 760;
-      dress(l.face, 'talk');
-    }
+    for (const l of lanes) if (l.r[k]) Object.assign(l, { from: l.up, to: l.up + l.r[k], at: now(), long: s * 760 });
     await wait(s);
-    for (const l of lanes) dress(l.face, 'smile');
   }
-  const best = Math.max(...lanes.map(l => l.r.total));
-  for (const l of lanes) {
-    const won = best > 0 && l.r.total === best;
-    dress(l.face, won ? 'joy' : l.r.total ? 'smile' : 'zip', won);
-    l.rider.classList.toggle('first', won);
-    l.name.classList.toggle('first', won);
-    if (won) scraps(l.x, l.base - l.up * l.pitch - l.tall / 2, 22);
+  const best = Math.max(...lanes.map(l => l.r.total)), won = lanes.filter(l => best > 0 && l.r.total === best);
+  if (!won.length) return;
+  $('#scores').classList.add('over');
+  for (const l of won) {
+    l.rider.classList.add('first');
+    const at = inWindow(l.x, RAIL + l.r.total * per + 2);
+    for (const y of [0, -6, -12]) g.glitter({ x: at.x, y: at.y + y }, { count: 70 / won.length + 30, spread: 14, up: 11 });
+    g.bubbles({ x: at.x, y: 58 }, { count: 70 / won.length + 20, spread: 16 });
   }
+  sfx.toast();
+  g.flash(LANES.length > 12 ? 0.4 : 0.8);
+  g.to({ dim: 0.05, wash: 0.3 }, 0.5);
+  g.ball.to({ light: 1.35 }, 0.6);
+  for (let s = 0; s < 11; s += 0.45 + rand() * 0.4) setTimeout(rocket, s * 1000);
 }
-function drawStrings(t) {
+// a rocket for the winner, into one of the wider bits of sky under the chains, clear of the points people are reading
+function rocket() {
+  const low = x => Math.max(RAIL, ...LANES.filter(l => Math.abs(l.x - x) < 7).map(l => RAIL + l.up * per + 8));
+  const sky = Array.from({ length: 22 }, (_, i) => 8 + i * 4).map(x => ({ x, y: low(x) + 7 })).sort((a, b) => a.y - b.y).slice(0, 8);
+  const at = sky[Math.floor(rand() * sky.length)], crowd = LANES.length > 12, kind = !crowd && rand() < 0.3 ? 'willow' : 'shell', c = ['gold', 'pale', 'white'][Math.floor(rand() * 3)];
+  g.rocket(inWindow(at.x + rand() * 3 - 1.5, Math.min(at.y, 47)), { from: inWindow(at.x, 58), kind, c, power: crowd ? 0.35 : 0.6 + rand() * 0.5 });
+}
+function drawLanes(t) {
+  gc.save();
+  gc.beginPath();
+  gc.rect(0, S.y + RAIL * S.k, gold.width, gold.height);
+  gc.clip();
   for (const l of LANES) {
-    const k = l.at ? clamp((now() - l.at) / l.long, 0, 1) : 0, ease = 1 - (1 - k) ** 3;
-    if (l.at) l.up = l.from + (l.to - l.from) * ease;
-    const lean = calm() ? 0 : Math.sin(t * 0.8 + l.phase) * Math.min(0.5, l.up * 0.06), n = Math.ceil(l.up - 0.02), at = i => l.x + lean * (i / Math.max(1, l.up)) ** 2;
-    const points = Math.round(l.up * l.unit / 10) * 10;
-    if (l.shown !== points) { l.shown = points; l.sum.textContent = points; }
-    gc.save();
-    // a row of links, standing on its end
-    gc.transform(0, -1, 1, 0, 0, l.base);
-    drawLinks(gc, Array.from({ length: n }, (_, i) => ({ x: Math.min(i + 0.5, l.up) * l.pitch, y: at(i + 0.5), rx: l.pitch * 0.66, ry: l.thick, color: l.loops[i] ?? PLAIN[0] })));
-    gc.restore();
-    l.rider.style.transform = `translate(${u(at(l.up))}, ${u(l.base - l.up * l.pitch)})`;
+    const k = l.at ? clamp((now() - l.at) / l.long, 0, 1) : 0, points = l.from + (l.to - l.from) * (1 - (1 - k) ** 3);
+    if (l.at) l.up = points;
+    const long = l.up * per + 0.5, lean = still.matches ? 0 : Math.sin(t * 0.9 + l.phase) * 0.012 * Math.min(1, long / 10), step = half * PITCH, links = [];
+    const shown = Math.round(l.up / 10) * 10;
+    if (l.shown !== shown) { l.shown = shown; l.sum.textContent = shown; }
+    for (let i = 0, d = long - step / 2; d > -step; i++, d -= step) {
+      const p = (long - d) / per;
+      links.push({ x: l.x + lean * d, y: RAIL + d, a: Math.PI / 2 - lean, i, seed: l.phase, metal: PARTS[p <= l.r.drawings ? 0 : p <= l.r.drawings + l.r.sentences ? 1 : l.r.intact ? 2 : l.r.sentences ? 1 : 0][2] });
+    }
+    lay(links, half, t);
+    l.rider.style.transform = `translate(${u(l.x + lean * long)}, ${u(RAIL + long)})`;
   }
+  gc.restore();
 }
 async function playScores() {
   G.rows = R.tally([...roster.values()].filter(p => !p.gone || allLinks().some(l => l.by === p.id)).map(p => p.id), allLinks(), G.survived);
@@ -684,7 +775,6 @@ vn.onInput((p, input) => {
     if (d.final) { t.final = true; return; }
     if (G.mode !== 'work' || t.done === !!d.done) return;
     t.done = !!d.done;
-    me.psst = now();
     if (t.done) sfx.linked(working().filter(o => G.tasks.get(o.id).done).length);
     drawCount();
     tellCount();
@@ -722,13 +812,20 @@ vn.onEnd(() => { alive = false; sfx.stop(); });
 // Drawing, reading and looking at chains are all playing: don't let the engine think the room is idle.
 setInterval(() => { if (alive && G.mode !== 'lobby' && here().length) vn.busy(); }, 4000);
 
-let ticked = 0;
-// On a machine that can't keep up, the mouths hold still.
-setInterval(() => document.body.classList.toggle('calm', vn.fps > 0 && vn.fps < 24), 2000);
+let ticked = 0, drawnAt = 0;
 vn.loop((dt, t) => {
-  drawGarland(t);
-  if (G.mode === 'lobby') demo.paint();
-  if (G.mode === 'show') track.paint();
+  sizeGold();
+  // Hundreds of links that hardly move once they're down don't have to be drawn every time.
+  if (page === 'scores' && LANES.length > 12 && now() - drawnAt < ($('#scores').classList.contains('over') ? 66 : 30)) return;
+  drawnAt = now();
+  gc.setTransform(1, 0, 0, 1, 0, 0);
+  gc.clearRect(0, 0, gold.width, gold.height);
+  if (page === 'lobby' || page === 'work') drawNecklace(t);
+  if (page === 'lobby') demo.paint(t, dt);
+  if (page === 'work') drawSteps(t);
+  if (page === 'show') { track.paint(t, dt); if (tie) drawTie(t, dt); }
+  if (page === 'page') drawJoins(t);
+  if (page === 'scores') drawLanes(t);
   sfx.tune(alive && G.mode === 'work');
   if (G.mode === 'work' || G.mode === 'collect') {
     const s = Math.max(0, Math.ceil((G.endsAt - now()) / 1000)), el = $('#work .clock');
@@ -736,7 +833,10 @@ vn.loop((dt, t) => {
   }
 });
 
-await Promise.all(['8px Bagel', '8px Brush', '750 8px Gabarito'].map(f => document.fonts.load(f)));
+// Without the internet it's Georgia and a plain script, but it plays.
+await Promise.race([Promise.allSettled(['700 9px "Bodoni Moda"', '500 9px Jost', '400 9px Charm', '700 9px Charm'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 6000))]);
+sizeGold();
+for (const n of [LINK, LINK * 0.62, LINK * 0.43, 0.42, 1, 1.12, 1.42]) ready(n * S.k);
 drawLobby();
 runDemo().catch(quiet);
 vn.ready();

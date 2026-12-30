@@ -4,31 +4,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Gossip Chain</title>
 <link rel="stylesheet" href="./phone.css">
-<body>
+<body class="phone">
 <section id="v-write" hidden>
   <header><h1></h1><b class="clock"></b></header>
   <div id="sheet"><canvas></canvas></div>
   <div id="slip"><textarea rows="3" maxlength="90" enterkeyhint="done" autocomplete="off" autocapitalize="sentences"></textarea></div>
   <p class="tip" hidden></p>
-  <button class="go done">Done</button>
-  <div id="ideas"><p>Ideas</p><div></div><button id="others">More</button></div>
-  <div id="peek"></div>
+  <button class="done">Done</button>
+  <div id="ideas"><p>Ideas</p><div></div><button id="others" class="quiet">More</button></div>
 </section>
 <section id="v-draw" hidden>
   <header><div id="prompt"></div><b class="clock"></b></header>
   <div id="board"><canvas id="pad"></canvas><p class="tip" hidden></p></div>
   <div id="inks"></div>
-  <div id="tools"><span id="pens"></span><button id="undo">Undo</button><button class="go done">Done</button></div>
+  <div id="tools"><span id="pens"></span><button id="undo" class="quiet">Undo</button><button class="done">Done</button></div>
 </section>
 <section id="v-show" hidden>
   <div id="stage"></div>
-  <div id="poll" hidden><p>Did the story survive?</p><div><button data-yes="1">Yes</button><button data-yes="">No</button></div></div>
+  <div id="poll" hidden><h1>Did the story survive?</h1><div><button data-yes="1">Yes</button><button data-yes="">No</button></div></div>
   <div id="past"></div>
-  <button id="own" hidden></button>
+  <button id="own" class="quiet" hidden></button>
 </section>
 <section id="v-msg" hidden>
-  <div id="me"></div><div id="what"></div><h1></h1><div id="lines"></div><button id="more" class="go" hidden>Edit</button>
+  <div id="me"></div><div id="what"></div><h1></h1><div id="lines"></div><button id="more" class="quiet" hidden>Edit</button>
   <div id="chain"></div>
 </section>
-<div id="sheetover" hidden><header><h1></h1><button class="go">Close</button></header><div></div></div>
+<div id="sheetover" hidden><header><h1></h1><button class="quiet">Close</button></header><div></div></div>
 <script type="module" src="./phone.js"></script>

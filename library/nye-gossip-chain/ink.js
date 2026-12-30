@@ -4,7 +4,7 @@
 // pen indexes PENS (or is FILL), and x, y are whole numbers from 0 to 1000 across a square sheet of paper.
 // On the wire it's text: 1 character for the color, 1 for the pen and 4 for each point, with '.' between strokes.
 
-export const PAPER = '#fffdf7';
+export const PAPER = '#fdf9ee';
 export const INK = ['#1f1a24', '#e2352f', '#f6861f', '#ffc81f', '#2f9a4b', '#45b4e8', '#2a55d4', '#8745c4', '#ff86b3', '#f2c08d', '#8a5430', PAPER];
 export const COLOR_NAMES = ['black', 'red', 'orange', 'yellow', 'green', 'light blue', 'blue', 'purple', 'pink', 'tan', 'brown', 'eraser'];
 export const ERASER = INK.length - 1;

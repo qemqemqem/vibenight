@@ -26,7 +26,7 @@ export function makePrint(photos, id, answer) {
   const add = (to, tag, cls, text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; to.append(e); return e; };
   const el = document.createElement('figure'), print = { el, ready: false };
   el.className = 'print';
-  const img = add(el, 'img', '');
+  const img = add(add(el, 'div', 'pic'), 'img', '');
   img.alt = '';
   img.src = `./photos/${id}.jpg`;
   img.decode().then(() => { print.ready = true; }, e => console.warn(`photo ${id} didn't load: ${e.message}`));

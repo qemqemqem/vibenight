@@ -1,14 +1,23 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Midnight</title>
-<style>html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }</style>
+<link rel="stylesheet" href="./gala.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #none { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2vw; text-align: center; }
+  #none h1 { margin: 0; font-size: 11vw; line-height: 1.1; }
+  #none p { margin: 0; font-size: 2vw; color: var(--soft); }
+  #none[hidden] { display: none; }
+</style>
 <body>
+<div id="none" hidden><h1 class="display title gilt">Midnight</h1><p>This browser has no WebGPU, so the lights are off.</p></div>
 <script type="module">
   import vn from '/sdk/vibenight.js';
   import { gala, SCENES } from './gala.js';
   // ?scene=ballroom starts on that one and stays there. On its own it goes round the scenes.
   const q = new URLSearchParams(location.search), only = q.get('scene'), names = Object.keys(SCENES);
   const g = window.g = await gala({ scene: only ?? 'city' });
+  document.getElementById('none').hidden = g.ok;
   g.ball.set({ x: innerWidth / g.uPx() / 2, y: 19, r: 8.5 });
   if (!only) setInterval(() => { names.push(names.shift()); g.scene(names[0], 3); }, 15000);
   const party = () => { if (g.params.wall < 0.5) g.show(5, 1.3); else g.glitter({ x: 20 + 60 * Math.random(), y: 58 }, { up: 40, spread: 22, count: 240 }); };

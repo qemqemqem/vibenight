@@ -7,8 +7,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 #app { position: fixed; left: 50%; top: 50%; width: calc(var(--u) * 100); height: calc(var(--u) * 56.25); transform: translate(-50%, -50%); }
-#app > section { position: absolute; inset: 0; transition: opacity 0.35s; }
-#app > section.off { opacity: 0; pointer-events: none; }
+#app > section { position: absolute; inset: 0; transition: opacity 0.35s 0.1s; }
+#app > section.off { opacity: 0; pointer-events: none; transition: opacity 0.15s; }   /* gone before the next one is up */
 .abs { position: absolute; }
 .person { position: relative; flex: none; aspect-ratio: 200 / 250; }
 .who span { max-width: 11em; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }

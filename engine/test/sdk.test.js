@@ -99,3 +99,18 @@ test('vn.points and vn.highlight tell the engine, with ids it knows, and at most
   assert.deepEqual(hs[0], { text: 'Ada won it on the last turn', players: ['p'], emoji: '💥', image: null, big: true });
   assert.equal(warned.length, 3, 'two unknown ids and one highlight too many');
 });
+
+test('vn.source gives the engine a fact with its links, and refuses one without', async () => {
+  const { vn, send } = await loadSdk();
+  const posted = [];
+  window.parent.postMessage = m => posted.push(m);
+  send({ t: 'init', phase: 'playing', players: [], info: {} });
+  vn.source('Bananas are berries.', 'https://a.example/b');
+  vn.source(['Who won?', 'Ada', '', 'She said “yes!”'], ['https://a.example/1', 'https://a.example/2']);
+  assert.deepEqual(posted.filter(m => m.t === 'source').map(m => m.s), [
+    { text: 'Bananas are berries.', urls: ['https://a.example/b'] },
+    { text: 'Who won? Ada. She said “yes!”', urls: ['https://a.example/1', 'https://a.example/2'] },
+  ]);
+  assert.throws(() => vn.source('Trust me.'), /needs an https link/);
+  assert.throws(() => vn.source('Trust me.', 'http://a.example'), /needs an https link/);
+});

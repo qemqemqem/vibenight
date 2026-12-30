@@ -1,5 +1,6 @@
 // Liars' Ball on a phone: draws whatever the big screen's latest state for this player says (stage.js, snapshot()).
 import vnc from '/sdk/controller.js';
+import { sourceLink } from '/sdk/padkit.js';
 import { crew, DEFS } from './crew.js';
 
 document.body.insertAdjacentHTML('afterbegin', `${DEFS}<div id="timer"><i></i></div><div id="view"></div>`);
@@ -96,7 +97,7 @@ function result() {
   else if (r.fell) out.push(title('You were fooled'), h('div', '', r.fell.by.length ? `“${r.fell.text}” was ${names(r.fell.by)}’s lie.` : `We made up “${r.fell.text}”.`));
   else out.push(title('The truth is out'));
   if (r.victims.length) out.push(h('div', 'gold', `Your lie fooled ${names(r.victims)}: ${fmt(r.fooled)} points${r.shared.length ? `, shared with ${names(r.shared)}` : ''}.`));
-  return [mid(...out, sentence(S.fact, 'small', S.fact.truth), h('div', 'soft', S.fact.detail), h('div', '', standing()))];
+  return [mid(...out, sentence(S.fact, 'small', S.fact.truth), h('div', 'soft', S.fact.detail), sourceLink(S.fact.source), h('div', '', standing()))];
 }
 
 function sum() {

@@ -523,6 +523,21 @@ const vn = {
   },
 
   /**
+   * Say where a fact comes from, as you give it, so anyone can look it up on their phone:
+   *   vn.source('The Great Emu War ended in 1932.', 'https://en.wikipedia.org/wiki/Emu_War')
+   * text: the fact, as it should read in the phones' list of the night's facts (≤ 300 characters). For a quiz,
+   * give its parts as a list, and each gets a full stop if it needs one: [question, answer, detail].
+   * url: an https page that says so, or a list of up to 3.
+   */
+  source(text, url) {
+    text = [text].flat().filter(Boolean).map(s => (/[.!?…][”’"')]*$/.test(s) ? s : `${s}.`)).join(' ');
+    const urls = [url].flat();
+    if (!urls.length || !urls.every(u => /^https:\/\//.test(u))) throw new Error(`vn.source: needs an https link for "${text}"`);
+    post({ t: 'source', s: { text, urls } });
+    if (!inEngine) standaloneNote(`Source: ${urls.join(', ')}`);
+  },
+
+  /**
    * End the piece (for `ends: self`). result: { winner?, message?, scores?: [{ id, name, score, color, points? }] },
    * best first. Rows with a player's id earn party points: by place, or what `points` says (0–100).
    */

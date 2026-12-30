@@ -26,6 +26,7 @@ import { defaultSettings, validateSettings, SETTINGS } from './settings.js';
 import { VALUES } from '../web/emoji.js';
 import { byline } from '../web/byline.js';
 import { Scoreboard, placePoints, cleanHighlight, MAX_PER_PLAY, HIGHLIGHTS_PER_PLAY } from './scoreboard.js';
+import { cleanSource, withSource } from './sources.js';
 
 export const PALETTE = [
   '#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43',
@@ -57,6 +58,7 @@ export class Director {
     this.cfg = { ...DEFAULTS, ...config };
     this.stats = stats;            // Stats store (or null in tests)
     this.board = board;            // the night's party points, and highlights to call back to
+    this.sources = [];             // facts given, newest first, with links to check them (sources.js)
     this.show = null;              // the between-games show while it's on: { id, startedAt, endsAt, beats }
     this.showNext = false;         // the host asked for the standings after this piece
     this.pieces = new Map();       // slug → { slug, manifest, version, errors, broken }
@@ -655,6 +657,16 @@ export class Director {
     if (!h) return;
     p.highlights += 1;
     this.board.addHighlight({ ...h, slug: p.slug, title: p.manifest.title });
+  }
+
+  // vn.source(): a fact the piece has just given, and where to check it.
+  pieceSource(playId, raw) {
+    const p = this.play;
+    const s = p?.playId === playId ? cleanSource(raw) : null;
+    if (!s) return;
+    const source = { ...s, playId, title: p.manifest.title };
+    this.sources = withSource(this.sources, source);
+    this.emit({ type: 'source', source });
   }
 
   // vn.end(): the scoreboard rows that carry a player's id earn points: what the row

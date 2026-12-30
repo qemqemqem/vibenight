@@ -13,6 +13,9 @@
 // Include /sdk/padkit.css for the default look.
 import vnc from './controller.js';
 
+/** sourceLink(url): a "Source: Wikipedia" line to put under a fact. Give a list if it has several. */
+export { sourceLink } from './source-link.js';
+
 export const padState = { x: 0, y: 0, a: false, b: false, buttons: [] };
 const sendPad = () => vnc.pad(padState);
 

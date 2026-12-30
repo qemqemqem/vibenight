@@ -34,6 +34,7 @@
       <div class="title" id="now-title">…</div>
       <div class="sub" id="now-sub"></div>
       <div class="bar"><div class="fill" id="now-bar"></div></div>
+      <div id="now-source" class="source hidden"></div>
       <button id="join" class="primary hidden">Join</button>
     </div>
 
@@ -53,6 +54,13 @@
       <div class="row react">
         <button data-react="👏">👏</button><button data-react="😱">😱</button><button data-react="🎉">🎉</button><button data-react="💀">💀</button>
       </div>
+    </div>
+
+    <!-- the facts given tonight, newest first, each with a link to check it -->
+    <div id="sources" class="panel hidden">
+      <div class="label">Sources</div>
+      <ul id="sources-list"></ul>
+      <button id="sources-all" class="ghost"></button>
     </div>
 
     <!-- the forge (server --forge): wish for a piece, remix what's on, 🔥 the wishes to build next -->

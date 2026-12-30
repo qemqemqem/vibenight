@@ -199,7 +199,7 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
       s.late = c?.late === G.qi && !G.answers.has(id);
     }
     if (G.mode === 'question') Object.assign(s, { ends: Math.max(0, Math.round(G.endsAt - performance.now())), win: seconds * 1000, in: G.answers.size, of: active().length, draft: G.drafts.get(id) ?? null });
-    if (G.mode === 'reveal') Object.assign(s, { lead: !q.market ? 'The answer is' : q.kind === 'choice' ? `${q.market}’s favorite is` : `${q.market} says`, answer: answerText(q), fact: q.fact, res: G.results.get(id) ?? null });
+    if (G.mode === 'reveal') Object.assign(s, { lead: !q.market ? 'The answer is' : q.kind === 'choice' ? `${q.market}’s favorite ${on(q.day)} was` : `${up(on(q.day))}, ${q.market} said`, answer: answerText(q), fact: q.fact, links: q.links, res: G.results.get(id) ?? null });
     if (G.mode === 'scores' && c) s.parts = partsOf([c]).map(k => [PARTS[k], c.parts[k]]);
     if (c) Object.assign(s, { score: c.score, rank: rankOf(c), players: active().length });
     return s;
@@ -212,6 +212,8 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
   let soon = 0;
   const sendSoon = id => { send(id); soon ||= setTimeout(sendAll, 500); };
   const percent = p => (p < 1 ? '<1%' : `${Math.round(p)}%`);
+  /** "on December 29", "in early December" */
+  const on = day => `${/^[A-Z]\w+ \d/.test(day) ? 'on' : 'in'} ${day}`, up = s => s[0].toUpperCase() + s.slice(1);
   const answerText = q => (q.kind === 'choice' ? q.options[q.worth.indexOf(1)] : format(q, q.answer) + (q.unit && q.unit !== '%' ? ` ${q.unit}` : ''));
 
   function answer(id, qid, v, lock) {
@@ -484,6 +486,7 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
     for (const c of active()) vn.vibrate(c.id, G.results.get(c.id)?.pts ? 70 : 20);
     board.gains();
     sendAll();
+    vn.source([q.text, answerText(q) + (q.day ? ` (${q.day})` : ''), q.fact], q.links);
     const fact = $('#fact');
     fact.replaceChildren(q.fact, q.source ? h('span', 'src', `${q.fact ? ' ' : ''}Source: ${q.source}.`) : '');
     fact.classList.add('on');

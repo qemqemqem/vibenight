@@ -42,7 +42,7 @@ canvas { border-radius: 3px; }
 #others { align-self: flex-start; }
 
 /* ---- drawing ---- */
-#v-draw { touch-action: none; }
+#v-draw { touch-action: none; gap: 8px; padding-top: 7px; }
 #prompt { flex: 1; min-width: 0; }
 #prompt .note { padding: 8px 14px; font-size: clamp(18px, 5.2vw, 24px); }
 #board { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }

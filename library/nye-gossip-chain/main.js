@@ -640,7 +640,13 @@ function setLanes() {
     return { r, x, rider, sum, name, up: 0, from: 0, to: 0, at: 0, phase: rand() * 6 };
   });
   box.querySelector('.lanes').replaceChildren(...LANES.map(l => l.rider));
-  for (const { name } of LANES) for (let f = few ? 2.5 : clamp(col * 0.5, 1.5, 1.8); f >= 1.49; f -= 0.1) { name.style.fontSize = u(f); if (name.scrollWidth <= name.clientWidth + 1 && name.scrollHeight <= name.clientHeight + 1) break; }
+  for (const { name } of LANES) {
+    // the biggest type in which the name fits: on two lines, or on its side on one
+    const fits = f => { name.style.fontSize = u(f); return few ? name.scrollWidth <= name.clientWidth + 1 && name.scrollHeight < f * px() * 2.8 : name.scrollHeight <= name.clientHeight + 1; };
+    let f = few ? 2.5 : clamp(col * 0.5, 1.5, 1.8);
+    while (!fits(f) && f > 1.51) f -= 0.1;
+    name.style.overflowWrap = fits(f) ? '' : 'anywhere';
+  }
   return LANES;
 }
 async function grow(lanes, s) {
@@ -663,7 +669,14 @@ async function grow(lanes, s) {
   g.flash(0.8);
   g.to({ dim: 0.05, wash: 0.3 }, 0.5);
   g.ball.to({ light: 1.35 }, 0.6);
-  g.show(11, 1.7, { top: 16, bottom: 36, left: 6, right: S.wide - 6 });
+  for (let s = 0; s < 11; s += 0.45 + rand() * 0.4) setTimeout(rocket, s * 1000);
+}
+// a rocket for the winner, into one of the wider bits of sky under the chains, clear of the points people are reading
+function rocket() {
+  const low = x => Math.max(RAIL, ...LANES.filter(l => Math.abs(l.x - x) < 7).map(l => RAIL + l.up * per + 8));
+  const sky = Array.from({ length: 22 }, (_, i) => 8 + i * 4).map(x => ({ x, y: low(x) + 7 })).sort((a, b) => a.y - b.y).slice(0, 8);
+  const at = sky[Math.floor(rand() * sky.length)], kind = rand() < 0.3 ? 'willow' : 'shell', c = ['gold', 'pale', 'white'][Math.floor(rand() * 3)];
+  g.rocket(inWindow(at.x + rand() * 3 - 1.5, Math.min(at.y, 47)), { from: inWindow(at.x, 58), kind, c, power: 0.6 + rand() * 0.5 });
 }
 function drawLanes(t) {
   gc.save();

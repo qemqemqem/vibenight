@@ -380,8 +380,13 @@ function drawAuthor(el, line, each) {
 function drawFell(el, ids, label, ...tail) {
   const box = el.querySelector('.fell'), people = ids.map(id => roster.get(id)).filter(Boolean), n = people.length;
   const fits = (...rest) => { box.replaceChildren(h('span', 'lead', label), ...rest, ...tail); return box.scrollWidth <= box.clientWidth + 1; };
-  let shown = n;
-  while (shown && !fits(...people.slice(0, shown).map(c => who(c)), ...(shown < n ? [h('span', '', `+${n - shown} more`)] : []))) shown--;
+  let shown;
+  for (const size of ['', u(1.55)]) {      // a little smaller, if that shows more of them
+    box.style.fontSize = size;
+    shown = n;
+    while (shown && !fits(...people.slice(0, shown).map(c => who(c)), ...(shown < n ? [h('span', '', `+${n - shown} more`)] : []))) shown--;
+    if (shown === n) break;
+  }
   if (!shown) fits(h('span', '', plural(n, 'person', 'people')));
   return shown === n;
 }
@@ -562,7 +567,7 @@ async function drawBoard() {
     }
     await wait(300);
   }
-  for (const l of lanes) if (total(l.c) === best) { l.el.classList.add('first'); g.glitter(g.at(l.sum), { count: 60, spread: 6, up: 8, life: 1.6, size: 0.2 }); }
+  for (const l of lanes) if (total(l.c) === best) { l.el.classList.add('first'); g.glitter(g.at(l.sum), { count: 60, spread: 6, up: 8, life: 1.6, size: 0.2, front: false }); }
 }
 
 function finish(ranked) {

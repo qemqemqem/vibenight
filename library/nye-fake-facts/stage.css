@@ -134,7 +134,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 /* gold bars laid end to end, one for each truth … */
 #board i.truth, #board .truth i { background: repeating-linear-gradient(90deg, rgba(30, 17, 2, 0.95) 0 calc(var(--u) * 0.14), rgba(255, 246, 214, 0.55) calc(var(--u) * 0.14) calc(var(--u) * 0.34), transparent calc(var(--u) * 0.34) calc(var(--bar) - var(--u) * 0.3), rgba(80, 48, 8, 0.5) calc(var(--bar) - var(--u) * 0.3) var(--bar)), linear-gradient(#fff0c4 0 16%, #e9bb62 18% 58%, #bd852f 82%, #855a18); }
 /* … and a stack of ivory chips on its side, with a gold stripe round each */
-#board i.fooled, #board .fooled i { background: repeating-linear-gradient(90deg, #0b090c 0 calc(var(--u) * 0.13), transparent calc(var(--u) * 0.13) calc(var(--u) * 0.72)), linear-gradient(rgba(255, 255, 255, 0.45), transparent 24% 55%, rgba(0, 0, 0, 0.55)), linear-gradient(#efe7d5 0 38%, #a8772c 38% 62%, #efe7d5 62%); }
+#board i.fooled, #board .fooled i { background: linear-gradient(90deg, #0b090c 0 calc(var(--u) * 0.13), transparent 0) 0 0 / calc(var(--u) * 0.72) 100% round, linear-gradient(rgba(255, 255, 255, 0.45), transparent 24% 55%, rgba(0, 0, 0, 0.55)), linear-gradient(#efe7d5 0 38%, #a8772c 38% 62%, #efe7d5 62%); }
 .haul i + i { margin-left: calc(var(--u) * 0.1); }
 .liar.first { color: #f4cd7d; } .liar.first .who { color: #f4cd7d; }
 @media (prefers-reduced-motion: reduce) { .arrives, #winner.lit .name, #ballot .play.true { animation: none; } }

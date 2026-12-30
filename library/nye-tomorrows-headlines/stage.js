@@ -168,10 +168,18 @@ function toss(emoji, name) {
 function drawGems(newest = null) {
   $('#lobby .gems').replaceChildren(...active().map(c => { const e = who(c, 'gem'); e.textContent = ''; if (c.id === newest) requestAnimationFrame(() => g.sparks(g.at(e), { count: 26, speed: 9 })); return e; }));
 }
+/** The mirror ball hangs over the engine's box, which grows with everyone who joins. */
+function hangBall({ info }) {
+  if (G.mode !== 'lobby') return;
+  const at = g.at($('#app'), 0.215, 0.27), room = info ? info.y / g.uPx() : 99;
+  g.ball.to({ x: at.x, y: Math.min(at.y, room * 0.48), r: Math.min(8, Math.max(2.4, room * 0.36)) }, 0.6);
+}
+vn.onOverlays(hangBall);
 /** And one front page after another, each with a blank that gets two different endings. */
 async function attract() {
   quiet(0.01); g.set({ dim: 0.3 });
-  g.ball.set({ ...g.at($('#app'), 0.215, 0.27), r: 8 });
+  g.ball.set({ x: g.at($('#app'), 0.215).x, y: -12 });
+  hangBall(vn.overlays);
   const samples = shuffled(headlines.filter(x => x.house.every(a => a.length < 34) && x.before.length > 24), dice(1)).slice(0, 12), stand = $('#lobby .stand');
   const up = async (ms, fn) => { await sleep(ms); if (G.mode === 'lobby' && alive) fn(); return G.mode === 'lobby' && alive; };
   for (let i = 0; G.mode === 'lobby' && alive; i++) {

@@ -1,38 +1,31 @@
 // Liars' Ball, the big screen. phone.js is the other half; game.js has the rules, facts.json the facts.
 // A round: everybody writes a lie for a sentence (big rooms write for several sentences at once), then for each
-// sentence everybody picks the line they believe, and the masks come off. Rounds go on until the clock runs short.
+// sentence everybody picks the ending they believe, and the cards are turned over. Rounds go on until the clock runs short.
+// It looks like a casino after midnight: gold leaf on black, lasers while people pick, and warm light on the truth.
 import vn from '/sdk/vibenight.js';
 import { parseFacts, clean, tooClose, shuffled, factsFor, voteTime, deal, makeBallot, scoreBallot, canPick, unmaskOrder, told, partyPoints, FOUND } from './game.js';
-import { mask } from './heads.js';
-import { guest, sun, lookOf } from './guests.js';
+import { gala } from '/library/nye-gala/gala.js';
+import { crew, DEFS } from './crew.js';
 import { loadPhotos, makePrint } from '/library/nye-which-year/quiz/photos.js';
 import * as sfx from './sound.js';
 
 const TITLE = 'Liars’ Ball';
 const WRITE_S = 40, VOTE_S = 20, VOTE_MIN_S = 11;
 const REVEAL_S = 18;              // the longest a reveal takes
+const TURN_MS = 170;              // half of turning a card over
 const WINNER_S = 5.5, BOARD_S = 9.5;
 const END_S = WINNER_S + BOARD_S + 2;
 const ABORT = Symbol('abort');
 
-const drape = side => `<svg class="${side}" viewBox="0 0 220 562" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H220Q214 190 96 330Q150 440 128 562H0Z" fill="#7d1226"/>
-  <path d="M34 0Q38 200 60 326Q46 440 44 562H20Q26 430 40 326Q14 190 8 0ZM100 0Q96 190 72 326Q80 440 88 562H66Q60 430 56 326Q74 190 74 0ZM168 0Q160 190 84 328Q112 440 116 562H102Q98 440 76 328Q138 190 138 0Z" fill="#5c0b1a"/>
-  <path d="M0 312Q56 344 104 322L108 340Q58 364 0 332Z" fill="#ffc52e"/><path d="M84 336L78 392H104L98 336Z" fill="#ffc52e"/><path d="M86 356V392M94 356V392" stroke="#c98a10" stroke-width="3"/></svg>`;
-const CLOCK = `<svg viewBox="0 0 100 100"><circle class="dial" cx="50" cy="50" r="48"/>
-  ${Array.from({ length: 11 }, (_, i) => `<path class="tick" d="M50 6V12" transform="rotate(${(i + 1) * 30} 50 50)"/>`).join('')}
-  <path class="twelve" d="M50 3L56 11L50 19L44 11Z"/><path class="hand" d="M50 50V13"/><circle class="hub" cx="50" cy="50" r="25"/></svg><b></b>`;
-document.body.insertAdjacentHTML('afterbegin', `
-<div id="ground"></div>
-<div id="drapes">${drape('l')}${drape('r')}</div>
+document.body.insertAdjacentHTML('afterbegin', `${DEFS}
 <div id="app">
-  <section id="lobby"><div class="abs swash title">${TITLE}</div><div class="abs big-mask">${mask()}</div>
-    <div class="abs example"></div>
-    <div class="abs how"><p>Write a lie, then find the truth.</p><p class="pay">1,000 points for the truth, 500 for each person you fool</p></div><div class="abs crowd"></div><div class="abs rail"></div></section>
-  <section id="write" class="off"><div class="abs head-line"><div class="swash">Finish the sentence with a lie</div><div class="in"></div></div><div class="abs facts"></div></section>
-  <section id="ballot" class="off"><div class="abs words"><div></div></div><div class="abs note"></div><div class="abs slips"></div></section>
-  <section id="winner" class="off"><div class="abs label">The best liar at the ball</div><div class="abs stars"></div><div class="abs rail"></div><div class="abs swash name"></div><div class="abs pts"></div></section>
-  <section id="board" class="off"><div class="abs swash title">The points</div><div class="abs key"><span class="truth"><i></i>Found the truth</span><span class="fooled"><i></i>Fooled people</span></div><div class="abs cols"></div></section>
-  <div class="abs off" id="clock">${CLOCK}</div>
+  <section id="lobby"><div class="abs display title gilt">${TITLE}</div><div class="abs example"></div>
+    <div class="abs how"><p>Write a lie, then find the truth.</p><p class="pay">1,000 points for the truth, 500 for each person you fool</p></div><div class="abs crowd"></div></section>
+  <section id="write" class="off"><div class="abs display ask">Finish the sentence with a lie</div><div class="abs note"></div><div class="abs facts"></div></section>
+  <section id="ballot" class="off"><div class="abs display words"><div></div></div><div class="abs note"></div><div class="abs cards"></div></section>
+  <section id="winner" class="off"><div class="abs label">The best liar at the ball</div><div class="abs stars"></div><div class="abs display name"><span class="gilt"></span></div><div class="abs pts"></div></section>
+  <section id="board" class="off"><div class="abs display title">The points</div><div class="abs key"><span class="truth"><i></i>Found the truth</span><span class="fooled"><i></i>Fooled people</span></div><div class="abs cols"></div></section>
+  <div class="abs off" id="clock"><b></b><i></i></div>
 </div>`);
 
 const $ = s => document.querySelector(s);
@@ -48,44 +41,26 @@ const u = n => `calc(var(--u) * ${+n.toFixed(3)})`;
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const plural = (n, word, many = `${word}s`) => `${fmt(n)} ${n === 1 ? word : many}`;
 const times = n => ['never', 'once', 'twice'][n] ?? `${n} times`;
-const again = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
-const rand = vn.rng();            // for looks only
 // Each decision has its own dice, so two screens showing this game deal and shuffle alike even if a message reached one of them late.
 const dice = n => vn.rng(vn.seed + n * 7919);
 
-function tag(c, cls = '') {
-  const t = h('span', `tag ${cls}`);
+/** A player's name, with a gem in their color. */
+function who(c, cls = '') {
+  const t = h('span', `who ${cls}`);
   t.style.setProperty('--c', c.color);
   t.append(h('span', '', c.name));
   return t;
 }
-// ---- the guests (guests.js) ---------------------------------------------------------------
-/** Somebody at the ball, or with no c one of the house's own people. dress() changes how they look, if it's a change. */
-function person(c, how = {}, cls = '') {
-  const el = h('div', `person ${cls}`);
-  el.style.setProperty('--c', c?.color ?? '#c9a98a');
-  el.style.setProperty('--d', `${(-rand() * 4).toFixed(2)}s`);
-  el.look = c ? lookOf(c.color) : 5;
-  dress(el, how);
+/** A player in black tie (crew.js). */
+function person(c) {
+  const el = h('div', 'person');
+  el.style.setProperty('--c', c.color);
+  el.innerHTML = crew(c.color);
   return el;
-}
-function dress(el, how) {
-  const want = JSON.stringify(how);
-  if (el.dataset.how === want) return;
-  el.dataset.how = want;
-  el.innerHTML = how.sun ? sun() : guest({ look: el.look, ...how });
-}
-/** A name on a tag, with their face beside it. */
-function portrait(c, how, cls = '') {
-  const t = tag(c, `faced ${cls}`);
-  t.prepend(person(c, how));
-  return t;
 }
 /** The sentence, with its hole empty, or filled with the truth. */
 function sentence(el, fact, truth = null) {
-  const hole = h('span', truth === null ? 'hole' : 'hole true', truth ?? '');
-  if (truth === null) hole.innerHTML = mask();
-  el.replaceChildren(`${fact.before} `, hole, fact.after);
+  el.replaceChildren(`${fact.before} `, h('span', truth === null ? 'hole' : 'truth', truth ?? ''), fact.after);
 }
 /** The largest font size (in u), from max down to min, at which el fits inside box. */
 function fit(el, box, max, min) {
@@ -95,12 +70,29 @@ function fit(el, box, max, min) {
   }
 }
 
-const [facts] = await Promise.all([
+const [g, facts] = await Promise.all([
+  gala({ scene: 'ballroom' }),
   fetch('./facts.json').then(r => r.json()).then(parseFacts),
-  document.fonts.load('800 20px Swash'), document.fonts.load('700 20px Sansita'),
+  // The text is measured to fit, so its fonts come first. Without the internet the game goes on in the next best ones.
+  ...['650 20px "Bodoni Moda"', '500 20px Jost'].map(f => document.fonts.load(f).catch(e => console.warn(`font ${f}: ${e.message}`))),
 ]);
 const byId = new Map(facts.map(f => [f.id, f]));
 const photos = await loadPhotos(byId);
+
+// ---- the light -------------------------------------------------------------------------------
+// There's no mirror ball to see: it's a speck above the picture, and its light falls down the gold leaf wall.
+const LAMP = { x: 62, y: -7, r: 0.06, light: 1.1, cord: -20 };
+g.ball.set(LAMP);
+const LIGHT = {
+  lobby: { spots: 0.35, rays: 0.7, lasers: 0, dim: 0.1 },
+  write: { spots: 0.25, rays: 0.4, lasers: 0, dim: 0.65 },
+  ballot: { spots: 0.15, rays: 0.2, lasers: 0.42, vault: 1, dim: 0.55 },
+  dark: { spots: 0, rays: 0, lasers: 0, dim: 0.9 },
+  truth: { spots: 0.4, rays: 0.5, lasers: 0, dim: 0.6 },
+  board: { spots: 0.3, rays: 0.5, lasers: 0, dim: 0.65 },
+};
+const light = (name, seconds) => g.to(LIGHT[name], seconds);
+light('lobby', 0.01);
 
 // This browser remembers which facts it has used, so a second game tonight has new ones while there are any. The first
 // screen's list goes out to the phones, and they pass it to any other screen showing this game (see 'plan' below).
@@ -156,99 +148,57 @@ const send = id => { if (roster.has(id)) outbox.add(id); };
 const sendAll = () => { for (const c of active()) send(c.id); };
 setInterval(() => { for (const id of [...outbox].slice(0, 6)) { outbox.delete(id); if (roster.has(id)) vn.phoneState(id, snapshot(id)); } }, 40);
 
-// ---- the clock, confetti and the draw loop --------------------------------------------------------
-const clock = { el: $('#clock'), hand: $('#clock .hand'), b: $('#clock b'), last: 0 };
+// ---- the clock: a beam of light that runs out -----------------------------------------------------------
+const clock = { el: $('#clock'), b: $('#clock b'), last: 0 };
 function startClock(seconds) {
   G.win = seconds * 1000;
   G.endsAt = performance.now() + G.win;
   clock.last = 0;
-  clock.el.classList.remove('off', 'late', 'strike');
+  clock.el.classList.remove('off', 'late');
 }
 function strike() {
-  clock.b.textContent = '';
-  clock.hand.setAttribute('transform', '');
-  clock.el.classList.remove('late');
-  again(clock.el, 'strike');
+  clock.el.classList.add('off');
   sfx.strike();
 }
-
-const top = vn.canvas({ background: 'transparent' });
-Object.assign(top.canvas.style, { zIndex: 5, pointerEvents: 'none' });
-const PAPER = ['#ffc52e', '#fff3d9', '#2c0c12', '#33c1b1', '#ff8fb1', '#ffc52e'];
-const confetti = [];                // harlequin diamonds
-function burst(x, y, n, power = 1) {
-  for (let i = 0; i < n; i++) {
-    const a = rand() * Math.PI * 2, v = (6 + rand() * 26) * power;
-    confetti.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 14 * power, rot: rand() * 6, vr: (rand() - 0.5) * 10, w: 0.5 + rand() * 0.5, h: 0.9 + rand() * 0.8, c: PAPER[(rand() * PAPER.length) | 0], life: 1.8 + rand() * 1.5 });
-  }
-}
-vn.loop(dt => {
-  const { ctx, width: W, height: H } = top;
-  ctx.clearRect(0, 0, W, H);
-  if (G.mode === 'write' || G.mode === 'ballot') {
-    const left = Math.max(0, (G.endsAt - performance.now()) / 1000), sec = Math.ceil(left);
-    clock.hand.setAttribute('transform', `rotate(${-left * 6} 50 50)`);   // like a real second hand, it reaches twelve
-    if (sec !== clock.last) {
-      clock.b.textContent = String(sec);
-      clock.el.classList.toggle('late', sec <= 5);
-      if (sec > 0 && sec <= 5) sfx.tick(sec <= 3);
-      if (sec === 5 && G.mode === 'write') drawWriters();
-    }
-    clock.last = sec;
-  }
-  if (!confetti.length) return;
-  const s = px();
-  ctx.save();
-  ctx.translate((W - 100 * s) / 2, (H - 56.25 * s) / 2);
-  ctx.scale(s, s);
-  for (let i = confetti.length - 1; i >= 0; i--) {
-    const p = confetti[i];
-    p.life -= dt;
-    if (p.life <= 0 || p.y > 62) { confetti.splice(i, 1); continue; }
-    p.vy = Math.min(p.vy + 26 * dt, 13);
-    p.vx *= 1 - dt * 1.3;
-    p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.rot);
-    ctx.scale(p.w, p.h);
-    ctx.globalAlpha = Math.min(1, p.life);
-    ctx.fillStyle = p.c;
-    ctx.beginPath(); ctx.moveTo(0, -1); ctx.lineTo(0.8, 0); ctx.lineTo(0, 1); ctx.lineTo(-0.8, 0); ctx.fill();
-    ctx.restore();
-  }
-  ctx.restore();
+vn.loop(() => {
+  if (G.mode !== 'write' && G.mode !== 'ballot') return;
+  const left = Math.max(0, (G.endsAt - performance.now()) / 1000), sec = Math.ceil(left);
+  clock.el.style.setProperty('--left', Math.min(1, left * 1000 / G.win).toFixed(4));
+  if (sec === clock.last) return;
+  clock.last = sec;
+  clock.b.textContent = String(sec);
+  clock.el.classList.toggle('late', sec <= 5);
+  if (sec > 0 && sec <= 5) sfx.tick(sec <= 3);
+  if (sec === 5 && G.mode === 'ballot') g.to({ lasers: 0.8 }, 1.5);
 });
 
 // ---- screens ------------------------------------------------------------------------------------------
 function show(id) {
   for (const s of document.querySelectorAll('#app > section')) s.classList.toggle('off', s.id !== id);
-  $('#drapes').className = id === 'lobby' ? 'in' : id === 'winner' ? 'in close' : '';
+  $('#app').dataset.on = id;
 }
-/** Everyone who's here, behind the rail at the lower right: in one row, or two when they'd be too small. */
+/** Everyone who's here, at the lower right: in one row, or two when they'd be too small. Whoever is nearer the middle stands in front. */
 const crowd = new Map();
 function drawCrowd() {
-  const all = active(), rows = all.length > 11 ? 2 : 1, per = Math.ceil(all.length / rows), tall = rows > 1 ? 7.4 : 10.4, step = Math.min(tall * 0.92, 50 / Math.max(1, per));
+  const all = active(), rows = all.length > 11 ? 2 : 1, per = Math.ceil(all.length / rows), tall = rows > 1 ? 12.5 : 17, step = Math.min(tall * 0.66, (54 - tall * 0.8) / Math.max(1, per - 1));
   for (const [id, el] of crowd) if (!all.some(c => c.id === id)) { el.remove(); crowd.delete(id); }
   all.forEach((c, i) => {
     let el = crowd.get(c.id);
-    if (!el) { el = person(c, { masked: true }, 'arrives'); crowd.set(c.id, el); $('#lobby .crowd').append(el); }
-    const row = Math.floor(i / per), n = Math.min(per, all.length - row * per);
-    Object.assign(el.style, { height: u(tall), left: u(28 + (i % per - (n - 1) / 2) * step + (row ? step / 2 : 0)), bottom: u(rows > 1 && !row ? 3.6 : 0), zIndex: row });
+    if (!el) { el = person(c); el.classList.add('arrives'); crowd.set(c.id, el); $('#lobby .crowd').append(el); }
+    const front = i < per, n = front ? per : all.length - per, at = (front ? i : i - per) - (n - 1) / 2;
+    Object.assign(el.style, { height: u(tall), left: u(28 + at * step), bottom: u(front ? 0 : 6), zIndex: (front ? 100 : 50) - Math.round(Math.abs(at)) });
   });
 }
 
 // While people join (the engine's box lists them): how a hole gets filled. Made up, so no real fact is given away.
 const EXAMPLE = ['a pumpkin', 'a slightly taller host', 'three raccoons in a coat', 'your landlord', 'a very small horse', 'last year’s host'];
 async function attract() {
-  $('#drapes').className = 'in';
   drawCrowd();
   const el = $('#lobby .example'), hole = h('span', 'hole');
   el.append('At midnight, our host turns into ', hole);
   for (let i = 0; G.mode === 'lobby' && alive; i++) {
-    hole.innerHTML = mask();
-    await sleep(1100);
     hole.textContent = '';
+    await sleep(1100);
     for (const ch of EXAMPLE[i % EXAMPLE.length]) { hole.textContent += ch; await sleep(45); }
     await sleep(1700);
   }
@@ -267,35 +217,37 @@ async function untilDone(done) {
 }
 
 // ---- writing --------------------------------------------------------------------------------------------
-const writers = new Map();       // id → their picture on the writing screen
+const writers = new Map();       // id → their name on the writing screen
 function drawWriters() {
   let added = false;
-  const cells = [...document.querySelectorAll('#write .writers')], late = G.mode === 'write' && G.endsAt - performance.now() < 5500;
+  const cells = [...document.querySelectorAll('#write .writers')];
   for (const [id, k] of G.job) {
-    const c = roster.get(id), told = G.writes.has(id), how = told ? { masked: true } : late ? { mood: 'shock' } : { mood: 'think' };
+    const c = roster.get(id);
     let el = writers.get(id);
     if (c.gone) { el?.remove(); writers.delete(id); continue; }
     if (!el) {
-      if (G.facts.length > 2) el = portrait(c, how);
-      else { el = h('div', 'writer'); el.append(person(c, how), tag(c)); }
+      if (G.facts.length > 2) el = who(c);
+      else { el = h('div', 'writer'); el.append(person(c), who(c)); }
       writers.set(id, el);
       added = true;
     }
     if (el.parentNode !== cells[k]) cells[k]?.append(el);
-    dress(el.querySelector('.person'), how);
-    (el.matches('.tag') ? el : el.querySelector('.tag')).classList.toggle('waiting', !told);
+    el.classList.toggle('told', G.writes.has(id));   // the light comes up on them
   }
-  if (added) fitFacts();
+  if (added) {
+    $('#write .facts').style.setProperty('--n', Math.max(...cells.map(x => x.children.length)));
+    fitFacts();
+  }
   const busy = [...G.job.keys()].filter(id => !roster.get(id).gone);
-  $('#write .in').textContent = `${busy.filter(id => G.writes.has(id)).length} of ${plural(busy.length, 'lie')} told`;
+  $('#write .note').textContent = `${busy.filter(id => G.writes.has(id)).length} of ${plural(busy.length, 'lie')} told`;
 }
 
-/** The sentences are as big as fits with everybody's name under them, or with only their faces if the names are too many. */
+/** The sentences are as big as fits with everybody's name under them, or with only their gems if the names are too many. */
 function fitFacts() {
   const box = $('#write .facts');
-  for (const faces of [false, true]) {
-    box.classList.toggle('faces', faces);
-    for (let f = [0, 6.4, 4.4][G.facts.length] ?? 3.3; f >= 1.9; f -= 0.1) {
+  for (const gems of [false, true]) {
+    box.classList.toggle('gems', gems);
+    for (let f = [0, 5.6, 3.9][G.facts.length] ?? 3; f >= 1.9; f -= 0.1) {
       box.style.setProperty('--f', f.toFixed(2));
       if (box.scrollHeight <= box.clientHeight + 1) return;
     }
@@ -310,24 +262,25 @@ async function writing() {
   box.classList.toggle('big', G.facts.length < 3);
   writers.clear();
   box.replaceChildren(...G.facts.map(f => {
-    const el = h('div', 'fact'), words = h('div', 'words'), text = h('div');
+    const el = h('div', 'fact'), words = h('div', 'display words'), text = h('div');
     sentence(text, f);
     words.append(text);
     el.append(words, h('div', 'writers'));
     return el;
   }));
   show('write');
+  light('write', 1.5);
   startClock(WRITE_S);
   G.mode = 'write';
   drawWriters();
   sendAll();
-  sfx.waltz(true);
+  sfx.groove(true);
   await untilDone(() => { const due = [...G.job.keys()].filter(id => !roster.get(id).gone); return due.length > 0 && due.every(id => G.writes.has(id)); });
   if (performance.now() >= G.endsAt) await wait(350);   // the last letters are still on their way
   // Out of time: what's typed but not sent still counts.
   for (const [id, text] of G.drafts) if (G.job.has(id)) write(id, G.facts[G.job.get(id)].id, text, true);
   G.mode = 'judging';
-  sfx.waltz(false);
+  sfx.groove(false);
   strike();
   drawWriters();
   sendAll();
@@ -358,13 +311,13 @@ async function choosing(f, k, seconds) {
   G.lines = makeBallot(f, written, dice(G.round * 100 + k));
   G.picks = new Map();
   G.results = new Map();
-  const n = G.lines.length, hgt = Math.min(6.2, (32.2 - (n - 1) * 0.5) / n);
-  const slips = $('#ballot .slips');
-  slips.style.setProperty('--h', hgt.toFixed(3));
-  slips.style.setProperty('--k', Math.max(1, Math.min(1.3, hgt / 4.4)).toFixed(3));
-  slips.replaceChildren(...G.lines.map(l => {
-    const el = h('div', 'slip');
-    el.append(person(roster.get(l.by[0]), { secret: true }), h('div', 'text', l.text), h('div', 'fell'), h('div', 'by'));
+  const n = G.lines.length, rows = Math.ceil(n / 2), cards = $('#ballot .cards');
+  G.tall = Math.min(10.4, (32.5 - (rows - 1) * 0.9) / rows);
+  cards.style.setProperty('--h', G.tall.toFixed(3));
+  cards.classList.toggle('low', G.tall < 9);
+  cards.replaceChildren(...G.lines.map(l => {
+    const el = h('div', 'play');
+    el.append(h('div', 'display text', l.text), h('div', 'line by'), h('div', 'line fell'));
     return el;
   }));
   $('#ballot').classList.remove('told', 'holding');
@@ -372,12 +325,11 @@ async function choosing(f, k, seconds) {
   sentence(words.firstChild, f);
   show('ballot');
   fit(words.firstChild, words, 4.6, 2.4);
-  for (const t of slips.querySelectorAll('.text')) {
-    let size = hgt * 0.68;
-    for (; size > 1.6 && t.scrollWidth > 46 * px() + 1; size -= 0.1) t.style.fontSize = u(size);
-  }
-  [...slips.children].forEach((el, i) => el.animate([{ transform: 'translateX(-110%)' }, { transform: 'none' }], { duration: 380, delay: i * 90, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }));
-  sfx.lines(n);
+  light('ballot', 1.2);
+  const played = [...cards.children];
+  for (const el of played) fitText(el);
+  played.forEach((el, i) => el.animate([{ transform: `translate(${i % 2 ? -50 : 50}%, ${-40 * px()}px) rotate(${i % 2 ? 9 : -9}deg)`, opacity: 0 }, { transform: 'none' }], { duration: 460, delay: i * 90, easing: 'cubic-bezier(.15,.8,.25,1)', fill: 'backwards' }));
+  sfx.deal(n);
   startClock(seconds);
   G.mode = 'ballot';
   drawNote();
@@ -389,127 +341,117 @@ async function choosing(f, k, seconds) {
   await wait(900);
 }
 
-// ---- the masks come off -----------------------------------------------------------------------------------------
-function unmask(el, line) {
-  // The cloak flies off, and there they are.
-  const who = el.querySelector('.person'), cloak = who.cloneNode(true), b = who.getBoundingClientRect(), a = $('#app').getBoundingClientRect();
-  Object.assign(cloak.style, { left: `${b.left - a.left}px`, top: `${b.top - a.top}px`, bottom: 'auto', height: `${b.height}px`, zIndex: 4 });
-  cloak.classList.add('cloak');
-  $('#app').append(cloak);
-  cloak.animate([{ transform: 'none' }, { transform: 'translate(-12%, -55%) rotate(-22deg)', offset: 0.3, easing: 'ease-in' }, { transform: 'translate(-50%, 230%) rotate(-120deg)', opacity: 0 }], { duration: 800, easing: 'ease-out', fill: 'forwards' }).finished.then(() => cloak.remove());
-  dress(who, line.truth ? { sun: true } : { mood: line.by.length ? 'laugh' : 'sly' });
-  who.animate([{ transform: 'scale(0.7, 0.5)' }, { transform: 'scale(1.18, 1.3)', offset: 0.45 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+// ---- the cards are turned over ------------------------------------------------------------------------------------
+/** The ending, as large as fits above so many lines of names. */
+function fitText(el, lines = 0) {
+  const t = el.querySelector('.text'), room = (G.tall - 1.5 - lines * (G.tall < 9 ? 2 : 2.5)) * px(), before = t.getBoundingClientRect().top;
+  for (let size = Math.min(3.6, G.tall * 0.36); ; size -= 0.1) {
+    t.style.fontSize = u(size);
+    if (size <= 1.5 || (t.scrollHeight <= room + 1 && t.scrollWidth <= t.clientWidth + 1)) break;
+  }
+  if (lines) t.animate([{ transform: `translateY(${before - t.getBoundingClientRect().top}px)` }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
 }
 
-/** Whose line it is, at the right-hand end. It takes its place at once but only shows when the mask is off. */
+/** Turns a card over. change() is what's different about its other side. */
+async function turn(el, change) {
+  const far = `perspective(${130 * px()}px)`;
+  sfx.turn();
+  const away = el.animate([{ transform: `${far} rotateY(0)` }, { transform: `${far} rotateY(90deg)` }], { duration: TURN_MS, easing: 'ease-in', fill: 'forwards' });
+  await wait(TURN_MS);
+  change();
+  el.animate([{ transform: `${far} rotateY(-90deg)` }, { transform: `${far} rotateY(0)` }], { duration: 380, easing: 'cubic-bezier(.2, .9, .3, 1)' });
+  away.cancel();
+}
+
+const pointsEach = (n, people) => h('span', 'pts', `+${fmt(n)}${people > 1 ? ' each' : ''}`);
+
+/** Whose lie it is, and what it earned them. */
 function drawAuthor(el, line, each) {
   const by = el.querySelector('.by'), n = line.by.length;
-  const pts = each ? [h('span', 'pts', `+${fmt(each)}${n > 1 ? ' each' : ''}`)] : [];
-  by.classList.add('masked');
+  const put = m => by.replaceChildren(...(n ? [h('span', 'lead', 'A lie by'), ...line.by.slice(0, m).map(id => who(roster.get(id))), ...(n > m ? [h('span', '', `+${n - m} more`)] : [])] : [h('span', '', 'Our own lie')]), ...(each ? [pointsEach(each, n)] : []));
+  const wide = () => by.scrollWidth > by.clientWidth + 1;
   by.style.fontSize = '';
-  const put = m => by.replaceChildren(...(n ? ['a lie by', ...line.by.slice(0, m).map(id => tag(roster.get(id))), ...(n > m ? [`+${n - m} more`] : [])] : ['our own lie']), ...pts);
-  // Long names leave room for the words, and for the people they fooled.
-  const wide = () => by.offsetWidth > 38 * px(), k = parseFloat(getComputedStyle(by).fontSize) / px();
   put(2);
   if (n > 1 && wide()) put(1);
-  for (let size = k; size > 1.5 && wide(); size -= 0.1) by.style.fontSize = u(size);
-}
-function showAuthor(el) {
-  const by = el.querySelector('.by');
-  by.classList.remove('masked');
-  by.animate([{ transform: 'scale(1.4)', opacity: 0 }, { transform: 'none' }], { duration: 260 });
+  for (let size = parseFloat(getComputedStyle(by).fontSize) / px(); size > 1.4 && wide(); size -= 0.1) by.style.fontSize = u(size);
 }
 
-/** A long line on two lines, no wider than it needs. */
-function fold(words, size) {
-  words.classList.remove('two');
-  Object.assign(words.style, { fontSize: u(size), maxWidth: 'none' });
-  const one = words.getBoundingClientRect().width;
-  words.classList.add('two');
-  for (const part of [0.54, 0.6, 0.68, 0.8]) {
-    words.style.maxWidth = `${one * part}px`;
-    if (words.clientHeight < size * px() * 2.6 && words.scrollWidth <= words.clientWidth + 1) return;
-  }
-  words.classList.remove('two');     // one long word
-  words.style.maxWidth = '';
-}
-
-/** The people who picked this line, in the room between its words and its author: as many as fit, and "+N". If there isn't room for one name, the words get smaller. */
-function drawFell(el, ids, label) {
-  const box = el.querySelector('.fell'), words = el.querySelector('.text'), who = ids.map(id => roster.get(id)).filter(Boolean), mood = label === 'found by' ? 'laugh' : 'hush';
-  let tags = who.map(c => portrait(c, { mood }));
-  if (!tags.length) return;
-  const lead = h('span', 'lead', label), full = parseFloat(getComputedStyle(words).fontSize) / px(), n = tags.length;
-  const fits = (...rest) => { box.replaceChildren(lead, ...rest); return box.scrollWidth <= box.clientWidth + 1; };
-  if (!fits(...tags)) tags = who.map(c => tag(c));     // faces only if there's room for everybody's name too
-  const tall = el.clientHeight / px(), sizes = [1, 0.92, 0.84, 0.76, 0.68].map(k => k * full).filter(f => f > tall * 0.42);
-  // Long words read better on two lines than tiny on one.
-  const tries = [...sizes.map(f => () => { words.style.fontSize = u(f); }), ...[0.37, 0.31].map(k => () => fold(words, tall * k))];
-  for (const [i, smaller] of tries.entries()) {
-    smaller();
-    let shown = n;
-    while (shown && !fits(...tags.slice(0, shown), ...(shown < n ? [h('span', '', `+${n - shown} more`)] : []))) shown--;
-    if (shown || fits(h('span', '', plural(n, 'person', 'people'))) || i === tries.length - 1 && fits(h('span', '', String(n)))) break;
-  }
-  [...box.children].slice(1).forEach((t, i, all) => t.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 260, delay: i * Math.min(70, 500 / all.length), fill: 'backwards' }));
+/** The people who picked this line: as many as fit, and "+N more". True if there's room for everybody. */
+function drawFell(el, ids, label, ...tail) {
+  const box = el.querySelector('.fell'), people = ids.map(id => roster.get(id)).filter(Boolean), n = people.length;
+  const fits = (...rest) => { box.replaceChildren(h('span', 'lead', label), ...rest, ...tail); return box.scrollWidth <= box.clientWidth + 1; };
+  let shown = n;
+  while (shown && !fits(...people.slice(0, shown).map(c => who(c)), ...(shown < n ? [h('span', '', `+${n - shown} more`)] : []))) shown--;
+  if (!shown) fits(h('span', '', plural(n, 'person', 'people')));
+  return shown === n;
 }
 
 async function reveal(f) {
   const print = makePrint(photos, f.id);   // loads while the lies come out
-  const slips = [...document.querySelectorAll('#ballot .slip')], order = unmaskOrder(G.lines, G.picks);
+  const cards = [...document.querySelectorAll('#ballot .play')], order = unmaskOrder(G.lines, G.picks);
   const pickers = k => [...G.picks].filter(([, v]) => v === k).map(([id]) => id);
   G.results = scoreBallot(G.lines, G.picks);
   vn.busy();
-  clock.el.classList.add('off');
   const note = $('#ballot .note');
-  const say = text => { note.replaceChildren(h('span', '', text)); fit(note, note, 2.1, 1.5); };
+  const say = (text, max = 2.3) => { note.replaceChildren(h('span', '', text)); fit(note.firstChild, note, max, 1.6); };
   $('#ballot').classList.add('holding');
 
   if (order.unpicked.length) {
     say(order.picked.length || order.votes[order.truth] ? `Nobody fell for ${order.unpicked.length > 1 ? 'these' : 'this one'}` : 'Nobody picked anything');
-    for (const k of order.unpicked) { unmask(slips[k], G.lines[k]); slips[k].classList.add('fake'); drawAuthor(slips[k], G.lines[k], 0); if (slips[k].querySelector('.by').getBoundingClientRect().right > slips[k].getBoundingClientRect().right - px()) fold(slips[k].querySelector('.text'), slips[k].clientHeight / px() * 0.37); showAuthor(slips[k]); }
-    sfx.fall(0);
-    await wait(1300);
+    await Promise.all(order.unpicked.map(k => turn(cards[k], () => { cards[k].classList.add('fake'); drawAuthor(cards[k], G.lines[k], 0); fitText(cards[k], 1); })));
+    await wait(1300 - TURN_MS);
   }
   const quick = order.picked.length > 3;
   for (const k of order.picked) {
-    const line = G.lines[k], el = slips[k], ids = pickers(k);
+    const line = G.lines[k], el = cards[k], ids = pickers(k);
     el.classList.add('up');
     say(`${plural(ids.length, 'person', 'people')} believed this one`);
-    drawAuthor(el, line, line.by.length ? G.results.get(line.by[0]).fooled : 0);
-    drawFell(el, ids, 'picked by');
+    drawFell(el, ids, 'Picked by');
+    fitText(el, 1);
     sfx.hush();
     await wait(quick ? 800 : 1100);
-    unmask(el, line);
-    showAuthor(el);
-    el.querySelector('.lead').textContent = 'fooled';
-    for (const p of el.querySelectorAll('.fell .person')) dress(p, { mood: 'shock' });
-    el.classList.add('fake');
-    sfx.fall(ids.length);
+    await turn(el, () => {
+      el.classList.add('fake');
+      el.querySelector('.fell .lead').textContent = 'Fooled';
+      drawAuthor(el, line, line.by.length ? G.results.get(line.by[0]).fooled : 0);
+      fitText(el, 2);
+    });
+    sfx.fooled(ids.length);
     for (const id of line.by) vn.vibrate(id, 60);
-    await wait(quick ? 750 : 1150);
+    await wait((quick ? 750 : 1150) - TURN_MS);
     el.classList.remove('up');
     vn.busy();
   }
-  // Only the truth still has its mask on.
-  const el = slips[order.truth], ids = pickers(order.truth);
-  el.classList.add('up');
+  // One card is left. The lasers go out, and then a warm light comes up on the truth.
+  const el = cards[order.truth], ids = pickers(order.truth), at = g.at(el);
+  el.classList.add('up', 'last');
   say('This one is true');
-  sfx.roll(1);
-  await wait(1000);
-  unmask(el, G.lines[order.truth]);
-  el.classList.remove('up');
-  el.classList.add('true');
-  el.querySelector('.by').replaceChildren(ids.length ? h('span', 'pts', `+${fmt(FOUND)}${ids.length > 1 ? ' each' : ''}`) : 'Nobody found it!');
-  drawFell(el, ids, 'found by');
+  light('dark', 0.3);
+  sfx.dark();
+  await wait(1000 - TURN_MS);
+  await turn(el, () => {
+    el.classList.remove('up');
+    el.classList.add('true');
+    let lines = 1;
+    if (!ids.length) el.querySelector('.fell').replaceChildren(h('span', '', 'Nobody found it!'));
+    else if (!drawFell(el, ids, 'Found by', pointsEach(FOUND, ids.length))) {
+      drawFell(el, ids, 'Found by');       // the points move down a line to make room for names
+      el.append(h('div', 'line'));
+      el.lastChild.append(pointsEach(FOUND, ids.length));
+      lines = 2;
+    }
+    fitText(el, lines);
+  });
   sfx.truth();
-  const s = px(), at = el.querySelector('.person').getBoundingClientRect(), a = $('#app').getBoundingClientRect();
-  burst((at.left + at.width / 2 - a.left) / s, (at.top + at.height / 2 - a.top) / s, ids.length ? 46 : 14);
+  light('truth', 1.2);
+  g.flash(0.45);
+  for (const side of [-0.36, 0.36]) g.glow({ x: at.x + side * at.w, y: at.y }, 2.6, 'pale', 12, 2.2);
+  for (let side = -0.48; side < 0.5; side += 0.08) g.glitter({ x: at.x + side * at.w, y: at.y - at.h * 0.5 }, { count: ids.length ? 16 : 6, spread: 6, up: 10, life: 1.6, size: 0.18 });
   $('#ballot').classList.add('told');
   $('#ballot').classList.remove('holding');
   const words = $('#ballot .words');
   sentence(words.firstChild, f, f.truth);
-  fit(words.firstChild, words, 4.6, 2.4);
+  fit(words.firstChild, words, 4.4, 2.4);
   say(f.detail);
   for (const [id, r] of G.results) {
     const c = roster.get(id);
@@ -530,7 +472,12 @@ async function reveal(f) {
   sendAll();
   if (!print?.ready) { await wait(5600); return; }
   await wait(2700);               // long enough to see who lied
+  // The photo covers the other cards, never the truth: the other column, or the rows above a card in the middle.
+  const middle = order.truth === cards.length - 1 && cards.length % 2;
+  print.el.classList.add(middle ? 'above' : order.truth % 2 ? 'left' : 'right');
+  if (middle) print.el.style.height = u(cards.length / 2 * (G.tall + 0.9) - G.tall / 2 - 1.8);
   $('#ballot').append(print.el);
+  g.flash(0.8);
   sfx.snap();
   await wait(4000);
   print.el.classList.add('leaving');
@@ -540,41 +487,41 @@ async function reveal(f) {
 // ---- the end --------------------------------------------------------------------------------------------------------
 async function finale() {
   G.mode = 'winner';
-  clock.el.classList.add('off');
   sendAll();
   vn.busy();
   const ranked = ranking().filter(c => total(c) > 0);
   if (ranked.length) {
     const tied = ranked.filter(c => total(c) === total(ranked[0]));
-    const name = $('#winner .name');
+    const name = $('#winner .name'), words = name.firstChild;
     $('#winner .label').textContent = tied.length > 1 ? 'The best liars at the ball' : 'The best liar at the ball';
-    name.textContent = tied.map(c => c.name).join(' & ');
+    words.textContent = tied.map(c => c.name).join(' & ');
     show('winner');
-    for (let size = 9; size > 3 && (name.style.fontSize = u(size), name.scrollWidth > name.clientWidth); size -= 0.4);
-    const n = Math.min(tied.length, 12), tall = Math.min(31, 84 / n), stars = tied.slice(0, n).map(c => person(c, { secret: true }));
+    fit(words, name, 8.5, 3);
+    const n = Math.min(tied.length, 12), stars = tied.slice(0, n).map(person);
+    $('#winner .stars').style.setProperty('--tall', u(Math.min(34, 110 / n)));
     $('#winner .stars').replaceChildren(...stars);
-    $('#winner .stars').style.setProperty('--tall', u(tall));
+    // Somebody is standing in the dark behind the lasers…
+    g.ball.to({ light: 0 }, 0.3);
+    g.to({ ...LIGHT.ballot, lasers: 0.75, spots: 0, rays: 0, dim: 0.35 }, 0.4);
     sfx.roll(1.3);
-    for (const el of stars) el.animate([{ transform: 'rotate(-2deg)' }, { transform: 'rotate(2deg)' }], { duration: 160, iterations: 8, direction: 'alternate' });
     await wait(1300);
-    stars.forEach((el, i) => {
-      const cloak = el.cloneNode(true);
-      cloak.classList.add('cloak');
-      el.after(cloak);
-      cloak.style.left = `${el.offsetLeft}px`;
-      cloak.animate([{ transform: 'none' }, { transform: `translate(${i % 2 ? 30 : -30}%, -40%) rotate(${i % 2 ? 20 : -20}deg)`, offset: 0.3, easing: 'ease-in' }, { transform: `translate(${i % 2 ? 160 : -160}%, 150%) rotate(${i % 2 ? 120 : -120}deg)` }], { duration: 950, easing: 'ease-out', fill: 'forwards' }).finished.then(() => cloak.remove());
-      dress(el, { mood: 'laugh', crown: true });
-      el.animate([{ transform: 'scale(0.8, 0.6)' }, { transform: 'scale(1.1, 1.2)', offset: 0.4 }, { transform: 'none' }], { duration: 480, easing: 'ease-out' });
-    });
-    name.classList.add('on');
+    // …and then the lasers go out and their jewel lights the room.
+    const gem = g.at(stars[n >> 1].querySelector('.gem'));
+    g.ball.set({ x: gem.x, y: gem.y, cord: gem.y });
+    g.ball.to({ light: 1.5 }, 0.5);
+    g.to({ lasers: 0, spots: 0.9, rays: 1.7, dim: 0 }, 0.2);
+    g.glow({ x: gem.x, y: gem.y }, 1.6, 'pale', 17, 5);
+    g.flash(1);
+    for (let x = 6; x < 100; x += 8) g.glitter({ x, y: -4 - 5 * ((x / 8) % 2) }, { count: 60, spread: 9, up: -4, life: 3.6, front: false });   // behind them
+    $('#winner').classList.add('lit');
     $('#winner .pts').textContent = `${fmt(total(ranked[0]))} points`;
-    $('#winner .pts').classList.add('on');
-    burst(50, 30, 120, 1.7);
     sfx.winner();
     await wait(WINNER_S * 1000 - 1300);
+    g.ball.to({ light: 0 }, 0.4).then(() => { g.ball.set({ ...LAMP, light: 0 }); g.ball.to({ light: LAMP.light }, 1); });
   }
   if (active().length) {
     G.mode = 'board';
+    light('board', 0.8);
     sendAll();
     vn.busy();
     const from = performance.now();
@@ -584,42 +531,38 @@ async function finale() {
   finish(ranked);
 }
 
-/** Everybody's points on their nose: first the truths they found, then the people they fooled. */
+/** Everybody's haul: a gold bar for each truth they found, then casino chips for the people they fooled. */
 async function drawBoard() {
   const list = ranking(), two = list.length > 9, rows = two ? Math.ceil(list.length / 2) : list.length, best = Math.max(1, ...list.map(total));
-  const rh = Math.min(two ? 5 : 9, 41 / rows), cols = $('#board .cols'), long = two ? 21 : 50;
+  const rh = Math.min(two ? 5 : 7.5, 40 / rows), cols = $('#board .cols'), long = two ? 19 : 56;
   cols.classList.toggle('two', two);
   cols.style.setProperty('--rh', rh.toFixed(3));
-  cols.style.setProperty('--f', Math.min(two ? 1.9 : 3.2, rh * (two ? 0.62 : 0.46)).toFixed(3));
+  cols.style.setProperty('--f', Math.min(two ? 1.9 : 2.8, rh * (two ? 0.66 : 0.5)).toFixed(3));
+  cols.style.setProperty('--bar', u((long * FOUND) / best));
   const lanes = list.map(c => {
-    const el = h('div', 'liar'), who = person(c, { mood: 'nosy' }), nose = h('div', 'nose'), sum = h('b', '', '0'), name = h('span', 'name', c.name);
-    const truth = h('i', 'truth'), fooled = h('i', 'fooled');
-    nose.append(truth, fooled, sum);
-    el.append(name, who, nose);
-    return { c, el, who, truth, fooled, sum };
+    const el = h('div', 'liar'), haul = h('div', 'haul'), sum = h('b', '', '0'), truth = h('i', 'truth'), fooled = h('i', 'fooled');
+    haul.append(truth, fooled, sum);
+    el.append(who(c), haul);
+    return { c, el, truth, fooled, sum };
   });
   const col = part => { const d = h('div'); d.append(...part.map(l => l.el)); return d; };
   cols.replaceChildren(...(two ? [col(lanes.slice(0, rows)), col(lanes.slice(rows))] : [col(lanes)]));
   show('board');
-  for (const { el } of lanes) { const n = el.firstChild; for (let k = 1; k > 0.55 && (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 2); k -= 0.05) n.style.fontSize = `${k}em`; }
+  for (const { el } of lanes) { const n = el.querySelector('.who span'); for (let k = 1; k > 0.75 && n.scrollWidth > n.clientWidth + 1; k -= 0.05) n.style.fontSize = `${k}em`; }
   sfx.board();
   await wait(700);
   for (const part of ['found', 'fooled']) {
     if (!list.some(c => c[part])) continue;
-    $(`#board .key .${part === 'found' ? 'truth' : 'fooled'}`).classList.add('on');
-    for (const l of lanes) {
-      if (!l.c[part]) continue;
-      const piece = l[part === 'found' ? 'truth' : 'fooled'];
-      piece.classList.add('on');
-      piece.style.width = u((long * l.c[part]) / best);
-    }
+    const what = part === 'found' ? 'truth' : 'fooled';
+    $(`#board .key .${what}`).classList.add('on');
+    for (const l of lanes) if (l.c[part]) l[what].style.width = u((long * l.c[part]) / best);
     for (let i = 1; i <= 12; i++) {
       await wait(85);
       for (const l of lanes) if (l.c[part]) l.sum.textContent = fmt(i === 12 ? (part === 'found' ? l.c.found : total(l.c)) : Math.round(((part === 'found' ? 0 : l.c.found) + (l.c[part] * i) / 12) / 50) * 50);
     }
     await wait(300);
   }
-  for (const l of lanes) if (total(l.c) === best) { l.el.classList.add('first'); dress(l.who, { mood: 'nosy', crown: true }); }
+  for (const l of lanes) if (total(l.c) === best) { l.el.classList.add('first'); g.glitter(g.at(l.sum), { count: 60, spread: 6, up: 8, life: 1.6, size: 0.2 }); }
 }
 
 function finish(ranked) {
@@ -727,9 +670,6 @@ vn.onInput((p, input) => {
     if (G.mode === 'ballot' && /^\d$/.test(b)) pick(p.id, G.facts[G.turn].id, G.lines[+b]?.text);
   }
 });
-
-// On a machine that can't keep up, the guests hold still.
-setInterval(() => document.body.classList.toggle('calm', vn.fps > 0 && vn.fps < 24), 2000);
 
 attract();
 vn.ready();

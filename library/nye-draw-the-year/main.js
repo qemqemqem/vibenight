@@ -457,7 +457,7 @@ async function landing() {
   lights({ searchlights: 0.9 }, 0.3);
   g.flash(0.9);
   g.show(4, 1.1, { left: 52, right: 96, top: 5, bottom: 12, colors: ['gold'] });
-  g.glitter({ x: best.length > 1 ? 50 : 25, y: 46 }, { count: 320, spread: 24, up: 22 });
+  g.glitter({ x: best.length > 1 ? 50 : 25, y: 58 }, { count: 260, spread: 22, up: 26 });      // from below, so that it doesn't cover the drawing
   sfx.favorite();
   vn.busy();
   await wait(4);
@@ -668,6 +668,7 @@ async function play() {
   if (!drawings.length) return finish(null);
   const book = await calendar();
   await scores();
+  lights({ city: 1, dim: 0.3 });
   show($('#glance').children.length ? 'glance' : 'calendar');     // the engine's result box goes over the middle
   finish(book);
 }

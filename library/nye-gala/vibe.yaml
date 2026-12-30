@@ -1,0 +1,8 @@
+title: Midnight
+author: qemqemqem
+description: A mirror ball over the city at midnight, with fireworks, lasers and glitter.
+kind: vibe
+enabled: false
+ends: timer
+seconds: 60
+notes: The New Year's Eve games draw their light with gala.js from this folder. README.md says how.

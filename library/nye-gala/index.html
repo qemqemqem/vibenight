@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Midnight</title>
+<style>html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }</style>
+<body>
+<script type="module">
+  import vn from '/sdk/vibenight.js';
+  import { gala, SCENES } from './gala.js';
+  // ?scene=ballroom starts on that one and stays there. On its own it goes round the scenes.
+  const q = new URLSearchParams(location.search), only = q.get('scene'), names = Object.keys(SCENES);
+  const g = window.g = await gala({ scene: only ?? 'city' });
+  g.ball.set({ x: innerWidth / g.uPx() / 2, y: 19, r: 8.5 });
+  if (!only) setInterval(() => { names.push(names.shift()); g.scene(names[0], 3); }, 15000);
+  const party = () => { if (g.params.wall < 0.5) g.show(5, 1.3); else g.glitter({ x: 20 + 60 * Math.random(), y: 58 }, { up: 40, spread: 22, count: 240 }); };
+  if (!q.has('quiet')) { party(); setInterval(party, 6500); }
+  vn.onReact(() => g.rocket({ x: 15 + 70 * Math.random(), y: 8 + 16 * Math.random() }));
+  vn.ready();
+</script>

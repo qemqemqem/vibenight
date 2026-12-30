@@ -18,7 +18,7 @@ node library/nye-which-year/quiz/check.mjs
 
 Any kind works in any of the games. A question has exactly one of `year`, `options`, `number`, `odds` or `chance`. (The `link` is left out of the other examples to keep them short.)
 
-Every question also needs a `link`: the web page that says so, or a list of two if the `fact` needs its own. Phones show it with the answer, so pick a page people can read without paying or signing in, and check that it really says it.
+Every question also needs a `link`: the web page that says so, or a list of two if the `fact` needs its own. Phones show it with the answer, so pick a page people can read without paying or signing in, and check that it really says it. For odds, link to the market's own page. Its numbers keep moving, so the phone says which day yours are from.
 
 ```json
 { "q": "The Berlin Wall fell.", "year": 1989, "round": 100, "link": "https://en.wikipedia.org/wiki/Fall_of_the_Berlin_Wall" }

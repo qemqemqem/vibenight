@@ -33,6 +33,7 @@ test('bad questions are refused, all at once', () => {
   assert.throws(() => one({ number: 5, options: ['a', 'b'], answer: 'a' }), /exactly one/);
   assert.throws(() => one({ number: 0 }), /needs miss/);
   assert.throws(() => one({ chance: 12 }), /source/);
+  assert.throws(() => one({ ...odds, source: 'Polymarket', chance: 12 }), /its date/);
   assert.throws(() => one({ odds: { a: 40, b: 40 }, ...odds }), /favorite/);
   assert.throws(() => one({ odds: { a: 80, b: 40 }, ...odds }), /add up/);
   assert.throws(() => one({ number: 5, tolerance: 2 }), /unknown key/);
@@ -57,6 +58,7 @@ test('points: a pick is worth its option', () => {
   const m = one({ odds: { a: 20, b: 40, c: 10 }, ...odds });
   assert.deepEqual([0, 1, 2].map(v => alone(m, v)), [500, 1000, 250]);
   assert.equal(m.source, 'Polymarket, December 29');
+  assert.equal(m.day, 'December 29');
 });
 
 test('answers a phone may send', () => {

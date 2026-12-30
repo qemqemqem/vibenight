@@ -4,9 +4,4 @@
 title: NYE 2027
 emoji: 🎆
 pieces:
-  - knock-it-off
-  - reaction-fireworks
-  - crowd-rally
-  - trivia-sprint
-  - loop-racers
-  - card-chuckers
+  - reaction-fireworks   # needs no players, so an empty room gets more than the slideshow

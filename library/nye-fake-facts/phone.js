@@ -1,8 +1,8 @@
 // Liars' Ball on a phone: draws whatever the big screen's latest state for this player says (stage.js, snapshot()).
 import vnc from '/sdk/controller.js';
-import { guest, lookOf } from './guests.js';
+import { crew, DEFS } from './crew.js';
 
-document.body.insertAdjacentHTML('afterbegin', '<div id="timer"><i></i></div><div id="view"></div>');
+document.body.insertAdjacentHTML('afterbegin', `${DEFS}<div id="timer"><i></i></div><div id="view"></div>`);
 const view = document.getElementById('view'), bar = document.querySelector('#timer i');
 
 let S = { s: 'lobby', of: 0 };
@@ -12,7 +12,7 @@ let sent = null;         // { f, v, at }: a lie on its way, until the big screen
 let picked = null;       // { f, k, at }: the same for a pick
 let idea = -1;           // which of the big screen's suggestions was last asked for
 let touched = false;     // has typed since the page was drawn
-let engaged = false;     // playing lately, so not idle while the masks come off
+let engaged = false;     // playing lately, so not idle while the cards are turned over
 let planSent = '';
 
 const h = (tag, cls = '', ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
@@ -21,13 +21,12 @@ const ordinal = n => { const v = n % 100; return n + (['th', 'st', 'nd', 'rd'][(
 const times = n => ['', 'once', 'twice'][n] ?? `${n} times`;
 const people = n => `${n} ${n === 1 ? 'person' : 'people'}`;
 const names = list => (list.length > 4 ? `${list.slice(0, 3).join(', ')} and ${list.length - 3} more` : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
-const swash = (text, cls = '') => h('div', `swash big pop ${cls} ${String(text).length > 13 ? 'long' : ''}`, text);
+const title = (text, cls = '') => h('div', `display big ${cls} ${String(text).length > 13 ? 'long' : ''}`, text);
 const mid = (...kids) => h('div', 'mid', ...kids);
 const sentence = (f, cls = '', fill = null) => h('div', `fact ${cls}`, `${f.before} `, fill === null ? h('span', 'hole') : h('span', 'gold', fill), f.after);
 let myColor = '';
-/** Me at the ball (guests.js), dressed as on the big screen. */
-const me = (how, cls = '') => { const d = h('div', `me ${cls}`); d.innerHTML = guest({ look: lookOf(myColor), ...how }); return d; };
-const masked = () => me({ masked: true });
+/** Me in black tie (crew.js), as on the big screen. */
+const me = () => { const d = h('div', 'me'); d.innerHTML = crew(myColor); return d; };
 const standing = () => `${fmt(S.total)} points${S.of > 1 ? `, ${ordinal(S.rank)} of ${S.of}` : ''}`;
 
 // ---- writing ------------------------------------------------------------------------------
@@ -50,7 +49,7 @@ function tell(v) {
 }
 
 function writer() {
-  const box = h('textarea'), send = h('button', 'send', 'Submit'), another = h('button', 'idea', 'Suggest');
+  const box = h('textarea'), send = h('button', 'send', 'Submit'), another = h('button', 'idea quiet', 'Suggest');
   box.maxLength = 45;
   box.placeholder = 'Your lie';
   box.value = S.draft;
@@ -69,7 +68,7 @@ function writer() {
     draft(box.value);
   });
   refresh();
-  return [sentence(S.fact), box, h('div', 'refused'), h('div', 'row', another, send), h('div', 'quiet', 'You score when people believe it.')];
+  return [sentence(S.fact), box, h('div', 'refused'), h('div', 'row', another, send), h('div', 'hush', 'You score when people believe it.')];
 }
 
 // ---- picking --------------------------------------------------------------------------------
@@ -77,7 +76,7 @@ const myPick = () => (picked?.f === S.fact.id ? picked.k : S.pick);
 function ballot() {
   const list = h('div', 'lines');
   S.lines.forEach((text, k) => {
-    const b = h('button', myPick() === k ? 'on' : '', text);
+    const b = h('button', `option ${myPick() === k ? 'on' : ''}`, text);
     if (k === S.own) { b.disabled = true; b.append(h('small', '', 'Your own lie')); }
     b.addEventListener('click', () => {
       engaged = true;
@@ -88,17 +87,16 @@ function ballot() {
     });
     list.append(b);
   });
-  return [sentence(S.fact, 'small'), h('div', 'hint', 'Which one is true?'), list];
+  return [sentence(S.fact, 'small'), h('div', 'soft', 'Which one is true?'), list];
 }
 
 function result() {
   const r = S.res, out = [];
-  if (r.found) out.push(swash('You found it!', 'gold'), h('div', '', '1,000 points'));
-  else if (r.fell) out.push(swash('You were fooled'), h('div', '', r.fell.by.length ? `“${r.fell.text}” was ${names(r.fell.by)}’s lie.` : `We made up “${r.fell.text}”.`));
-  else out.push(swash('The truth is out'));
+  if (r.found) out.push(title('You found it!', 'gold'), h('div', '', '1,000 points'));
+  else if (r.fell) out.push(title('You were fooled'), h('div', '', r.fell.by.length ? `“${r.fell.text}” was ${names(r.fell.by)}’s lie.` : `We made up “${r.fell.text}”.`));
+  else out.push(title('The truth is out'));
   if (r.victims.length) out.push(h('div', 'gold', `Your lie fooled ${names(r.victims)}: ${fmt(r.fooled)} points${r.shared.length ? `, shared with ${names(r.shared)}` : ''}.`));
-  const mood = r.found ? 'laugh' : r.fell ? (r.victims.length ? 'sly' : 'shock') : r.victims.length ? 'laugh' : 'sly';
-  return [mid(me({ mood }, 'small'), ...out, sentence(S.fact, 'small', S.fact.truth), h('div', 'soft', S.fact.detail), h('div', '', standing()))];
+  return [mid(...out, sentence(S.fact, 'small', S.fact.truth), h('div', 'soft', S.fact.detail), h('div', '', standing()))];
 }
 
 function sum() {
@@ -107,23 +105,22 @@ function sum() {
   row('', 'Finding the truth', nFound ? `You got it right ${times(nFound)}` : 'Not this time', found);
   row('', 'Fooling people', nFooled ? `Your lies fooled ${people(nFooled)}` : 'Nobody believed your lies', fooled);
   row('total', 'Total', '', S.total);
-  const top = S.rank === 1 && S.total > 0;
-  return [mid(me({ mood: top ? 'laugh' : S.total ? 'sly' : 'sad', crown: top }), swash(S.of > 1 ? `${ordinal(S.rank)} of ${S.of}` : 'Your points'), t)];
+  return [mid(title(S.of > 1 ? `${ordinal(S.rank)} of ${S.of}` : 'Your points'), t)];
 }
 
 // ---- the page ----------------------------------------------------------------------------------
 function page() {
   switch (S.s) {
-    case 'lobby': return [mid(masked(), swash('You’re in!'))];
+    case 'lobby': return [mid(me(), title('You’re in!'))];
     case 'write':
-      if (!S.fact) return [mid(masked(), swash('You’re in!'), h('div', '', 'You can vote in a moment.'))];
-      if (S.mine !== null || sent?.f === S.fact.id) return [mid(me({ mood: 'hush' }), sentence(S.fact, '', S.mine ?? sent.v), h('div', 'quiet', 'Waiting for the others'))];
+      if (!S.fact) return [mid(me(), title('You’re in!'), h('div', '', 'You can vote in a moment.'))];
+      if (S.mine !== null || sent?.f === S.fact.id) return [mid(sentence(S.fact, '', S.mine ?? sent.v), h('div', 'hush', 'Waiting for the others'))];
       return writer();
-    case 'judging': return [mid(masked(), swash('Find the truth'))];
+    case 'judging': return [mid(me(), title('Find the truth'))];
     case 'ballot': return ballot();
-    case 'reveal': return [mid(masked(), ...(S.pick === null ? [] : [h('div', '', `You picked “${S.lines[S.pick]}”.`)]))];
+    case 'reveal': return [mid(me(), ...(S.pick === null ? [] : [h('div', '', `You picked “${S.lines[S.pick]}”.`)]))];
     case 'result': return result();
-    case 'winner': return [mid(S.rank === 1 && S.total ? me({ mood: 'laugh', crown: true }) : masked(), swash(S.rank === 1 && S.total ? 'The best liar is you!' : 'The best liar is…'), ...(S.rank === 1 && S.total ? [h('div', '', standing())] : []))];
+    case 'winner': return [mid(me(), title(S.rank === 1 && S.total ? 'The best liar is you!' : 'The best liar is…'), ...(S.rank === 1 && S.total ? [h('div', '', standing())] : []))];
     case 'board': return sum();
     default: throw new Error(`unknown screen ${S.s}`);
   }

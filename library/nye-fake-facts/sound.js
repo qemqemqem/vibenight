@@ -1,7 +1,7 @@
-// Liars' Ball: every sound is synthesized. A quiet waltz while people write, whispers and gasps for the fakes, bells for the truth.
+// Liars' Ball: every sound is synthesized. A walking bass while people write, cards on the table, bells for the truth.
 import vn from '/sdk/vibenight.js';
 
-let bus = null, waltzBus = null, timer = null, stopped = false;
+let bus = null, tune = null, timer = null, stopped = false;
 
 function out() {
   const ac = vn.audio();
@@ -28,59 +28,83 @@ function note(midi, at, dur, { type = 'triangle', gain = 0.08, slide = 0, attack
 const bell = (midi, at = 0, gain = 0.1, dur = 1.6) => [[0, 1], [12, 0.5], [19.02, 0.35], [24.3, 0.2], [30.9, 0.1]]
   .forEach(([up, k]) => note(midi + up, at, dur * (1 - up / 60), { type: 'sine', gain: gain * k, attack: 0.003 }));
 
-export const join = () => { note(69, 0, 0.1, { gain: 0.05, slide: 3 }); note(81, 0.07, 0.14, { type: 'sine', gain: 0.03 }); };
-export const sent = () => { note(64, 0, 0.08, { gain: 0.05 }); note(71, 0.06, 0.1, { gain: 0.045 }); };
+// Air, for cards, brushes and fingers: a moment of noise through a filter.
+let hiss = null;
+function air(at, dur, from, to = from, { gain = 0.05, type = 'bandpass', q = 1.2, bus: into = null } = {}) {
+  if (stopped) return;
+  const ac = out(), t = (into ? 0 : ac.currentTime) + at;
+  if (!hiss) { hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = hiss.getChannelData(0), rnd = vn.rng(5); for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1; }
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = hiss; src.loop = true;
+  f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.012, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(into ?? bus);
+  src.start(t, (at * 7.3) % 0.7); src.stop(t + dur + 0.02);
+}
+
+export const join = () => { bell(76, 0, 0.03, 0.7); };
+/** Two chips touch. */
+export const sent = () => { note(98, 0, 0.05, { type: 'sine', gain: 0.045, attack: 0.002 }); note(103, 0.045, 0.08, { type: 'sine', gain: 0.035, attack: 0.002 }); };
 export const tick = last => note(last ? 84 : 77, 0, 0.05, { type: 'sine', gain: last ? 0.07 : 0.03, attack: 0.002 });
 /** A photo lands: the camera's click, then the print on the table. */
 export const snap = () => { note(96, 0, 0.03, { type: 'square', gain: 0.03, cut: 5000 }); note(91, 0.05, 0.03, { type: 'square', gain: 0.025, cut: 5000 }); note(40, 0.12, 0.14, { type: 'sine', gain: 0.14, slide: -8 }); };
-/** The clock strikes: time's up. */
-export const strike = () => [0, 0.42, 0.84].forEach(t => bell(52, t, 0.1, 1.5));
-export const lines = n => { for (let i = 0; i < n; i++) note(62 + [0, 2, 3, 5, 7, 8, 11, 12][i % 8], i * 0.09, 0.12, { gain: 0.05 }); };
-/** A slip steps forward: who fell for it? */
-export const hush = () => note(45, 0, 0.55, { type: 'sawtooth', gain: 0.035, slide: 5, cut: 700, attack: 0.2 });
-/** A mask falls: a slide-whistle drop, lower for each person fooled. */
-export const fall = victims => { note(79, 0, 0.32, { gain: 0.07, slide: -14 }); note(43, 0.28, 0.3, { type: 'square', gain: 0.05, cut: 600, slide: -5 }); if (victims > 2) note(39, 0.45, 0.4, { type: 'square', gain: 0.05, cut: 500, slide: -4 }); };
-export const roll = seconds => { for (let t = 0, i = 0; t < seconds; t += 0.055, i++) note(45 + (i % 2), t, 0.06, { type: 'sawtooth', gain: 0.012 + 0.03 * (t / seconds), cut: 900 }); };
-export const truth = () => { note(36, 0, 0.4, { type: 'sine', gain: 0.22, slide: -8 }); [69, 73, 76, 81, 85].forEach((m, i) => bell(m, i * 0.07, 0.08, 1.9)); };
+/** Time's up: one low bell. */
+export const strike = () => bell(52, 0, 0.13, 2);
+/** Cards slide across the table. */
+export const deal = n => { for (let i = 0; i < n; i++) { air(i * 0.09, 0.13, 5200, 1500, { gain: 0.09 }); note(50, i * 0.09 + 0.1, 0.05, { type: 'sine', gain: 0.06 }); } };
+export const turn = () => { air(0, 0.16, 1400, 4200, { gain: 0.07 }); air(0.17, 0.05, 2600, 1800, { gain: 0.12 }); };
+/** Who believed this one? */
+export const hush = () => { note(45, 0, 0.7, { type: 'sine', gain: 0.07, slide: 1, attack: 0.25 }); note(52, 0, 0.7, { gain: 0.025, slide: 1, attack: 0.25 }); };
+/** Someone was fooled: two muted notes going down, lower for a crowd. */
+export const fooled = victims => { const m = victims > 2 ? 48 : 53; note(m + 3, 0.05, 0.22, { type: 'sawtooth', gain: 0.03, cut: 900, attack: 0.02 }); note(m, 0.25, 0.5, { type: 'sawtooth', gain: 0.03, cut: 700, attack: 0.02 }); note(m - 12, 0.25, 0.5, { type: 'sine', gain: 0.09 }); };
+/** The lasers' power goes, and a heart beats. */
+export const dark = () => { note(57, 0, 0.45, { type: 'sawtooth', gain: 0.035, slide: -24, cut: 1200 }); for (const t of [0.42, 0.6]) note(33, t, 0.16, { type: 'sine', gain: 0.2, slide: -4 }); };
+export const roll = seconds => { for (let t = 0; t < seconds; t += 0.055) air(t, 0.05, 1900, 1700, { gain: 0.02 + 0.09 * (t / seconds), q: 0.7 }); };
+export const truth = () => { note(36, 0, 0.4, { type: 'sine', gain: 0.22, slide: -8 }); [57, 64].forEach(m => note(m, 0, 2.2, { gain: 0.03, attack: 0.08 })); [69, 73, 76, 81, 85].forEach((m, i) => bell(m, i * 0.07, 0.08, 1.9)); };
 export const board = () => [57, 64, 69, 73].forEach((m, i) => bell(m, i * 0.1, 0.06, 1.2));
 
-// A minor waltz, a bar at a time: bass, two chord plucks and a tune on top.
-const BARS = [[45, [57, 60, 64], [76, 0, 72]], [45, [57, 60, 64], [69, 72, 76]], [40, [56, 59, 64], [74, 0, 71]], [40, [56, 59, 62], [68, 71, 74]],
-  [41, [57, 60, 65], [72, 0, 69]], [38, [57, 62, 65], [74, 77, 74]], [40, [56, 59, 64], [71, 74, 68]], [45, [57, 60, 64], [69, 0, 0]]];
-export function waltz(on) {
+// Music to plan a robbery to: a walking bass, fingers snapping on two and four, a brush on the cymbal and a vibraphone.
+const WALK = [[[45, 48, 52, 51], [60, 64, 67]], [[50, 53, 57, 53], [60, 65, 69]], [[45, 52, 48, 47], [60, 64, 67]], [[40, 44, 47, 50], [62, 65, 68]],
+  [[41, 45, 48, 52], [60, 64, 69]], [[50, 57, 53, 50], [57, 60, 65]], [[47, 50, 53, 47], [57, 62, 65]], [[52, 50, 47, 44], [56, 62, 65]]];
+export function groove(on) {
   clearInterval(timer);
   timer = null;
-  if (waltzBus) { const g = waltzBus; g.gain.setTargetAtTime(0, vn.audio().currentTime, 0.25); setTimeout(() => g.disconnect(), 1500); waltzBus = null; }
+  if (tune) { const g = tune; g.gain.setTargetAtTime(0, vn.audio().currentTime, 0.25); setTimeout(() => g.disconnect(), 1500); tune = null; }
   if (!on || stopped) return;
-  const ac = out(), beat = 0.36;
-  waltzBus = ac.createGain();
-  waltzBus.gain.value = 0.75;
-  waltzBus.connect(bus);
+  const ac = out(), beat = 0.52, late = beat * 0.66;   // swung
+  tune = ac.createGain();
+  tune.gain.value = 0.8;
+  tune.connect(bus);
   let bar = 0, next = ac.currentTime + 0.1;
   const more = () => {
     if (next < ac.currentTime) next = ac.currentTime + 0.05;   // the page was muted or asleep
     while (next < ac.currentTime + 1.2) {
-      const [bass, chord, tune] = BARS[bar++ % BARS.length], to = waltzBus;
-      note(bass, next, 0.5, { gain: 0.07, to });
-      for (const b of [1, 2]) for (const m of chord) note(m, next + b * beat, 0.16, { gain: 0.018, to });
-      tune.forEach((m, b) => { if (m) note(m, next + b * beat, 0.42, { type: 'sine', gain: 0.035, to }); });
-      next += 3 * beat;
+      const [bass, chord] = WALK[bar % WALK.length], to = tune;
+      bass.forEach((m, b) => { note(m, next + b * beat, 0.44, { gain: 0.13, cut: 900, to }); note(m - 12, next + b * beat, 0.3, { type: 'sine', gain: 0.06, to }); });
+      for (const b of [1, 3]) { air(next + b * beat, 0.07, 2300, 1900, { gain: 0.11, q: 2.5, bus: to }); air(next + b * beat + 0.012, 0.05, 1500, 1300, { gain: 0.06, q: 2, bus: to }); }
+      for (let b = 0; b < 4; b++) { air(next + b * beat, 0.09, 8200, 7600, { gain: 0.016, q: 0.6, bus: to }); if (b % 2) air(next + b * beat + late, 0.05, 8600, 8200, { gain: 0.012, q: 0.6, bus: to }); }
+      const hit = next + [late, 2 * beat + late][bar % 2];
+      for (const m of chord) note(m + 12, hit, 0.9, { type: 'sine', gain: 0.022, attack: 0.004, to });
+      if (bar % 4 === 3) [76, 75, 71].forEach((m, i) => note(m, next + 2 * beat + i * beat * 0.5, 0.7, { type: 'sine', gain: 0.03, attack: 0.004, to }));
+      bar++;
+      next += 4 * beat;
     }
   };
   more();
   timer = setInterval(more, 400);
 }
 
-/** The winner's turn on the floor: four bars, in the major. */
+/** The jewel catches the light: brass, bells, and a last walk down the bass. */
 export function winner() {
-  const beat = 0.24, tune = [[69, 1], [73, 1], [76, 1], [81, 2], [76, 1], [78, 1], [81, 1], [83, 1], [81, 4]];
-  let at = 0;
-  for (const [m, len] of tune) { note(m, at * beat, len * beat + 0.1, { type: 'sawtooth', gain: 0.045, cut: 2400, attack: 0.02 }); bell(m + 12, at * beat, 0.03, 0.8); at += len; }
-  [[0, 45, [57, 61, 64]], [3, 45, [57, 61, 64]], [6, 50, [57, 62, 66]], [9, 45, [57, 61, 64, 69]]].forEach(([b, bass, c]) => { note(bass, b * beat, 0.6, { gain: 0.08 }); for (const m of c) note(m, (b + 1) * beat, 0.4, { gain: 0.03 }); });
+  const beat = 0.3;
+  [[0, [57, 61, 64, 69]], [1.5, [59, 62, 66, 71]], [3, [57, 61, 66, 69, 73]]].forEach(([b, chord], i) => { for (const m of chord) note(m, b * beat, i === 2 ? 2.4 : 0.32, { type: 'sawtooth', gain: 0.022, cut: 2200, attack: 0.02 }); });
+  [33, 40, 42, 45].forEach((m, i) => note(m, [0, 1.5, 2.25, 3][i] * beat, i === 3 ? 1.6 : 0.3, { gain: 0.16, cut: 1000 }));
+  [81, 85, 88, 93, 97].forEach((m, i) => bell(m, 3 * beat + i * 0.08, 0.05, 2.2));
 }
 
 export function stop() {
-  waltz(false);
+  groove(false);
   stopped = true;
   if (bus) bus.gain.setTargetAtTime(0, vn.audio().currentTime, 0.15);
 }

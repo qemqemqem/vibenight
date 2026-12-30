@@ -1,0 +1,13 @@
+/* What the crew's silhouettes are made of (crew.js draws them). */
+.crew { display: block; width: 100%; height: 100%; overflow: visible; -webkit-mask: linear-gradient(#000 62%, transparent 98%); mask: linear-gradient(#000 62%, transparent 98%); }
+.crew .rim { fill: none; stroke: url(#crew-rim); stroke-width: 3; stroke-linejoin: round; }
+.crew .body { fill: url(#crew-body); }
+.crew .shirt { fill: #1f1b20; }
+.crew .satin { fill: #100e13; stroke: rgba(227, 180, 92, 0.38); stroke-width: 0.7; stroke-linejoin: round; }
+.crew .seam, .crew .chain { fill: none; stroke: rgba(255, 224, 160, 0.5); stroke-width: 0.8; }
+.crew .gem { fill: color-mix(in oklab, var(--c) 86%, black); }
+.crew .facet { fill: rgba(255, 255, 255, 0.45); }
+.crew .knot { fill: color-mix(in oklab, var(--c) 60%, black); }
+.crew .glint { fill: #ffe7b0; }
+.crew .mask { fill: url(#crew-satin); stroke: rgba(255, 222, 150, 0.7); stroke-width: 0.6; }
+.crew .eyes { fill: #030203; }

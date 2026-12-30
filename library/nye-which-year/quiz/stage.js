@@ -3,13 +3,14 @@
 import vn from '/sdk/vibenight.js';
 import { parseBank, choosePlan, shuffled, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, firstYear, idOf, PARTS, ROUNDS, THIS_YEAR } from './bank.js';
 import { makeBall } from './ball.js';
+import { loadPhotos, makePrint } from './photos.js';
 import * as sfx from './sound.js';
 
 const POLE = { x: 73, top: 5, bottom: 47 };
 const LINE = { x: 3.5, y: 29.5, w: 64.5, h: 14.5 };   // as in stage.css
 const BALL_R = 2.5;
 const BOARD_ROWS = 12, ROW_U = 3.15;
-const REVEAL_S = 10, FINAL_S = 17;    // rough lengths, to know when the engine's clock is running out
+const REVEAL_S = 11.5, FINAL_S = 17;    // rough lengths, to know when the engine's clock is running out
 const ABORT = Symbol('abort');
 
 const PAGE = `
@@ -77,6 +78,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     document.fonts.load('20px Shrikhand'), document.fonts.load('700 20px Bricolage'),
   ]);
   const byId = new Map(bank.map(q => [q.id, q]));
+  const photos = await loadPhotos(byId);
 
   // ---- tonight's questions ----------------------------------------------------------
   // This browser remembers what it has asked, so a second game tonight has new questions while there are any.
@@ -117,7 +119,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
       s.late = c?.late === G.qi && !G.answers.has(id);
     }
     if (G.mode === 'question') Object.assign(s, { ends: Math.max(0, Math.round(G.endsAt - performance.now())), win: seconds * 1000, in: G.answers.size, of: active().length, draft: G.drafts.get(id) ?? null });
-    if (G.mode === 'reveal') Object.assign(s, { answer: answerText(q), fact: q.fact, res: G.results.get(id) ?? null });
+    if (G.mode === 'reveal') Object.assign(s, { lead: !q.market ? 'The answer is' : q.kind === 'choice' ? `${q.market}’s favorite is` : `${q.market} says`, answer: answerText(q), fact: q.fact, res: G.results.get(id) ?? null });
     if (G.mode === 'scores' && c) s.parts = partsOf([c]).map(k => [PARTS[k], c.parts[k]]);
     if (c) Object.assign(s, { score: c.score, rank: rankOf(c), players: active().length });
     return s;
@@ -129,6 +131,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
   // player concerned hears at once, and everyone else gets the new count at most twice a second.
   let soon = 0;
   const sendSoon = id => { send(id); soon ||= setTimeout(sendAll, 500); };
+  const percent = p => (p < 1 ? '<1%' : `${Math.round(p)}%`);
   const answerText = q => (q.kind === 'choice' ? q.options[q.worth.indexOf(1)] : format(q, q.answer) + (q.unit && q.unit !== '%' ? ` ${q.unit}` : ''));
 
   function answer(id, qid, v, lock) {
@@ -295,6 +298,8 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     $('#head .double').textContent = G.double ? 'Double points' : '';
     $('#flag').classList.remove('on');
     $('#fact').classList.remove('on');
+    clearPrint();
+    G.print = makePrint(photos, q.id, answerText(q) + (q.odds ? `, ${percent(Math.max(...q.odds))}` : ''));   // loads while people think
     const text = $('#text');
     text.classList.toggle('small', choice);
     text.firstChild.style.transition = 'none';
@@ -380,7 +385,21 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     fact.classList.add('on');
     await wait(1100);
     board.sync();
-    await wait(q.fact ? 4200 : 3400);
+    if (!G.print?.ready) { await wait(q.fact ? 4200 : 3400); return; }
+    // A look at who picked what, then the photo lands on top of it, and the ball hangs from its corner.
+    await wait(q.odds ? 2800 : 1400);
+    ball.to({ x: 65.5, y: 7.5, r: 3.4 }, 450);
+    $('#game').append(G.print.el);
+    sfx.snap();
+    await wait(4300);
+  }
+
+  function clearPrint() {
+    const el = G.print?.el;
+    G.print = null;
+    if (!el?.isConnected) return;
+    el.classList.add('leaving');
+    setTimeout(() => el.remove(), 400);
   }
 
   async function revealLine(q, ids) {
@@ -469,7 +488,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     return {
       ...spots[right],
       landed() {
-        if (q.odds) opts.forEach((o, i) => { o.querySelector('.pct').textContent = q.odds[i] < 1 ? '<1%' : `${Math.round(q.odds[i])}%`; });
+        if (q.odds) opts.forEach((o, i) => { o.querySelector('.pct').textContent = percent(q.odds[i]); });
         opts[right].classList.add('right');
         rows.classList.add('landed');
       },

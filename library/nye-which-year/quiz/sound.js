@@ -44,6 +44,8 @@ export const land = good => {
   note(36, 0, 0.35, { type: 'sine', gain: 0.22, slide: -10 });
   (good ? [72, 76, 79, 84] : [67, 70]).forEach((m, i) => bell(m, i * 0.05, 0.09, 1.8));
 };
+/** A photo lands: the camera's click, then the print on the table. */
+export const snap = () => { note(96, 0, 0.03, { type: 'square', gain: 0.03, cut: 5000 }); note(91, 0.05, 0.03, { type: 'square', gain: 0.025, cut: 5000 }); note(40, 0.12, 0.14, { type: 'sine', gain: 0.14, slide: -8 }); };
 export const count = () => { bell(60, 0, 0.12, 0.9); note(48, 0, 0.2, { type: 'sine', gain: 0.12 }); };
 
 /** The first line and a half of Auld Lang Syne (traditional). */

@@ -57,4 +57,7 @@ Before you add it, read the sentence aloud with the truth in it, then with each 
 Across the whole set, mix the subjects. Two facts about animals in luggage are one fact too many, and so are ten that open with "In November".
 
 The game uses facts it hasn't asked on this computer yet, in a random order, and starts again with the oldest when it runs out.
+A fact can have a photo of the truth: `photos/<id>.jpg`, with its credit in `photos.json`. It works as in the quizzes; see
+"Photos" in `../nye-which-year/quiz/QUESTIONS.md`.
+
 `node --test` checks the scoring rules in `game.js`.

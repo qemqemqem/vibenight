@@ -22,8 +22,8 @@ Any kind works in any of the games. A question has exactly one of `year`, `optio
 { "q": "The Berlin Wall fell.", "year": 1989, "round": 100 }
 { "q": "Which film won Best Picture?", "options": ["Sinners", "Hamnet"], "answer": "Hamnet" }
 { "q": "How many goals were scored?", "number": 308, "unit": "goals" }
-{ "q": "Who will win the Super Bowl?", "odds": { "San Francisco 49ers": 28, "Buffalo Bills": 19.5 }, "source": "Polymarket, December 29" }
-{ "q": "What’s the chance of a recession in 2027?", "chance": 28, "source": "Kalshi, December 29" }
+{ "q": "According to Polymarket, who is most likely to win the Super Bowl?", "odds": { "San Francisco 49ers": 28, "Buffalo Bills": 19.5 }, "source": "Polymarket, December 29" }
+{ "q": "According to Kalshi, what’s the chance of a recession in 2027?", "chance": 28, "source": "Kalshi, December 29" }
 ```
 
 - **`year`**: players pick a year. `round` is 10, 25 or 100. Leave it out and the question goes in the shortest round that holds its year.
@@ -34,11 +34,26 @@ Any kind works in any of the games. A question has exactly one of `year`, `optio
 
 `odds` and `chance` need a `source` with its date, because odds go stale. The big screen shows it with the answer.
 
+Nobody knows yet what will happen, so the question has to name the market and ask what it thinks: "According to Kalshi, who is most likely to…" or "According to Polymarket, what’s the chance…", never "Who will…". The check refuses a question that doesn't.
+
 Any question can also have:
 
 - **`fact`**: one line shown with the answer, up to 140 characters.
 - **`id`**: a name for the question, such as `"Y10-01"`. A browser remembers which questions it has asked and picks new ones for the next game.
 - **`miss`** (numbers only): how far off a guess can be before it scores nothing. It's half the answer unless you say otherwise.
+
+## Photos
+
+A question can have a photo of its answer. It drops onto the big screen after the reveal, so it can't give anything away.
+
+1. Save it as `photos/<id>.jpg` in the quiz's folder: landscape, about 1400 pixels wide, up to 260 KB, and free to share (CC0, CC BY, CC BY-SA or public domain).
+2. Add it to the quiz's `photos.json`:
+
+```json
+"Y10-01": { "credit": "Jane Doe, CC BY 4.0", "page": "https://the-photo's-page", "note": "Optional: say so here if it isn't the thing itself" }
+```
+
+A question without a photo shows its fact and nothing else.
 
 ## Scoring
 

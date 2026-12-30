@@ -1,0 +1,13 @@
+/* The photo of an answer: a print that drops onto the table. Its place comes from each game's own stylesheet; --u is 1% of the stage's width. */
+.print { position: absolute; z-index: 3; margin: 0; display: flex; flex-direction: column; padding: calc(var(--u) * 0.8) calc(var(--u) * 0.8) 0; background: #fffdf7; color: #3a3128;
+  border-radius: calc(var(--u) * 0.25); box-shadow: 0 calc(var(--u) * 0.3) calc(var(--u) * 0.5) rgba(0, 0, 0, 0.35), 0 calc(var(--u) * 1.2) calc(var(--u) * 3) rgba(0, 0, 0, 0.4);
+  transform: rotate(var(--tilt, -1.3deg)); animation: print-drop 0.5s cubic-bezier(.2, 1.25, .4, 1) backwards; }
+.print img { flex: 1; min-height: 0; width: 100%; object-fit: cover; background: #d9d2c4; }
+.print figcaption { flex: none; min-height: calc(var(--u) * 2.5); padding: calc(var(--u) * 0.4) 0; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--u) * 0.4) calc(var(--u) * 2); font-size: calc(var(--u) * 1.4); font-weight: 500; line-height: 1; white-space: nowrap; }
+.print .credit { margin-left: auto; font-size: calc(var(--u) * 0.95); opacity: 0.75; }
+.print .answer { position: absolute; left: calc(var(--u) * -1.2); bottom: calc(var(--u) * 3.6); max-width: 86%; padding: 0.16em 0.5em 0.12em; background: var(--gold); color: #20160a; font: 400 calc(var(--u) * 5) / 1.08 Shrikhand, Swash, serif;
+  border-radius: 0.12em; transform: rotate(-1.4deg); box-shadow: 0 calc(var(--u) * 0.3) calc(var(--u) * 0.8) rgba(0, 0, 0, 0.35); }
+.print .answer.mid { font-size: calc(var(--u) * 3.4); }
+.print .answer.long { font-size: calc(var(--u) * 2.5); }
+.print.leaving { opacity: 0; transition: opacity 0.35s; }
+@keyframes print-drop { from { transform: translateY(-14%) rotate(7deg) scale(1.35); opacity: 0; } }

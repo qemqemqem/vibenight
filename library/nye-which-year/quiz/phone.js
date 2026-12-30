@@ -130,7 +130,7 @@ function page() {
     }
     case 'judging': return [v === null ? mid(big('Time’s up'), soft('No answer from you on this one.')) : mid(h('div', '', 'You sent'), big(shown(q, v)), soft('Watch the ball.'))];
     case 'reveal': {
-      const r = S.res, out = [h('div', '', 'The answer is'), big(S.answer)];
+      const r = S.res, out = [h('div', '', S.lead), big(S.answer)];
       if (!r) return [mid(...out, soft('No answer from you on this one.'), h('div', '', standing()), S.fact ? soft(S.fact) : '')];
       const off = q.kind === 'choice' || !r.off ? '' : `, ${q.kind === 'year' ? `${r.off} year${r.off === 1 ? '' : 's'}` : shown({ ...q, kind: 'number' }, +r.off.toPrecision(6))} off`;
       if (!(q.kind === 'choice' && r.best)) out.push(h('div', '', `You sent ${shown(q, v)}${off}.`));

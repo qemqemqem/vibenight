@@ -373,7 +373,7 @@ function drawAuthor(el, line, each) {
   by.style.fontSize = '';
   put(2);
   if (n > 1 && wide()) put(1);
-  for (let size = parseFloat(getComputedStyle(by).fontSize) / px(); size > 1.4 && wide(); size -= 0.1) by.style.fontSize = u(size);
+  for (let size = parseFloat(getComputedStyle(by).fontSize) / px(); size > 1.5 && wide();) by.style.fontSize = u(size = Math.max(1.5, size - 0.1));
 }
 
 /** The people who picked this line: as many as fit, and "+N more". True if there's room for everybody. */
@@ -451,7 +451,7 @@ async function reveal(f) {
   light('truth', 1.2);
   g.flash(0.45);
   for (const side of [-0.36, 0.36]) g.glow({ x: at.x + side * at.w, y: at.y }, 2.6, 'pale', 12, 2.2);
-  for (let side = -0.48; side < 0.5; side += 0.08) g.glitter({ x: at.x + side * at.w, y: at.y - at.h * 0.5 }, { count: ids.length ? 16 : 6, spread: 6, up: 10, life: 1.6, size: 0.18 });
+  for (let side = -0.48; side < 0.5; side += 0.08) g.glitter({ x: at.x + side * at.w, y: at.y - at.h * 0.5 }, { count: ids.length ? 16 : 6, spread: 6, up: 7, life: 1.3, size: 0.18 });
   $('#ballot').classList.add('told');
   $('#ballot').classList.remove('holding');
   const words = $('#ballot .words');

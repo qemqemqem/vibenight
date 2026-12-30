@@ -63,8 +63,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 .writer .person { height: calc(var(--u) * min(14, 118 / var(--n))); filter: brightness(0.4); transition: filter 0.6s; }
 .many .writer .person { height: calc(var(--u) * min(14, 55 / var(--n))); }
 .writer.told .person { filter: none; }
-.writer .who { margin-top: calc(var(--u) * -1.2); position: relative; max-width: 96%; }
+.writer .who { margin-top: calc(var(--u) * -1.2); position: relative; max-width: 98%; }
 .writer .who span { min-width: 0; }
+.writer .who::before { display: none; }   /* they're wearing it */
 
 /* ---- the ballot ---- */
 #ballot .words { left: calc(var(--u) * 4); top: calc(var(--u) * 1.8); width: calc(var(--u) * 92); height: calc(var(--u) * 10.6); line-height: 1.16; display: flex; align-items: center; text-wrap: balance; }

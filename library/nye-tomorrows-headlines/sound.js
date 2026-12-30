@@ -1,4 +1,4 @@
-// Tomorrow's Headlines: every sound is synthesized. A brisk newsreel vamp and typewriters for the deadline, thumps and coins for the stand.
+// Tomorrow's Headlines: every sound is synthesized. A brisk newsreel vamp and typewriters while people write, thumps and flashbulbs when the papers go up.
 import vn from '/sdk/vibenight.js';
 
 let bus = null, vampBus = null, timer = null, stopped = false, hiss = null;
@@ -48,11 +48,13 @@ export const join = () => { key(0); note(74, 0.02, 0.1, { gain: 0.04 }); };
 export const filed = () => { key(0); key(0.07); ding(88, 0.12, 0.05, 0.7); };
 export const tick = last => { key(0, null, last ? 0.12 : 0.07); note(last ? 81 : 76, 0, 0.06, { type: 'sine', gain: last ? 0.07 : 0.03, attack: 0.002 }); };
 export const deadline = () => { ding(84, 0, 0.12, 1.4); ding(84, 0.16, 0.12, 1.6); noise(0.34, 0.5, { gain: 0.07, freq: 900, sweep: 3, q: 2 }); };
-/** A poster hits the stand. */
+/** A flashbulb: the pop, and the whine as it charges again. */
+export const bulb = (power = 1) => { noise(0, 0.05, { gain: 0.1 * Math.min(1.5, power), freq: 3400, q: 0.5 }); noise(0.01, 0.16, { gain: 0.05 * Math.min(1.5, power), freq: 700, q: 0.6 }); note(100, 0.12, 0.7, { type: 'sine', gain: 0.006, slide: 14, attack: 0.2 }); };
+/** A paper goes up. */
 export const slam = k => { noise(0, 0.16, { gain: 0.3, freq: 300, type: 'lowpass' }); note(41, 0, 0.22, { type: 'sine', gain: 0.24, slide: -9 }); note(62 + [0, 4, 7, 12][k % 4], 0.03, 0.3, { type: 'sawtooth', gain: 0.035, cut: 1900 }); };
 export const open = () => [62, 66, 69, 74].forEach((m, i) => note(m, i * 0.08, 0.16, { type: 'sawtooth', gain: 0.04, cut: 2200 }));
 export const voted = () => note(79, 0, 0.07, { type: 'sine', gain: 0.04 });
-/** A copy is sold: the pile grows, and so does the note. */
+/** A vote lands: the more there are, the higher the note. */
 export const sold = height => { noise(0, 0.05, { gain: 0.1, freq: 700, q: 0.6 }); note(60 + Math.min(26, height * 2), 0, 0.12, { type: 'square', gain: 0.035, cut: 2600 }); };
 export const best = () => { ding(86, 0, 0.1); ding(91, 0.09, 0.1, 1.5); [62, 66, 69].forEach(m => note(m, 0, 0.5, { type: 'sawtooth', gain: 0.035, cut: 1800 })); };
 export const soldOut = () => {

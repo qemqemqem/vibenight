@@ -1,4 +1,4 @@
-// node --test library/nye-tomorrows-headlines/
+// node --test library/nye-tomorrows-headlines/game.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

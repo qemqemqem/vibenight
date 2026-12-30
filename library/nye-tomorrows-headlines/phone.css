@@ -1,71 +1,59 @@
 /* Tomorrow's Headlines on a phone. The keyboard covers the lower half while someone writes, so everything they need is at the top. */
-@import url(birds.css);
-@font-face { font-family: Bill; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: block; }
-@font-face { font-family: Masthead; src: url(fonts/besley-italic.woff2) format('woff2'); font-weight: 400 900; font-style: italic; font-display: block; }
+@import url(/library/nye-gala/gala.css);
+@import url(coin.css);
+@font-face { font-family: Print; src: url(fonts/roboto-serif-500.woff2) format('woff2'); font-weight: 500; font-display: block; }
+@font-face { font-family: Print; src: url(fonts/roboto-serif-800.woff2) format('woff2'); font-weight: 800; font-display: block; }
 
-:root { --ground: #0a6163; --ink: #14131f; --white: #ffffff; --lemon: #fff06a; --hot: #ff4f93; --c: #9fb0b8; font-family: Bill, sans-serif; font-weight: 600; }
-html, body { background: var(--ground); color: var(--white); }
+:root { --c: #9fb0b8; }
+body.phone { min-height: 0; line-height: 1.32; }
 .off { display: none !important; }
-#timer { flex: none; height: 7px; background: var(--ink); }
-#timer i { display: block; height: 100%; background: var(--lemon); transform-origin: left; transform: scaleX(0); }
-#view { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 11px; font-size: 18px; line-height: 1.28; }
-.desk { position: relative; }
-.typist { position: absolute; right: 8px; bottom: calc(100% - 5px); width: 48px; height: 45px; }
+#timer { flex: none; height: 5px; background: rgba(227, 180, 92, 0.16); }
+#timer i { display: block; height: 100%; background: var(--leaf); transform-origin: left; transform: scaleX(0); }
+#view { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 13px; }
 
-.section { min-height: 19px; font-family: Masthead, serif; font-style: italic; font-weight: 900; font-size: 19px; line-height: 1; color: var(--lemon); }
-.bill { padding: 10px 13px 11px; background: var(--white); color: var(--ink); border: 4px solid var(--ink); font-weight: 850; font-stretch: 80%; font-size: 24px; line-height: 1.08; overflow-wrap: anywhere; text-align: left; }
-.bill.small { font-size: 19px; }
-.bill mark { background: linear-gradient(transparent 8%, var(--lemon) 8%); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0 0.12em; }
-.hole { display: inline-block; width: 3.6em; height: 0.85em; background: var(--lemon); vertical-align: -0.1em; }
-.soft { font-size: 17px; opacity: 0.88; }
-.cost { font-size: 17px; }
-.aside { margin-top: auto; padding-top: 8px; text-align: center; font-style: italic; font-weight: 450; font-size: 16px; color: rgba(255, 255, 255, 0.68); }
+/* the headline: its setup in ivory, the ending in gold */
+.headline { font: 500 25px/1.16 Print, serif; overflow-wrap: anywhere; text-wrap: pretty; }
+.headline.small { font-size: 21px; }
+.headline b { font-weight: 800; color: var(--gold-hi); }
+.hole { display: inline-block; width: 3.4em; height: 3px; background: var(--leaf); vertical-align: -2px; }
+.section { font-weight: 500; font-size: 17px; line-height: 1; color: var(--gold); }
+.soft { font-size: 17px; color: var(--soft); }
+.cost { font-size: 17px; color: var(--gold-hi); }
+.phone .aside { margin-top: auto; padding-top: 8px; text-align: center; }
 
-textarea { display: block; flex: 0 1 150px; min-height: 96px; width: 100%; padding: 0.4em 0.5em; border: 4px solid var(--ink); border-radius: 0; background: var(--lemon); color: var(--ink); font: inherit; font-weight: 750; font-size: 27px; line-height: 1.12; resize: none; user-select: text; -webkit-user-select: text; touch-action: auto; }
-textarea:focus { outline: 4px solid var(--white); outline-offset: 0; }
-.row { display: flex; gap: 10px; }
-button { border: 0; border-radius: 0; min-height: 54px; padding: 8px 14px; font: inherit; font-weight: 800; font-size: 19px; line-height: 1.1; color: var(--ink); background: var(--white); touch-action: manipulation; }
-button:focus-visible { outline: 4px solid var(--white); outline-offset: 2px; }
-button:active { transform: translateY(2px); }
+.phone textarea { display: block; flex: 0 1 150px; min-height: 92px; padding: 11px 14px; font: 800 27px/1.14 Print, serif; resize: none; touch-action: auto; }
+.row { display: flex; gap: 11px; }
 .row button { flex: 1; }
-.send { background: var(--hot); color: var(--ink); }
-.send:disabled { background: none; color: rgba(255, 255, 255, 0.6); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.35); }
-.idea { background: none; color: var(--white); box-shadow: inset 0 0 0 3px var(--white); }
+.phone button { touch-action: manipulation; }
+.phone button:focus:not(:focus-visible) { outline: none; }
+.send:disabled { background: rgba(248, 243, 231, 0.14); color: var(--ivory); }
 
-.hint { font-weight: 800; font-size: 20px; }
-.lines { display: flex; flex-direction: column; gap: 10px; }
-.lines button { width: 100%; padding: 9px 13px 12px; text-align: left; background: var(--bg); border: 4px solid var(--ink); font-weight: 700; line-height: 1.14; transition: opacity 0.2s; }
-.lines small { display: block; margin-bottom: 5px; font-family: Masthead, serif; font-style: italic; font-weight: 800; font-size: 15px; }
-.lines b { font-weight: 900; font-stretch: 75%; font-size: 24px; line-height: 1.03; overflow-wrap: anywhere; }
-.lines span b { font-size: inherit; font-stretch: 85%; }
-.lines.done button { opacity: 0.55; }
-.lines.done button.on { opacity: 1; box-shadow: 0 0 0 4px var(--white); }
-.lines button:disabled { opacity: 0.55; }
+.hint { font-size: 19px; font-weight: 500; }
+.lines { display: flex; flex-direction: column; gap: 11px; }
+.phone .lines button { width: 100%; padding: 13px 15px 14px; font: 500 20px/1.14 Print, serif; transition: opacity 0.2s, box-shadow 0.2s; }
+.lines small { display: block; margin-bottom: 4px; font: 500 15px/1.2 var(--text); color: #7d5113; }
+.lines b { font-weight: 800; font-size: 25px; line-height: 1.06; overflow-wrap: anywhere; }
+.lines span b { font-size: inherit; }
+.lines.done button { opacity: 0.42; }
+.phone .lines.done button.on { opacity: 1; background: var(--leaf) 30% 0 / 220% 100%; box-shadow: 0 0 26px rgba(255, 205, 110, 0.4); }
+.phone .lines button:disabled { opacity: 0.42; }
 
-.mid { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 14px; }
-.big { font-family: Masthead, serif; font-style: italic; font-weight: 900; font-size: 42px; line-height: 1.02; }
-.big.long { font-size: 33px; }
-.mine { width: 100%; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
-.mine .bill { width: 100%; }
-.mine button { min-height: 44px; font-size: 17px; }
+.mid { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; text-wrap: balance; gap: 14px; }
+.big { font-size: 45px; }
+.big.long { font-size: 36px; }
+.gem { font-size: 34px; gap: 0; margin-bottom: 14px; }
+.mine { width: 100%; display: flex; flex-direction: column; gap: 14px; align-items: center; padding: 18px 0; border-top: 1px solid var(--line); }
+.mine + .mine { padding-top: 18px; }
+.phone .mine button { min-height: 46px; padding: 8px 26px; font-size: 17px; }
 
-/* your pigeon, on the counter's edge, with the town behind */
-#perch { flex: none; position: relative; height: min(31vh, 230px); overflow: hidden; border-bottom: 5px solid var(--hot); background: linear-gradient(rgba(15, 143, 138, 0), rgba(15, 143, 138, 0.55)); }
-#perch.low { height: min(20vh, 150px); }
-#town { position: absolute; left: -260px; bottom: -34px; width: 1100px; height: 220px; opacity: 0.75; }
-#town svg { display: block; width: 100%; height: 100%; }
-#me { position: absolute; left: 50%; bottom: -5px; height: 82%; aspect-ratio: 150 / 140; transform: translateX(-50%); animation: hopin 0.4s cubic-bezier(.3, 1.4, .5, 1); }
-@keyframes hopin { from { transform: translate(-50%, 30%); } }
-@media (max-height: 480px) { #perch, .typist { display: none; } }
-@media (prefers-reduced-motion: reduce) { #me { animation: none; } }
+#tray { flex: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px 6px; padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+#tray p { grid-column: 1 / -1; margin: 0; text-align: center; font-size: 16px; color: var(--soft); }
+.phone #tray button { --coin: min(52px, 13.6vw); justify-self: center; display: grid; place-items: center; width: var(--coin); height: var(--coin); min-height: 0; padding: 0; border-radius: 50%; }
+#tray button:active { transform: translateY(-8px) scale(1.15); }
 
-#tray { flex: none; display: flex; flex-wrap: wrap; gap: 0 6px; padding: 9px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--ink); }
-#tray p { flex: 0 0 100%; margin: 0; text-align: center; font-size: 16px; }
-#tray button { flex: 1; min-width: 0; min-height: 56px; padding: 0; font-size: 29px; background: none; }
-#tray button:active { transform: translateY(-8px) scale(1.2); }
-
-.sum { width: 100%; max-width: 350px; border-collapse: collapse; background: var(--white); color: var(--ink); font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: left; }
-.sum td { padding: 10px 14px; border-top: 3px solid var(--ink); }
+.sum { width: 100%; max-width: 350px; border-collapse: collapse; font-size: 21px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: left; }
+.sum td { padding: 11px 4px; border-top: 1px solid var(--line); }
 .sum td:last-child { text-align: right; }
-.sum small { display: block; font-size: 16px; font-weight: 550; line-height: 1.2; }
-.sum .total td { font-size: 26px; background: var(--lemon); }
+.sum small { display: block; font-size: 16px; font-weight: 400; line-height: 1.2; color: var(--soft); }
+.sum .total td { font-size: 27px; font-weight: 600; color: var(--gold-hi); border-top: 2px solid var(--gold); }
+@media (max-height: 580px) { .gem { font-size: 24px; margin-bottom: 4px; } .big { font-size: 38px; } .big.long { font-size: 31px; } .mid { gap: 10px; } }

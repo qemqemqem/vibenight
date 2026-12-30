@@ -1,64 +1,43 @@
 // Tomorrow's Headlines, the big screen. phone.js is the other half; game.js has the rules, headlines.json the headlines.
-// A round: everybody finishes a headline, two to four people the same one. Then each story goes up on the newsstand with
-// its rival versions side by side, everyone else votes, and the votes pile up under the posters as copies sold.
-// Rounds go on until the clock runs short. The best sellers then run for the front page of the year.
+// A round: everybody finishes a headline, two to four people the same one. Then each headline goes up as rival front pages
+// side by side, everyone else votes, and the votes land under them as the voters' gems.
+// Rounds go on until the clock runs short. The best endings then run for the front page of the year.
 import vn from '/sdk/vibenight.js';
-import { parseHeadlines, clean, same, poster, shuffled, planRound, deal, makePage, canVote, canPick, count, finalists, pageSeconds, voteSeconds, countSeconds, writeSeconds, VOTE } from './game.js';
-import { INK, PAPERS, PLATE, TOSS, photo } from './look.js';
-import { pigeon } from './pigeon.js';
-import { Bird } from './flock.js';
-import { city } from './city.js';
+import { parseHeadlines, clean, same, shuffled, planRound, deal, makePage, canVote, canPick, count, finalists, pageSeconds, voteSeconds, countSeconds, writeSeconds } from './game.js';
+import { INK, IVORY, PAPERS, TOSS, photo } from './look.js';
+import { h, u, who, pieces, paper, setEnding, setType } from './paper.js';
+import { g, quiet, bright, ballOut, pop, pops } from './light.js';
 import * as sfx from './sound.js';
 
-const TITLE = 'Tomorrow’s Headlines';
 const FRONT_S = 6, BOARD_S = 9.5, FINAL_S = 21;
 const END_S = FRONT_S + BOARD_S + 2;       // always kept back for the front page and the points
 const ABORT = Symbol('abort');
 
 document.body.insertAdjacentHTML('afterbegin', `
-<div id="street"><div class="town"></div><div class="snow"></div><div class="snow near"></div><div class="fascia"></div><div class="awning"></div><div class="pavement"></div></div>
 <div id="app">
-  <div class="abs" id="sign"><div class="left"></div><div class="mid"></div><div class="right"></div></div>
-  <section id="lobby"><svg class="abs wire" viewBox="-50 24 200 6" aria-hidden="true"><path d="M-50 25.4Q-25 31.8 0 25.4Q25 31.8 50 25.4Q75 31.8 100 25.4Q125 31.8 150 25.4"/></svg><div class="abs title">Tomorrow’s<br>Headlines</div>
-    <div class="abs story"><div></div></div><div class="abs stand"></div></section>
-  <section id="write" class="off"><div class="abs big">Deadline</div><div class="abs secs"></div>
-    <div class="abs rules">${VOTE} points a vote. Win every vote for double points.</div><div class="abs rack"></div></section>
-  <section id="page" class="off"><div class="abs pic"></div><div class="abs story"><div></div></div><div class="abs stand"></div></section>
+  <section id="lobby"><div class="abs title display gilt">Tomorrow’s Headlines</div><div class="abs stand"></div><div class="abs gems"></div></section>
+  <section id="write" class="off"><div class="abs clock"><svg viewBox="0 0 34 34"><defs><linearGradient id="ringGold" x2="1" y2="1"><stop stop-color="#fff0c4"/><stop offset="0.5" stop-color="#d49c43"/><stop offset="1" stop-color="#f7dc9a"/></linearGradient></defs><circle cx="17" cy="17" r="16"/><circle class="left" cx="17" cy="17" r="16" pathLength="1" stroke-dasharray="1 2"/></svg><div class="secs display title gilt"></div></div><div class="abs names"></div></section>
+  <section id="page" class="off"><div class="abs ask display"></div><div class="abs title display gilt">Which was the funniest tonight?</div><div class="abs stand"></div></section>
   <section id="front" class="off"></section>
-  <section id="board" class="off"><div class="abs title">Final scores</div><div class="abs key"></div><div class="abs counter"></div><div class="abs cols"></div></section>
-  <div class="abs" id="flock"></div>
+  <section id="board" class="off"><div class="abs title display gilt">Final scores</div><div class="abs key"></div><div class="abs floor"></div><div class="cols"></div></section>
+  <div class="abs" id="status"></div>
   <div class="abs" id="thrown"></div>
 </div>`);
 
 const $ = s => document.querySelector(s);
-function h(tag, cls = '', text = '') {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== '') e.textContent = text;
-  return e;
-}
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const u = n => `calc(var(--u) * ${+n.toFixed(3)})`;
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
 const rand = vn.rng();            // for looks only
-$('.town').innerHTML = city(vn.rng(2027));
 // Each decision has its own dice, so two screens showing this game deal and shuffle alike even if a message reached one of them late.
 const dice = n => vn.rng(vn.seed + n * 7919);
-/** The largest font size (in u), from max down to min, at which el fits inside box. */
-function fit(el, box, max, min) {
-  for (let size = max; ; size -= 0.1) {
-    el.style.fontSize = u(size);
-    if (size <= min || (el.scrollHeight <= box.clientHeight + 1 && el.scrollWidth <= box.clientWidth + 1)) return size;
-  }
-}
 /** December 2027 goes by as the game does; the front page of the year is the 31st. */
 const DAY = 86400000, NYE = Date.UTC(2027, 11, 31);
 const date = back => new Date(NYE - back * DAY).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 const [headlines] = await Promise.all([
   fetch('./headlines.json').then(r => r.json()).then(parseHeadlines),
-  document.fonts.load('900 20px Bill'), document.fonts.load('italic 900 20px Masthead'),
+  ...['20px Nameplate', '500 20px Print', '800 20px Print'].map(f => document.fonts.load(f)),
 ]);
 const byId = new Map(headlines.map(x => [x.id, x]));
 
@@ -79,7 +58,7 @@ const rankOf = c => 1 + active().filter(o => total(o) > total(c)).length;
 const nameOf = id => (id === null ? 'the computer' : roster.get(id)?.name ?? 'someone');
 
 // ---- the game's state, and what each phone shows of it ----------------------------------------
-// pages: this round's stories, [{ id, x: headline, back: days before the 31st, writers, final }]. page: the one on the stand, with
+// pages: this round's headlines, [{ id, x: headline, back: days before the 31st, writers, final }]. page: the one on the screen, with
 // versions once it's up. texts and drafts: page id → Map(player → words). late: who joined too late for the deadline and has
 // until their page goes up.
 const G = { mode: 'lobby', round: 0, pages: [], turn: -1, page: null, texts: new Map(), drafts: new Map(), late: new Set(), votes: new Map(), result: null, win: 1, endsAt: 0, ended: false };
@@ -107,7 +86,7 @@ function snapshot(id) {
   if (pg && ['show', 'vote', 'count', 'result'].includes(G.mode)) {
     s.page = { ...(pg.final ? { p: pg.id } : story(pg)), final: !!pg.final, on: pg.versions.some(v => v.by === id) };
     if (G.mode !== 'show') s.pick = G.votes.get(id) ?? null;
-    if (G.mode === 'vote' && canVote(pg.versions, id, pg.final)) s.lines = pg.versions.map(v => ({ text: v.text, paper: v.paper, own: v.by === id, ...(pg.final ? { before: v.x.before, after: v.x.after } : {}) }));
+    if (G.mode === 'vote' && canVote(pg.versions, id, pg.final)) s.lines = pg.versions.map(v => ({ text: v.text, own: v.by === id, ...(pg.final ? { before: v.x.before, after: v.x.after } : {}) }));
     if (G.mode === 'result') s.res = pg.versions.filter(v => v.by === id).map(v => { const r = G.result[pg.versions.indexOf(v)]; return { text: v.text, votes: r.voters.length, points: r.points + r.bonus, sweep: r.sweep, best: r.best, borrowed: v.borrowed }; })[0] ?? null;
     if (G.mode === 'result' && s.pick !== null) s.liked = { text: pg.versions[s.pick].text, by: nameOf(pg.versions[s.pick].by), house: pg.versions[s.pick].by === null };
   }
@@ -132,10 +111,9 @@ setInterval(() => {
   for (const [id, ms] of buzzes) { if (!room--) return; buzzes.delete(id); vn.vibrate(id, ms); }
 }, 40);
 
-// ---- the sign, the clock, confetti ----------------------------------------------------------------
-const sign = (left, right) => { $('#sign .left').textContent = left; $('#sign .right').textContent = right; };
+// ---- the line at the top, and the clock ----------------------------------------------------------------
 function status(text, secs = null) {
-  const el = $('#sign .mid');
+  const el = $('#status');
   el.replaceChildren(text, ...(secs === null ? [] : [h('b', '', String(secs))]));
   el.classList.toggle('late', secs !== null && secs <= 5);
 }
@@ -145,177 +123,73 @@ function startClock(seconds) {
   G.endsAt = performance.now() + G.win;
   lastSec = -1;
 }
-
-const top = vn.canvas({ background: 'transparent' });
-Object.assign(top.canvas.style, { zIndex: 5, pointerEvents: 'none' });
-const PAPER = ['#fff06a', '#ff9fc6', '#ffffff', '#ffab3d', '#14131f'];
-const confetti = [];                // torn strips of newsprint
-function burst(x, y, n, power = 1) {
-  for (let i = 0; i < n; i++) {
-    const a = rand() * Math.PI * 2, v = (6 + rand() * 26) * power;
-    confetti.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 14 * power, rot: rand() * 6, vr: (rand() - 0.5) * 12, w: 0.5 + rand() * 0.5, h: 1.2 + rand() * 1.4, c: PAPER[(rand() * PAPER.length) | 0], life: 1.8 + rand() * 1.5 });
-  }
-}
-vn.loop(dt => {
-  const { ctx, width: W, height: H } = top;
-  ctx.clearRect(0, 0, W, H);
-  if (G.mode === 'write' || G.mode === 'vote') {
-    const sec = Math.ceil(Math.max(0, (G.endsAt - performance.now()) / 1000));
-    if (sec !== lastSec) {
-      lastSec = sec;
-      if (G.mode === 'write') { $('#write .secs').textContent = String(sec); $('#write').classList.toggle('late', sec <= 5); if (sec === 10) { $('#write').classList.add('hurry'); drawRack(); } } else drawVoted();
-      if (sec > 0 && sec <= 5) sfx.tick(sec <= 3);
-    }
-  }
-  if (!confetti.length) return;
-  const s = Math.min(W, H * 16 / 9) / 100;
-  ctx.save();
-  ctx.translate((W - 100 * s) / 2, (H - 56.25 * s) / 2);
-  ctx.scale(s, s);
-  for (let i = confetti.length - 1; i >= 0; i--) {
-    const p = confetti[i];
-    p.life -= dt;
-    if (p.life <= 0 || p.y > 62) { confetti.splice(i, 1); continue; }
-    p.vy = Math.min(p.vy + 26 * dt, 13);
-    p.vx *= 1 - dt * 1.3;
-    p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.rot);
-    ctx.scale(1, Math.cos(p.rot * 1.7));
-    ctx.globalAlpha = Math.min(1, p.life);
-    ctx.fillStyle = p.c;
-    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-    ctx.restore();
-  }
-  ctx.restore();
+vn.loop(() => {
+  if (G.mode !== 'write' && G.mode !== 'vote') return;
+  const left = Math.max(0, G.endsAt - performance.now()), sec = Math.ceil(left / 1000);
+  if (G.mode === 'write') $('#write .left').style.strokeDashoffset = 1 - left / G.win;
+  if (sec === lastSec) return;
+  lastSec = sec;
+  if (G.mode === 'write') { $('#write .secs').textContent = String(sec); $('#write').classList.toggle('late', sec <= 5); } else drawVoted();
+  if (sec > 0 && sec <= 5) sfx.tick(sec <= 3);
 });
 
-// ---- the flock --------------------------------------------------------------------------------------------
-// Everybody's pigeon, all game long (flock.js). Each screen says where they go.
-const birds = new Map();          // player id → Bird
-const strays = [];                // gray ones that belong to nobody: they keep an empty lobby company, and the first is the night editor
-const flockOf = people => people.map(c => birds.get(c.id)).filter(Boolean);
-const stray = i => (strays[i] ??= new Bird($('#flock'), '', undefined, i % 2 ? 1 : -1));
-const spread = (n, i, from, to) => (n === 1 ? (from + to) / 2 : from + ((to - from) * i) / (n - 1));
-const offstage = (b, i = 0) => b.to(b.x < 50 ? -9 : 109, 8 + (i % 5) * 5, 5);
-const allOff = () => { for (const [i, b] of [...birds.values(), ...strays].entries()) offstage(b, i); };
-/** On the pavement in front of the stand, looking up at it. */
-function toPavement() {
-  const all = flockOf(active()), n = all.length, pitch = Math.min(6.6, 92 / Math.max(1, n)), size = Math.min(5.3, Math.max(4, pitch * 1.2));
-  all.forEach((b, i) => {
-    const x = 50 + (i - (n - 1) / 2) * pitch;
-    b.look({ mood: 'look', flip: x > 50 });
-    b.to(x, 55.9 - (i % 2) * 0.4, size, { delay: rand() * 260, z: 3 - (i % 2) });
-  });
-  for (const b of strays) offstage(b);
-}
-/** While people join: on the wire under the title, then on the pavement in front of the posters. In a big room the engine's
- *  list of who's in grows over the wire, so everybody comes down. */
-function toWire() {
-  const all = flockOf(active());
-  for (let i = 0; i < 3; i++) if (all.length < 5) all.push(stray(i)); else if (strays[i]) offstage(strays[i]);
-  const n = all.length, up = n > 14 ? 0 : Math.min(n, 9), row = Math.max(6, Math.min(16, n - up));
-  all.forEach((b, i) => {
-    const wire = i < up, x = wire ? spread(Math.max(up, 6), i, 4.4, 44.6) : spread(row, (i - up) % row, 42.5, 96) + (i - up >= row ? 1.6 : 0), back = !wire && i - up >= row;
-    b.look({ mood: strays.includes(b) ? 'idle' : 'proud', flip: wire ? i % 3 === 1 : i % 2 === 1 });
-    b.to(x, wire ? 25.4 + 12.8 * (x / 50) * (1 - x / 50) : back ? 53.6 : 55.4, wire ? 5.6 : 4.4, { z: back ? 1 : 2 });
-  });
-}
-/** Where the buyers stand on top of the posters: (slot, k-th to land) → place. As big as they fit, in up to three rows. */
-function perches(slots, counts) {
-  const a = $('#app').getBoundingClientRect(), z = a.width / 100;
-  const at = slots.map(s => { const p = s.getBoundingClientRect(), q = s.firstChild.getBoundingClientRect(); return { x: (p.left + p.width / 2 - a.left) / z, w: p.width / z, y: (q.top - a.top) / z }; });
-  const most = Math.max(1, ...counts), w = at[0].w - 2.4;
-  let rows = 0, size;
-  do { rows++; size = Math.min(5.4, 5 / (0.93 + 0.36 * (rows - 1)), (w / Math.ceil(most / rows)) * 1.4); } while (size < 3.3 && rows < 3);
-  size = Math.max(size, 2.6);
-  return (i, k) => {
-    const per = Math.max(1, Math.ceil(counts[i] / rows)), up = Math.floor(k / per), here = Math.min(per, counts[i] - up * per), pitch = Math.min(size * 0.92, w / per);
-    return { x: at[i].x + ((k % per) - (here - 1) / 2) * pitch + (up % 2 ? pitch * 0.3 : 0), y: at[i].y + 0.3 - up * size * 0.36, size, z: 9 - up };
-  };
-}
-setInterval(() => document.body.classList.toggle('calm', vn.fps > 0 && vn.fps < 24), 2000);
-
-// ---- pieces of the newsstand --------------------------------------------------------------------------
+// ---- small things ----------------------------------------------------------------------------------------
 function show(id) { for (const s of document.querySelectorAll('#app > section')) s.classList.toggle('off', s.id !== id); }
-
-/** The headline, with its hole empty or filled. */
-function drawStory(el, x, max, min, fill = null) {
-  const words = el.firstElementChild;
-  words.replaceChildren(x.before, fill === null ? h('span', 'hole') : h('mark', '', fill), x.after);
-  fit(words, el, max, min);
-}
-/** A poster: a paper's name over its version of the story. */
-function bill(paper, text, lead = null) {
-  const el = h('div', 'bill'), copy = h('div', 'copy');
-  el.style.setProperty('--bg', PAPERS[paper].bg);
-  if (lead) copy.append(h('div', 'lead', lead));
-  copy.append(h('div', 'words', poster(text)));
-  const by = h('div', 'by', 'By ');
-  by.append(h('span', 'blot'));
-  const foot = h('div', 'foot'), who = h('div', 'who');       // whoever wrote it, blacked out like their name
-  who.innerHTML = pigeon({ hat: 'press' });
-  foot.append(by, h('div', 'tally'), who);
-  el.append(h('div', 'mast', PAPERS[paper].name), copy, foot);
-  return el;
-}
-function fitBill(el, max) {
-  const copy = el.querySelector('.copy'), words = el.querySelector('.words');
-  // fit() needs to see the words overflow the space that's left under the lead
-  for (let size = max; size > 1.8; size -= 0.1) {
-    words.style.fontSize = u(size);
-    if (copy.scrollHeight <= copy.clientHeight + 1 && words.scrollWidth <= words.clientWidth + 1) return;
-  }
-  words.style.overflowWrap = 'anywhere';      // one endless word: break it after all
+/** A paper flies up from the street and stops with a slap, under a flashbulb. */
+function land(el, tilt, power = 1) {
+  el.animate([{ transform: `translateY(${70 * g.uPx()}px) rotate(${tilt * 4}deg) scale(1.15)` }, { transform: `translateY(${-0.7 * g.uPx()}px) rotate(${-tilt * 0.3}deg)`, offset: 0.78 }, { transform: 'none' }], { duration: 440, easing: 'cubic-bezier(.2, .75, .35, 1)' });
+  setTimeout(() => { sfx.slam(tilt > 0 ? 1 : 0); pop(power); }, 270);
 }
 
-/** A poster came down at x: everybody near it takes off for a moment. */
-function startle(x) { for (const b of [...birds.values(), ...strays]) if (b.y > 40 && Math.abs(b.x - x) < 26) b.startle(Math.abs(b.x - x) * 9); }
-
-/** Something thrown at the stand lands on the edge of a poster, so the words stay readable. */
+/** Something thrown at the papers lands low on the edge of one, so the words stay readable. */
 let inAir = 0;
 function toss(emoji, name) {
   if (!alive || inAir > 14 || G.mode === 'board') return;
   let x = 6 + rand() * 88, y = 47 + rand() * 4;
-  const bills = [...document.querySelectorAll('#page:not(.off) .slot:not(.waiting) .bill')];
-  if (bills.length && G.mode !== 'front') {
-    const r = bills[(rand() * bills.length) | 0].getBoundingClientRect(), a = $('#app').getBoundingClientRect(), s = a.width / 100, side = rand();
+  const papers = [...document.querySelectorAll('#page:not(.off) .slot:not(.waiting) .paper')];
+  if (papers.length) {
+    const r = papers[(rand() * papers.length) | 0].getBoundingClientRect(), a = $('#app').getBoundingClientRect(), s = a.width / 100, side = rand();
     x = ((side < 0.4 ? r.left : side < 0.8 ? r.right : r.left + rand() * r.width) - a.left) / s;
-    y = ((side < 0.8 ? r.top + (0.25 + rand() * 0.7) * r.height : r.bottom) - a.top) / s;
+    y = ((side < 0.8 ? r.top + (0.68 + rand() * 0.3) * r.height : r.bottom) - a.top) / s;
   }
-  const el = h('div');
-  el.style.left = u(Math.min(97, Math.max(3, x)));
+  const el = h('div', '', h('i', 'coin', h('span', '', emoji)), h('small', '', name ?? ''));
   el.style.top = u(y);
-  el.style.setProperty('--r', `${((rand() - 0.5) * 40).toFixed(0)}deg`);
-  el.append(h('span', '', emoji), h('small', '', name ?? ''));
+  el.style.setProperty('--r', `${((rand() - 0.5) * 24).toFixed(0)}deg`);
   $('#thrown').append(el);
+  const half = el.offsetWidth / g.uPx() / 2 + 0.5;
+  el.style.left = u(Math.min(100 - half, Math.max(half, x)));
   inAir++;
   setTimeout(() => { el.remove(); inAir--; }, 2800);
   sfx.toss();
 }
 
 // ---- screens ------------------------------------------------------------------------------------------
-// While people join: one headline after another, finished by the house.
+/** While people join: a gem for each. The engine's own list, at the left, has the names. */
+function drawGems(newest = null) {
+  $('#lobby .gems').replaceChildren(...active().map(c => { const e = who(c, 'gem'); e.textContent = ''; if (c.id === newest) requestAnimationFrame(() => g.sparks(g.at(e), { count: 26, speed: 9 })); return e; }));
+}
+/** The mirror ball hangs over the engine's box, which grows with everyone who joins. */
+function hangBall({ info }) {
+  if (G.mode !== 'lobby') return;
+  const at = g.at($('#app'), 0.215, 0.27), room = info ? info.y / g.uPx() : 99;
+  g.ball.to({ x: at.x, y: Math.min(at.y, room * 0.48), r: Math.min(8, Math.max(2.4, room * 0.36)) }, 0.6);
+}
+vn.onOverlays(hangBall);
+/** And one front page after another, each with a blank that gets two different endings. */
 async function attract() {
-  sign('', date(0));
-  status('');
-  const samples = shuffled(headlines.filter(x => x.house.every(a => a.length < 34) && x.before.length > 24), dice(1)).slice(0, 12);
+  quiet(0.01); g.set({ dim: 0.3 });
+  g.ball.set({ x: g.at($('#app'), 0.215).x, y: -12 });
+  hangBall(vn.overlays);
+  const samples = shuffled(headlines.filter(x => x.house.every(a => a.length < 34) && x.before.length > 24), dice(1)).slice(0, 12), stand = $('#lobby .stand');
+  const up = async (ms, fn) => { await sleep(ms); if (G.mode === 'lobby' && alive) fn(); return G.mode === 'lobby' && alive; };
   for (let i = 0; G.mode === 'lobby' && alive; i++) {
-    const x = samples[i % samples.length], stand = $('#lobby .stand');
-    drawStory($('#lobby .story'), x, 4.4, 2.6);
-    if (!i) toWire();
-    const bills = [0, 1].map(k => bill((i * 2 + k) % PAPERS.length, x.house[k]));
-    stand.replaceChildren(...bills);
-    bills.forEach(b => { fitBill(b, 8); b.style.visibility = 'hidden'; });
-    for (const [k, b] of bills.entries()) {
-      await sleep(i ? 900 : 200);
-      if (G.mode !== 'lobby') return;
-      b.style.visibility = '';
-      b.animate([{ transform: `translateY(-130%) rotate(${k ? 3 : -3}deg)` }, { transform: 'none', offset: 0.75 }, { transform: 'translateY(-1.5%)', offset: 0.86 }, { transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.3,0,.6,1)' });
-      setTimeout(startle, 260, k ? 86 : 60);
-    }
-    await sleep(4200);
+    const x = samples[i % samples.length], el = paper(x, null, { name: PAPERS[i % PAPERS.length], date: date(0) }), old = [...stand.children];
+    stand.append(el);
+    setType(el, 7.4);
+    land(el, i % 2 ? 1.2 : -1.2, 0.7);
+    setTimeout(() => old.forEach(o => o.remove()), 450);
+    for (const words of x.house.slice(0, 2)) if (!await up(i ? 1700 : 900, () => { setEnding(el, words); setType(el, 7.4); el.querySelector('.ending').animate([{ transform: 'scale(1.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 160 }); sfx.slam(2); pop(0.6); })) return;
+    if (!await up(2600, () => {})) return;
   }
 }
 
@@ -333,42 +207,25 @@ async function untilDone(done) {
 
 // ---- writing --------------------------------------------------------------------------------------------
 const writersLeft = () => G.pages.flatMap(pg => pg.writers.filter(id => !roster.get(id).gone && !G.texts.get(pg.id)?.has(id)));
-/** Everybody at a typewriter, on the shelves of the stand. When their line is in, they stand there with the copy in their beak. */
-let rackOf = '';
-function drawRack() {
-  const people = active().filter(c => G.pages.some(pg => pg.writers.includes(c.id))), box = $('#write .rack'), n = people.length, waiting = new Set(writersLeft());
-  const cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : n <= 25 ? 5 : 6, rows = Math.ceil(n / cols), wide = 58.2 / cols, row = Math.min(17, 41.4 / rows), top = 8.8 + (41.4 - row * rows) / 2;
-  const lab = Math.min(2.9, row * 0.24), size = Math.min(14, (row - lab) * 1.02, wide * 0.92), key = people.map(c => c.id + c.name).join();
-  if (key !== rackOf) {
-    rackOf = key;
-    box.replaceChildren(...Array.from({ length: rows }, (_, j) => { const s = h('div', 'shelf'); Object.assign(s.style, { top: u(top + row * (j + 1) - lab), height: u(lab) }); return s; }));
+/** Everybody's name. When their line is in, their gem lights up. */
+let namesOf = '';
+function drawNames() {
+  const people = active().filter(c => G.pages.some(pg => pg.writers.includes(c.id))), box = $('#write .names'), n = people.length, waiting = new Set(writersLeft()), key = people.map(c => c.id + c.name).join();
+  if (key !== namesOf) {
+    namesOf = key;
+    const cols = n <= 8 ? 1 : n <= 18 ? 2 : 3, rows = Math.ceil(n / cols), row = Math.min(6.2, 46 / rows), size = Math.min([3.3, 2.7, 2][cols - 1], row * 0.62);
+    Object.assign(box.style, { gridTemplateColumns: `repeat(${cols}, ${cols === 1 ? 'auto' : 'minmax(0, 1fr)'})`, gridTemplateRows: `repeat(${rows}, auto)`, gridAutoFlow: 'column' });
+    box.style.setProperty('--gap', u(row - size * 1.45));
+    box.replaceChildren(...people.map(c => { const e = who({ name: '', color: c.color }), name = h('span', '', c.name); e.dataset.id = c.id; e.append(name); return e; }));
+    $('#write').classList.toggle('crowd', cols > 2);
+    // one size for everybody: the largest at which the longest name fits
+    for (let f = size; ; f -= 0.1) { box.style.setProperty('--name', u(f)); if (f < 1.55 || [...box.children].every(e => e.lastChild.scrollWidth <= e.lastChild.clientWidth + 1)) break; }
   }
-  people.forEach((c, i) => {
-    const j = Math.floor(i / cols), across = Math.min(cols, n - j * cols), x = 29.1 + ((i % cols) - (across - 1) / 2) * wide, inYet = !waiting.has(c.id);
-    let el = box.querySelector(`[data-id="${CSS.escape(c.id)}"]`);
-    if (!el) {
-      el = h('div', 'price', c.name);
-      el.dataset.id = c.id;
-      el.style.setProperty('--bg', PAPERS[i % PAPERS.length].bg);
-      el.style.left = u(x);
-      el.style.maxWidth = u(wide - 0.7);
-      if (c.name.length > 11) el.style.fontStretch = '66%';
-      box.children[j].append(el);
-      // a long name gets smaller print before it gets cut
-      for (let f = lab * 0.72; ; f -= 0.08) { el.style.fontSize = u(f); if (f < 1.15 || el.scrollWidth <= el.clientWidth) break; }
-    }
-    const b = birds.get(c.id), news = inYet && !el.classList.contains('filed');
-    el.classList.toggle('filed', inYet);
-    if (!inYet) b?.look({ mood: $('#write').classList.contains('hurry') ? 'panic' : 'type', holds: 'writer', flip: false, desk: PAPERS[(i + 1) % PAPERS.length].bg });
-    else if (news) {
-      b?.look({ mood: 'proud', holds: 'copy', flip: false });
-      setTimeout(() => { if (G.mode === 'write') birds.get(c.id)?.look({ mood: 'idle', holds: 'copy' }); }, 1800);
-    }
-    b?.to(39 + x, top + row * (j + 1) - lab + 0.15, size, { delay: i * 25, z: j + 1 });
-  });
-  // too late for this one: they watch from the pavement
-  flockOf(active().filter(c => !people.includes(c))).forEach((b, i) => { b.look({ mood: 'look' }); b.to(4 + i * 4.6, 55.2, 5); });
-  status(`${n - waiting.size} of ${n} done`);
+  for (const e of box.children) {
+    const done = !waiting.has(e.dataset.id);
+    if (done && !e.classList.contains('done')) { const at = g.at(e, 0, 0.5); g.sparks({ x: at.x + 1.4, y: at.y }, { count: 22, speed: 8 }); }
+    e.classList.toggle('done', done);
+  }
 }
 
 async function writing(round) {
@@ -381,12 +238,11 @@ async function writing(round) {
   G.late.clear();
   Object.assign(G, { mode: 'write', turn: -1, page: null });
   startClock(writeSeconds(round.each));
-  sign(`Round ${G.round}`, 'December 2027');
-  $('#write').classList.remove('hurry');
-  rackOf = '';
-  for (const b of strays) offstage(b);
+  namesOf = '';
+  status('');
+  quiet(); ballOut();
   show('write');
-  drawRack();
+  drawNames();
   sendAll();
   sfx.vamp(true);
   await untilDone(() => !writersLeft().length);
@@ -402,7 +258,7 @@ function file(id, pageId, text) {
   if (!line || !pg?.writers.includes(id) || !(G.mode === 'write' || (G.late.has(id) && G.pages.indexOf(pg) > G.turn))) return;
   if (!G.texts.get(pageId).has(id)) sfx.filed();
   G.texts.get(pageId).set(id, line);
-  if (G.mode === 'write') drawRack();
+  if (G.mode === 'write') drawNames();
   for (const w of pg.writers) send(w);      // up to three others, whose list of lines to borrow just got shorter
 }
 
@@ -417,57 +273,58 @@ function squeezeIn(id) {
   if (!writing) G.late.add(id);
 }
 
-// ---- a story on the stand --------------------------------------------------------------------------------------------
+// ---- a headline goes up ----------------------------------------------------------------------------------------------
 const voters = () => active().filter(c => canVote(G.page.versions, c.id, G.page.final));
 function drawVoted() {
   const all = voters(), n = all.filter(c => G.votes.has(c.id)).length;
   status(all.length === 1 ? `${all[0].name} decides` : `Vote on your phone: ${n} of ${all.length}`, lastSec);
 }
 
-/** How tall the words are. Sideways names stick out where they start, and scrollHeight doesn't count that side. */
-const textHeight = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().height; };
-/** The middle of an element, in stage units. */
-const middle = el => { const r = el.getBoundingClientRect(), a = $('#app').getBoundingClientRect(), z = a.width / 100; return [(r.left + r.width / 2 - a.left) / z, (r.top + r.height / 2 - a.top) / z]; };
+
+const SEAL = (() => { let d = ''; for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2, r = i % 2 ? 46.5 : 50; d += `${i ? 'L' : 'M'}${(50 + r * Math.cos(a)).toFixed(2)} ${(50 + r * Math.sin(a)).toFixed(2)}`; } return `<svg viewBox="0 0 100 100"><defs><linearGradient id="sealGold" x2="1" y2="1"><stop stop-color="#b9822f"/><stop offset="0.25" stop-color="#ffeec0"/><stop offset="0.5" stop-color="#d49c43"/><stop offset="0.72" stop-color="#fff3cf"/><stop offset="1" stop-color="#b9822f"/></linearGradient></defs><path d="${d}Z" fill="url(#sealGold)"/><circle cx="50" cy="50" r="42" fill="none" stroke="#7d5113" stroke-width="0.9"/><circle cx="50" cy="50" r="40.2" fill="none" stroke="#7d5113" stroke-width="0.4"/></svg>`; })();
 const sold = [];        // every line that has had its vote: { by, text, x, votes, share, back }
-async function onTheStand(pg, k) {
-  const { versions } = pg, n = versions.length, box = $('#page');
-  versions.forEach((v, i) => { v.paper = i; });
+
+/** The voters' gems under the papers, all in place but not yet seen. With their names if there's room, or without. */
+function layTrays(slots, result) {
+  const trays = slots.map(s => s.querySelector('.tray')), stand = $('#page .stand'), full = () => trays.some(t => t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1);
+  stand.classList.remove('bare');
+  trays.forEach((t, i) => t.replaceChildren(...result[i].voters.map(id => { const e = who(roster.get(id)); e.dataset.id = id; return e; })));
+  for (let f = 2; full(); f -= 0.1) { if (f < 1.5) { stand.classList.add('bare'); trays.forEach(t => { t.style.fontSize = ''; for (const e of t.children) e.textContent = ''; }); return; } trays.forEach(t => { t.style.fontSize = u(f); }); }
+}
+/** A gem comes up from the room to the paper it's for. */
+function castVote(e) {
+  const p = g.uPx(), at = g.at(e, 0, 0.5);
+  e.style.visibility = 'visible';
+  e.animate([{ transform: `translate(${(innerWidth / p / 2 - at.x) * p * 0.6}px, ${(innerHeight / p + 3 - at.y) * p}px) scale(2.2)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.1, .7, .3, 1)' });
+  setTimeout(() => g.sparks({ x: at.x + 0.7, y: at.y }, { count: 14, speed: 7 }), 240);
+}
+
+async function putUp(pg, k) {
+  const { versions } = pg, n = versions.length, box = $('#page'), max = n > 3 ? 5.4 : n > 2 ? 7 : 9;
   Object.assign(G, { mode: 'show', page: pg, votes: new Map(), result: null });
   vn.busy();
   box.className = pg.final ? 'final' : '';
-  sign(pg.final ? 'The final' : pg.x.section, date(pg.back));
   status('');
-  const stand = box.querySelector('.stand');
-  // The posters leave room underneath for the most copies this room could buy, and on top for the buyers.
-  const buyers = Math.max(1, active().filter(c => canVote(versions, c.id, pg.final)).length), pile = Math.min(5.6, 1.7 * buyers);
-  stand.classList.toggle('four', n > 3);
-  stand.style.setProperty('--w', u([0, 46, 46, 30.4, 22.4][n]));
-  stand.style.setProperty('--tall', (28.6 + (pg.final ? 4.2 : 0) - pile).toFixed(2));
-  const slots = versions.map((v, i) => {
-    const s = h('div', 'slot waiting');
-    s.style.setProperty('--tilt', `${[-4, 3, -3, 4][i]}deg`);
-    s.append(bill(v.paper, v.text, pg.final ? `${v.x.before.trim()} …${v.x.after.length > 2 ? v.x.after : ''}` : null), h('div', 'pile'));
-    return s;
-  });
+  quiet(0.6);
+  const stand = box.querySelector('.stand'), ask = box.querySelector('.ask');
+  stand.className = `abs stand n${n}`;
+  stand.style.setProperty('--w', u([0, 46.5, 46.5, 30.4, 22.3][n]));
+  stand.style.setProperty('--top', pg.final ? 10.4 : 5.8);
+  stand.style.setProperty('--tall', pg.final ? 38 : 42);
+  const slots = versions.map((v, i) => h('div', 'slot waiting', paper(v.x ?? pg.x, v.text, { name: PAPERS[i], date: date(pg.back) }), h('div', 'tray')));
+  for (const s of slots) s.querySelector('.by').append('By ', h('span', 'blot'));
   stand.replaceChildren(...slots);
+  ask.className = 'abs ask display';
+  ask.replaceChildren(...(pg.final ? [] : [h('div', '', pg.x.before, h('span', 'hole'), pg.x.after)]));
   show('page');
-  if (pg.final) { const w = box.querySelector('.story > div'); w.textContent = 'Which was the funniest tonight?'; fit(w, w.parentElement, 6, 3); }
-  else {
-    drawStory(box.querySelector('.story'), pg.x, 5.2, 3);
-    // the photo comes in as big as the news, and makes way for the posters
-    const pic = box.querySelector('.pic'), z = $('#app').clientWidth / 100, big = (r, by = 1) => `translate(${33.7 * z}px, ${13.4 * z}px) rotate(${r}deg) scale(${2.7 * by})`, ms = 2150 * k;
-    pic.replaceChildren(photo(pg.x.photo, 400, 38, { plate: PLATE }));
-    pic.animate([{ transform: big(-9, 0.4), opacity: 0 }, { transform: big(-2), opacity: 1, offset: 200 / ms, easing: 'linear' }, { transform: big(-1), offset: 1 - 480 / ms, easing: 'cubic-bezier(.6, 0, .3, 1)' }, { transform: 'none' }], { duration: ms });
-  }
-  toPavement();
-  for (const s of slots) fitBill(s.firstChild, n > 3 ? 7 : n > 2 ? 8.4 : 10);
+  for (const s of slots) setType(s.firstChild, max);
   sfx.open();
   sendAll();
   await wait((pg.final ? 1200 : 1800) * k);
+  ask.classList.add('gone');
   for (const [i, s] of slots.entries()) {
     s.classList.remove('waiting');
-    s.classList.add('land');
-    setTimeout(() => { sfx.slam(i); startle(middle(s)[0]); }, 240);
+    land(s.firstChild, i % 2 ? 1.3 : -1.3);
     await wait((pg.final ? 1100 : 2200) * k);
   }
 
@@ -481,77 +338,53 @@ async function onTheStand(pg, k) {
   sendAll();
   vn.busy();
 
-  // the count: every voter flies up to the poster they picked. Each is a copy sold, and lifts it.
-  const result = count(versions, G.votes), order = shuffled([...G.votes], dice(G.round * 100 + 50 + G.turn));
-  const most = Math.max(1, ...result.map(r => r.voters.length)), thick = Math.min(1.7, 5.6 / most);
-  const each = Math.min(420, 2600 / Math.max(1, order.length)) * k, high = versions.map(() => 0), settled = versions.map(() => []), perch = perches(slots, result.map(r => r.voters.length));
-  const taken = versions.map(() => 0);
-  order.forEach(([id, i], n) => {
-    const j = taken[i]++, p = perch(i, j), b = birds.get(id);
-    b?.look({ mood: 'idle', flip: rand() < 0.5 });
-    b?.to(p.x, p.y - (j + 1) * thick, p.size, { delay: n * each, z: p.z, ms: 500 });
-  });
+  // the count: the voters' gems land one by one, under the paper each picked
+  const result = count(versions, G.votes), order = shuffled([...G.votes], dice(G.round * 100 + 50 + G.turn)), each = Math.min(420, 2600 / Math.max(1, order.length)) * k, high = versions.map(() => 0);
+  layTrays(slots, result);
   await wait(500);
   for (const [id, i] of order) {
-    const c = roster.get(id), paper = h('span', '', thick > 1.1 ? c.name : '');
-    paper.style.setProperty('--c', c.color);
-    paper.style.setProperty('--h', u(thick));
-    paper.style.setProperty('--in', (0.3 + rand() * 0.7).toFixed(2));
-    slots[i].querySelector('.pile').append(paper);
-    for (const b of settled[i]) b.rise(thick);
-    if (birds.has(id)) settled[i].push(birds.get(id));
+    castVote(slots[i].querySelector(`.tray [data-id="${CSS.escape(id)}"]`));
     high[i]++;
     slots[i].querySelector('.tally').textContent = plural(high[i], 'vote');
     sfx.sold(high[i]);
+    pop(0.5);
     await wait(each);
   }
-
-  // The writers come forward: each lands where the blacked-out bird is.
-  const authors = versions.map(v => (v.by === null ? stray(0) : birds.get(v.by)));
-  authors.forEach((b, i) => {
-    const r = slots[i].querySelector('.who').getBoundingClientRect(), a = $('#app').getBoundingClientRect(), z = a.width / 100;
-    b?.look({ mood: 'wow', hat: versions[i].by === null ? 'visor' : 'press', flip: true });
-    b?.to((r.left + r.width / 2 - a.left) / z, (r.bottom - a.top) / z - 0.1, r.width / z, { z: 12, ms: 430 * k });
-  });
   await wait(450 * k);
 
   // who wrote what, and who won
   G.result = result;
-  box.classList.add('known');
   versions.forEach((v, i) => {
-    const r = result[i], c = roster.get(v.by), foot = slots[i].querySelector('.foot'), by = foot.querySelector('.by'), extra = pg.final ? 0 : r.bonus;
-    by.textContent = `By ${nameOf(v.by)}${v.borrowed ? ' (hint)' : ''}`;
-    authors[i]?.look({ mood: r.best ? 'proud' : r.voters.length ? 'idle' : 'sad', hat: v.by === null ? 'visor' : 'press', flip: true });
-    for (const b of settled[i]) b.look({ mood: r.best ? 'proud' : 'sad' });
-    const paid = v.by !== null && r.points;
-    foot.querySelector('.tally').replaceChildren(h('span', '', plural(r.voters.length, 'vote') + (paid ? ',' : '')), ...(paid ? [' ', h('span', '', `${fmt(r.points + extra)} points`)] : []));
-    if (by.textContent.length > 16) by.style.fontStretch = '80%';
-    for (let size = 2.3; size > 1.4 && (by.scrollWidth > by.clientWidth || foot.scrollHeight > foot.clientHeight + 1); size -= 0.1) by.style.fontSize = u(size);
-    if (r.best) slots[i].classList.add('best');
+    const r = result[i], c = roster.get(v.by), foot = slots[i].querySelector('.foot'), by = foot.querySelector('.by'), extra = pg.final ? 0 : r.bonus, paid = v.by !== null && r.points;
+    by.replaceChildren('By ', c ? who(c) : nameOf(v.by), v.borrowed ? ' (hint)' : '');
+    foot.querySelector('.tally').textContent = plural(r.voters.length, 'vote') + (paid ? `, ${fmt(r.points + extra)} points` : '');
+    for (let size = 2.1; size > 1.5 && (foot.scrollWidth > foot.clientWidth + 1 || foot.scrollHeight > foot.clientHeight + 2); size -= 0.1) foot.style.fontSize = u(size);
+    if (order.length) slots[i].classList.add(r.best ? 'best' : 'lost');
     if (!c) return;
     if (pg.final) { c.front += r.points; c.nFront += r.voters.length; } else {
       c.votes += r.points; c.nVotes += r.voters.length; c.soldOut += extra; c.nSoldOut += r.sweep ? 1 : 0;
     }
     if (r.best) buzz(v.by, r.sweep ? 120 : 50);
   });
-  if (!pg.final) versions.forEach((v, i) => { if (v.by !== null && !v.borrowed) sold.push({ by: v.by, name: nameOf(v.by), text: v.text, x: pg.x, votes: result[i].voters.length, share: result[i].voters.length / Math.max(1, order.length), back: pg.back }); });
-  if (order.length) box.classList.add('told'); else status('No votes');
+  if (!pg.final) versions.forEach((v, i) => { if (v.by !== null && !v.borrowed) sold.push({ by: v.by, name: nameOf(v.by), color: roster.get(v.by)?.color, text: v.text, x: pg.x, votes: result[i].voters.length, share: result[i].voters.length / Math.max(1, order.length), back: pg.back }); });
+  if (!order.length) status('No votes');
   const swept = pg.final ? -1 : result.findIndex(r => r.sweep), s = slots[swept];
+  if (order.length) {
+    bright(0.5);
+    pops(s ? 4 : 3, 1.1);
+    slots.forEach((o, i) => { if (result[i].best) { const at = g.at(o.firstChild); g.glow(at, 1.5, 'pale', at.w * 0.6, 2.4); for (const fx of [0, 1]) g.glitter(g.at(o.firstChild, fx, 0.06), { count: s ? 200 : 80, spread: 15, up: s ? 15 : 10 }); } });
+  }
   if (s) {
     slots.forEach((o, i) => { if (o !== s) { o.style.setProperty('--side', i < swept ? -1 : 1); o.classList.add('fallen'); } });
     sfx.flop();
-    authors.forEach((b, i) => { if (i !== swept) b?.to(b.x + (i < swept ? -1.2 : 1.2), b.y + (i < swept ? 0.2 : 1.6), b.size, { z: 12, ms: 420 }); });
     await wait(420 * k);
-    const stamp = h('div', 'stamp', 'Clean sweep!');
-    stamp.style.fontSize = u(n > 3 ? 2.9 : 3.4);
-    s.firstChild.after(stamp);
-    stamp.style.top = `calc(${s.firstChild.offsetTop}px + var(--u) * 2.15)`;     // on the masthead, so the line and the buyers on top stay in sight
+    const seal = h('div', 'seal display');
+    seal.innerHTML = `${SEAL}<div>Clean<br>sweep!</div>`;
+    seal.style.setProperty('--seal', n > 3 ? 8.6 : n > 2 ? 9.6 : 11.6);
+    s.append(seal);
+    setTimeout(() => g.sparks(g.at(seal), { count: 90, speed: 20 }), 300);
     sfx.soldOut();
-    burst(...middle(s), 90, 1.4);
-  } else if (order.length) { sfx.best(); slots.forEach((o, i) => { if (result[i].best) burst(...middle(o), 24); }); }
-  const won = result.map((r, i) => i).filter(i => result[i].best);
-  if (won.length === 1 && !pg.final) drawStory(box.querySelector('.story'), pg.x, 5.2, 2.6, versions[won[0]].text);
-  for (const i of won) { const b = authors[i]; b?.to(b.x + 0.5, b.y + 0.9, b.size * 1.35, { z: 13, ms: 320 }); }
+  } else if (order.length) sfx.best();
   G.mode = 'result';
   sendAll();
   await wait((pg.final ? 2600 : countSeconds(n) * 1000 - 3600) * k);
@@ -561,86 +394,73 @@ async function onTheStand(pg, k) {
 /** The best line of the night, on the front page it deserves, with the runners-up under it. */
 async function frontPage(w, also) {
   Object.assign(G, { mode: 'front', page: null, front: { by: w.by, name: w.name, text: w.text, before: w.x.before, after: w.x.after } });
-  const box = $('#front'), sheet = h('div', 'sheet spin'), mast = h('div', 'mast'), main = h('div', 'main'), head = h('div', 'head'), words = h('div'), side = h('div'), pic = h('div', 'pic');
-  mast.append(h('span', '', PAPERS[0].name), h('span', '', date(0)));
-  words.append(w.x.before, h('mark', '', w.text), w.x.after);
-  head.append(words);
-  pic.append(photo(w.x.photo, 440, 46, { plate: PLATE }));
-  const by = h('div', 'by', `By ${w.name}`);
-  if (w.name.length > 9) by.style.fontStretch = '76%';
-  side.append(pic, by);
-  main.append(head, side);
-  sheet.append(mast, main);
+  const sheet = paper(w.x, w.text, { name: PAPERS[0], date: date(0) });
+  sheet.classList.add('sheet');
+  sheet.querySelector('.story').after(h('div', 'by', 'By ', who(w)));
   if (also.length) {
     const more = h('div', 'also');
     more.style.setProperty('--n', also.length);
-    for (const a of also) { const d = h('div', '', told(a)); d.append(h('small', '', `By ${a.name}`)); more.append(d); }
-    sheet.append(more);
+    for (const a of also) { const [before, words, after] = pieces(a.x, a.text); more.append(h('div', '', `${before} `, h('b', '', words), ` ${after}`, who(a))); }
+    sheet.querySelector('.fold').after(more);
   }
-  box.replaceChildren(sheet);
-  sign('', ''); status('');
+  $('#front').replaceChildren(sheet);
+  status('');
   show('front');
-  sheet.classList.remove('spin');          // measured flat, then spun in
-  fit(words, head, 9, 3.4);
-  // whoever wrote it lands next to their name, as big as the space allows
-  const a = $('#app').getBoundingClientRect(), z = a.width / 100, frame = pic.getBoundingClientRect(), floor = main.getBoundingClientRect().bottom, size = Math.min(14, (floor - frame.bottom) / z + 5.5);
-  for (let f = 2.5; f > 1.4; f -= 0.1) { by.style.fontSize = u(f); if (by.getBoundingClientRect().bottom <= floor + 1 && by.scrollWidth <= by.clientWidth + 1) break; }
+  setType(sheet, 10.5);
   sheet.classList.add('spin');
-  allOff();
+  bright(0.4);
   sfx.spin(1);
   vn.busy();
-  await wait(1100);
+  await wait(1040);
+  pop(2.4, { ...g.at(sheet, 0.5, 0.98) });
+  for (const fx of [0, 1]) g.glitter(g.at(sheet, fx * 1.06 - 0.03, 0.3), { count: 280, spread: 24, up: 18 });
+  const wide = innerWidth / g.uPx();
+  for (let i = 0; i < 9; i++) setTimeout(() => { if (alive) g.rocket({ x: i % 2 ? wide - 3 - rand() * 9 : 3 + rand() * 9, y: 6 + rand() * 22 }, { kind: i % 3 === 2 ? 'willow' : 'shell', c: ['gold', 'white', 'pale'][i % 3], power: 1 + rand() * 0.5 }); }, i * 480);
   sfx.fanfare();
-  burst(50, 26, 130, 1.8);
-  const star = birds.get(w.by);
-  star?.look({ mood: 'proud', hat: 'press', flip: true });
-  star?.to((frame.right - a.left) / z - size * 0.42, (floor - a.top) / z - 0.5, size, { z: 12, ms: 700 });
   sendAll();                               // the phones find out when the room does
   buzz(w.by, 200);
-  await wait((FRONT_S - 1.1) * 1000);
+  await wait((FRONT_S - 1.04) * 1000);
 }
 
-/** Everybody on top of the papers they sold: first the votes, then what selling out was worth, then the front page. */
+/** Everybody's papers in a pile: first the votes, then what a clean sweep was worth, then the final. */
 const PARTS = [['votes', 'Votes'], ['soldOut', 'Clean sweep'], ['front', 'Final']];
-async function circulation() {
-  const list = active().sort((a, b) => a.seq - b.seq), n = list.length, few = n <= 9, best = Math.max(1, ...list.map(total)), col = Math.min(11, 94 / n), wide = Math.min(col * 0.8, 8);
-  // the tallest pile, whoever is on it in a crown, and their points all fit under the title
-  const base = few ? 49.6 : 44.6, size = Math.min(8.6, col * 1.12), num = few ? 2.9 : Math.min(2, col * 0.56), room = base - 13.4 - size * 1.17 - num * 1.25, left = 50 - (col * n) / 2, box = $('#board');
-  box.className = few ? '' : 'many';
-  box.querySelector('.counter').style.top = u(base);
-  box.querySelector('.key').replaceChildren(...PARTS.map(([k, label]) => { const s = h('span', k, label); s.prepend(h('i')); return s; }));
+async function scores() {
+  const list = active().sort((a, b) => a.seq - b.seq), n = list.length, few = n <= 10, best = Math.max(1, ...list.map(total)), col = Math.min(14, 94 / n), wide = Math.min(col * 0.72, 6.4), box = $('#board');
+  // The tallest pile leaves room for its gem, its points and the mirror ball.
+  const upright = col < 4.6, base = few ? 48 : upright ? 39.6 : 41, each = Math.min(4, ((base - (upright ? 25 : 22.6)) * 100) / best), left = 50 - (col * n) / 2;
+  box.className = `${few ? 'few' : 'many'} ${upright ? 'upright' : ''}`;
+  box.style.setProperty('--sum', u(few ? 3 : upright ? 1.8 : Math.min(2.4, col * 0.42)));
+  box.style.setProperty('--gem', u(Math.min(2.2, col * 0.5)));
+  box.querySelector('.floor').style.top = u(base + 0.15);
+  box.querySelector('.key').replaceChildren(...PARTS.filter(([k]) => list.some(c => c[k])).map(([k, label]) => h('span', k, h('i', `sheaf ${k}`), label)));
   const lanes = list.map((c, i) => {
-    const el = h('div', 'lane'), pile = h('div', 'papers'), sum = h('b', '', '0'), name = h('div', 'name', c.name), x = left + (i + 0.5) * col;
-    Object.assign(el.style, { left: u(x - wide / 2), width: u(wide), top: u(base) });
-    if (c.name.length > 11) name.style.fontStretch = '78%';
-    name.style.width = u(col - 0.4);
-    if (few) name.style.marginLeft = u((wide - col + 0.4) / 2);
-    el.append(pile, sum, name);
-    return { c, el, x, pile, sum, name, bird: birds.get(c.id), y: base, points: 0 };
+    const pile = h('div', 'pile'), sum = h('b', '', '0'), name = h('div', 'name', h('span', '', c.name)), gem = who(c, 'gem'), el = h('div', 'lane', sum, gem, pile, name);
+    gem.textContent = '';
+    Object.assign(el.style, { left: u(left + (i + 0.5) * col - wide / 2), width: u(wide), bottom: u(56.25 - base) });
+    name.style.width = u(few ? col - 0.5 : col - 0.1);
+    return { c, el, pile, sum, name, gem, points: 0 };
   });
   box.querySelector('.cols').replaceChildren(...lanes.map(l => l.el));
-  for (const { name } of lanes) for (let f = few ? 2.1 : Math.min(1.9, col * 0.5); ; f -= 0.08) { name.style.fontSize = u(f); if (f < 1.1 || (name.scrollWidth <= name.clientWidth + 1 && name.scrollHeight <= name.clientHeight + 1 && (few || textHeight(name) <= name.clientHeight + 1))) break; }
-  // a crowd's totals sit side by side: as big as the longest of them allows
-  if (!few) { const longest = Math.max(...list.map(c => fmt(total(c)).length)); box.style.setProperty('--sum', u(Math.min(num, (col - 0.25) / (longest * 0.53)))); }
-  else box.style.setProperty('--sum', u(num));
-  const above = (l, extra = 0) => { l.sum.style.bottom = u(base - l.y + size * 0.93 + extra + 0.2); };
-  lanes.forEach((l, i) => { l.bird?.look({ mood: 'idle', flip: i % 2 === 1 }); l.bird?.to(l.x, base + 0.1, size, { delay: i * 22, z: 3 }); above(l); });
+  // one size for every name, on up to two lines, the largest at which they all fit
+  const fits = ({ name }) => { const r = name.getBoundingClientRect(), s = name.firstChild.getBoundingClientRect(); return s.width <= r.width + 1 && s.height <= (few ? 5.4 * g.uPx() : r.height + 1) && (!few || name.scrollWidth <= name.clientWidth + 1); };
+  for (let f = few ? 2.2 : 2; ; f -= 0.1) { box.style.setProperty('--name', u(f)); if (f < 1.55 || lanes.every(fits)) break; }
+  if (!lanes.every(fits)) box.classList.add('tight');
   await wait(1100);
   for (const [k] of PARTS) {
     if (!lanes.some(l => l.c[k])) continue;
     box.querySelector(`.key .${k}`).classList.add('on');
     sfx.board();
     for (const l of lanes) {
-      const part = l.c[k], tall = (room * part) / best;
-      if (!part) continue;
-      const p = h('i', k);
-      p.style.setProperty('--h', u(tall));
-      l.pile.append(p);
-      l.y -= tall;
+      const part = l.c[k], tall = (each * part) / 100, sheets = Math.ceil(tall / 0.75);
       l.from = l.points;
       l.points += part;
-      l.bird?.rise(tall, 600);
-      above(l);
+      for (let i = 0; i < sheets; i++) {
+        const p = h('i', `sheaf ${k}`);
+        p.style.setProperty('--t', u(tall / sheets));
+        p.style.setProperty('--in', (rand() * 0.5).toFixed(2));
+        p.style.setProperty('--wait', `${Math.round((i / sheets) * 420)}ms`);
+        l.pile.append(p);
+      }
     }
     for (let i = 1; i <= 10; i++) {   // the totals count up with the piles
       await wait(60);
@@ -648,12 +468,18 @@ async function circulation() {
     }
     await wait(750);
   }
-  for (const l of lanes) {
-    const won = total(l.c) === best;
-    l.bird?.look({ mood: won ? 'proud' : total(l.c) ? 'idle' : 'sad', hat: won ? 'crown' : '' });
-    if (won) { l.el.classList.add('first'); above(l, size * 0.24); burst(l.x, l.y - size * 0.5, 60, 1.3); }
-  }
+  const won = lanes.filter(l => total(l.c) === best);
+  for (const l of won) l.el.classList.add('first');
   sfx.best();
+  if (!won.length) return;
+  // The ball comes down over whoever won.
+  const at = g.at(won[0].sum, 0.5, 0), r = 3.2;
+  g.ball.set({ x: at.x, y: -12, r });
+  g.to({ rays: 1.4, spots: 1.3 }, 1);
+  await g.ball.to({ y: at.y - r - 1.2 }, 0.9);
+  pop(0.8);
+  for (const l of won) g.glitter(g.at(l.gem), { count: 200, spread: 22, up: 14 });
+  g.show(3, 1.3, { top: 6, bottom: 20 });
 }
 
 async function finale() {
@@ -664,21 +490,20 @@ async function finale() {
     const versions = runners.map(r => ({ by: r.by, text: r.text, x: r.x, borrowed: false }));
     const pg = { id: 'final', final: true, back: 0, writers: [], versions };
     G.turn = 99;
-    await onTheStand(pg, 1);
+    await putUp(pg, 1);
     const n = G.result.map(r => r.voters.length);
     winner = runners[n.indexOf(Math.max(...n))];    // a tie goes to the bigger seller of the night
   }
   if (winner) await frontPage(winner, [...sold].filter(s => s.votes && s.x !== winner.x).sort((a, b) => b.share - a.share || b.votes - a.votes).filter((s, i, all) => all.findIndex(o => o.x === s.x) === i).slice(0, 3));
   if (active().length) {
     G.mode = 'board';
-    confetti.length = 0;
-    sign('', date(0));
+    quiet(0.8);
     status('');
     show('board');
     sendAll();
     vn.busy();
     const at = performance.now();
-    await circulation();
+    await scores();
     await wait(Math.max(0, BOARD_S * 1000 - (performance.now() - at)));
   }
   finish(winner);
@@ -687,25 +512,21 @@ async function finale() {
 const told = s => `${s.x.before}${s.text}${s.x.after}`;
 /** A small print of a front page, for the show between games to look back on. */
 function clipping(s) {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), W = (c.width = 800), H = (c.height = 450), room = 490;
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
-  g.fillStyle = PAPERS[0].bg; g.fillRect(0, 0, W, 78);
-  g.fillStyle = INK; g.fillRect(0, 78, W, 5);
-  g.font = 'italic 900 50px Masthead'; g.fillText(PAPERS[0].name, 24, 56);
-  g.drawImage(photo(s.x.photo, 230, 40, { plate: PLATE }), 546, 106, 230, 230);
-  g.lineWidth = 5; g.strokeStyle = INK; g.strokeRect(546, 106, 230, 230);
-  g.font = '800 25px Bill'; g.fillText(`By ${s.name}`, 546, 374, 230);
-  // the headline, word by word, with the writer's part marked
-  const from = s.x.before.length, to = from + s.text.length, words = [...told(s).matchAll(/\S+/g)].map(m => ({ t: m[0], marked: m.index + m[0].length > from && m.index < to }));
-  for (let size = 66; ; size -= 2) {
-    g.font = `900 ${size}px Bill`;
-    const space = g.measureText(' ').width, lines = [[]];
-    let x = 0;
-    for (const w of words) { const n = g.measureText(w.t).width; if (x && x + n > room) { lines.push([]); x = 0; } lines.at(-1).push({ ...w, x, n }); x += n + space; }
-    if (size > 24 && (lines.length * size > 320 || lines.some(l => l.at(-1).x + l.at(-1).n > room))) continue;
-    lines.forEach((l, i) => { const y = 106 + size * (i + 0.82); l.forEach((w, k) => { if (w.marked) { g.fillStyle = PAPERS[0].bg; g.fillRect(22 + w.x, y - size * 0.78, w.n + 6 + (l[k + 1]?.marked ? space : 0), size * 0.96); } }); g.fillStyle = INK; for (const w of l) g.fillText(w.t, 24 + w.x, y); });
-    return c;
-  }
+  const c = document.createElement('canvas'), d = c.getContext('2d'), W = (c.width = 800), H = (c.height = 450), foil = d.createLinearGradient(180, 0, 620, 60);
+  d.fillStyle = IVORY; d.fillRect(0, 0, W, H);
+  ['#7d5113', '#cf9a3d', '#8a5a18', '#e2b65c', '#93611b', '#bf8a35'].forEach((x, i) => foil.addColorStop(i / 5, x));
+  d.textAlign = 'center';
+  d.fillStyle = foil; d.font = '66px Nameplate'; d.fillText(PAPERS[0], W / 2, 66);
+  d.fillStyle = INK; d.fillRect(24, 84, W - 48, 4); d.fillRect(24, 91, W - 48, 1);
+  const lines = (text, font) => { d.font = font; const all = ['']; for (const w of text.split(' ')) { const t = all.at(-1) ? `${all.at(-1)} ${w}` : w; if (all.at(-1) && d.measureText(t).width > W - 72) all.push(w); else all[all.length - 1] = t; } return all; };
+  const [before, words, after] = pieces(s.x, s.text), small = '500 33px Print', first = lines(before, small), last = after ? lines(after, small) : [], room = 318 - 37 * (first.length + last.length);
+  let size = 92, big;
+  do { size -= 2; big = lines(words, `800 ${size}px Print`); } while (size > 26 && (big.length * size > room || big.some(l => d.measureText(l).width > W - 60)));
+  let y = 98 + (318 - 37 * (first.length + last.length) - big.length * size) / 2;
+  const put = (all, font, step) => { d.font = font; for (const l of all) { y += step; d.fillText(l, W / 2, y - step * 0.2); } };
+  put(first, small, 37); put(big, `800 ${size}px Print`, size); put(last, small, 37);
+  d.fillRect(24, 416, W - 48, 1); d.font = '800 24px Print'; d.fillText(`By ${s.name}`, W / 2, 440, W - 60);
+  return c;
 }
 /** One or two moments worth bringing up again later tonight: the front page, and the biggest clean sweep if it's another line. */
 function remembered(front) {
@@ -752,7 +573,7 @@ async function play() {
       shown++;
       // Share what's left of the clock over the stories still to come, so nobody's line goes unseen.
       const need = G.pages.slice(G.turn).reduce((t, x) => t + pageSeconds(Math.max(2, x.writers.length)), 0);
-      await onTheStand(pg, Math.max(0.45, Math.min(1, (vn.timeLeft() - END_S) / need)));
+      await putUp(pg, Math.max(0.45, Math.min(1, (vn.timeLeft() - END_S) / need)));
       silent = G.votes.size ? 0 : silent + 1;     // nobody voting twice in a row: the room has wandered off
     }
     if (!shown) silent++;
@@ -774,20 +595,17 @@ vn.onJoin(p => {
   const c = roster.get(p.id);
   if (c) Object.assign(c, { name: p.name, color: p.color, gone: false });
   else roster.set(p.id, { id: p.id, name: p.name, color: p.color, seq: seq++, gone: false, votes: 0, soldOut: 0, front: 0, nVotes: 0, nSoldOut: 0, nFront: 0 });
-  if (birds.has(p.id)) birds.get(p.id).dress(p.name, p.color); else birds.set(p.id, new Bird($('#flock'), p.name, p.color, seq % 2 ? 1 : -1));
-  if (G.mode === 'lobby') { toWire(); birds.get(p.id).introduce(); } else squeezeIn(p.id);
+  if (G.mode === 'lobby') { drawGems(p.id); pop(0.6); } else squeezeIn(p.id);
   sfx.join();
-  if (G.mode === 'write') drawRack();
+  if (G.mode === 'write') drawNames();
   if (G.mode === 'vote') drawVoted();
   send(p.id);
 });
 vn.onLeave(p => {
   const c = roster.get(p.id);
   if (!c) return;
-  birds.get(p.id)?.leave();
-  birds.delete(p.id);
-  if (G.mode === 'lobby') { roster.delete(p.id); toWire(); } else c.gone = true;
-  if (G.mode === 'write') drawRack();
+  if (G.mode === 'lobby') { roster.delete(p.id); drawGems(); } else c.gone = true;
+  if (G.mode === 'write') drawNames();
   if (G.mode === 'vote') drawVoted();
 });
 
@@ -795,7 +613,7 @@ function pick(id, pageId, k, text) {
   if (G.mode !== 'vote' || G.page.id !== pageId || !roster.has(id)) return;
   const { versions, final } = G.page, i = versions[k]?.text === text ? k : versions.findIndex(v => v.text === text);
   if (!canPick(versions, id, i, final)) return;
-  if (!G.votes.has(id)) sfx.voted();
+  if (!G.votes.has(id)) { sfx.voted(); pop(0.5); }
   G.votes.set(id, i);
   drawVoted();
   send(id);

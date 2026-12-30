@@ -13,7 +13,7 @@ Every headline is one entry in `headlines.json`:
 | `photo` | One emoji. It's printed as a grainy news photo next to the story. |
 | `house` | Two or more answers of ours, up to 60 characters each. |
 
-House answers fill in when a line has no rival, when someone taps "Borrow one" on their phone, and in the lobby. They need to
+House answers fill in when a line has no rival, when someone taps "Hint" on their phone, and in the lobby. They need to
 be good, because players read them as the bar to beat.
 
 What makes a headline work:

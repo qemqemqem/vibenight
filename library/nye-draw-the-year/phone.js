@@ -131,7 +131,7 @@ INK.forEach((c, i) => {
     pen = i;
     for (const o of $('#pens').children) o.classList.toggle('on', o === b);
     $('#tip').hidden = i !== FILL;
-    $('#tip').textContent = 'Draw an outline and it fills itself in.';
+    $('#tip').textContent = 'Fills the shape you draw';
   });
   $('#pens').append(b);
 });
@@ -144,7 +144,7 @@ $('#undo').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key ===
 
 const send = (t, extra = {}) => vnc.send({ t, r: round, ...extra });
 $('#done').addEventListener('click', () => {
-  if (!strokes.length) { $('#tip').textContent = 'Draw something first. Anything.'; $('#tip').hidden = false; return; }
+  if (!strokes.length) { $('#tip').textContent = 'Draw something first'; $('#tip').hidden = false; return; }
   handIn();
   S = { ...S, done: true };
   draw();
@@ -238,7 +238,7 @@ function voteOn() {
     const feed = $('#feed'), list = mineToSee();
     feed.className = S.follow ? 'one' : list.length < 3 ? 'few' : '';
     if (!S.follow) feed.replaceChildren(...list.map(i => card(i, false, list.length < 3)));
-    else if (S.now === S.own) feed.replaceChildren(h('h1', '', 'This one’s yours.'), h('p', '', 'Watch their faces.'));
+    else if (S.now === S.own) feed.replaceChildren(h('h1', '', 'This one’s yours'));
     else feed.replaceChildren(...ballot.items.filter(i => i.id === S.now).map(i => card(i, true)));
     feed.scrollTop = 0;
   }
@@ -296,23 +296,23 @@ function draw() {
     case 'draw': {
       if (S.r !== round) { openRound(S.r); $('#own input').value = ''; }
       const text = picked ?? S.text;
-      if (S.done) { page = 'done'; return message('Handed in!', [text, `${S.in} of ${S.of} are done.`], { art: true, more: true, mood: 'joy' }); }
+      if (S.done) { page = 'done'; return message('Done!', [text, `${S.in} of ${S.of} done`], { art: true, more: true, mood: 'joy' }); }
       if (!text || changing) return once(`pick ${S.r}`, pickPage);
       return once(`pad ${S.r} ${text}`, () => { padPage(text, true); repaint(); });
     }
     case 'collect':
-      return once(`collect ${S.r}`, () => { if (S.r === round) handIn(); message('Pens down!', ['Now look at the big screen.'], { art: S.r === round, mood: 'wow' }); });
+      return once(`collect ${S.r}`, () => { if (S.r === round) handIn(); message('Pens down!', [], { art: S.r === round, mood: 'wow' }); });
     case 'vote': page = 'vote'; return voteOn();
     case 'wait': return once(`wait ${S.big}`, () => message(S.big, S.lines, { mood: S.big.startsWith('Time') ? 'wow' : 'smile' }));
     case 'stars': return once(`stars ${S.r}`, () => message(S.got === null ? 'You didn’t draw this time' : S.got ? plural(S.got, 'star') : 'No stars',
       [S.got === null ? null : S.got ? `from ${plural(S.from, 'person', 'people')}, for your ${S.year} drawing` : 'It was ahead of its time.'], { art: S.got !== null && S.r === round, mood: S.got ? 'joy' : S.got === null ? 'smile' : 'sad' }));
     case 'calendar': return once(`calendar ${JSON.stringify(S.place)}`, () => {
-      if (S.place === undefined) return message('The 2027 calendar', ['Look for your drawing on the big screen.'], { mood: 'wow' });
-      if (S.place === 'cover') return message('You’re the cover!', ['Yours is the first thing everyone sees in 2027.'], { mood: 'joy', crown: true });
-      message(S.place ? `You’re ${monthNames(S.place)}` : 'Not this year', [S.place ? 'Your drawing is in the 2027 calendar.' : 'The calendar is full. There’s always 2028.'], { mood: S.place ? 'joy' : 'smug' });
+      if (S.place === undefined) return message('The 2027 calendar', ['Watch the big screen'], { mood: 'wow' });
+      if (S.place === 'cover') return message('You’re the cover!', [], { mood: 'joy', crown: true });
+      message(S.place ? `You’re ${monthNames(S.place)}` : 'Not this year', [S.place ? null : 'The calendar is full. There’s always 2028.'], { mood: S.place ? 'joy' : 'smug' });
     });
     case 'scores': return once('scores', () => message(S.rank === 1 && S.total ? (S.tied ? 'You tied for first!' : 'You win!') : `${ordinal(S.rank)} of ${S.of}`, [
-      ['Stars for your 2026 drawing', S.y26 ?? 'no drawing'], ['Stars for your 2027 drawing', S.y27 ?? 'no drawing'], ['Your points', S.total], 'Every star is one point.'], { mood: S.rank === 1 && S.total ? 'joy' : S.total ? 'smile' : 'smug', crown: S.rank === 1 && S.total > 0 }));
+      ['Stars for 2026', S.y26 ?? 'no drawing'], ['Stars for 2027', S.y27 ?? 'no drawing'], ['Total', S.total]], { mood: S.rank === 1 && S.total ? 'joy' : S.total ? 'smile' : 'smug', crown: S.rank === 1 && S.total > 0 }));
     default: throw new Error(`unknown page ${S.s}`);
   }
 }

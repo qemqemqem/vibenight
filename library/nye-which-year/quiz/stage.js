@@ -4,33 +4,42 @@ import vn from '/sdk/vibenight.js';
 import { parseBank, choosePlan, shuffled, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, firstYear, idOf, PARTS, ROUNDS, THIS_YEAR } from './bank.js';
 import { makeBall } from './ball.js';
 import { loadPhotos, makePrint } from './photos.js';
+import { gala } from '/library/nye-gala/gala.js';
 import * as sfx from './sound.js';
 
-const POLE = { x: 73, top: 5, bottom: 47 };
-const LINE = { x: 3.5, y: 29.5, w: 64.5, h: 14.5 };   // as in stage.css
-const BALL_R = 2.5;
-const BOARD_ROWS = 12, ROW_U = 3.15;
+const POLE = { x: 72.6, top: 7.4, bottom: 46 };         // the ball's way down while a question is up
+const LINE = { x: 4, y: 29.5, w: 63, h: 14.5 };         // as in stage.css
+const BALL_R = 2.6;
+const LOBBY_BALL = { x: 79, y: 18.5, r: 10 };
+/** Each game's light (gala.js). lobby: if its scene needs a change there. quiet: behind a question. loud: as the ball lands on the answer, with fireworks at bursts. */
+const LIGHTS = {
+  city: { quiet: { dim: 0.62, wash: 0.12 }, loud: { dim: 0.1, wash: 0.5 }, bursts: [{ x: 60, y: 11, power: 0.9, after: 0 }] },
+  rooftop: { quiet: { dim: 0.62, wash: 0.12, searchlights: 0.3 }, loud: { dim: 0.05, wash: 0.5, searchlights: 1 }, bursts: [{ x: 58, y: 10, power: 0.8, after: 0 }, { x: 34, y: 7, power: 0.6, after: 260, c: 'pale' }, { x: 73, y: 17, power: 0.7, after: 480, c: 'white' }] },
+  club: { lobby: { lasers: 0.5 }, quiet: { dim: 0.62, wash: 0.12, lasers: 0 }, loud: { dim: 0.05, wash: 0.5, lasers: 1.1 }, bursts: [] },
+};
+const BOARD_ROWS = 12, ROW_U = 3;
 const REVEAL_S = 11.5, FINAL_S = 17;    // rough lengths, to know when the engine's clock is running out
 const ABORT = Symbol('abort');
 
 const PAGE = `
-<div id="ground"></div>
 <div id="app">
-  <section id="lobby"><div class="abs big title"></div><div class="abs how"></div><div class="abs who"></div></section>
-  <section id="round" class="off"><div class="abs label"></div><div class="abs big name"></div><div class="abs note"></div></section>
+  <section id="lobby"><div class="abs display title gilt"></div><div class="abs how"></div><div class="abs guests"></div></section>
+  <section id="round" class="off"><div class="abs label"></div><div class="abs display title gilt name"></div><div class="abs note"></div></section>
   <section id="game" class="off">
-    <div class="abs" id="head"><span class="big"></span><span class="where"></span><span class="double"></span></div>
-    <div class="abs" id="text"><div></div></div>
+    <div class="abs" id="head"><span class="display gilt"></span><span class="where"></span><span class="double"></span></div>
+    <div class="abs display" id="text"><div></div></div>
     <div class="abs off" id="rows"></div>
     <div class="abs off" id="line"></div>
     <div class="abs off" id="hint"></div>
-    <div class="abs big" id="flag"></div>
+    <div class="abs" id="pole"></div>
     <div class="abs" id="fact"></div>
-    <div class="abs" id="board"><div class="bh"></div><div class="rowsbox"></div></div>
+    <div class="abs glass" id="board"><div class="bh"></div><div class="rowsbox"></div></div>
   </section>
-  <section id="final" class="off"><div class="abs big num"></div><div class="abs big name"></div><div class="abs pts"></div><div class="abs next"></div></section>
-  <section id="scores" class="off"><div class="abs big title">Final scores</div><div class="abs tables"></div></section>
-</div>`;
+  <section id="final" class="off"><div class="abs display num"></div><div class="abs display title gilt name"></div><div class="abs pts"></div><div class="abs next"></div></section>
+  <section id="scores" class="off"><div class="abs display title gilt">Final scores</div><div class="abs key"></div><div class="abs floor"></div><div class="abs sky"></div></section>
+</div>
+<div id="over"><div class="abs display" id="flag"></div></div>
+<div id="count" class="display"></div>`;
 
 const $ = s => document.querySelector(s);
 function h(tag, cls = '', text = '') {
@@ -48,13 +57,61 @@ const again = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.c
 // For looks only. Decisions use vn.random(), which is the same on every screen showing this play.
 const rand = vn.rng();
 
-function tag(c, value = '') {
-  const t = h('span', 'tag');
-  t.style.setProperty('--c', c.color);
-  t.append(h('span', 'n', c.name));
-  if (value !== '') t.append(h('span', 'v', value));
-  return t;
+/** A player: their gem and name, and perhaps a value after it. */
+function who(c, value = '') {
+  const e = h('span', 'who');
+  e.style.setProperty('--c', c.color);
+  e.append(h('span', 'n', c.name));
+  if (value !== '') e.append(h('span', 'v', value));
+  return e;
 }
+/** Only the gem. */
+function gem(c) {
+  const e = h('span', 'who bare');
+  e.style.setProperty('--c', c.color);
+  return e;
+}
+
+/** Places for a crowd of gems, w wide, in a few rows under the number line: each as near under its own number as there's room. */
+function nestle(xs, w, width, rows) {
+  const taken = Array.from({ length: rows }, () => []), out = new Array(xs.length), gap = 0.15;
+  for (const i of xs.map((_, i) => i).sort((a, b) => xs[a] - xs[b])) {
+    const want = Math.min(width - w, Math.max(0, xs[i] - w / 2));
+    let best = null;
+    taken.forEach((row, r) => {
+      const free = [want, ...row.flatMap(l => [l - w - gap, l + w + gap])].filter(l => l >= 0 && l <= width - w && row.every(o => Math.abs(o - l) >= w + gap - 0.001));
+      for (const l of free) { const cost = Math.abs(l - want) + r * w * 0.6; if (!best || cost < best.cost) best = { left: l, row: r, cost }; }
+    });
+    best ??= { left: want, row: rows - 1 };
+    taken[best.row].push(best.left);
+    out[i] = best;
+  }
+  return out;
+}
+
+/**
+ * Rows for players on threads under the number line. Each gem hangs right under its guess (x), with the words after it, or
+ * before it where they'd run off the end. A thread runs behind somebody else's words only if it saves room.
+ * tags: [{ x, w }], half: half a gem's width.
+ */
+function thread(tags, width, half, gap) {
+  const all = tags.map(({ x, w }, i) => { const flip = x - half + w > width; return { i, x, flip, from: flip ? x + half - w : x - half, to: flip ? x + half : x - half + w }; });
+  const through = (t, x) => x > t.from - 0.2 && x < t.to + 0.2 && Math.abs(x - t.x) > half * 0.6;
+  const placed = [];
+  for (const t of [...all.filter(t => !t.flip).sort((a, b) => b.x - a.x), ...all.filter(t => t.flip).sort((a, b) => a.x - b.x)]) {
+    let best = null;
+    for (let row = 0; row <= placed.length; row++) {
+      if (placed.some(o => o.row === row && t.from < o.to + gap && o.from < t.to + gap)) continue;
+      const cost = row + 0.8 * placed.filter(o => (o.row < row && through(o, t.x)) || (o.row > row && through(t, o.x))).length;
+      if (!best || cost < best.cost) best = { row, cost };
+    }
+    placed.push(Object.assign(t, best));
+  }
+  return { at: all.map(t => ({ left: t.from, row: t.row, flip: t.flip })), rows: Math.max(0, ...placed.map(t => t.row + 1)) };
+}
+
+/** Does its text need more room than it has? (Type hangs a little below its own line: that's no overflow.) */
+const spills = el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 0.35 * parseFloat(getComputedStyle(el).fontSize);
 
 /** Largest font size (in u) from max down to min at which el fits its parent. */
 function fit(el, max, min) {
@@ -67,16 +124,32 @@ function fit(el, max, min) {
   return size;
 }
 
-/** title, how: the lobby's words. count: questions a game. rounds: ask count in each of Which Year's rounds. seconds: to answer each one. */
-export async function runQuiz({ title, how, count, seconds, rounds = false }) {
+/** title, how: the lobby's words. scene: a key of LIGHTS. count: questions a game. rounds: ask count in each of Which Year's rounds. seconds: to answer each one. */
+export async function runQuiz({ title, how, scene, count, seconds, rounds = false }) {
   document.body.insertAdjacentHTML('afterbegin', PAGE);
   $('#lobby .title').textContent = title;
   $('#lobby .how').textContent = how;
-  $('#head .big').textContent = title;
-  const [bank] = await Promise.all([
-    fetch('./questions.json').then(r => r.json()).then(parseBank),
-    document.fonts.load('20px Shrikhand'), document.fonts.load('700 20px Bricolage'),
-  ]);
+  $('#head .display').textContent = title;
+  // The type comes from Google Fonts. If that's slow or away, the page's other fonts have to do.
+  const font = f => Promise.race([document.fonts.load(f), sleep(5000)]).catch(e => console.warn(`${f}: ${e.message}`));
+  const [bank, g] = await Promise.all([fetch('./questions.json').then(r => r.json()).then(parseBank), gala({ scene }), font('700 20px "Bodoni Moda"'), font('500 20px Jost')]);
+  window.g = g;     // g.fps and g.gpuTime() in the console say how the light show is doing
+  const { quiet, loud } = LIGHTS[scene];
+  g.set(LIGHTS[scene].lobby ?? {});
+  const ball = makeBall();
+  const fitTitle = () => { const t = $('#lobby .title'); for (let size = 9.6; size > 5 && (t.style.fontSize = u(size), t.offsetHeight > 22.6 * px() || t.scrollWidth > t.clientWidth); size -= 0.2); };
+  fitTitle();
+  // The engine's box at the lower left grows with every few names. In a fuller room the title moves over to the right.
+  const makeRoom = r => {
+    const lobby = $('#lobby'), was = lobby.classList.contains('full');
+    lobby.classList.remove('full');
+    const full = !!r?.info && r.info.y < $('#lobby .how').getBoundingClientRect().bottom + px();
+    lobby.classList.toggle('full', full);
+    if (full === was) return;
+    fitTitle();
+    ball.to(full ? { x: 91.5, y: 10, r: 5.6 } : LOBBY_BALL, 500);
+  };
+  vn.onOverlays(r => { if (vn.phase !== 'playing' && vn.phase !== 'outro') makeRoom(r); });
   const byId = new Map(bank.map(q => [q.id, q]));
   const photos = await loadPhotos(byId);
 
@@ -158,19 +231,38 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
         let r = this.rows.get(c.id);
         if (!r) {
           r = { el: h('div', 'row'), n: h('span', 'n'), gain: h('span', 'gain'), s: h('span', 's', '0') };
-          r.el.append(h('span', 'dot'), r.n, r.gain, r.s);
+          r.el.append(gem(c), r.n, r.gain, r.s);
           r.el.style.transform = `translateY(${u(Math.min(i, BOARD_ROWS) * ROW_U)})`;
           box.append(r.el);
           this.rows.set(c.id, r);
         }
         r.n.textContent = c.name;
-        r.el.style.setProperty('--c', c.color);
+        r.el.firstChild.style.setProperty('--c', c.color);
         r.el.classList.toggle('gone', c.gone);
-        r.el.classList.toggle('in', G.mode === 'question' && G.answers.has(c.id));
+        r.el.classList.toggle('out', G.mode === 'question' && !G.answers.has(c.id));
       });
       const act = active().length;
       $('#board .bh').textContent = G.mode === 'question' ? `${G.answers.size} of ${act} answered` : act > BOARD_ROWS ? `Top ${BOARD_ROWS} of ${act}` : 'Standings';
+      this.fitNames();
       this.place();
+    },
+    // A long name takes a second line rather than losing its end.
+    fitNames() {
+      for (const [id, r] of this.rows) {
+        const key = `${r.n.textContent}|${r.gain.textContent.length}|${fmt(roster.get(id)?.score ?? 0).length}`;
+        if (key === r.key) continue;
+        r.key = key;
+        r.n.classList.remove('two');
+        r.n.style.fontSize = '';
+        r.s.style.minWidth = `${fmt(roster.get(id)?.score ?? 0).length * 0.6}em`;
+        // (scrollWidth is in whole pixels, and half a pixel too many already cuts a name off)
+        const text = document.createRange();
+        text.selectNodeContents(r.n);
+        const cut = () => spills(r.n) || text.getBoundingClientRect().width > r.n.getBoundingClientRect().width - 0.5;
+        if (!cut()) continue;
+        r.n.classList.toggle('two', r.n.textContent.includes(' '));
+        for (let size = r.n.textContent.includes(' ') ? 1.32 : 1.7; size > 0.8 && (r.n.style.fontSize = u(size), cut()); size -= 0.05);
+      }
     },
     place() {
       ranking().forEach((c, i) => {
@@ -182,6 +274,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     },
     gains() {
       for (const [id, r] of this.rows) { const res = G.results.get(id); r.gain.textContent = res?.pts ? `+${fmt(res.pts)}` : ''; }
+      this.fitNames();
     },
     tick(dt) {
       for (const c of roster.values()) {
@@ -194,7 +287,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     drop(id) { this.rows.get(id)?.el.remove(); this.rows.delete(id); },
   };
 
-  /** Fly a tag to where it now sits from its player's row in the standings. */
+  /** Fly a player to where they now are from their row in the standings. */
   function flyFromBoard(el, id, delay) {
     const to = el.getBoundingClientRect(), row = board.rows.get(id)?.el.getBoundingClientRect();
     if (!row) return;
@@ -202,66 +295,68 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
       { duration: 650, delay, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'backwards' });
   }
 
-  // ---- the ball, confetti and the draw loop ----------------------------------------------------
+  // ---- the ball and its light --------------------------------------------------------------------
+  // It moves on this clock, and gala.js lights it. Without WebGPU it's drawn here, in 2D.
   const top = vn.canvas({ background: 'transparent' });
   Object.assign(top.canvas.style, { zIndex: 5, pointerEvents: 'none' });
-  const ball = makeBall();
-  const PAPER = ['#f6c945', '#fffaf0', '#ff5d7a', '#38c6b0', '#ff9242', '#6fa8ff'];
-  const confetti = [];
-  function burst(x, y, n, power = 1) {
-    for (let i = 0; i < n; i++) {
-      const a = rand() * Math.PI * 2, v = (6 + rand() * 26) * power;
-      confetti.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 14 * power, rot: rand() * 6, vr: (rand() - 0.5) * 12, w: 0.4 + rand() * 0.5, h: 0.8 + rand() * 0.9, c: PAPER[(rand() * PAPER.length) | 0], life: 2 + rand() * 1.5 });
-    }
-  }
-  function shower(n) {
-    for (let i = 0; i < n; i++) confetti.push({ x: rand() * 100, y: -rand() * 45, vx: (rand() - 0.5) * 5, vy: 4 + rand() * 7, rot: rand() * 6, vr: (rand() - 0.5) * 9, w: 0.5 + rand() * 0.5, h: 0.9 + rand() * 0.9, c: PAPER[(rand() * PAPER.length) | 0], life: 7 + rand() * 4 });
-  }
+  const dial = $('#count');
+  /** From the 16:9 stage to the window: gala.js counts u from the window's corner. */
+  const out = ({ x, y }) => ({ x: x + (innerWidth / px() - 100) / 2, y: y + (innerHeight / px() - 56.25) / 2 });
 
   let lastSecond = 0;
   vn.loop((dt, t) => {
-    const { ctx, width: W, height: H } = top;
-    ctx.clearRect(0, 0, W, H);
+    let text = '';
     if (G.mode === 'question') {
       const left = Math.max(0, (G.endsAt - performance.now()) / 1000), sec = Math.ceil(left);
-      ball.y = POLE.top + 3.4 + (POLE.bottom - POLE.top - 6.4) * (1 - left / seconds);
-      ball.text = String(sec);
+      ball.y = POLE.top + (POLE.bottom - POLE.top) * (1 - left / seconds);
+      text = String(sec);
       ball.glow = left < 5 ? 0.6 + 0.4 * Math.sin(t * 9) : 0.35;
       if (sec !== lastSecond && sec > 0 && sec <= 5) sfx.tick(sec <= 3);
       lastSecond = sec;
     }
-    const s = px();
-    ctx.save();
-    ctx.translate((W - 100 * s) / 2, (H - 56.25 * s) / 2);
-    ctx.scale(s, s);
     ball.step(dt);
-    ball.draw(ctx, t);
-    for (let i = confetti.length - 1; i >= 0; i--) {
-      const p = confetti[i];
-      p.life -= dt;
-      if (p.life <= 0 || p.y > 62) { confetti.splice(i, 1); continue; }
-      p.vy = Math.min(p.vy + 26 * dt, 13);
-      p.vx *= 1 - dt * 1.3;
-      p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+    const s = px(), { ctx, width: W, height: H } = top, at = out(ball);
+    top.canvas.hidden = g.ok;
+    // Its cord would run through the question while the ball looks for the answer.
+    if (g.ok) g.ball.set({ ...at, r: ball.r, light: 0.55 + 0.75 * ball.glow, cord: G.mode === 'judging' || (G.mode === 'reveal' && !G.print?.el.isConnected) ? at.y : -2 });
+    else {
+      ctx.clearRect(0, 0, W, H);
       ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.globalAlpha = Math.min(1, p.life);
-      ctx.fillStyle = p.c;
-      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.rot * 1.7)));
+      ctx.scale(s, s);
+      ctx.translate(at.x - ball.x, at.y - ball.y);
+      ball.draw(ctx, t);
       ctx.restore();
     }
-    ctx.restore();
+    if (dial.textContent !== text) dial.textContent = text;
+    if (text) dial.style.transform = `translate(${at.x * s}px, ${at.y * s}px) translate(-50%, -50%)`;
     board.tick(dt);
   });
 
   // ---- screens -------------------------------------------------------------------------------------
-  function show(id) { for (const s of document.querySelectorAll('#app > section')) s.classList.toggle('off', s.id !== id); }
+  function show(id) {
+    for (const s of document.querySelectorAll('#app > section')) s.classList.toggle('off', s.id !== id);
+  }
 
+  // Everybody who's in, by name. If they don't all fit, only their gems: the engine's box has the names.
+  const guests = new Map();
   function drawLobby() {
-    const who = $('#lobby .who'), list = active();
-    who.replaceChildren(...list.map(c => tag(c)));
-    who.style.setProperty('--k', list.length > 24 ? 1 : 1.4);
+    const box = $('#lobby .guests'), list = active(), fits = () => (box.firstChild?.offsetTop ?? 0) >= 0;     // the rows stand on the bottom edge
+    for (const [id, el] of guests) if (!list.some(c => c.id === id)) { el.remove(); guests.delete(id); }
+    for (const c of list) {
+      let el = guests.get(c.id);
+      if (!el) { guests.set(c.id, el = who(c)); box.append(el); }
+      el.style.setProperty('--c', c.color);
+      el.querySelector('.n').textContent = c.name;
+    }
+    box.classList.remove('gems');
+    for (let size = 2.3; size >= 1.6 && (box.style.fontSize = u(size), !fits()); size -= 0.1);
+    box.classList.toggle('gems', !fits());
+  }
+  let lastRocket = 0;
+  function welcome() {
+    if (G.mode !== 'lobby' || performance.now() - lastRocket < 700) return;
+    lastRocket = performance.now();
+    g.rocket(out({ x: 56 + rand() * 40, y: 5 + rand() * 16 }), { power: 0.45 + rand() * 0.3, c: rand() < 0.5 ? 'gold' : 'pale' });
   }
 
   async function roundCard(q) {
@@ -269,12 +364,13 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     const r = ROUNDS.find(x => x.years === q.round);
     $('#round .label').textContent = `Round ${ROUNDS.indexOf(r) + 1} of ${ROUNDS.length}`;
     $('#round .name').textContent = `The last ${r.years} years`;
-    $('#round .note').textContent = `Every answer is a year from ${firstYear(r)} to ${THIS_YEAR}.`;
-    ball.set({ text: '', glow: 0.5 });
-    ball.pole = null;
+    $('#round .note').textContent = `${firstYear(r)} to ${THIS_YEAR}`;
+    ball.glow = 0.7;
+    g.to({ dim: 0.1 }, 0.8);
+    $('#flag').classList.remove('on');
     show('round');
-    again($('#round .name'), 'slap');
-    ball.to({ x: 84, y: 20, r: 8 }, 600);
+    again($('#round .name'), 'rise');
+    ball.to({ x: 81, y: 19, r: 9.5 }, 700).then(() => g.glitter(out(ball), { count: 160, spread: 18 }));
     sfx.round();
     sendAll();
     await wait(3000);
@@ -313,21 +409,22 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
       const rows = $('#rows');
       rows.className = `abs${q.odds ? ' odds' : ''}`;
       rows.replaceChildren(...q.options.map((o, i) => {
-        const el = h('div', 'opt');
-        el.append(h('div', 'fill'), h('span', 'big ltr', 'ABCDEF'[i]), h('span', 'name', o), h('span', 'picks'), h('span', 'big pct'));
+        const el = h('div', 'card opt');
+        el.append(h('div', 'fill'), h('span', 'display ltr', 'ABCDEF'[i]), h('span', 'name', o), h('span', 'picks'), h('span', 'display pct'));
         return el;
       }));
     } else {
       if (q.lo !== null) drawAxis(q);
-      $('#hint').textContent = q.kind === 'year' ? 'Pick a year on your phone.' : q.unit === '%' ? 'Type a percentage on your phone.' : `Type a number on your phone${q.unit ? `, in ${q.unit}` : ''}.`;
+      $('#hint').textContent = G.qi === 1 ? 'Answer on your phone.' : '';
     }
 
     show('game');
-    ball.pole = POLE;
-    ball.to({ x: POLE.x, y: POLE.top + 3.4, r: 3.1 }, 450);
+    $('#pole').classList.remove('off');
+    g.to(quiet, 0.8);
+    ball.to({ x: POLE.x, y: POLE.top, r: 3.7 }, 450);
     sfx.ask();
     await wait(450);
-    ball.set({ x: POLE.x, r: 3.1 });
+    ball.set({ x: POLE.x, r: 3.7 });
 
     G.mode = 'question';
     G.openAt = performance.now();
@@ -352,12 +449,12 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
 
   async function reveal(q) {
     G.mode = 'judging';
-    ball.text = '';
-    ball.glow = 0.4;
+    ball.glow = 0.5;
     board.sync();
     sendAll();
     vn.busy();
     const ids = [...G.answers.keys()].filter(id => roster.has(id));
+    $('#pole').classList.add('off');
     const spot = q.kind === 'choice' ? await revealChoice(q, ids) : await revealLine(q, ids);
 
     G.results = scoreAll(q, G.answers, G.double ? 2 : 1);
@@ -374,9 +471,9 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     remember(q);
     const good = [...G.results.values()].some(r => r.pts > 0);
     sfx.land(good);
-    burst(spot.x, spot.y, good ? 70 : 18);
-    ball.glow = 1;
+    ball.glow = 1.1;
     spot.landed();
+    celebrate(out(spot), good);
     for (const c of active()) vn.vibrate(c.id, G.results.get(c.id)?.pts ? 70 : 20);
     board.gains();
     sendAll();
@@ -385,13 +482,26 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     fact.classList.add('on');
     await wait(1100);
     board.sync();
+    g.to(quiet, 1.6);
     if (!G.print?.ready) { await wait(q.fact ? 4200 : 3400); return; }
     // A look at who picked what, then the photo lands on top of it, and the ball hangs from its corner.
     await wait(q.odds ? 2800 : 1400);
-    ball.to({ x: 65.5, y: 7.5, r: 3.4 }, 450);
+    ball.to({ x: 67, y: 8, r: 3.6 }, 450);
+    $('#flag').classList.remove('on');
     $('#game').append(G.print.el);
+    g.flash(0.8);
     sfx.snap();
     await wait(4300);
+  }
+
+  /** The ball has landed: at is in gala.js's u. */
+  function celebrate(at, good) {
+    g.flash(good ? 0.7 : 0.35);
+    g.sparks(at, { count: good ? 90 : 30, speed: 18 });
+    if (!good) return;
+    g.set(loud);
+    g.glitter(at, { count: 260, spread: 17, up: 17 });
+    for (const { x, y, after, ...how } of LIGHTS[scene].bursts) setTimeout(() => g.firework(out({ x, y }), how), after);
   }
 
   function clearPrint() {
@@ -414,24 +524,38 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     $('#hint').classList.add('off');
 
     const line = $('#line'), axis = drawAxis(q, ids.map(id => G.answers.get(id)));
-    const tags = ids.map(id => { const el = tag(roster.get(id), format(q, G.answers.get(id))); line.append(el); return { id, el, x: axis.at(G.answers.get(id)) }; });
-    // Shrink the tags until their rows fit under the line.
-    let k = 1, hung;
-    for (;; k -= 0.08) {
+    // A gem hangs at each guess, with the name beside it, as big as they can be with every row under the line.
+    let tags, k = 1.2, hung, pitch, down = 1.3;
+    const hang = make => { line.querySelectorAll('.who').forEach(e => e.remove()); tags = ids.map(id => { const el = make(roster.get(id), format(q, G.answers.get(id))); line.append(el); return { id, el, x: axis.at(G.answers.get(id)) }; }); };
+    hang(who);
+    for (;; k -= 0.06) {
       line.style.setProperty('--k', k);
-      const s = px();
-      hung = hangTags(tags.map(t => ({ x: t.x, w: t.el.offsetWidth / s })), LINE.w, 0.5);
-      if (hung.rows * 2.75 * k <= LINE.h - 1 || k < 0.45) break;
+      const s = px(), em = tags.length ? parseFloat(getComputedStyle(tags[0].el).fontSize) / s : 1;
+      pitch = em * 1.5;
+      hung = thread(tags.map(t => ({ x: t.x, w: t.el.offsetWidth / s })), LINE.w, em * 0.44, 0.6);
+      if (down + hung.rows * pitch <= LINE.h || k < 0.84) break;
+    }
+    // In a crowd the names would be too small to read: only gems then, and names for the closest once the answer is out.
+    const crowd = k < 0.84;
+    if (crowd) {
+      const size = tags.length > 18 ? 2.4 : 2.9;
+      pitch = size; down = 1;
+      line.style.setProperty('--k', 1.15);
+      line.style.setProperty('--gem', u(size));
+      hang(gem);
+      hung = { at: nestle(tags.map(t => t.x), size, LINE.w, Math.floor((LINE.h - down) / pitch)) };
     }
     tags.forEach((t, i) => {
-      const { left, row } = hung.at[i], y = 1.6 * k + row * 2.75 * k;
-      Object.assign(t.el.style, { left: u(left), top: u(y), zIndex: 2 });
+      const { left, row, flip } = hung.at[i], y = down + row * pitch;
+      t.el.classList.toggle('flip', !!flip);
+      Object.assign(t.el.style, { left: u(left), top: u(y), height: u(pitch), zIndex: 2 });
       t.string = h('div', 'string');
-      t.string.style.setProperty('--c', roster.get(t.id).color);
-      Object.assign(t.string.style, { left: u(t.x), height: u(y + 0.4) });
+      // from where they guessed to the middle of their gem, which a crowd may have pushed aside
+      const across = crowd ? left + pitch / 2 - t.x : 0, drop = y + pitch / 2, slope = `rotate(${-Math.atan2(across, drop)}rad)`;
+      Object.assign(t.string.style, { left: u(t.x), height: u(Math.hypot(across, drop)), transform: slope });
       line.append(t.string);
       const delay = i * Math.min(60, 700 / tags.length);
-      t.string.animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: 200, delay: delay + 550, fill: 'backwards' });
+      t.string.animate([{ transform: `${slope} scaleY(0)` }, { transform: slope }], { duration: 200, delay: delay + 550, fill: 'backwards' });
       flyFromBoard(t.el, t.id, delay);
     });
 
@@ -439,7 +563,6 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     const y = LINE.y - 6.4, at = axis.at(q.answer) + LINE.x;
     await ball.to({ x: LINE.x + LINE.w * 0.92, y, r: BALL_R }, 900);
     if (!alive) throw ABORT;
-    ball.pole = null;
     sfx.roll(1.9);
     await ball.to({ x: LINE.x + LINE.w * 0.08 }, 1000);
     if (!alive) throw ABORT;
@@ -453,27 +576,39 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
         const flag = $('#flag');
         flag.replaceChildren(format(q, q.answer), q.unit && q.unit !== '%' ? h('span', 'unit', q.unit) : '');
         const right = at < 40;
-        Object.assign(flag.style, { left: right ? u(at + 3.6) : 'auto', right: right ? 'auto' : u(100 - at + 3.6) });
+        Object.assign(flag.style, { left: right ? u(at + 3.9) : 'auto', right: right ? 'auto' : u(100 - at + 3.9) });
         again(flag, 'on');
-        for (const l of line.querySelectorAll('.l')) l.style.opacity = 0.35;
+        const f = flag.getBoundingClientRect();
+        for (const l of line.querySelectorAll('.l')) { const r = l.getBoundingClientRect(); l.classList.toggle('under', r.right > f.left && r.left < f.right); }
         line.classList.add('landed');
-        for (const t of tags) if (G.results.get(t.id)?.best) { t.el.classList.add('best'); t.string.classList.add('best'); }
+        for (const t of tags) { const r = G.results.get(t.id); t.el.classList.add(r?.best ? 'best' : r?.pts ? 'near' : 'far'); }
+        const best = tags.filter(t => G.results.get(t.id)?.best);
+        if (!crowd || best.length > 3) return;
+        const names = best.map(t => { const e = who(roster.get(t.id), format(q, G.answers.get(t.id))); e.classList.add('best', 'called'); line.append(e); return e; }), s = px();
+        const spots = hangTags(names.map((e, i) => ({ x: best[i].x, w: e.offsetWidth / s })), LINE.w, 0.5);
+        const under = Math.min(LINE.h - spots.rows * 3.5, Math.max(...best.map(t => (t.el.offsetTop + t.el.offsetHeight) / s)) + 0.4);
+        names.forEach((e, i) => Object.assign(e.style, { left: u(spots.at[i].left), top: u(under + spots.at[i].row * 3.5), zIndex: 4 }));
       },
     };
   }
 
   async function revealChoice(q, ids) {
     const rows = $('#rows'), opts = [...rows.children], right = q.worth.indexOf(1);
-    const many = ids.length > 14;
-    rows.style.setProperty('--k', many ? 0.72 : q.options.length > 4 ? 0.85 : 1);
-    ids.map((id, i) => { const el = tag(roster.get(id)); opts[G.answers.get(id)].querySelector('.picks').append(el); return [el, id, i]; })
-      .forEach(([el, id, i]) => flyFromBoard(el, id, i * Math.min(60, 700 / ids.length)));
+    const picks = opts.map(o => o.querySelector('.picks')), tall = opts[0].getBoundingClientRect().height / px();
+    const fill = make => { for (const e of picks) e.replaceChildren(); return ids.map(id => { const el = make(roster.get(id)); picks[G.answers.get(id)].append(el); return el; }); };
+    const fits = () => picks.every(e => !e.lastChild || e.lastChild.getBoundingClientRect().bottom - e.firstChild.getBoundingClientRect().top < (tall - 0.5) * px());
+    let els = fill(c => who(c)), k = 1.2;
+    for (; k > 0.86 && (rows.style.setProperty('--k', k), !fits()); k -= 0.08);
+    if (k <= 0.86) {      // a crowd: only their gems
+      els = fill(gem);
+      for (let size = 2.8; size > 1.3 && (rows.style.setProperty('--gem', u(size)), !fits()); size -= 0.1);
+    }
+    els.forEach((el, i) => flyFromBoard(el, ids[i], i * Math.min(60, 700 / ids.length)));
     const s = px(), app = $('#app').getBoundingClientRect();
     const spots = opts.map(o => { const b = o.querySelector('.ltr').getBoundingClientRect(); return { x: (b.left + b.width / 2 - app.left) / s, y: (b.top + b.height / 2 - app.top) / s }; });
     const r = Math.min(BALL_R, opts[0].getBoundingClientRect().height / s / 2);
     await ball.to({ ...spots[0], r }, 900);
     if (!alive) throw ABORT;
-    ball.pole = null;
     if (q.odds) opts.forEach((o, i) => { o.querySelector('.fill').style.width = `${q.odds[i]}%`; });
     sfx.roll(1.6);
     // up and down the letters, then onto the right one
@@ -489,33 +624,63 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
       ...spots[right],
       landed() {
         if (q.odds) opts.forEach((o, i) => { o.querySelector('.pct').textContent = percent(q.odds[i]); });
-        opts[right].classList.add('right');
+        opts.forEach((o, i) => o.classList.add(i === right ? 'right' : 'wrong'));
         rows.classList.add('landed');
       },
     };
   }
 
-  // Who got how many points, and for what: a row each, in two tables when there are many.
-  function drawScores() {
-    const list = ranking().filter(c => c.score || !c.gone), parts = partsOf(list);
-    const tables = list.length > 14 ? 2 : 1, rows = Math.ceil(list.length / tables);
-    const box = $('#scores .tables');
-    box.style.setProperty('--row', u(Math.min(4.4, 35 / rows)));
-    box.style.setProperty('--parts', parts.length);
-    box.classList.toggle('two', tables === 2);
-    const row = (cls, ...cells) => { const r = h('div', `sr ${cls}`); r.append(...cells); return r; };
-    box.replaceChildren(...Array.from({ length: tables }, (_, t) => {
-      const table = h('div', 'table');
-      table.append(row('sh', h('span'), h('span'), ...parts.map(k => h('span', 'pt', PARTS[k])), h('span', 'sum', 'Total')));
-      list.slice(t * rows, (t + 1) * rows).forEach((c, i) => {
-        const name = h('span', 'n', c.name), r = row('', h('span', 'big rk', String(1 + list.filter(o => o.score > c.score).length)), name,
-          ...parts.map(k => h('span', c.parts[k] ? 'pt' : 'pt none', fmt(c.parts[k] ?? 0))), h('span', 'big sum', fmt(c.score)));
-        r.style.setProperty('--c', c.color);
-        r.animate([{ transform: `translateY(${px() * 1.5}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: 150 + (t * rows + i) * Math.min(90, 900 / list.length), easing: 'ease-out', fill: 'backwards' });
-        table.append(r);
-      });
-      return table;
-    }));
+  // Who got how many points, and for what: a column of light goes up under everybody's gem, in a tone for each kind of point.
+  const TONE = { pick: '#a8682a', close: '#e3b45c', exact: '#fff3cf', closest: '#b4c3dc' };
+  function setSky() {
+    const list = active().sort((a, b) => a.seq - b.seq), n = list.length, few = n <= 9, parts = partsOf(list), best = Math.max(1, ...list.map(c => c.score));
+    const col = Math.min(12, (few ? 92 : 87) / n), mid = few ? 50 : 53, base = few ? 48.4 : 44.2, size = Math.min(3.6, col * 0.72), num = few ? 2.8 : Math.min(2, col / (fmt(best).length * 0.56)), room = base - 15 - size - num * 1.4, box = $('#scores .sky');
+    box.classList.toggle('many', !few);
+    box.style.setProperty('--gem', u(size));
+    box.style.setProperty('--num', u(num));
+    $('#scores .floor').style.top = u(base);
+    $('#scores .key').replaceChildren(...parts.map(k => { const e = h('span', k, PARTS[k]), i = h('i'); i.style.background = TONE[k]; e.prepend(i); return e; }));
+    const lanes = list.map((c, i) => {
+      const x = mid - (col * n) / 2 + (i + 0.5) * col, column = h('div', 'column'), rider = h('div', 'rider'), sum = h('b', '', '0'), name = h('div', 'name', c.name);
+      Object.assign(column.style, { left: u(x), top: u(base), width: u(Math.min(4.6, col * 0.62)) });
+      Object.assign(rider.style, { left: u(x), top: u(base) });
+      Object.assign(name.style, { left: u(x), top: u(base + 0.9), width: u(few ? col - 0.4 : 10.4), fontSize: u(few ? 2.2 : Math.min(1.8, col * 0.52)) });
+      rider.append(gem(c), sum);
+      return { c, x, column, rider, sum, name, up: 0, points: 0 };
+    });
+    box.replaceChildren(...lanes.flatMap(l => [l.column, l.name, l.rider]));
+    return { lanes, parts, best, base, room, few, col };
+  }
+  async function riseUp({ lanes, parts, best, base, room, few, col }) {
+    for (const { name } of lanes) for (let f = few ? 2.2 : Math.min(1.8, col * 0.52); f > 0.95 && spills(name); f -= 0.08) name.style.fontSize = u(f);
+    await wait(600);
+    for (const k of parts) {
+      $(`#scores .key .${k}`).classList.add('on');
+      for (const l of lanes) {
+        const n = l.c.parts[k] ?? 0;
+        if (!n) continue;
+        const piece = h('i'), from = l.points, tall = (room * n) / best;
+        piece.style.setProperty('--tone', TONE[k]);
+        l.column.append(piece);
+        void piece.offsetHeight;
+        piece.style.height = u(tall);
+        l.up += tall;
+        l.points += n;
+        l.rider.style.transform = `translateY(${u(-l.up)})`;
+        for (let i = 1; i <= 8; i++) setTimeout(() => { l.sum.textContent = fmt(i === 8 ? from + n : Math.round((from + (n * i) / 8) / 10) * 10); }, i * 90);
+      }
+      sfx.locked();
+      await wait(1050);
+    }
+    for (const l of lanes) {
+      if (l.c.score !== best) continue;
+      l.rider.classList.add('first');
+      l.name.classList.add('first');
+      const at = out({ x: l.x, y: base - l.up - 2 });
+      g.firework(at, { kind: 'willow', power: 1.3 });
+      g.glitter(at, { count: 200, spread: 12 });
+    }
+    g.flash(0.5);
   }
 
   // The last ball drop of the game picks out the winner, then the scoreboard; the engine's result box follows.
@@ -525,41 +690,49 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     vn.busy();
     const ranked = ranking().filter(c => !c.gone && c.score > 0);
     if (!ranked.length) return finish(ranked);
+    $('#flag').classList.remove('on');
     show('final');
     const num = $('#final .num');
-    ball.set({ text: '', glow: 0.5 });
-    await ball.to({ x: 50, y: 5, r: 4 }, 500);
+    ball.glow = 0.6;
+    g.to({ ...loud, dim: 0.3, wash: 0.2 }, 0.5);
+    await ball.to({ x: 50, y: -14, r: 9.5 }, 500);
     if (!alive) throw ABORT;
-    ball.pole = { x: 50, top: 2, bottom: 48 };
-    ball.to({ y: 43.8 }, 3 * 800, 'lin');
+    ball.to({ y: 14.5 }, 3 * 800, 'lin');
     for (const n of ['3', '2', '1']) {
       num.textContent = n;
-      again(num, 'slap');
+      again(num, 'rise');
+      g.flash(0.25);
       sfx.count();
       await wait(800);
     }
     num.textContent = '';
-    ball.pole = null;
-    ball.glow = 1;
-    const tied = ranked.filter(c => c.score === ranked[0].score);
+    ball.glow = 1.2;
+    const tied = ranked.filter(c => c.score === ranked[0].score), next = ranked.slice(tied.length, tied.length + 2);
     const name = $('#final .name');
     name.textContent = tied.map(c => c.name).join(' & ');
-    for (let size = 11; size > 4 && (name.style.fontSize = u(size), name.scrollWidth > name.clientWidth); size -= 0.4);
-    again(name, 'slap');
+    for (let size = 10; size > 2.4 && (name.style.fontSize = u(size), name.scrollWidth > name.clientWidth || name.offsetHeight > 15.5 * px()); size -= 0.4);
+    again(name, 'rise');
     $('#final .pts').textContent = `${fmt(ranked[0].score)} points`;
-    $('#final .next').replaceChildren(...ranked.slice(tied.length, tied.length + 2).map(c => tag(c, fmt(c.score))));
-    burst(50, 44, 140, 1.6);
-    shower(150);
+    $('#final .next').replaceChildren(...next.map(c => who(c, fmt(c.score))));
+    g.set({ ...loud, dim: 0 });
+    g.flash(1.3);
+    for (const x of [16, 84]) g.firework(out({ x, y: 15 }), { kind: 'willow', power: 1.5 });
+    g.glitter(out({ x: 50, y: 15 }), { count: 700, spread: 34, up: 20 });
+    for (const x of [6, 94]) g.confetti(out({ x, y: 50 }), { count: 200, spread: 22, up: 34 });
+    g.show(2.6, 3.4, { left: 6, right: 94, top: 6, bottom: 24 });
     sfx.auldLangSyne();
     await wait(3400);
     G.mode = 'scores';
-    for (const p of confetti) p.life = Math.min(p.life, 0.7);   // nothing falls across the numbers
-    drawScores();
+    const sky = setSky();
     show('scores');
-    ball.to({ x: 91, y: 6.4, r: 3 }, 600);
+    ball.glow = 0.6;
+    g.to({ ...quiet, dim: 0.5 }, 0.8);
+    ball.to({ x: 91, y: 8, r: 4 }, 900);
     sendAll();
     vn.busy();
-    await wait(8000);
+    const from = performance.now();
+    await riseUp(sky);
+    await wait(Math.max(2500, 8000 - (performance.now() - from)));
     finish(ranked);
   }
 
@@ -614,6 +787,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     if ((G.mode === 'judging' || G.mode === 'reveal') && !G.answers.has(p.id)) c.late = G.qi;
     sfx.join();
     drawLobby();
+    welcome();
     board.sync();
     sendSoon(p.id);
   });
@@ -648,8 +822,6 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     }
   });
 
-  const name = $('#lobby .title');   // two lines at most, so it stays clear of the text under it
-  for (let size = 9.4; size > 5 && name.offsetHeight > 19.5 * px(); size -= 0.2) name.style.fontSize = u(size);
   drawLobby();
   vn.ready();
 }

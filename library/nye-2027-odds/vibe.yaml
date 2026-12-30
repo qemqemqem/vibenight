@@ -1,6 +1,6 @@
 title: What Are the Odds, 2027?
 author: qemqemqem
-description: What do the prediction markets expect from 2027? Pick their favorite, or guess the chance they give. The closer to the market, the more you score.
+description: What do the prediction markets expect from 2027? Pick their favorite, or guess the chance they give.
 kind: game
 enabled: true
 
@@ -16,6 +16,6 @@ players:
 
 intro:
   style: overlay
-  hint: Guess what the prediction markets say, before the ball drops.
+  hint: Answer on your phone before the ball drops.
 
 tags: [nye-2027, quiz, trivia, party]

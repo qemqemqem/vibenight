@@ -131,6 +131,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
   // player concerned hears at once, and everyone else gets the new count at most twice a second.
   let soon = 0;
   const sendSoon = id => { send(id); soon ||= setTimeout(sendAll, 500); };
+  const percent = p => (p < 1 ? '<1%' : `${Math.round(p)}%`);
   const answerText = q => (q.kind === 'choice' ? q.options[q.worth.indexOf(1)] : format(q, q.answer) + (q.unit && q.unit !== '%' ? ` ${q.unit}` : ''));
 
   function answer(id, qid, v, lock) {
@@ -298,7 +299,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     $('#flag').classList.remove('on');
     $('#fact').classList.remove('on');
     clearPrint();
-    G.print = makePrint(photos, q.id, q.odds ? '' : answerText(q));   // loads while people think
+    G.print = makePrint(photos, q.id, answerText(q) + (q.odds ? `, ${percent(Math.max(...q.odds))}` : ''));   // loads while people think
     const text = $('#text');
     text.classList.toggle('small', choice);
     text.firstChild.style.transition = 'none';
@@ -386,7 +387,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     board.sync();
     if (!G.print?.ready) { await wait(q.fact ? 4200 : 3400); return; }
     // A look at who picked what, then the photo lands on top of it, and the ball hangs from its corner.
-    await wait(1400);
+    await wait(q.odds ? 2800 : 1400);
     ball.to({ x: 65.5, y: 7.5, r: 3.4 }, 450);
     $('#game').append(G.print.el);
     sfx.snap();
@@ -487,7 +488,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     return {
       ...spots[right],
       landed() {
-        if (q.odds) opts.forEach((o, i) => { o.querySelector('.pct').textContent = q.odds[i] < 1 ? '<1%' : `${Math.round(q.odds[i])}%`; });
+        if (q.odds) opts.forEach((o, i) => { o.querySelector('.pct').textContent = percent(q.odds[i]); });
         opts[right].classList.add('right');
         rows.classList.add('landed');
       },

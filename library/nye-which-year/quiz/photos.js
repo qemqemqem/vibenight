@@ -33,6 +33,6 @@ export function makePrint(photos, id, answer) {
   const cap = add(el, 'figcaption', '');
   if (p.note) add(cap, 'span', 'about', p.note);
   add(cap, 'span', 'credit', `Photo: ${p.credit}`);
-  if (answer) add(el, 'b', `answer${answer.length > 34 ? ' long' : answer.length > 18 ? ' mid' : ''}`, answer);
+  if (answer) add(el, 'b', `answer${answer.length > 22 ? ' long' : answer.length > 15 ? ' mid' : ''}`, answer);
   return print;
 }

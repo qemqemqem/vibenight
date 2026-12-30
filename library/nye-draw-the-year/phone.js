@@ -125,8 +125,8 @@ INK.forEach((c, i) => {
 ['thin pen', 'medium pen', 'fat pen', 'fill'].forEach((name, i) => {
   const b = h('button', i === pen ? 'on' : '');
   b.setAttribute('aria-label', name);
-  b.innerHTML = i === FILL ? '<svg viewBox="0 0 32 32"><path d="M6 12C9 2 24 3 27 12s-3 17-12 16S3 21 6 12Z" fill="#2b1108"/></svg>'
-    : `<svg viewBox="0 0 32 32"><path d="M5 22C10 6 15 8 16 16s6 10 11-6" fill="none" stroke="#2b1108" stroke-linecap="round" stroke-width="${[2, 5, 10][i]}"/></svg>`;
+  b.innerHTML = i === FILL ? '<svg viewBox="0 0 32 32"><path d="M6 12C9 2 24 3 27 12s-3 17-12 16S3 21 6 12Z" fill="currentColor"/></svg>'
+    : `<svg viewBox="0 0 32 32"><path d="M5 22C10 6 15 8 16 16s6 10 11-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="${[2, 5, 10][i]}"/></svg>`;
   b.addEventListener('click', () => {
     pen = i;
     for (const o of $('#pens').children) o.classList.toggle('on', o === b);
@@ -203,7 +203,7 @@ function stars() {
   const left = starsLeft();
   $('#left').replaceChildren(...Array.from({ length: STARS }, (_, i) => { const e = star(me); if (i >= left) e.classList.add('used'); return e; }),
     h('em', '', left ? `${plural(left, 'star')} to give` : 'All given'));
-  for (const c of document.querySelectorAll('.card[data-id]')) {
+  for (const c of document.querySelectorAll('.piece[data-id]')) {
     const n = given[c.dataset.id] ?? 0, mine = c.querySelector('.mine');
     if (mine.children.length !== n) mine.replaceChildren(...Array.from({ length: n }, () => star(me)));
     mine.setAttribute('aria-label', `Take back ${plural(n, 'star')}`);
@@ -219,7 +219,7 @@ function card(item, solo, wide = solo) {
   mine.addEventListener('click', e => { e.stopPropagation(); takeBack(item.id); });
   go.addEventListener('click', () => give(item.id));
   if (!solo) art.addEventListener('click', () => zoom(item.id));
-  const c = h('div', `card${solo ? ' solo' : ''}`, art, h('div', 'cap', item.text), go);
+  const c = h('div', `piece${solo ? ' solo' : ''}`, art, h('div', 'cap', item.text), go);
   c.dataset.id = item.id;
   return c;
 }

@@ -34,7 +34,7 @@ html, body { height: 100%; overflow: hidden; }
 .fold { flex: 1 0 var(--fold, 5.6em); min-height: 0; display: flex; gap: 0.9em; margin-top: 0.3em; padding-top: 0.55em; border-top: 0.05em solid var(--ink); }
 .print { flex: 1 1 0; min-width: 0; overflow: hidden; column-width: 10.5em; column-gap: 0.9em; column-rule: 0.05em solid rgba(18, 14, 8, 0.5); font: 500 0.6em/1.24 'Bodoni Moda', serif; font-variation-settings: 'opsz' 6; text-align: justify; hyphens: auto; }
 .pic { flex: 0 0 var(--pic, 36%); overflow: hidden; background: #fffdf6; }
-.foot { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1em; margin-top: 0.5em; padding-top: 0.25em; border-top: 0.14em solid var(--ink); font: 800 calc(var(--u) * 2.1)/1.25 Print, serif; white-space: nowrap; }
+.foot { flex: none; height: calc(var(--u) * 3.5); display: flex; justify-content: space-between; align-items: baseline; gap: 0 1em; margin-top: 0.5em; padding-top: 0.25em; border-top: 0.14em solid var(--ink); font: 800 calc(var(--u) * 2.1)/1.25 Print, serif; white-space: nowrap; }
 .paper .who { color: inherit; font-weight: inherit; margin-left: 0.14em; }
 .paper .who::before { box-shadow: none; }
 .blot { display: inline-block; width: 6em; height: 0.82em; background: var(--ink); vertical-align: -0.08em; }
@@ -90,7 +90,7 @@ html, body { height: 100%; overflow: hidden; }
 .n3 .paper { --pic: 48%; } .n4 .paper { --pic: 54%; }
 .n3 .second, .n4 .second { display: none; }
 .n3 .mast { font-size: calc(var(--u) * 3.4); } .n4 .mast { font-size: calc(var(--u) * 2.7); }
-.n3 .foot, .n4 .foot { height: calc(var(--u) * 5.8); flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; font-size: calc(var(--u) * 1.95); }
+.n3 .foot, .n4 .foot { height: calc(var(--u) * 5.8); flex-direction: column; justify-content: flex-start; font-size: calc(var(--u) * 1.95); }
 .slot.best { z-index: 3; }
 .slot.best .paper { transform: scale(1.045); box-shadow: 0 0 calc(var(--u) * 1.2) rgba(255, 240, 200, 0.8), 0 0 calc(var(--u) * 7) rgba(255, 200, 100, 0.55); }
 .slot.lost .paper { transform: translateY(calc(var(--u) * 0.8)) scale(0.93); }

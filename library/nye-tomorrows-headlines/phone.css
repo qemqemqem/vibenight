@@ -38,7 +38,7 @@ body.phone { min-height: 0; line-height: 1.32; }
 .phone .lines.done button.on { opacity: 1; background: var(--leaf) 30% 0 / 220% 100%; box-shadow: 0 0 26px rgba(255, 205, 110, 0.4); }
 .phone .lines button:disabled { opacity: 0.42; }
 
-.mid { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 14px; }
+.mid { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; text-wrap: balance; gap: 14px; }
 .big { font-size: 45px; }
 .big.long { font-size: 36px; }
 .gem { font-size: 34px; gap: 0; margin-bottom: 14px; }

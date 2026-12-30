@@ -1,0 +1,22 @@
+/* How a pigeon moves (pigeon.js draws it). In steps: city birds don't do smooth. */
+.pigeon { display: block; width: 100%; height: 100%; overflow: visible; }
+.pigeon .flap, .pigeon .far { display: none; }
+.fly .pigeon .flap, .fly .pigeon .far { display: block; }
+.fly .pigeon .fold, .fly .pigeon .legs { display: none; }
+.pigeon .up { animation: beat 0.2s steps(1) infinite; }
+.pigeon .down { animation: beat 0.2s steps(1) -0.1s infinite; }
+@keyframes beat { 0%, 100% { visibility: visible; } 50% { visibility: hidden; } }
+.pigeon .all, .pigeon .head { transform-box: view-box; transform-origin: 72px 132px; }
+.pigeon .head { animation: bob 3.4s steps(1) infinite; animation-delay: var(--d, 0s); }
+@keyframes bob { 0%, 100% { transform: none; } 40% { transform: translate(7px, 2px); } 46% { transform: none; } 52% { transform: translate(7px, 2px); } 58% { transform: none; } 80% { transform: translate(-3px, -2px); } 92% { transform: none; } }
+.pigeon .eye { transform-box: view-box; transform-origin: 0 27px; animation: blink 4.7s steps(1) infinite; animation-delay: var(--d, 0s); }
+@keyframes blink { 0%, 100% { transform: none; } 95% { transform: scaleY(0.12); } }
+.pigeon.type .head { animation: peck 0.42s steps(1) infinite; animation-delay: var(--d, 0s); }
+@keyframes peck { 0%, 100% { transform: none; } 50% { transform: translate(3px, 13px) rotate(4deg); } }
+.pigeon.panic .head { animation: peck 0.2s steps(1) infinite; animation-delay: var(--d, 0s); }
+.pigeon.proud .all { animation: strut 0.7s steps(1) infinite; animation-delay: var(--d, 0s); }
+@keyframes strut { 0%, 100% { transform: none; } 25% { transform: translateY(-7px) rotate(-5deg); } 50% { transform: none; } 75% { transform: translateY(-7px) rotate(4deg); } }
+.pigeon.sad .head { animation: none; transform: translate(5px, 12px) rotate(5deg); }
+.calm .pigeon * { animation: none !important; }
+.calm .pigeon .down { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .pigeon * { animation: none !important; } .pigeon .down { visibility: hidden; } }

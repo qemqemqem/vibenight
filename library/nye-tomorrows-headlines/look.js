@@ -6,10 +6,12 @@ export const PAPERS = [
   { name: 'The Weekly Nap', bg: '#ffab3d' },
 ];
 export const INK = '#14131f';
+export const PLATE = '#ff9fc6';       // the second ink in the photos
 export const TOSS = ['😂', '🍅', '👏', '🔥', '💀', '🥂'];
 
-/** An emoji printed as a coarse halftone, the way a newspaper prints a photo. size in CSS px; dots across the picture. */
-export function photo(emoji, size, dots = 40, ink = INK) {
+/** An emoji printed as a coarse halftone, the way a newspaper prints a photo. size in CSS px; dots across the picture.
+ *  plate: a second ink under the dots, printed a little out of line. */
+export function photo(emoji, size, dots = 40, { ink = INK, plate = '' } = {}) {
   const n = 160, src = document.createElement('canvas'), out = document.createElement('canvas'), scale = 2;
   src.width = src.height = n;
   const s = src.getContext('2d', { willReadFrequently: true });
@@ -21,6 +23,12 @@ export function photo(emoji, size, dots = 40, ink = INK) {
   out.width = out.height = Math.round(size * scale);
   out.style.width = out.style.height = '100%';
   const c = out.getContext('2d'), W = out.width, step = W / dots, k = Math.SQRT1_2;
+  if (plate) {
+    s.globalCompositeOperation = 'source-in';
+    s.fillStyle = plate;
+    s.fillRect(0, 0, n, n);
+    c.drawImage(src, W * 0.022, W * 0.016, W, W);
+  }
   c.fillStyle = ink;
   // A grid turned 45 degrees, with a light screen of small dots where there is no picture.
   for (let i = -dots; i < dots * 2; i++) for (let j = -dots; j < dots * 2; j++) {

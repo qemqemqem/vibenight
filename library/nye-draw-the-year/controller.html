@@ -5,6 +5,7 @@
 <title>Draw the Year</title>
 <link rel="stylesheet" href="./phone.css">
 <body>
+<div id="wall"></div>
 <section id="v-draw" hidden>
   <header><button id="prompt"><span></span><small>Change</small></button><b id="clock"></b></header>
   <div id="board"><canvas id="pad"></canvas><p id="tip" hidden></p></div>
@@ -20,6 +21,6 @@
   <header><span id="left"></span><b id="vclock"></b></header>
   <div id="feed"></div>
 </section>
-<section id="v-msg" hidden><canvas id="mini" hidden></canvas><h1></h1><div id="lines"></div><button id="more" class="go" hidden>Keep drawing</button></section>
+<section id="v-msg" hidden><div id="paper"><div id="over" hidden><i></i><b></b><b></b></div><canvas id="mini" hidden></canvas></div><h1></h1><div id="lines"></div><button id="more" class="go" hidden>Keep drawing</button><div id="stand"></div></section>
 <div id="zoom" hidden></div>
 <script type="module" src="./phone.js"></script>

@@ -4,6 +4,8 @@ import vn from '/sdk/vibenight.js';
 import { parseBank, choosePlan, shuffled, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, firstYear, idOf, PARTS, ROUNDS, THIS_YEAR } from './bank.js';
 import { makeBall } from './ball.js';
 import { loadPhotos, makePrint } from './photos.js';
+import { lantern, GLOW } from './lantern.js';
+import { scene } from './scene.js';
 import * as sfx from './sound.js';
 
 const POLE = { x: 73, top: 5, bottom: 47 };
@@ -14,9 +16,9 @@ const REVEAL_S = 11.5, FINAL_S = 17;    // rough lengths, to know when the engin
 const ABORT = Symbol('abort');
 
 const PAGE = `
-<div id="ground"></div>
+<div id="ground"></div><div id="scene"></div>${GLOW}
 <div id="app">
-  <section id="lobby"><div class="abs big title"></div><div class="abs how"></div><div class="abs who"></div></section>
+  <section id="lobby"><div class="abs big title"></div><div class="abs how"></div><div class="abs who strand"></div></section>
   <section id="round" class="off"><div class="abs label"></div><div class="abs big name"></div><div class="abs note"></div></section>
   <section id="game" class="off">
     <div class="abs" id="head"><span class="big"></span><span class="where"></span><span class="double"></span></div>
@@ -24,12 +26,13 @@ const PAGE = `
     <div class="abs off" id="rows"></div>
     <div class="abs off" id="line"></div>
     <div class="abs off" id="hint"></div>
+    <div class="abs strand off" id="wait"></div>
     <div class="abs big" id="flag"></div>
     <div class="abs" id="fact"></div>
     <div class="abs" id="board"><div class="bh"></div><div class="rowsbox"></div></div>
   </section>
-  <section id="final" class="off"><div class="abs big num"></div><div class="abs big name"></div><div class="abs pts"></div><div class="abs next"></div></section>
-  <section id="scores" class="off"><div class="abs big title">Final scores</div><div class="abs tables"></div></section>
+  <section id="final" class="off"><div class="abs big num"></div><div class="abs big name"></div><div class="abs pts"></div><div class="abs stars"></div></section>
+  <section id="scores" class="off"><div class="abs big title">Final scores</div><div class="abs key"></div><div class="abs floor"></div><div class="abs sky"></div></section>
 </div>`;
 
 const $ = s => document.querySelector(s);
@@ -56,6 +59,81 @@ function tag(c, value = '') {
   return t;
 }
 
+/** Somebody's lantern (lantern.js), and a change of face for it. */
+function light(c, how = {}, cls = '') {
+  const el = h('div', `light ${cls}`);
+  el.style.setProperty('--c', c.color);
+  el.style.setProperty('--d', `${(-rand() * 4).toFixed(2)}s`);
+  dress(el, how);
+  return el;
+}
+function dress(el, how) {
+  const want = JSON.stringify(how);
+  if (!el || el.dataset.how === want) return;
+  el.dataset.how = want;
+  el.innerHTML = lantern(how);
+}
+/** A name on a tag, with their lantern at its left end. */
+function faced(c, how, value = '') {
+  const t = tag(c, value);
+  t.classList.add('faced');
+  t.prepend(light(c, how));
+  return t;
+}
+/** Strings of lanterns across a box of w × ht u: one string, or two when there are many. */
+class Strand {
+  /** The string runs on past the box: out of the picture on the left, and `on` u to the right. */
+  constructor(box, w, ht, tallest, on = 60) { Object.assign(this, { box, w, ht, tallest, on, els: new Map(), key: '' }); }
+  draw(list, how) {
+    const n = list.length, rows = n > 13 ? 2 : 1, per = Math.ceil(n / rows) || 1, step = this.w / per, names = n <= 13, text = Math.min(this.ht < 10 ? 1.6 : 1.9, step * 0.27);
+    const sag = Math.min(1.5, this.ht * 0.1), tall = Math.min(this.tallest, step * 1.22, this.ht / rows - sag - (names ? text * 1.42 + 0.3 : 0.4)), key = list.map(c => `${c.id}${c.name}${c.color}`).join();
+    const place = i => { const row = Math.floor(i / per), many = Math.min(per, n - row * per), f = (i % per + 0.5) / many; return { x: f * this.w, y: row * (this.ht / rows) + 4 * f * (1 - f) * sag }; };
+    if (key !== this.key) {
+      this.key = key;
+      this.box.classList.toggle('crowd', n > 13);
+      for (const [id, el] of this.els) if (!list.some(c => c.id === id)) { el.remove(); this.els.delete(id); }
+      this.box.querySelector('svg.cord')?.remove();
+      const cord = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      cord.setAttribute('class', 'cord');
+      cord.setAttribute('viewBox', `0 0 ${this.w} ${this.ht}`);
+      if (n) cord.innerHTML = Array.from({ length: rows }, (_, k) => `<path d="M-60 ${k * this.ht / rows - 3}L0 ${k * this.ht / rows}Q${this.w / 2} ${k * this.ht / rows + sag * 2} ${this.w} ${k * this.ht / rows}L${this.w + this.on} ${k * this.ht / rows - this.on / 20}"/>`).join('');
+      this.box.prepend(cord);
+      list.forEach((c, i) => {
+        let el = this.els.get(c.id);
+        if (!el) { el = h('div', 'hung'); el.append(light(c, how(c)), h('span', 'nm')); this.els.set(c.id, el); this.box.append(el); }
+        const { x, y } = place(i), nm = el.lastChild;
+        el.style.cssText = `--tall: ${u(tall)}; left: ${u(x)}; top: ${u(y)}`;
+        nm.textContent = names ? c.name : '';
+        nm.style.maxWidth = u(step - 0.4);
+        nm.style.setProperty('--c', c.color);
+        // A long name gets smaller, and then a second line.
+        const wide = () => nm.scrollWidth > nm.clientWidth || nm.scrollHeight > nm.clientHeight + 1;
+        nm.classList.remove('two');
+        for (let size = text; (nm.style.fontSize = u(size), wide()) && size > text * 0.5; size -= 0.1) if (size < text * 0.75 && c.name.includes(' ')) nm.classList.add('two');
+      });
+    }
+    for (const c of list) dress(this.els.get(c.id).firstChild, how(c));
+  }
+  clear() { this.key = ''; this.els.clear(); this.box.replaceChildren(); }
+}
+
+/** Places for a crowd of lanterns, w wide, in a few rows under the number line: each as near under its own number as there's room. */
+function nestle(xs, w, width, rows) {
+  const taken = Array.from({ length: rows }, () => []), out = new Array(xs.length), gap = 0.15;
+  for (const i of xs.map((_, i) => i).sort((a, b) => xs[a] - xs[b])) {
+    const want = Math.min(width - w, Math.max(0, xs[i] - w / 2));
+    let best = null;
+    taken.forEach((row, r) => {
+      const free = [want, ...row.flatMap(l => [l - w - gap, l + w + gap])].filter(l => l >= 0 && l <= width - w && row.every(o => Math.abs(o - l) >= w + gap - 0.001));
+      for (const l of free) { const cost = Math.abs(l - want) + r * w * 0.6; if (!best || cost < best.cost) best = { left: l, row: r, cost }; }
+    });
+    best ??= { left: want, row: rows - 1 };
+    taken[best.row].push(best.left);
+    out[i] = best;
+  }
+  return out;
+}
+
 /** Largest font size (in u) from max down to min at which el fits its parent. */
 function fit(el, max, min) {
   const box = el.parentElement;
@@ -70,6 +148,7 @@ function fit(el, max, min) {
 /** title, how: the lobby's words. count: questions a game. rounds: ask count in each of Which Year's rounds. seconds: to answer each one. */
 export async function runQuiz({ title, how, count, seconds, rounds = false }) {
   document.body.insertAdjacentHTML('afterbegin', PAGE);
+  $('#scene').innerHTML = scene(document.documentElement.dataset.theme, rand);
   $('#lobby .title').textContent = title;
   $('#lobby .how').textContent = how;
   $('#head .big').textContent = title;
@@ -77,6 +156,20 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     fetch('./questions.json').then(r => r.json()).then(parseBank),
     document.fonts.load('20px Shrikhand'), document.fonts.load('700 20px Bricolage'),
   ]);
+  const ball = makeBall();
+  const fitTitle = () => { const t = $('#lobby .title'); for (let size = 9.4; size > 5 && (t.style.fontSize = u(size), t.offsetHeight > 19.2 * px() || t.scrollWidth > t.clientWidth); size -= 0.2); };
+  fitTitle();
+  // The engine's box at the lower left grows with every few names. In a fuller room the title moves over to the right.
+  const makeRoom = r => {
+    const lobby = $('#lobby'), was = lobby.classList.contains('full');
+    lobby.classList.remove('full');
+    const full = !!r?.info && r.info.y < $('#lobby .how').getBoundingClientRect().bottom + px();
+    lobby.classList.toggle('full', full);
+    if (full === was) return;
+    fitTitle();
+    ball.to(full ? { x: 92, y: 9.6, r: 5.2 } : { x: 80, y: 14, r: 7 }, 500);
+  };
+  vn.onOverlays(r => { if (vn.phase !== 'playing' && vn.phase !== 'outro') makeRoom(r); });
   const byId = new Map(bank.map(q => [q.id, q]));
   const photos = await loadPhotos(byId);
 
@@ -144,9 +237,17 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     sfx.locked();
     vn.vibrate(id, 25);
     board.sync();
+    drawWait();
     sendSoon(id);
     return true;
   }
+
+  // Everybody hangs under the question while they think, and looks straight ahead once their answer is in.
+  const waiting = new Strand($('#wait'), 60, 14, 11, 9);   // the other end is tied to the ball's pole
+  const drawWait = () => {
+    const late = G.mode === 'question' && G.endsAt - performance.now() < 5200;
+    waiting.draw(active(), c => (G.answers.has(c.id) ? { mood: 'set' } : { mood: late ? 'hurry' : 'think' }));
+  };
 
   // ---- standings ----------------------------------------------------------------------------
   const board = {
@@ -158,7 +259,8 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
         let r = this.rows.get(c.id);
         if (!r) {
           r = { el: h('div', 'row'), n: h('span', 'n'), gain: h('span', 'gain'), s: h('span', 's', '0') };
-          r.el.append(h('span', 'dot'), r.n, r.gain, r.s);
+          r.face = light(c, { mood: 'hang' });
+          r.el.append(r.face, r.n, r.gain, r.s);
           r.el.style.transform = `translateY(${u(Math.min(i, BOARD_ROWS) * ROW_U)})`;
           box.append(r.el);
           this.rows.set(c.id, r);
@@ -167,10 +269,28 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
         r.el.style.setProperty('--c', c.color);
         r.el.classList.toggle('gone', c.gone);
         r.el.classList.toggle('in', G.mode === 'question' && G.answers.has(c.id));
+        r.face.style.setProperty('--c', c.color);
+        dress(r.face, G.mode === 'reveal' ? faceFor(c.id) : G.mode === 'question' ? { mood: G.answers.has(c.id) ? 'set' : 'think' } : { mood: 'hang' });
       });
       const act = active().length;
       $('#board .bh').textContent = G.mode === 'question' ? `${G.answers.size} of ${act} answered` : act > BOARD_ROWS ? `Top ${BOARD_ROWS} of ${act}` : 'Standings';
+      this.fitNames();
       this.place();
+    },
+    // A long name takes a second line rather than losing its end.
+    fitNames() {
+      for (const [id, r] of this.rows) {
+        const key = `${r.n.textContent}|${r.gain.textContent.length}|${fmt(roster.get(id)?.score ?? 0).length}`;
+        if (key === r.key) continue;
+        r.key = key;
+        r.n.classList.remove('two');
+        r.n.style.fontSize = '';
+        r.s.style.minWidth = `${fmt(roster.get(id)?.score ?? 0).length * 0.6}em`;
+        const cut = () => r.n.scrollWidth > r.n.clientWidth || r.n.scrollHeight > r.n.clientHeight + 1;
+        if (!cut()) continue;
+        r.n.classList.toggle('two', r.n.textContent.includes(' '));
+        for (let size = r.n.textContent.includes(' ') ? 1.3 : 1.7; size > 0.8 && (r.n.style.fontSize = u(size), cut()); size -= 0.1);
+      }
     },
     place() {
       ranking().forEach((c, i) => {
@@ -182,6 +302,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     },
     gains() {
       for (const [id, r] of this.rows) { const res = G.results.get(id); r.gain.textContent = res?.pts ? `+${fmt(res.pts)}` : ''; }
+      this.fitNames();
     },
     tick(dt) {
       for (const c of roster.values()) {
@@ -194,9 +315,12 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     drop(id) { this.rows.get(id)?.el.remove(); this.rows.delete(id); },
   };
 
-  /** Fly a tag to where it now sits from its player's row in the standings. */
+  /** How somebody takes the answer: lit up if it brought them anything. */
+  const faceFor = id => { const r = G.results.get(id); return !r ? { mood: 'meh' } : r.pts > 0 ? { mood: r.best ? 'glad' : 'hang', lit: true } : { mood: 'out' }; };
+
+  /** Fly a tag to where it now sits from where its player was hanging, or from their row in the standings. */
   function flyFromBoard(el, id, delay) {
-    const to = el.getBoundingClientRect(), row = board.rows.get(id)?.el.getBoundingClientRect();
+    const to = el.getBoundingClientRect(), row = (waiting.els.get(id) ?? board.rows.get(id)?.el)?.getBoundingClientRect();
     if (!row) return;
     el.animate([{ transform: `translate(${row.left - to.left}px, ${row.top - to.top}px)`, opacity: 0 }, { opacity: 1, offset: 0.25 }, { transform: 'none' }],
       { duration: 650, delay, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'backwards' });
@@ -205,7 +329,6 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
   // ---- the ball, confetti and the draw loop ----------------------------------------------------
   const top = vn.canvas({ background: 'transparent' });
   Object.assign(top.canvas.style, { zIndex: 5, pointerEvents: 'none' });
-  const ball = makeBall();
   const PAPER = ['#f6c945', '#fffaf0', '#ff5d7a', '#38c6b0', '#ff9242', '#6fa8ff'];
   const confetti = [];
   function burst(x, y, n, power = 1) {
@@ -228,6 +351,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
       ball.text = String(sec);
       ball.glow = left < 5 ? 0.6 + 0.4 * Math.sin(t * 9) : 0.35;
       if (sec !== lastSecond && sec > 0 && sec <= 5) sfx.tick(sec <= 3);
+      if (sec !== lastSecond && sec === 5) drawWait();
       lastSecond = sec;
     }
     const s = px();
@@ -256,20 +380,21 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
   });
 
   // ---- screens -------------------------------------------------------------------------------------
-  function show(id) { for (const s of document.querySelectorAll('#app > section')) s.classList.toggle('off', s.id !== id); }
-
-  function drawLobby() {
-    const who = $('#lobby .who'), list = active();
-    who.replaceChildren(...list.map(c => tag(c)));
-    who.style.setProperty('--k', list.length > 24 ? 1 : 1.4);
+  function show(id) {
+    for (const s of document.querySelectorAll('#app > section')) s.classList.toggle('off', s.id !== id);
+    $('#scene').classList.toggle('dim', id === 'game' || id === 'scores');
   }
+
+  const lobby = new Strand($('#lobby .who'), 52, 19, 13);
+  // More than one string's worth of people hang without their names: the engine's box has everybody's.
+  const drawLobby = () => lobby.draw(active(), () => ({ mood: 'hang' }));
 
   async function roundCard(q) {
     G.mode = 'round';
     const r = ROUNDS.find(x => x.years === q.round);
     $('#round .label').textContent = `Round ${ROUNDS.indexOf(r) + 1} of ${ROUNDS.length}`;
     $('#round .name').textContent = `The last ${r.years} years`;
-    $('#round .note').textContent = `Every answer is a year from ${firstYear(r)} to ${THIS_YEAR}.`;
+    $('#round .note').textContent = `${firstYear(r)} to ${THIS_YEAR}`;
     ball.set({ text: '', glow: 0.5 });
     ball.pole = null;
     show('round');
@@ -319,9 +444,14 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
       }));
     } else {
       if (q.lo !== null) drawAxis(q);
-      $('#hint').textContent = q.kind === 'year' ? 'Pick a year on your phone.' : q.unit === '%' ? 'Type a percentage on your phone.' : `Type a number on your phone${q.unit ? `, in ${q.unit}` : ''}.`;
+      $('#hint').textContent = G.qi === 1 ? 'Answer on your phone.' : '';
     }
 
+    $('#wait').classList.remove('off');
+    $('#wait').classList.toggle('low', choice);
+    waiting.ht = choice ? 8.4 : 14;
+    waiting.clear();
+    drawWait();
     show('game');
     ball.pole = POLE;
     ball.to({ x: POLE.x, y: POLE.top + 3.4, r: 3.1 }, 450);
@@ -334,6 +464,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     G.endsAt = G.openAt + seconds * 1000;
     board.gains();
     board.sync();
+    drawWait();
     sendAll();
     // People read and think without touching their phones: that isn't an idle room.
     vn.busy();
@@ -358,6 +489,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     sendAll();
     vn.busy();
     const ids = [...G.answers.keys()].filter(id => roster.has(id));
+    setTimeout(() => $('#wait').classList.add('off'), 60);
     const spot = q.kind === 'choice' ? await revealChoice(q, ids) : await revealLine(q, ids);
 
     G.results = scoreAll(q, G.answers, G.double ? 2 : 1);
@@ -414,24 +546,43 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     $('#hint').classList.add('off');
 
     const line = $('#line'), axis = drawAxis(q, ids.map(id => G.answers.get(id)));
-    const tags = ids.map(id => { const el = tag(roster.get(id), format(q, G.answers.get(id))); line.append(el); return { id, el, x: axis.at(G.answers.get(id)) }; });
-    // Shrink the tags until their rows fit under the line.
-    let k = 1, hung;
-    for (;; k -= 0.08) {
-      line.style.setProperty('--k', k);
-      const s = px();
-      hung = hangTags(tags.map(t => ({ x: t.x, w: t.el.offsetWidth / s })), LINE.w, 0.5);
-      if (hung.rows * 2.75 * k <= LINE.h - 1 || k < 0.45) break;
+    // A few people hang there themselves. More than fit in two rows are name tags with their lantern on.
+    let tags, k = 1, hung, pitch = 7.1, down = 0.9;
+    const hang = make => { line.querySelectorAll('.tag, .hung').forEach(e => e.remove()); tags = ids.map(id => { const c = roster.get(id), el = make(c, format(q, G.answers.get(id))); line.append(el); return { id, el, x: axis.at(G.answers.get(id)) }; }); };
+    const pack = () => { const s = px(); hung = hangTags(tags.map(t => ({ x: t.x, w: t.el.offsetWidth / s })), LINE.w, 0.5); };
+    line.style.setProperty('--k', 1);
+    hang((c, v) => { const el = h('div', 'hung'); el.append(light(c, { mood: 'think' }), tag(c, v)); return el; });
+    pack();
+    if (hung.rows > 2) {
+      pitch = 2.75; down = 1.6;
+      hang((c, v) => faced(c, { mood: 'think' }, v));
+      // As big as they can be with every row under the line.
+      for (k = 1.4;; k -= 0.08) {
+        line.style.setProperty('--k', k);
+        pack();
+        if (hung.rows * pitch * k <= LINE.h - 1 || k < 0.5) break;
+      }
+    }
+    // In a crowd those names would be too small to read: only lanterns then, and names for the closest once the answer is out.
+    const crowd = hung.rows > 2 && tags.length > 9 && k < 0.85;
+    if (crowd) {
+      const tall = tags.length > 18 ? 3.5 : 4.3, wide = tall * 0.8;
+      k = 1; pitch = tall * 0.94; down = 1.1;
+      line.style.setProperty('--k', 1.2);
+      hang(c => { const el = h('div', 'hung bare'); el.style.setProperty('--tall', u(tall)); el.append(light(c, { mood: 'think' })); return el; });
+      hung = { at: nestle(tags.map(t => t.x), wide, LINE.w, Math.floor((LINE.h - 0.6) / pitch)) };
     }
     tags.forEach((t, i) => {
-      const { left, row } = hung.at[i], y = 1.6 * k + row * 2.75 * k;
+      const { left, row } = hung.at[i], y = down * k + row * pitch * k;
       Object.assign(t.el.style, { left: u(left), top: u(y), zIndex: 2 });
       t.string = h('div', 'string');
       t.string.style.setProperty('--c', roster.get(t.id).color);
-      Object.assign(t.string.style, { left: u(t.x), height: u(y + 0.4) });
+      // from where they guessed to the hook they hang on, which a crowd may have pushed aside
+      const across = crowd ? left + t.el.offsetWidth / px() / 2 - t.x : 0, slope = `rotate(${-Math.atan2(across, y + 0.4)}rad)`;
+      Object.assign(t.string.style, { left: u(t.x), height: u(Math.hypot(across, y + 0.4)), transform: slope });
       line.append(t.string);
       const delay = i * Math.min(60, 700 / tags.length);
-      t.string.animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: 200, delay: delay + 550, fill: 'backwards' });
+      t.string.animate([{ transform: `${slope} scaleY(0)` }, { transform: slope }], { duration: 200, delay: delay + 550, fill: 'backwards' });
       flyFromBoard(t.el, t.id, delay);
     });
 
@@ -457,17 +608,32 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
         again(flag, 'on');
         for (const l of line.querySelectorAll('.l')) l.style.opacity = 0.35;
         line.classList.add('landed');
-        for (const t of tags) if (G.results.get(t.id)?.best) { t.el.classList.add('best'); t.string.classList.add('best'); }
+        for (const t of tags) {
+          dress(t.el.querySelector('.light'), faceFor(t.id));
+          if (G.results.get(t.id)?.best) { t.el.classList.add('best'); t.string.classList.add('best'); }
+        }
+        const best = tags.filter(t => G.results.get(t.id)?.best);
+        if (!crowd || best.length > 3) return;
+        const names = best.map(t => { const e = faced(roster.get(t.id), { mood: 'glad', lit: true }, format(q, G.answers.get(t.id))); e.classList.add('best'); line.append(e); return e; }), s = px();
+        const spots = hangTags(names.map((e, i) => ({ x: best[i].x, w: e.offsetWidth / s })), LINE.w, 0.5);
+        const under = Math.min(LINE.h - spots.rows * 3, Math.max(...best.map(t => (t.el.offsetTop + t.el.offsetHeight) / s)) + 0.4);
+        names.forEach((e, i) => Object.assign(e.style, { left: u(spots.at[i].left), top: u(under + spots.at[i].row * 3), zIndex: 4 }));
       },
     };
   }
 
   async function revealChoice(q, ids) {
     const rows = $('#rows'), opts = [...rows.children], right = q.worth.indexOf(1);
-    const many = ids.length > 14;
-    rows.style.setProperty('--k', many ? 0.72 : q.options.length > 4 ? 0.85 : 1);
-    ids.map((id, i) => { const el = tag(roster.get(id)); opts[G.answers.get(id)].querySelector('.picks').append(el); return [el, id, i]; })
-      .forEach(([el, id, i]) => flyFromBoard(el, id, i * Math.min(60, 700 / ids.length)));
+    const picks = opts.map(o => o.querySelector('.picks')), tall = opts[0].getBoundingClientRect().height / px();
+    const fill = make => { for (const e of picks) e.replaceChildren(); return ids.map(id => { const el = make(roster.get(id)); picks[G.answers.get(id)].append(el); return el; }); };
+    const fits = () => picks.every(e => !e.lastChild || e.lastChild.getBoundingClientRect().bottom - e.firstChild.getBoundingClientRect().top < (tall - 0.5) * px());
+    let els = fill(c => faced(c, { mood: 'think' })), k = 1.25;
+    for (; k > 0.8 && (rows.style.setProperty('--k', k), !fits()); k -= 0.08);
+    if (k <= 0.8) {      // a crowd: only their lanterns
+      els = fill(c => light(c, { mood: 'think' }, 'bare'));
+      for (let size = tall - 0.6; size > 1.6 && (rows.style.setProperty('--tall', u(size)), !fits()); size -= 0.15);
+    }
+    els.forEach((el, i) => flyFromBoard(el, ids[i], i * Math.min(60, 700 / ids.length)));
     const s = px(), app = $('#app').getBoundingClientRect();
     const spots = opts.map(o => { const b = o.querySelector('.ltr').getBoundingClientRect(); return { x: (b.left + b.width / 2 - app.left) / s, y: (b.top + b.height / 2 - app.top) / s }; });
     const r = Math.min(BALL_R, opts[0].getBoundingClientRect().height / s / 2);
@@ -490,32 +656,60 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
       landed() {
         if (q.odds) opts.forEach((o, i) => { o.querySelector('.pct').textContent = percent(q.odds[i]); });
         opts[right].classList.add('right');
+        opts.forEach((o, i) => { for (const el of o.querySelectorAll('.light')) dress(el, i === right ? { mood: 'glad', lit: true } : q.worth[i] > 0 ? { mood: 'hang', lit: true } : { mood: 'out' }); });
         rows.classList.add('landed');
       },
     };
   }
 
-  // Who got how many points, and for what: a row each, in two tables when there are many.
-  function drawScores() {
-    const list = ranking().filter(c => c.score || !c.gone), parts = partsOf(list);
-    const tables = list.length > 14 ? 2 : 1, rows = Math.ceil(list.length / tables);
-    const box = $('#scores .tables');
-    box.style.setProperty('--row', u(Math.min(4.4, 35 / rows)));
-    box.style.setProperty('--parts', parts.length);
-    box.classList.toggle('two', tables === 2);
-    const row = (cls, ...cells) => { const r = h('div', `sr ${cls}`); r.append(...cells); return r; };
-    box.replaceChildren(...Array.from({ length: tables }, (_, t) => {
-      const table = h('div', 'table');
-      table.append(row('sh', h('span'), h('span'), ...parts.map(k => h('span', 'pt', PARTS[k])), h('span', 'sum', 'Total')));
-      list.slice(t * rows, (t + 1) * rows).forEach((c, i) => {
-        const name = h('span', 'n', c.name), r = row('', h('span', 'big rk', String(1 + list.filter(o => o.score > c.score).length)), name,
-          ...parts.map(k => h('span', c.parts[k] ? 'pt' : 'pt none', fmt(c.parts[k] ?? 0))), h('span', 'big sum', fmt(c.score)));
-        r.style.setProperty('--c', c.color);
-        r.animate([{ transform: `translateY(${px() * 1.5}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: 150 + (t * rows + i) * Math.min(90, 900 / list.length), easing: 'ease-out', fill: 'backwards' });
-        table.append(r);
-      });
-      return table;
-    }));
+  // Who got how many points, and for what: everybody's lantern goes up on a ribbon, a color for each kind of point.
+  const RIBBON = { pick: '#f6c945', close: '#38c6b0', exact: '#ff5d7a', closest: '#8fb4ff' };
+  function setSky() {
+    const list = active().sort((a, b) => a.seq - b.seq), n = list.length, few = n <= 9, parts = partsOf(list), best = Math.max(1, ...list.map(c => c.score));
+    const col = Math.min(12, (few ? 92 : 87) / n), mid = few ? 50 : 53, base = few ? 48.6 : 44.2, tall = Math.min(9, col * 1.2), num = few ? 2.6 : Math.min(2, col / (fmt(best).length * 0.56)), room = base - 13.4 - tall * 1.12 - num * 1.2, box = $('#scores .sky');
+    box.classList.toggle('many', !few);
+    box.style.setProperty('--tall', u(tall));
+    box.style.setProperty('--num', u(num));
+    $('#scores .floor').style.top = u(base);
+    $('#scores .key').replaceChildren(...parts.map(k => { const e = h('span', k, PARTS[k]), i = h('i'); i.style.background = RIBBON[k]; e.prepend(i); return e; }));
+    const lanes = list.map((c, i) => {
+      const x = mid - (col * n) / 2 + (i + 0.5) * col, ribbon = h('div', 'ribbon'), rider = h('div', 'rider'), sum = h('b', '', '0'), name = h('div', 'name', c.name), face = light(c, { mood: 'hang' });
+      Object.assign(ribbon.style, { left: u(x), top: u(base), width: u(Math.min(2.6, col * 0.34)) });
+      Object.assign(rider.style, { left: u(x), top: u(base) });
+      Object.assign(name.style, { left: u(x), top: u(base + 0.9), width: u(few ? col - 0.4 : 10.4), fontSize: u(few ? 2.1 : Math.min(1.75, col * 0.5)) });
+      rider.append(face, sum);
+      return { c, ribbon, rider, sum, name, face, up: 0, points: 0 };
+    });
+    box.replaceChildren(...lanes.flatMap(l => [l.ribbon, l.name, l.rider]));
+    return { lanes, parts, best, room, few, col };
+  }
+  async function riseUp({ lanes, parts, best, room, few, col }) {
+    for (const { name } of lanes) for (let f = few ? 2.1 : Math.min(1.75, col * 0.5); f > 0.95 && (name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight + 1); f -= 0.08) name.style.fontSize = u(f);
+    await wait(600);
+    for (const k of parts) {
+      $(`#scores .key .${k}`).classList.add('on');
+      for (const l of lanes) {
+        const n = l.c.parts[k] ?? 0;
+        if (!n) continue;
+        const piece = h('i'), from = l.points, tall = (room * n) / best;
+        piece.style.background = RIBBON[k];
+        l.ribbon.append(piece);
+        void piece.offsetHeight;
+        piece.style.height = u(tall);
+        l.up += tall;
+        l.points += n;
+        l.rider.style.transform = `translateY(${u(-l.up)})`;
+        for (let i = 1; i <= 8; i++) setTimeout(() => { l.sum.textContent = fmt(i === 8 ? from + n : Math.round((from + (n * i) / 8) / 10) * 10); }, i * 90);
+      }
+      sfx.locked();
+      await wait(1050);
+    }
+    for (const l of lanes) {
+      const won = l.c.score === best;
+      dress(l.face, won ? { mood: 'glad', lit: true, crown: true } : l.c.score ? { mood: 'hang', lit: true } : { mood: 'out' });
+      l.rider.classList.toggle('first', won);
+      l.name.classList.toggle('first', won);
+    }
   }
 
   // The last ball drop of the game picks out the winner, then the scoreboard; the engine's result box follows.
@@ -541,25 +735,38 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     num.textContent = '';
     ball.pole = null;
     ball.glow = 1;
-    const tied = ranked.filter(c => c.score === ranked[0].score);
+    ball.to({ y: 70 }, 450);        // it has done its job: the lanterns light up
+    const tied = ranked.filter(c => c.score === ranked[0].score), next = ranked.slice(tied.length, tied.length + 2);
+    const n = Math.min(tied.length, 8), stars = $('#final .stars'), tall = Math.min(25, (62 / n) * 1.2);
+    const star = (c, x, y, size, how, note) => {
+      const el = h('div', 'hung');
+      el.style.cssText = `--tall: ${u(size)}; left: ${u(x)}; top: ${u(y)}`;
+      el.append(h('div', 'cord'), light(c, how), ...(note ? [tag(c, note)] : []));
+      el.style.setProperty('--k', c.name.length > 12 ? 1.2 : 1.5);
+      return el;
+    };
+    stars.replaceChildren(...tied.slice(0, n).map((c, i) => star(c, 50 + (i - (n - 1) / 2) * Math.min(26, 64 / n), 5.2, tall, { mood: 'glad', lit: true, crown: true })),
+      ...next.map((c, i) => star(c, i ? 100 - (n > 2 ? 9 : 15) : n > 2 ? 9 : 15, 9 + i * 2.5, n > 2 ? 11 : 15, { mood: 'hang', lit: true }, fmt(c.score))));
     const name = $('#final .name');
     name.textContent = tied.map(c => c.name).join(' & ');
-    for (let size = 11; size > 4 && (name.style.fontSize = u(size), name.scrollWidth > name.clientWidth); size -= 0.4);
+    for (let size = 8.6; size > 4 && (name.style.fontSize = u(size), name.scrollWidth > name.clientWidth); size -= 0.4);
     again(name, 'slap');
     $('#final .pts').textContent = `${fmt(ranked[0].score)} points`;
-    $('#final .next').replaceChildren(...ranked.slice(tied.length, tied.length + 2).map(c => tag(c, fmt(c.score))));
-    burst(50, 44, 140, 1.6);
+    burst(50, 20, 140, 1.6);
     shower(150);
     sfx.auldLangSyne();
     await wait(3400);
     G.mode = 'scores';
     for (const p of confetti) p.life = Math.min(p.life, 0.7);   // nothing falls across the numbers
-    drawScores();
+    const sky = setSky();
     show('scores');
-    ball.to({ x: 91, y: 6.4, r: 3 }, 600);
+    ball.set({ x: 91, y: -5, r: 3 });
+    ball.to({ y: 6.4 }, 600);
     sendAll();
     vn.busy();
-    await wait(8000);
+    const from = performance.now();
+    await riseUp(sky);
+    await wait(Math.max(2500, 8000 - (performance.now() - from)));
     finish(ranked);
   }
 
@@ -598,6 +805,9 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     await finale();
   }
 
+  // On a machine that can't keep up, the lanterns hang still.
+  setInterval(() => document.body.classList.toggle('calm', vn.fps > 0 && vn.fps < 24), 2000);
+
   let started = false;
   vn.onStart(() => {
     if (started) return;
@@ -615,6 +825,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     sfx.join();
     drawLobby();
     board.sync();
+    if (G.mode === 'question') drawWait();
     sendSoon(p.id);
   });
   vn.onLeave(p => {
@@ -623,6 +834,7 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     if (G.mode === 'lobby') { roster.delete(p.id); board.drop(p.id); } else c.gone = true;
     drawLobby();
     board.sync();
+    if (G.mode === 'question') drawWait();
   });
 
   vn.onInput((p, input) => {
@@ -648,8 +860,6 @@ export async function runQuiz({ title, how, count, seconds, rounds = false }) {
     }
   });
 
-  const name = $('#lobby .title');   // two lines at most, so it stays clear of the text under it
-  for (let size = 9.4; size > 5 && name.offsetHeight > 19.5 * px(); size -= 0.2) name.style.fontSize = u(size);
   drawLobby();
   vn.ready();
 }

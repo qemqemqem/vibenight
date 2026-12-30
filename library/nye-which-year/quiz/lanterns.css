@@ -1,0 +1,16 @@
+/* How the lanterns move (lantern.js draws them): they swing from the top. */
+.lantern { display: block; width: 100%; height: 100%; overflow: visible; }
+.lantern .all { transform-box: view-box; transform-origin: 60px 0; animation: swing 3.4s ease-in-out infinite; animation-delay: var(--d, 0s); }
+@keyframes swing { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+.lantern .tassel { transform-box: view-box; transform-origin: 60px 118px; animation: tassel 3.4s ease-in-out infinite; animation-delay: calc(var(--d, 0s) - 0.6s); }
+@keyframes tassel { 0%, 100% { transform: rotate(7deg); } 50% { transform: rotate(-7deg); } }
+.lantern .eye { transform-box: view-box; transform-origin: 0 60px; animation: wink 4.8s steps(1) infinite; animation-delay: var(--d, 0s); }
+@keyframes wink { 0%, 100% { transform: none; } 95% { transform: scaleY(0.1); } }
+.lantern.glad .all { animation: dance 0.62s ease-in-out infinite; animation-delay: var(--d, 0s); }
+@keyframes dance { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+.lantern.hurry .all { animation: swing 0.3s ease-in-out infinite; }
+.lantern.out .all { animation: none; transform: rotate(5deg); }
+.calm .lantern *, .lantern.still * { animation: none !important; }
+/* a big room is a lot of paper to move: the small ones hang still, and in a crowd they only swing */
+.row .lantern *, .crowd .tassel, .crowd .eye, .bare .tassel, .bare .eye, .tag .tassel, .tag .eye { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .lantern * { animation: none !important; } }

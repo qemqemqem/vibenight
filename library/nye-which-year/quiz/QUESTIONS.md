@@ -22,8 +22,8 @@ Any kind works in any of the games. A question has exactly one of `year`, `optio
 { "q": "The Berlin Wall fell.", "year": 1989, "round": 100 }
 { "q": "Which film won Best Picture?", "options": ["Sinners", "Hamnet"], "answer": "Hamnet" }
 { "q": "How many goals were scored?", "number": 308, "unit": "goals" }
-{ "q": "Who will win the Super Bowl?", "odds": { "San Francisco 49ers": 28, "Buffalo Bills": 19.5 }, "source": "Polymarket, December 29" }
-{ "q": "What’s the chance of a recession in 2027?", "chance": 28, "source": "Kalshi, December 29" }
+{ "q": "According to Polymarket, who is most likely to win the Super Bowl?", "odds": { "San Francisco 49ers": 28, "Buffalo Bills": 19.5 }, "source": "Polymarket, December 29" }
+{ "q": "According to Kalshi, what’s the chance of a recession in 2027?", "chance": 28, "source": "Kalshi, December 29" }
 ```
 
 - **`year`**: players pick a year. `round` is 10, 25 or 100. Leave it out and the question goes in the shortest round that holds its year.
@@ -33,6 +33,8 @@ Any kind works in any of the games. A question has exactly one of `year`, `optio
 - **`chance`**: players type a percentage. The market's figure is the answer.
 
 `odds` and `chance` need a `source` with its date, because odds go stale. The big screen shows it with the answer.
+
+Nobody knows yet what will happen, so the question has to name the market and ask what it thinks: "According to Kalshi, who is most likely to…" or "According to Polymarket, what’s the chance…", never "Who will…". The check refuses a question that doesn't.
 
 Any question can also have:
 

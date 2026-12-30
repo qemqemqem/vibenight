@@ -4,8 +4,17 @@ import assert from 'node:assert/strict';
 import { parseBank, choosePlan, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, idOf } from './bank.js';
 
 const one = raw => parseBank([{ q: 'Q?', ...raw }])[0];
-const odds = { source: 'Polymarket, December 29' };
+const odds = { q: 'According to Polymarket, what’s most likely?', source: 'Polymarket, December 29' };
 const alone = (q, v) => scoreAll(q, new Map([['a', v]])).get('a').pts;   // nobody to be closer than
+
+test('a question about odds names the market, and never asks what will happen', () => {
+  assert.equal(one({ odds: { a: 20, b: 40 }, ...odds }).market, 'Polymarket');
+  assert.equal(one({ year: 2020 }).market, '');
+  assert.throws(() => one({ ...odds, q: 'Who will win?', odds: { a: 20, b: 40 } }), /According to Polymarket.*most likely/s);
+  assert.throws(() => one({ ...odds, q: 'According to Polymarket, who will win?', odds: { a: 20, b: 40 } }), /most likely/);
+  assert.throws(() => one({ ...odds, q: 'What’s the chance of rain?', chance: 20 }), /whose odds/);
+  assert.throws(() => one({ ...odds, q: 'According to Kalshi, what’s the chance of rain?', chance: 20 }), /Polymarket/);
+});
 
 test('a year goes to the shortest round it fits, or the one it asks for', () => {
   assert.equal(one({ year: 2026 }).round, 10);
@@ -109,7 +118,7 @@ test('moments: the wildest miss and the only right answer', () => {
   assert.deepEqual(told(bridge, { ada: 1937, bo: 1937, cy: 1940 }), []);        // two knew it, and nobody was far off
   assert.deepEqual(told(bridge, { ada: 1937, bo: 2011 }), []);                  // too few people to call it a feat or a flop
   assert.deepEqual(told({ q: 'How many?', number: 50 }, { ada: 5000, bo: 60, cy: 45 }).map(m => m.text), ['Asked “How many?”, ADA said 5,000. It was 50.']);
-  assert.deepEqual(told({ q: 'What chance?', chance: 8, ...odds }, { ada: 95, bo: 8, cy: 20 }).map(m => m.text), ['Asked “What chance?”, ADA said 95%. The markets said 8%.']);
+  assert.deepEqual(told({ ...odds, q: 'According to Polymarket, what’s the chance?', chance: 8 }, { ada: 95, bo: 8, cy: 20 }).map(m => m.text), ['Asked “What’s the chance?”, ADA said 95%. Polymarket said 8%.']);
   assert.equal(told({ q: '“Barbie” opened.', year: 1960 }, { ada: 1960, bo: 1963, cy: 1970 })[0].text, 'Only ADA knew the exact year of this: “‘Barbie’ opened.” (1960)');
   const pick = { q: 'Which?', options: ['Pug', 'Poodle'], answer: 'Pug' };
   assert.deepEqual(told(pick, { a: 0, b: 1, c: 1, d: 1, e: 1 }).map(m => m.text), ['Only A got this one right: “Which?” (Pug)']);

@@ -124,12 +124,19 @@ function fit(el, max, min) {
   return size;
 }
 
+/** A CSS background for a browser without WebGPU, where gala.js draws nothing: a few stars over a glow. */
+function plainSky() {
+  const r = vn.rng(2027), stars = Array.from({ length: 110 }, () => { const s = 0.05 + 0.09 * r() ** 2; return `radial-gradient(circle at ${(100 * r()).toFixed(1)}% ${(100 * r() ** 1.3).toFixed(1)}%, rgba(255, 240, 205, ${(0.3 + 0.6 * r()).toFixed(2)}) ${s.toFixed(3)}vw, transparent ${(s + 0.06).toFixed(3)}vw)`; });
+  return `${stars.join()}, radial-gradient(75% 48% at 50% 106%, rgba(176, 122, 42, 0.5), transparent), var(--black)`;
+}
+
 /** title, how: the lobby's words. scene: a key of LIGHTS. count: questions a game. rounds: ask count in each of Which Year's rounds. seconds: to answer each one. */
 export async function runQuiz({ title, how, scene, count, seconds, rounds = false }) {
   document.body.insertAdjacentHTML('afterbegin', PAGE);
   $('#lobby .title').textContent = title;
   $('#lobby .how').textContent = how;
   $('#head .display').textContent = title;
+  document.body.style.setProperty('--sky', plainSky());
   // The type comes from Google Fonts. If that's slow or away, the page's other fonts have to do.
   const font = f => Promise.race([document.fonts.load(f), sleep(5000)]).catch(e => console.warn(`${f}: ${e.message}`));
   const [bank, g] = await Promise.all([fetch('./questions.json').then(r => r.json()).then(parseBank), gala({ scene }), font('700 20px "Bodoni Moda"'), font('500 20px Jost')]);
@@ -639,7 +646,7 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
   const TONE = { pick: '#a8682a', close: '#e3b45c', exact: '#fff3cf', closest: '#b4c3dc' };
   function setSky() {
     const list = active().sort((a, b) => a.seq - b.seq), n = list.length, few = n <= 9, parts = partsOf(list), best = Math.max(1, ...list.map(c => c.score));
-    const col = Math.min(12, (few ? 92 : 87) / n), mid = few ? 50 : 53, base = few ? 48.4 : 44.2, size = Math.min(3.6, col * 0.72), num = few ? 2.8 : Math.min(2, col / (fmt(best).length * 0.56)), room = base - 15 - size - num * 1.4, box = $('#scores .sky');
+    const col = Math.min(12, (few ? 92 : 87) / n), mid = few ? 50 : 53, base = few ? 48.4 : 44.2, size = Math.min(3.6, col * 0.72), num = few ? 2.8 : Math.min(2, col / (fmt(best).length * 0.62)), room = base - 15 - size - num * 1.4, box = $('#scores .sky');
     box.classList.toggle('many', !few);
     box.style.setProperty('--gem', u(size));
     box.style.setProperty('--num', u(num));
@@ -746,9 +753,9 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
     G.ended = true;
     for (const m of Object.values(G.moments)) vn.highlight(m.text, { players: [m.id], emoji: m.emoji, big: m.weight >= 0.9 });
     if (!ranked.length) { vn.end({ message: 'Nobody scored this time.' }); return; }
-    const tied = ranked.filter(c => c.score === ranked[0].score);
+    const tied = ranked.filter(c => c.score === ranked[0].score), names = tied.map(c => c.name).join(' & ');
     vn.end({
-      winner: tied.map(c => c.name).join(' & ').slice(0, 40),
+      winner: names.length <= 40 ? names : `${tied.length} winners`,     // the engine cuts it at 40
       message: tied.length > 1 ? `Tied on ${fmt(ranked[0].score)} points` : `${fmt(ranked[0].score)} points from ${plural(G.qi, 'question')}`,
       scores: ranking().filter(c => !c.gone).map(c => ({ id: c.id, name: c.name, score: c.score, color: c.color, points: partyPoints(c.score, ranked[0].score) })),
     });

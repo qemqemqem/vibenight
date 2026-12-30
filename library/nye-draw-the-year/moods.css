@@ -1,0 +1,15 @@
+/* How a crayon moves (crayon.js draws it). In steps, like a drawing that was done a few times over. */
+.crayon { display: block; width: 100%; height: 100%; overflow: visible; }
+.crayon .eye { transform-box: view-box; transform-origin: 0 0; animation: blink 4.3s steps(1) infinite; animation-delay: var(--d, 0s); }
+@keyframes blink { 0%, 100% { transform: none; } 95% { transform: scaleY(0.12); } }
+.crayon .all { transform-box: view-box; transform-origin: 100px 340px; }
+.crayon.joy .all, .crayon.wow .all { animation: hop 0.62s steps(6) infinite; animation-delay: var(--d, 0s); }
+@keyframes hop { 0%, 100% { transform: scale(1.05, 0.94); } 25% { transform: translateY(-12px) scale(0.97, 1.04); } 50% { transform: translateY(-20px) rotate(2deg); } 75% { transform: translateY(-9px) scale(0.98, 1.03); } }
+.crayon.work .all { animation: scribble 0.5s steps(2) infinite; animation-delay: var(--d, 0s); }
+@keyframes scribble { 0%, 100% { transform: rotate(-2.4deg); } 50% { transform: rotate(2.4deg) translateY(5px); } }
+.crayon.worry .all { animation: shiver 0.18s steps(2) infinite; }
+@keyframes shiver { 0%, 100% { transform: translateX(-2.5px); } 50% { transform: translateX(2.5px); } }
+.crayon.smile .all, .crayon.smug .all { animation: sway 2.6s steps(8) infinite; animation-delay: var(--d, 0s); }
+@keyframes sway { 0%, 100% { transform: rotate(-1.8deg); } 50% { transform: rotate(1.8deg); } }
+.calm .crayon * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .crayon * { animation: none !important; } }

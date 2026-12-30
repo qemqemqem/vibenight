@@ -5,6 +5,8 @@ import vn from '/sdk/vibenight.js';
 import { INK, simplify, ballotPoints, pack, unpack, paintSheet } from './ink.js';
 import { STARS, MONTHS, deal, ballotOk, count, byStars, standings, bind, monthCells, gridFor } from './rules.js';
 import { SAMPLES } from './samples.js';
+import { crayon, peek, peekStick, pencil } from './crayon.js';
+import { waxText, doodles } from './wax.js';
 import * as sfx from './sound.js';
 
 // Seconds. The engine stops us after 300, so drawing time is what's left over (between SHORTEST and LONGEST).
@@ -19,18 +21,18 @@ const ABORT = Symbol('abort');
 const PROMPTS = await fetch(new URL('./prompts.json', import.meta.url)).then(r => r.json());
 
 document.body.insertAdjacentHTML('afterbegin', `
-<div id="wall"></div>
+<div id="wall">${doodles()}</div>
 <div id="app">
-  <section id="lobby"><div class="abs big title">Draw<br>the Year</div></section>
-  <section id="year" class="off"><div class="abs big num"></div><div class="abs line"></div></section>
-  <section id="draw" class="off"><div class="abs big head"></div>
+  <section id="lobby"><div class="abs title"></div></section>
+  <section id="year" class="off"><div class="abs num"></div><div class="abs line"></div></section>
+  <section id="draw" class="off"><div class="abs head"></div>
     <div class="abs" id="block"><div class="under"></div><div class="under"></div><div class="leaf"><b></b><span></span><small>seconds</small></div></div>
     <div class="abs in"></div></section>
-  <section id="show" class="off"><div class="abs cap"><div></div></div><div class="abs big ask"></div><div class="abs big left"></div></section>
-  <section id="fave" class="off"><div class="abs veil"></div><div class="abs big what"></div><div class="abs cap"></div><div class="abs by"></div></section>
+  <section id="show" class="off"><div class="abs cap"><div></div></div><div class="abs ask"></div><div class="abs big left"></div></section>
+  <section id="fave" class="off"><div class="abs veil"><i></i></div><div class="abs what"></div><div class="abs cap"></div><div class="abs by"></div><div class="abs star-of-it"></div></section>
   <section id="calendar" class="off"></section>
   <section id="glance" class="off"></section>
-  <section id="scores" class="off"><div class="abs big title">Final scores</div><div class="abs note">Every star is one point.</div><div class="abs cols"></div></section>
+  <section id="scores" class="off"><div class="abs title"></div><div class="abs note">Every star is one point.</div><div class="abs lanes"></div><div class="abs front"></div></section>
 </div>`);
 
 // ---- helpers -------------------------------------------------------------------------------
@@ -51,6 +53,32 @@ function star(color) {
   t.innerHTML = `<svg class="star" viewBox="0 0 100 100"><path fill="${color}" d="M50 6 62 37 95 39 69 60 78 93 50 74 22 93 31 60 5 39 38 37Z"/></svg>`;
   return t.content.firstChild;
 }
+const svg = (cls, html, color) => { const e = h('div', cls); e.innerHTML = html; if (color) e.style.setProperty('--c', color); e.style.setProperty('--d', `${(-rand() * 4).toFixed(2)}s`); return e; };
+/** Crayon lettering in place of what's in el. It's all there at once; colorIn() does it again, slowly. */
+function wax(el, text, size, w, o = {}) {
+  const c = waxText(text.split('\n'), { size, w, u: px(), ...o });
+  Object.assign(c.style, { width: u(w), height: 'auto' });
+  c.draw(1);
+  el.replaceChildren(c);
+  return c;
+}
+/** Color the lettering in over s seconds, with a big crayon doing the work. tall: the crayon's height in u. */
+async function colorIn(canvas, s, tall, color = '#fff3df') {
+  const tool = svg('tool-at', pencil(), color), host = canvas.parentElement, wide = tall * 200 / 350, t0 = now();
+  Object.assign(tool.style, { width: u(wide), height: u(tall) });
+  host.append(tool);
+  for (let k = 0; k < 1 && host.contains(tool);) {
+    k = Math.min(1, (now() - t0) / (s * 1000));
+    const [x, y] = canvas.draw(k * (2 - k) * 0.35 + k * 0.65);
+    tool.style.transform = `translate(${u(x - wide / 2)}, ${u(y - tall * 0.971)}) rotate(24deg)`;
+    await new Promise(requestAnimationFrame);
+  }
+  tool.animate([{ opacity: 1 }, { opacity: 0, translate: `${px() * 14}px ${px() * -16}px` }], { duration: 320, easing: 'ease-in', fill: 'forwards' }).onfinish = () => tool.remove();
+}
+/** First prize, with how many stars it took. */
+const rosette = n => `<svg viewBox="0 0 100 150" aria-hidden="true"><path d="M30 78L16 142L34 130L46 146L54 90ZM70 78L84 142L66 130L54 146L46 90Z" fill="#a01c4d" stroke="#2b1108" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="${Array.from({ length: 32 }, (_, i) => { const a = i * Math.PI / 16, r = i % 2 ? 40 : 47; return `${i ? 'L' : 'M'}${(50 + r * Math.cos(a)).toFixed(1)} ${(50 + r * Math.sin(a)).toFixed(1)}`; }).join('')}Z" fill="#ffc93c" stroke="#2b1108" stroke-width="4.5" stroke-linejoin="round"/>
+  <circle cx="50" cy="50" r="30" fill="#fff3df" stroke="#2b1108" stroke-width="4"/><text x="50" y="${n > 9 ? 61 : 63}" text-anchor="middle" font-family="Shrikhand" font-size="${n > 9 ? 31 : 38}" fill="#a01c4d">${n}</text></svg>`;
 /** The largest font size (in u) from max down to min at which el fits its box. */
 function fit(el, max, min) {
   const box = el.parentElement;
@@ -75,7 +103,7 @@ class Sheet {
     Object.assign(this.el.style, { transition: ms ? `transform ${ms}ms cubic-bezier(.3, .9, .3, 1)` : 'none', zIndex: z, transform: `translate(${u(x)}, ${u(y)}) scale(${(s / 20).toFixed(4)}) rotate(${tilt}deg)` });
     this.s = s;
   }
-  paint(progress = 1) { sharpen(this.canvas, this.s); paintSheet(this.canvas, this.strokes, progress); }
+  paint(progress = 1) { sharpen(this.canvas, this.s); return paintSheet(this.canvas, this.strokes, progress); }
   /** Only big blocks of color, so that nobody can copy it. */
   blur() {
     const N = 11, full = h('canvas'), few = h('canvas'), ctx = this.canvas.getContext('2d');
@@ -88,21 +116,43 @@ class Sheet {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(few, 0, 0, N * 16, N * 16);
   }
+  /** The crayon who drew it, looking over the top. Leave room for it: see HEAD. */
+  artist(p, mood) {
+    if (!this.who) {
+      this.who = svg('who', '', p.color);
+      this.who.append(h('div', 'up'));
+      const hands = h('div', 'hands', h('i'), h('i'));
+      hands.style.setProperty('--c', p.color);
+      this.el.append(this.who, hands);
+    }
+    if (this.mood === mood) return;
+    this.mood = mood;
+    this.who.firstChild.innerHTML = peek(mood);
+    this.el.dataset.mood = mood;
+  }
+  /** How many stars it got, on a sticker that's as big on a small sheet as on a large one. */
+  score(n) {
+    const e = h('div', 'count', h('b', '', String(n)));
+    e.style.fontSize = u(clamp(this.s * 0.22, 2.1, 3) * 20 / this.s);
+    this.el.append(e);
+  }
   /** Name it below the sheet, at a size that suits s. */
   name(p) {
     this.el.querySelector('.name')?.remove();
-    const t = tag(p), size = clamp(this.s * 0.13, 1.15, 2);
+    // a long name gets smaller print before it gets cut
+    const t = tag(p), size = clamp(Math.min(this.s * 0.19, (this.s + 1.2) / (0.62 * p.name.length + 1.1)), 1.35, 2.3);
     t.classList.add('name');
     t.style.setProperty('--k', size / 1.5 * 20 / this.s);
-    t.firstChild.style.maxWidth = `${Math.max(3, this.s * 1.05 / size - 1.1)}em`;
+    t.firstChild.style.maxWidth = `${Math.max(3, (this.s + 1.4) / size - 1.1)}em`;
     this.el.append(t);
   }
 }
 /** Lay sheets out in a box as large as they'll go, the last row centered. extra: room for a line below each. */
-function arrange(sheets, [x, y, w, ht], { extra = 0, ms = 0, max = 30, gap = 1.3, tilt = 1.2 } = {}) {
+const HEAD = 0.52;       // how far a crayon behind a sheet shows above it, as a share of the sheet's width
+function arrange(sheets, [x, y, w, ht], { extra = 0, ms = 0, max = 30, gap = 1.3, tilt = 1.2, head = 0 } = {}) {
   if (!sheets.length) return;
-  const g = gridFor(sheets.length, w, ht, { gap, tall: 1.08, extra, max }), rowH = g.size * 1.08 + extra + gap;
-  const top = y + Math.max(0, (ht - (rowH * g.rows - gap)) / 2);
+  const g = gridFor(sheets.length, w, ht, { gap, tall: 1.08 + head, extra, max }), rowH = g.size * (1.08 + head) + extra + gap;
+  const top = y + Math.max(0, (ht - (rowH * g.rows - gap)) / 2) + g.size * head;
   sheets.forEach((s, i) => {
     const row = Math.floor(i / g.cols), inRow = row === g.rows - 1 ? sheets.length - row * g.cols : g.cols;
     const left = x + (w - (inRow * (g.size + gap) - gap)) / 2;
@@ -171,14 +221,15 @@ function sampleLeaf(i) { const s = SAMPLES[i % SAMPLES.length]; return leaf({ pr
 function lobby() {
   const people = active();
   if (!people.length && !sampleCal) {
-    sampleCal = binder($('#lobby'), 41.5, 11, 0.61);
+    sampleCal = binder($('#lobby'), 42, 4.6, 0.6);
     sampleCal.append(sampleLeaf(sampleAt));
-  } else if (people.length && sampleCal) { sampleCal.remove(); sampleCal = null; }
+    $('#lobby').append(h('div', 'abs parade', ...['smug', 'joy', 'work', 'smile', 'wow', 'joy'].map((mood, i) => svg('', crayon({ mood }), vn.palette[[2, 1, 7, 3, 4, 0][i]]))));
+  } else if (people.length && sampleCal) { sampleCal.remove(); sampleCal = null; $('.parade').remove(); }
   for (const p of people) {
     if (!p.sheet) { p.sheet = new Sheet($('#lobby'), 2026, '', p.face ?? []); p.sheet.el.querySelector('.strip').replaceChildren(); }
   }
-  arrange(people.map(p => p.sheet), WALL, { extra: 3, max: 17, ms: 300 });
-  for (const p of people) { p.sheet.name(p); p.sheet.paint(); }
+  arrange(people.map(p => p.sheet), WALL, { extra: 2.6, max: 16, ms: 300, head: HEAD });
+  for (const p of people) { p.sheet.name(p); p.sheet.artist(p, p.face ? 'joy' : 'smile'); p.sheet.paint(); }
 }
 setInterval(() => {
   if (!sampleCal || !alive) return;
@@ -200,8 +251,13 @@ function enroll(p) {
 }
 function layoutWorks(ms) {
   const all = [...G.works];
-  arrange(all.map(([, w]) => w.sheet), [40, 4, 56.5, 47.5], { extra: 3, max: 19, ms });
-  for (const [id, w] of all) { w.sheet.name(roster.get(id)); w.sheet.blur(); }
+  arrange(all.map(([, w]) => w.sheet), [39, 2, 58.5, 51], { extra: 2.4, max: 18, ms, head: HEAD, gap: all.length > 12 ? 0.9 : 1.3 });
+  for (const [id, w] of all) { w.sheet.name(roster.get(id)); w.sheet.blur(); feel(id, w); }
+}
+/** Thinking, drawing, done, or running out of time. */
+function feel(id, w) {
+  const late = G.endsAt > 0 && G.endsAt - now() < 10_000;
+  w.sheet.artist(roster.get(id), w.done ? 'joy' : late ? 'worry' : w.strokes.length ? 'work' : 'smile');
 }
 function countDone() {
   const all = [...G.works.values()], n = all.filter(w => w.done).length;
@@ -213,14 +269,13 @@ async function drawRound(year) {
   if (!seconds) return false;
   for (const w of document.querySelectorAll('#draw .sheet')) w.remove();
   const text = year === 2026 ? 'Draw something\nfrom 2026' : 'Draw something\nfor 2027';
-  $('#year .num').textContent = year;
   $('#year .line').textContent = year === 2026 ? 'First, draw something that happened.' : 'Now draw something that might happen.';
-  $('#draw .head').innerText = text;
+  wax($('#draw .head'), text, 3.7, 37);
   $('#draw').classList.toggle('y2027', year === 2027);
   for (const p of active()) enroll(p);
   countDone();
   show('year');
-  again($('#year .num'), 'slap');
+  colorIn(wax($('#year .num'), String(year), 25, 84, { align: 'center', seed: year, step: 1.5 }), 1.9, 27);
   sfx.title();
   go('draw');
   vn.busy();
@@ -258,6 +313,7 @@ function tick() {
   torn.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${u(-3 - rand() * 5)}, ${u(9)}) rotate(${-14 - rand() * 14}deg)`, opacity: 0 }], { duration: 520, easing: 'ease-in' }).onfinish = () => torn.remove();
   leafFace(sec);
   if (sec <= 10 && sec > 0) sfx.tick(sec <= 3); else sfx.tear();
+  if (sec === 10) for (const [id, w] of G.works) feel(id, w);
 }
 
 // ---- the drawings go up, and the room gives out stars ----------------------------------------------------
@@ -272,10 +328,14 @@ async function showAndVote() {
   Object.assign(G, { follow: one, now: G.hall[0].id, endsAt: one ? 0 : endsAt });
   const cap = $('#show .cap'), ask = $('#show .ask'), left = $('#show .left');
   cap.style.opacity = 1;
-  ask.textContent = left.textContent = '';
+  ask.replaceChildren();
+  left.textContent = '';
   const cells = G.hall.map(() => new Sheet($('#show'), G.year, '', []));    // where each one goes
   arrange(cells, [50, 17.5, 46.5, 33.5], { gap: 1, max: 15 });
   for (const c of cells) c.el.classList.add('spot');
+  const tool = svg('tool-at', pencil());         // draws each one again, in the colors it was drawn in, so it gives nobody away
+  Object.assign(tool.style, { width: u(13.7), height: u(24), zIndex: 10 });
+  $('#show').append(tool);
   show('show');
   if (!one) go('vote');
   for (const [i, d] of G.hall.entries()) {
@@ -290,7 +350,14 @@ async function showAndVote() {
     d.sheet.el.animate([{ opacity: 0, translate: `0 ${px() * 5}px` }, { opacity: 1, translate: '0 0' }], { duration: 220, easing: 'ease-out' });
     // It draws itself, then flies to its place on the right.
     const t0 = now(), took = Math.min(1500, each * 420);
-    for (let k = 0; k < 1;) { k = Math.min(1, (now() - t0) / took); d.sheet.paint(k); await wait(0.03); }
+    tool.style.opacity = 1;
+    for (let k = 0; k < 1;) {
+      k = Math.min(1, (now() - t0) / took);
+      const at = d.sheet.paint(k);
+      if (at) { tool.style.setProperty('--c', at.color); tool.style.transform = `translate(${u(3.5 + at.x * 0.043 - 6.85)}, ${u(7.44 + at.y * 0.043 - 23.3)}) rotate(24deg)`; }
+      await wait(0.03);
+    }
+    tool.style.opacity = 0;
     await wait(Math.max(0.1, each - (now() - t0) / 1000 - 0.25));
     d.sheet.el.style.transform = cells[i].el.style.transform;
     Object.assign(d.sheet.el.style, { transition: 'transform 420ms cubic-bezier(.4, 0, .2, 1)', zIndex: 2 });
@@ -299,11 +366,12 @@ async function showAndVote() {
     await wait(0.25);
   }
   for (const c of cells) c.el.remove();
+  tool.remove();
 
   // All of them together, for a last look.
   cap.style.opacity = 0;
-  ask.textContent = `Give your ${STARS} stars to the best of ${G.year}`;
-  arrange(G.hall.map(d => d.sheet), [3.5, 8.6, 93, 42], { ms: 600 });
+  wax(ask, `Give your ${STARS} stars to the best of ${G.year}`, 3.7, 82);
+  arrange(G.hall.map(d => d.sheet), [3.5, 9, 93, 42], { ms: 600 });
   Object.assign(G, { follow: false, now: null, endsAt: one ? now() + clamp((endsAt - now()) / 1000, 9, LAST_LOOK) * 1000 : Math.max(endsAt, now() + 5000) });
   go('vote');
   vn.busy();
@@ -324,7 +392,7 @@ async function landing() {
   go('landing');
   vn.busy();
   const all = shuffle(G.hall.flatMap(d => d.fans.flatMap(v => Array(G.ballots.get(v)[d.id]).fill({ d, color: roster.get(v).color }))), rand);
-  $('#show .ask').textContent = all.length ? 'Here come the stars' : 'Nobody gave out any stars';
+  wax($('#show .ask'), all.length ? 'Here come the stars' : 'Nobody gave out any stars', 3.7, 82);
   $('#show .left').textContent = '';
   const step = Math.min(0.3, 2.8 / Math.max(1, all.length));
   for (const [i, { d, color }] of all.entries()) {
@@ -332,30 +400,42 @@ async function landing() {
     Object.assign(e.style, { width: u(size), height: u(size), left: u(0.4 + rand() * (19 - size)), top: u(21.4 - size * (0.75 + rand() * 0.5)) });
     d.sheet.stickers.append(e);
     e.animate([{ transform: `translate(0, ${px() * -6}px) scale(2.6) rotate(${rand() * 120 - 60}deg)`, opacity: 0 }, { transform: `rotate(${rand() * 40 - 20}deg)`, opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.3, .8, .4, 1)', fill: 'forwards' });
+    d.sheet.el.animate([{ rotate: '0deg' }, { rotate: `${rand() < 0.5 ? -2.5 : 2.5}deg` }, { rotate: '0deg' }], { duration: 200 });
     sfx.star(Math.floor(i / all.length * 12));
     await wait(step);
   }
   await wait(0.5);
-  arrange(G.hall.map(d => d.sheet), [3.5, 8.6, 93, 42.5], { extra: 3, ms: 350 });
-  for (const d of G.hall) d.sheet.name(roster.get(d.by));
+  // Who drew it? Up they come from behind their drawings.
+  const most = Math.max(...G.hall.map(d => d.stars));
+  arrange(G.hall.map(d => d.sheet), [3.5, 7.5, 93, 45.5], { extra: 2.6, ms: 350, head: HEAD });
+  for (const d of G.hall) { d.sheet.name(roster.get(d.by)); d.sheet.score(d.stars); d.sheet.artist(roster.get(d.by), !d.stars ? 'sad' : d.stars === most ? 'joy' : 'smile'); }
+  sfx.pin();
   go('stars');
   for (const d of G.hall) if (d.stars && !roster.get(d.by).gone) vn.vibrate(d.by, 60);
   await wait(all.length ? 1.6 : 2.2);
   if (!all.length) return;
 
   const top = [...G.hall].sort(byStars), best = top.filter(d => d.stars === top[0].stars).slice(0, 3), F = $('#fave');
-  for (const e of F.querySelectorAll('.sheet, .each')) e.remove();
+  for (const e of F.querySelectorAll('.sheet, .each, .star-of-it > *')) e.remove();
   F.classList.toggle('many', best.length > 1);
   const from = d => `${plural(d.stars, 'star')} from ${plural(d.fans.length, 'person', 'people')}`;
-  F.querySelector('.what').textContent = best.length > 1 ? `Tied for favorite of ${G.year}` : `The favorite of ${G.year}`;
+  if (best.length > 1) wax(F.querySelector('.what'), `Tied for favorite of ${G.year}`, 5, 100, { align: 'center' });
+  else wax(F.querySelector('.what'), `The favorite\nof ${G.year}`, 6, 47);
   F.querySelector('.cap').textContent = best.length > 1 ? '' : best[0].prompt;
   F.querySelector('.by').replaceChildren(...(best.length > 1 ? [] : [tag(roster.get(best[0].by)), h('span', '', from(best[0]))]));
+  if (best.length === 1) F.querySelector('.by .tag').style.fontSize = u(clamp(27 / (0.56 * roster.get(best[0].by).name.length + 1.1), 1.8, 4));
   best.forEach((d, i) => {
     const s = new Sheet(F, G.year, String(d.n), d.strokes);
-    if (best.length === 1) s.place(4, 4.6, 42);
+    if (best.length === 1) {
+      s.place(4.5, 4.8, 41, { tilt: -1.6 });
+      s.el.classList.add('framed');
+      s.el.append(svg('rosette', rosette(d.stars)));
+      F.querySelector('.star-of-it').append(svg('', crayon({ mood: 'joy', crown: true }), roster.get(d.by).color));
+    }
     else {
-      const size = best.length === 2 ? 27 : 26, x = 50 + (i - (best.length - 1) / 2) * (size + 4) - size / 2;
-      s.place(x, 11, size);
+      const size = best.length === 2 ? 24 : 23, x = 50 + (i - (best.length - 1) / 2) * (size + 6) - size / 2;
+      s.place(x, 18, size);
+      s.artist(roster.get(d.by), 'joy');
       const e = h('div', 'each', tag(roster.get(d.by)), h('div', '', d.prompt));
       Object.assign(e.style, { left: u(x), width: u(size) });
       F.append(e);
@@ -407,8 +487,9 @@ function coverLeaf(book) {
   });
   el.append(...el.canvases);
   const who = book.winners.map(id => roster.get(id));
-  el.append(h('div', 't', ...(who.length ? [h('div', '', who.length > 1 ? 'Drawn by our winners' : 'Drawn by our winner'), ...who.slice(0, 4).map(tag)] : [h('div', '', 'Drawn by'), tag(roster.get(book.cover[0].by))])));
-  if (who.length > 1) for (const t of el.querySelectorAll('.t .tag')) t.style.fontSize = u(2.6);
+  const cast = who.length ? who.slice(0, 4) : [roster.get(book.cover[0].by)];
+  el.append(h('div', 't', who.length > 1 ? 'Drawn by our winners' : who.length ? 'Drawn by our winner' : 'Drawn by'),
+    h('div', 'cast', ...cast.map(p => { const e = h('div', '', svg('', crayon({ mood: 'joy', crown: who.length > 0 }), p.color), tag(p)); e.style.setProperty('--room', u(Math.min(30, 46 / cast.length - 1.5))); e.lastChild.style.fontSize = u(clamp(Math.min(30, 46 / cast.length - 1.5) / (0.56 * p.name.length + 1.2), 1.5, 3)); return e; })));
   if (n === 1) el.append(h('div', 'words', h('span', '', book.cover[0].prompt)));
   return el;
 }
@@ -462,9 +543,10 @@ function glance(book) {
   const cal = binder(S, 3.5, 15.5, 0.49), front = coverLeaf(book);
   book.cover.forEach((d, i) => paintSheet(front.canvases[i], d.strokes));
   cal.append(front);
-  const head = h('div', 'abs big', 'Our 2027');
-  Object.assign(head.style, { left: u(3.5), top: u(4), fontSize: u(7) });
+  const head = h('div', 'abs');
+  Object.assign(head.style, { left: u(2.5), top: u(1.6) });
   S.append(head);
+  wax(head, 'Our 2027', 7.6, 46);
   const sheets = book.pages.map(p => new Sheet(S, 2027, '', p.drawing.strokes));
   arrange(sheets, [51, 4, 45.5, 47.5], { gap: 1.2, max: 21, tilt: 0 });
   sheets.forEach((s, i) => {
@@ -477,24 +559,58 @@ function glance(book) {
   sfx.show(0);
 }
 
+/** Everybody stands in the crayon box, and climbs out of it a star at a time. Whoever is still climbing at the end has won. */
 async function scores() {
-  const rows = G.rows, two = rows.length > 10, per = two ? Math.ceil(rows.length / 2) : rows.length;
-  const ht = Math.min(two ? 4.4 : 6, 39 / per), f = Math.min(two ? 2.2 : 3.2, ht * 0.62), cols = $('#scores .cols');
-  const cell = n => h('span', n === null ? 'none' : '', n === null ? 'none' : String(n));
-  cols.replaceChildren();
-  if (!two) cols.style.left = cols.style.right = $('#scores .title').style.left = $('#scores .note').style.right = u(16);
-  for (let i = 0; i < rows.length; i += per) {
-    const col = h('div', '', h('div', 'row hd', h('span'), h('span'), h('span', '', '2026'), h('span', '', '2027'), h('span', '', 'Points')));
-    col.style.setProperty('--f', f);
-    col.style.setProperty('--h', ht);
-    for (const r of rows.slice(i, i + per)) col.append(h('div', 'row', h('span', '', String(r.rank)), tag(r), cell(r.y26), cell(r.y27), h('b', '', String(r.total))));
-    cols.append(col);
-  }
+  const rows = [...G.rows].sort((a, b) => roster.get(a.id).seq - roster.get(b.id).seq), n = rows.length, best = Math.max(1, G.rows[0].total);
+  const few = n <= 10, col = few ? Math.min(12, 84 / n) : 86 / n, wide = Math.min(col * (few ? 0.64 : 0.84), 7.4), left = 53 - (col * n) / 2, rim = few ? 44.6 : 38.5;
+  const face = wide * 212 / 120, low = face * 0.92, high = rim - 16.5 - low, W = $('#scores .lanes'), front = $('#scores .front');
+  wax($('#scores .title'), 'Final scores', 5.2, 40);
+  $('#scores').style.setProperty('--rim', u(rim));
+  const num = (v, cls) => h('span', cls, v === null ? '–' : String(v));
+  const lanes = rows.map((r, i) => {
+    const stick = svg('stick', `<div class="top">${peekStick('smile')}</div><div class="rest"></div>`, r.color), lane = h('div', 'lane', stick, h('b', '', '0'));
+    Object.assign(lane.style, { left: u(left + i * col + (col - wide) / 2), width: u(wide) });
+    lane.style.setProperty('--wide', u(wide));
+    lane.style.setProperty('--num', u(clamp(col * 0.8, 2, 4)));
+    const name = h('div', 'nm', tag(r));
+    const cell = h('div', 'cell', name, num(r.y26, 'y26'), num(r.y27, 'y27'));
+    Object.assign(cell.style, { left: u(left + i * col), width: u(col) });
+    cell.style.setProperty('--nf', u(few ? clamp((col - 0.6) / (0.56 * Math.max(...r.name.split(/\s+/).map(w => w.length)) + 1.1), 1.3, 2.1) : clamp(Math.min(col * 0.52, 9.2 / (0.62 * r.name.length + 1.2)), 1.2, 1.8)));
+    return { r, lane, stick, cell };
+  });
+  W.replaceChildren(...lanes.map(l => l.lane));
+  front.className = `abs front${few ? '' : ' many'}`;
+  Object.assign(front.style, { left: u(left - 9), width: u(col * n + 11) });
+  for (const l of lanes) l.cell.style.left = u(parseFloat(l.cell.style.left.match(/[\d.-]+(?=\))/)[0]) - (left - 9));
+  front.replaceChildren(h('div', 'keys', h('span', 'y26', '2026'), h('span', 'y27', '2027')), ...lanes.map(l => l.cell));
+  const climb = (l, v) => { const y = low + (v / best) * high; l.stick.style.transform = `translateY(${u(-y)})`; l.lane.lastChild.style.transform = `translateY(${u(-y)})`; };
+  for (const l of lanes) climb(l, 0);
   show('scores');
-  sfx.favorite();
   go('scores');
   vn.busy();
-  await wait(8.5);
+  await wait(0.8);
+  const t0 = now(), T = 3400;
+  for (let k = 0; k < 1;) {
+    k = Math.min(1, (now() - t0) / T);
+    const at = best * (1 - (1 - k) ** 1.6);
+    for (const l of lanes) {
+      if (l.done) continue;
+      const v = Math.min(l.r.total, at);
+      climb(l, v);
+      if (l.lane.lastChild.textContent !== String(Math.floor(v))) l.lane.lastChild.textContent = String(Math.floor(v));
+      if (v < l.r.total && k < 1) continue;
+      l.done = true;
+      l.lane.lastChild.textContent = String(l.r.total);
+      const first = l.r.total === best && l.r.total > 0;
+      l.stick.firstChild.innerHTML = peekStick(first ? 'joy' : l.r.total ? 'smile' : 'sad', first);
+      l.lane.classList.add('out');
+      if (first) l.lane.classList.add('first');
+      if (l.r.total) sfx.star(Math.floor((l.r.total / best) * 11));
+    }
+    await wait(0.016);
+  }
+  sfx.favorite();
+  await wait(8.5 - 4.2);
 }
 
 function finish(book) {
@@ -585,6 +701,7 @@ vn.onInput((p, input) => {
       if (G.mode !== 'lobby' || !strokes || !c.sheet) return;
       c.face = c.sheet.strokes = strokes;
       c.sheet.paint();
+      c.sheet.artist(c, strokes.length ? 'joy' : 'smile');
       return;
     }
     case 'pick':
@@ -597,11 +714,12 @@ vn.onInput((p, input) => {
       Object.assign(w, { strokes: simplify(strokes), at: now() });
       w.sheet.strokes = w.strokes;
       w.sheet.blur();
-      if (d.t === 'ink') return;
+      if (d.t === 'ink') return feel(p.id, w);
       if (G.mode === 'collect') w.final = true;
       if (!w.done) sfx.handedIn();
       w.done = true;
       w.sheet.el.classList.add('done');
+      feel(p.id, w);
       countDone();
       if (G.mode === 'draw') { send(p.id); tellDone(); }
       return;
@@ -610,6 +728,7 @@ vn.onInput((p, input) => {
       if (!w || G.mode !== 'draw') return;
       w.done = false;
       w.sheet.el.classList.remove('done');
+      feel(p.id, w);
       countDone();
       tellDone();
       return send(p.id);
@@ -623,4 +742,7 @@ addEventListener('resize', () => { for (const s of [...roster.values()].map(p =>
 
 await Promise.all([document.fonts.load('20px Shrikhand'), document.fonts.load('700 20px Bricolage')]);
 lobby();
+colorIn(wax($('#lobby .title'), 'Draw\nthe Year', 8.4, 42, { step: 0.62 }), 1.5, 20);
 vn.ready();
+// A slow machine: hold the crayons still and spend the time on the drawings.
+setInterval(() => document.body.classList.toggle('calm', vn.fps < (document.body.classList.contains('calm') ? 50 : 28)), 3000);

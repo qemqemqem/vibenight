@@ -138,7 +138,6 @@ section.off { opacity: 0; pointer-events: none; visibility: hidden; transition: 
 
 /* ---- the points ---- */
 #scores .title { left: calc(var(--u) * 5); top: calc(var(--u) * 2.2); font-size: calc(var(--u) * 5.4); }
-#scores .note { right: calc(var(--u) * 5); top: calc(var(--u) * 2.9); width: calc(var(--u) * 42); text-align: right; font-size: calc(var(--u) * 1.85); line-height: 1.25; text-wrap: balance; }
 #scores .key { left: calc(var(--u) * 5); right: calc(var(--u) * 5); top: calc(var(--u) * 8.6); display: flex; gap: calc(var(--u) * 3); font-size: calc(var(--u) * 1.95); }
 #scores .key span { display: flex; align-items: center; gap: 0.45em; opacity: 0.4; transition: opacity 0.3s; }
 #scores .key span.on { opacity: 1; }

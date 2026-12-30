@@ -32,8 +32,9 @@ header { flex: none; display: flex; align-items: center; justify-content: space-
 .typing #sheet canvas { width: min(60vw, 25vh); }
 .typing #ideas { display: none; }
 #slip { position: relative; flex: none; padding: 8px 20px; background: var(--tint); }
-#slip textarea { display: block; width: 100%; height: 3.3em; padding: 4px; background: none; resize: none; text-align: center; font: 400 clamp(23px, 6.9vw, 31px)/1.06 Brush, cursive; user-select: text; -webkit-user-select: text; }
-#slip textarea.long { font-size: clamp(19px, 5.3vw, 24px); height: 4.3em; }
+#slip textarea { display: block; width: 100%; height: 4.4em; padding: 4px; background: none; resize: none; text-align: center; font: 400 clamp(23px, 6.9vw, 31px)/1.06 Brush, cursive; user-select: text; -webkit-user-select: text; }
+#slip textarea.long { font-size: clamp(19px, 5.3vw, 24px); height: 5.7em; }
+.typing.seeing #slip textarea { height: 3.3em; } .typing.seeing #slip textarea.long { height: 4.3em; }
 #slip textarea:focus { outline: none; }
 #slip:focus-within { box-shadow: 0 0 0 3px var(--ink); }
 #slip textarea::placeholder { color: rgba(37, 16, 74, 0.55); }
@@ -112,6 +113,7 @@ svg.h path { fill: none; stroke: var(--heart); stroke-width: 3; stroke-linejoin:
 /* ---- everything else ---- */
 #v-msg { justify-content: safe center; padding: 20px; gap: 14px; overflow-y: auto; }
 #me .face { height: clamp(96px, 21vh, 190px); margin: 0 0 4px -6px; }
+#me .face:has(.hat) { margin-top: clamp(24px, 6vh, 50px); }   /* room for the crown */
 #what canvas { display: block; width: min(62vw, 36vh); height: min(62vw, 36vh); background: var(--paper); }
 #lines { display: flex; flex-direction: column; gap: 8px; font-size: clamp(18px, 5.2vw, 22px); }
 #lines .sum { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--deep); }

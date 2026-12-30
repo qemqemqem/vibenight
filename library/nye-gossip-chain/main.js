@@ -26,7 +26,7 @@ document.body.insertAdjacentHTML('afterbegin', `
   <section id="show" class="off"><div class="abs big which"></div><div class="world"></div>
     <div class="abs off" id="verdict"></div></section>
   <section id="page" class="off"><div class="abs big head">Meanwhile, in other chains</div><div class="abs rows"></div></section>
-  <section id="scores" class="off"><div class="abs big title">The points</div><div class="abs note">Every heart is ${R.HEART} points. So is every story that survived with you in its chain.</div><div class="abs key"></div><div class="abs floor"></div><div class="abs lanes"></div></section>
+  <section id="scores" class="off"><div class="abs big title">Final scores</div><div class="abs key"></div><div class="abs floor"></div><div class="abs lanes"></div></section>
 </div>`);
 
 // ---- helpers -------------------------------------------------------------------------------
@@ -206,14 +206,14 @@ function snapshot(id) {
   switch (G.mode) {
     case 'lobby': return { s: 'write', k: 1, of: 0, ideas: p.ideas, done: !!p.early?.done, text: p.early?.draft ?? '' };
     case 'work':
-      if (!t) return hold('You’re in!', 'You get the next turn, in a few seconds.');
+      if (!t) return hold('You’re in!', 'You’re up next.');
       return { s: G.kind, k: G.step, of: G.steps, left, done: t.done, ideas: t.ideas, text: typeof t.draft === 'string' && G.kind !== 'draw' ? t.draft : '',
         ...(t.hand ? { hand: t.hand.kind === 'draw' ? { d: t.hand.wire ??= pack(t.hand.strokes) } : { text: t.hand.text } } : {}) };
-    case 'collect': return t ? { s: 'collect', k: G.step, kind: G.kind } : hold('Time’s up!', 'You get the next turn.');
+    case 'collect': return t ? { s: 'collect', k: G.step, kind: G.kind } : hold('Time’s up!', 'You’re up next.');
     case 'show': return { s: 'show', me: id, gave: allLinks().filter(l => l.hearts.has(id)).map(l => l.key), said: G.verdict?.votes.get(id) ?? null, chain: ownChain(id) };
     case 'scores': {
       const r = G.rows.find(r => r.id === id);
-      if (!r) return hold('That’s all!', 'Thanks for passing it on.');
+      if (!r) return hold('That’s all!', 'Thanks for playing!');
       return { s: 'scores', rank: r.rank, of: G.rows.length, tied: G.rows.filter(o => o.rank === r.rank).length > 1, drawings: r.drawings, sentences: r.sentences, intact: r.intact, total: r.total, chain: ownChain(id) };
     }
     default: throw new Error(`unknown mode ${G.mode}`);
@@ -344,14 +344,14 @@ async function runDemo() {
 
 // ---- writing, drawing, saying what you see -------------------------------------------------------
 const HEADS = {
-  write: ['Write a sentence', 'Something from 2026, or something that happens in 2027. It doesn’t have to be true.'],
-  draw: ['Draw what you were handed', 'It’s somebody’s sentence. Nobody else can see it.'],
-  tell: ['Say what you see', 'One sentence about the drawing on your phone.'],
+  write: ['Write a sentence', 'About 2026 or 2027'],
+  draw: ['Draw the sentence', ''],
+  tell: ['What do you see?', ''],
 };
 function drawWork() {
   const [head, sub] = HEADS[G.kind];
   $('#work .head').textContent = head;
-  $('#work .sub').textContent = G.step < 4 ? sub : `The stories have been passed on ${G.step - 1} times so far.`;
+  $('#work .sub').textContent = G.step < 4 ? sub : `Passed on ${G.step - 1} times`;
   const steps = $('#work .steps');
   steps.replaceChildren();
   for (let k = 1; k <= G.steps; k++) {
@@ -638,7 +638,7 @@ async function playScores() {
   const best = G.rows.filter(r => r.rank === 1 && r.total), names = best.map(r => roster.get(r.id).name), hearts = allLinks().reduce((n, l) => n + l.hearts.size, 0);
   const party = R.partyPoints(G.rows);
   const winner = names.length ? (list(names).length <= 40 ? list(names) : `${names.length} people`) : null;
-  finish({ ...(winner ? { winner } : {}), message: winner ? `${plural(hearts, 'heart')} given. ${G.survived.length ? `${plural(G.survived.length, 'story', 'stories')} survived.` : 'No story survived.'}` : 'Nobody gave a heart. The stories were too shocking.',
+  finish({ ...(winner ? { winner } : {}), message: winner ? `${plural(hearts, 'heart')} given. ${G.survived.length ? `${plural(G.survived.length, 'story', 'stories')} survived.` : 'No story survived.'}` : 'Nobody gave a heart.',
     scores: G.rows.map((r, i) => ({ id: r.id, name: roster.get(r.id).name, score: r.total, color: roster.get(r.id).color, points: party[i] })) });
 }
 function finish(result) { if (!G.ended) { G.ended = true; vn.end(result); } }
@@ -713,7 +713,7 @@ async function game() {
     if (!await playStep()) break;
   }
   await playShow();
-  if (!G.chains.some(c => c.links.length > 1)) return finish({ message: 'Nobody passed anything on. The secrets are safe.' });
+  if (!G.chains.some(c => c.links.length > 1)) return finish({ message: 'Nobody passed anything on.' });
   await playScores();
 }
 const quiet = e => { if (e !== ABORT) throw e; };

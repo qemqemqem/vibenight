@@ -208,7 +208,9 @@ function drawNames() {
     Object.assign(box.style, { gridTemplateColumns: `repeat(${cols}, ${cols === 1 ? 'auto' : 'minmax(0, 1fr)'})`, gridTemplateRows: `repeat(${rows}, auto)`, gridAutoFlow: 'column' });
     box.style.setProperty('--gap', u(row - size * 1.45));
     box.replaceChildren(...people.map(c => { const e = who({ name: '', color: c.color }), name = h('span', '', c.name); e.dataset.id = c.id; e.append(name); return e; }));
-    for (const e of box.children) for (let f = size; ; f -= 0.1) { e.style.fontSize = u(f); if (f < 1.55 || e.lastChild.scrollWidth <= e.lastChild.clientWidth + 1) break; }
+    $('#write').classList.toggle('crowd', cols > 2);
+    // one size for everybody: the largest at which the longest name fits
+    for (let f = size; ; f -= 0.1) { box.style.setProperty('--name', u(f)); if (f < 1.55 || [...box.children].every(e => e.lastChild.scrollWidth <= e.lastChild.clientWidth + 1)) break; }
   }
   for (const e of box.children) {
     const done = !waiting.has(e.dataset.id);
@@ -298,7 +300,7 @@ async function putUp(pg, k) {
   const stand = box.querySelector('.stand'), ask = box.querySelector('.ask');
   stand.className = `abs stand n${n}`;
   stand.style.setProperty('--w', u([0, 46.5, 46.5, 30.4, 22.3][n]));
-  stand.style.setProperty('--top', pg.final ? 10 : 5.8);
+  stand.style.setProperty('--top', pg.final ? 10.4 : 5.8);
   stand.style.setProperty('--tall', pg.final ? 38 : 42);
   const slots = versions.map((v, i) => h('div', 'slot waiting', paper(v.x ?? pg.x, v.text, { name: PAPERS[i], date: date(pg.back) }), h('div', 'tray')));
   for (const s of slots) s.querySelector('.by').append('By ', h('span', 'blot'));
@@ -414,23 +416,26 @@ async function frontPage(w, also) {
 /** Everybody's papers in a pile: first the votes, then what a clean sweep was worth, then the final. */
 const PARTS = [['votes', 'Votes'], ['soldOut', 'Clean sweep'], ['front', 'Final']];
 async function scores() {
-  const list = active().sort((a, b) => a.seq - b.seq), n = list.length, few = n <= 10, best = Math.max(1, ...list.map(total)), col = Math.min(11, 94 / n), wide = Math.min(col * 0.72, 6.4), box = $('#board');
+  const list = active().sort((a, b) => a.seq - b.seq), n = list.length, few = n <= 10, best = Math.max(1, ...list.map(total)), col = Math.min(14, 94 / n), wide = Math.min(col * 0.72, 6.4), box = $('#board');
   // The tallest pile leaves room for its gem, its points and the mirror ball.
-  const base = few ? 48 : 41.6, each = Math.min(3, ((base - 22.5) * 100) / best), left = 50 - (col * n) / 2, upright = col < 4.6;
+  const upright = col < 4.6, base = few ? 48 : 41, each = Math.min(3, ((base - (upright ? 25 : 22.6)) * 100) / best), left = 50 - (col * n) / 2;
   box.className = `${few ? 'few' : 'many'} ${upright ? 'upright' : ''}`;
   box.style.setProperty('--sum', u(few ? 3 : upright ? 1.8 : Math.min(2.4, col * 0.42)));
   box.style.setProperty('--gem', u(Math.min(2.2, col * 0.5)));
   box.querySelector('.floor').style.top = u(base + 0.15);
   box.querySelector('.key').replaceChildren(...PARTS.map(([k, label]) => h('span', k, h('i', `sheaf ${k}`), label)));
   const lanes = list.map((c, i) => {
-    const pile = h('div', 'pile'), sum = h('b', '', '0'), name = h('div', 'name', c.name), gem = who(c, 'gem'), el = h('div', 'lane', sum, gem, pile, name);
+    const pile = h('div', 'pile'), sum = h('b', '', '0'), name = h('div', 'name', h('span', '', c.name)), gem = who(c, 'gem'), el = h('div', 'lane', sum, gem, pile, name);
     gem.textContent = '';
     Object.assign(el.style, { left: u(left + (i + 0.5) * col - wide / 2), width: u(wide), bottom: u(56.25 - base) });
-    if (few) name.style.width = u(col - 0.5);
+    name.style.width = u(few ? col - 0.5 : col - 0.1);
     return { c, el, pile, sum, name, gem, points: 0 };
   });
   box.querySelector('.cols').replaceChildren(...lanes.map(l => l.el));
-  for (const { name } of lanes) for (let f = few ? 2.2 : Math.min(2, col * 0.6); ; f -= 0.1) { name.style.fontSize = u(f); if (f < 1.6 || (few ? name.scrollWidth <= name.clientWidth + 1 && name.offsetHeight <= f * 2.5 * g.uPx() : name.scrollHeight <= name.clientHeight + 1)) break; }
+  // one size for every name, on up to two lines, the largest at which they all fit
+  const fits = ({ name }) => { const r = name.getBoundingClientRect(), s = name.firstChild.getBoundingClientRect(); return s.width <= r.width + 1 && s.height <= (few ? 5.4 * g.uPx() : r.height + 1) && name.scrollWidth <= name.clientWidth + 1; };
+  for (let f = few ? 2.2 : 2; ; f -= 0.1) { box.style.setProperty('--name', u(f)); if (f < 1.55 || lanes.every(fits)) break; }
+  if (!lanes.every(fits)) box.classList.add('tight');
   await wait(1100);
   for (const [k] of PARTS) {
     if (!lanes.some(l => l.c[k])) continue;
@@ -459,10 +464,10 @@ async function scores() {
   sfx.best();
   if (!won.length) return;
   // The ball comes down over whoever won.
-  const at = g.at(won[0].sum, 0.5, 0), r = 3.6;
+  const at = g.at(won[0].sum, 0.5, 0), r = 3.2;
   g.ball.set({ x: at.x, y: -12, r });
   g.to({ rays: 1.4, spots: 1.3 }, 1);
-  await g.ball.to({ y: at.y - r - 1.4 }, 0.9);
+  await g.ball.to({ y: at.y - r - 1.2 }, 0.9);
   pop(0.8);
   for (const l of won) g.glitter(g.at(l.gem), { count: 200, spread: 22, up: 14 });
   g.show(3, 1.3, { top: 6, bottom: 20 });

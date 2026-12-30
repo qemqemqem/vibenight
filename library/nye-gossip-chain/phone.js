@@ -8,6 +8,7 @@
 import vnc from '/sdk/controller.js';
 import { INK, COLOR_NAMES, ERASER, PENS, FILL, MAX_POINTS, pack, unpack, thin, simplify, countPoints, paint, paintSheet } from './ink.js';
 import { TINTS } from './rings.js';
+import { blab } from './blab.js';
 
 const $ = s => document.querySelector(s);
 const h = (tag, cls = '', ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
@@ -18,6 +19,15 @@ const heart = () => { const t = document.createElement('template'); t.innerHTML 
 const tintAt = i => TINTS[(i / 2 | 0) % TINTS.length];
 const note = (text, i = 0) => { const n = h('div', 'note', text); n.style.setProperty('--tint', tintAt(i)); return n; };
 const picture = (d, size) => { const c = h('canvas'); c.width = c.height = Math.round(size * dpr); paintSheet(c, unpack(d) ?? []); return c; };
+
+/** A blabbermouth (blab.js), in my color unless it's somebody else's. */
+function mouth(mood, color = '', crown = false) {
+  const el = h('div', 'face');
+  if (color) el.style.setProperty('--c', color);
+  el.innerHTML = blab({ mood, crown });
+  return el;
+}
+vnc.onPlayer(p => { if (p?.color) document.documentElement.style.setProperty('--c', p.color); });
 
 let S = { s: 'hello' };       // the big screen's latest word to me
 let count = null;             // { k, in, of }: how many people are done with this step
@@ -94,6 +104,7 @@ function writePage() {
   $('#slip').style.setProperty('--tint', tintAt(step - 1));
   box.placeholder = seeing ? 'One sentence about this drawing' : 'Something from 2026, or something that happens in 2027';
   if (seeing) { const c = $('#sheet canvas'); c.width = c.height = Math.round(Math.min(innerWidth, 520) * dpr); paintSheet(c, unpack(S.hand.d) ?? []); } else showIdeas();
+  $('#peek').replaceChildren(mouth(seeing ? 'listen' : 'work'));
   view('v-write');
 }
 
@@ -220,14 +231,15 @@ function loveButton(l, cls, ...kids) {
   paintLove(b);
   return b;
 }
-const byline = (l, i) => { const t = h('span', 'tag', l.name); t.style.setProperty('--c', l.color); return h('div', 'by', t, l.kind === 'draw' ? 'drew this' : i ? 'saw this' : 'started it'); };
+const byline = (l, i) => { const t = h('span', 'tag', l.name); t.style.setProperty('--c', l.color); return h('div', 'by', mouth(l.kind === 'draw' ? 'joy' : 'smile', l.color), t, l.kind === 'draw' ? 'drew this' : i ? 'saw this' : 'started it'); };
 function mini(l, i, size) {
   const face = l.kind === 'draw' ? picture(l.d, size) : note(l.text, i);
+  if (l.text?.length > 50) face.classList.add('long');
   return l.id === S.me ? h('div', 'mini', face) : loveButton(l, 'mini', face, heart());
 }
 let built = '';
 function showPage() {
-  if (!SHOW) return message('Time to look back', ['Watch the big screen.']);
+  if (!SHOW) return message('Time to look back', ['Watch the big screen.'], { mood: 'listen' });
   view('v-show');
   const stage = $('#stage'), want = `${SHOW.id} ${SHOW.page ? 'page' : SHOW.chains[0].length} ${SHOW.ask}`;
   if (saidOf !== SHOW.id) { saidOf = SHOW.id; said = null; }
@@ -264,7 +276,8 @@ $('#own').addEventListener('click', () => {
 $('#sheetover button').addEventListener('click', () => { $('#sheetover').hidden = true; });
 
 // ---- pages ----------------------------------------------------------------------------------------
-function message(big, lines, { made = false, more = false, chain = null } = {}) {
+function message(big, lines, { made = false, more = false, chain = null, mood = 'smile', crown = false } = {}) {
+  $('#me').replaceChildren(mouth(mood, '', crown));
   $('#v-msg h1').textContent = big;
   $('#lines').replaceChildren(...lines.filter(Boolean).map(l => (Array.isArray(l) ? h('p', `sum${l[2] ? ' total' : ''}`, h('span', '', l[0]), h('b', '', String(l[1]))) : h('p', '', l))));
   $('#more').hidden = !more;
@@ -282,18 +295,18 @@ function draw() {
     case 'hello': return;
     case 'write': case 'tell': case 'draw':
       openStep();
-      if (S.done) return once(`done ${S.k} ${counted()}`, () => message('Handed in', [counted()], { made: true, more: true }));
+      if (S.done) return once(`done ${S.k} ${counted()}`, () => message('Handed in', [counted()], { made: true, more: true, mood: 'zip' }));
       return once(`${S.s} ${S.k}`, S.s === 'draw' ? drawPage : writePage);
     case 'collect':
       return once(`collect ${S.k}`, () => {
         if (S.k === step) { lift(); send({ final: true }); }
         box.blur();
-        message('Time’s up!', ['Passing it on.'], { made: S.k === step });
+        message('Time’s up!', ['Passing it on.'], { made: S.k === step, mood: 'panic' });
       });
     case 'wait': return once(`wait ${S.big}`, () => message(S.big, S.lines));
     case 'show': page = 'show'; return showPage();
     case 'scores': return once('scores', () => message(S.rank === 1 && S.total ? (S.tied ? 'You tied for first!' : 'You win!') : `${ordinal(S.rank)} of ${S.of}`, [
-      ['Hearts for your drawings', S.drawings], ['Hearts for your sentences', S.sentences], ['Stories that survived', S.intact], ['Your points', S.total, true]], { chain: S.chain }));
+      ['Hearts for your drawings', S.drawings], ['Hearts for your sentences', S.sentences], ['Stories that survived', S.intact], ['Your points', S.total, true]], { chain: S.chain, mood: S.rank === 1 && S.total ? 'joy' : 'smile', crown: S.rank === 1 && !!S.total }));
     default: throw new Error(`unknown page ${S.s}`);
   }
 }

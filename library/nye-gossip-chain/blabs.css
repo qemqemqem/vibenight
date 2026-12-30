@@ -1,0 +1,21 @@
+/* How a blabbermouth moves (blab.js draws it): in steps, like paper cutouts moved by hand between two photos. */
+.blab { display: block; width: 100%; height: 100%; overflow: visible; }
+.blab .all { transform-box: view-box; transform-origin: 56px 100px; animation: rock 2.8s steps(4) infinite; animation-delay: var(--d, 0s); }
+@keyframes rock { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
+.blab .eye { transform-box: view-box; transform-origin: 0 36px; animation: blink 4.4s steps(1) infinite; animation-delay: var(--d, 0s); }
+@keyframes blink { 0%, 100% { transform: none; } 95% { transform: scaleY(0.12); } }
+.blab .ear { transform-box: view-box; transform-origin: 102px 52px; }
+.blab.listen .ear, .blab.gasp .ear { transform: scale(1.32); }
+.blab.talk .a { animation: flap 0.24s steps(1) infinite; }
+.blab.talk .b { animation: flap 0.24s steps(1) -0.12s infinite; }
+@keyframes flap { 0%, 100% { visibility: visible; } 50% { visibility: hidden; } }
+.blab.talk .all { animation: chat 0.48s steps(2) infinite; }
+@keyframes chat { 0%, 100% { transform: scale(1.03, 0.97); } 50% { transform: scale(0.98, 1.04); } }
+.blab.work .all { animation: rock 1.1s steps(2) infinite; animation-delay: var(--d, 0s); }
+.blab.panic .all { animation: rock 0.24s steps(2) infinite; }
+.blab.joy .all { animation: jump 0.6s steps(4) infinite; animation-delay: var(--d, 0s); }
+@keyframes jump { 0%, 100% { transform: scale(1.06, 0.93); } 50% { transform: translateY(-14px) scale(0.97, 1.04); } }
+.blab.gasp .all { animation: none; transform: scale(1.05); }
+.calm .blab *, .blab.still * { animation: none !important; }
+.calm .blab .b { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .blab * { animation: none !important; } .blab .b { visibility: hidden; } }

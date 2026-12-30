@@ -1,4 +1,4 @@
-// Crayon lettering and the doodles on the wall.
+// Crayon lettering, and the doodles in the sky.
 
 const TAU = Math.PI * 2;
 const dice = seed => { let a = seed * 7919 + 13; return () => { a = (a * 48271) % 2147483647; return a / 2147483647; }; };
@@ -18,7 +18,7 @@ function grain() {
  * lines: text; size, lead, pad, w: in u; u: CSS px per u. Returns the canvas with draw(k), which colors in the first k (0..1)
  * and returns where the crayon is, in u from the canvas's top left.
  */
-export function waxText(lines, { size, u, w, lead = 0.96, pad = 1.5, color = '#fff3df', edge = '#2b1108', align = 'left', step = size * 0.055, seed = 1 }) {
+export function waxText(lines, { size, u, w, lead = 0.96, pad = 1.5, colors = ['#c9923a', '#e3b45c', '#f0cd84', '#ffe9b8'], under = '#d9a64c', edge = '#050507', align = 'left', step = size * 0.055, seed = 1 }) {
   const dpr = Math.min(2, devicePixelRatio || 1), s = u * dpr, high = size * lead * lines.length + size * 0.32 + pad * 2;
   const make = () => { const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(high * s); const g = c.getContext('2d'); g.scale(s, s); g.lineJoin = g.lineCap = 'round'; return [c, g]; };
   const [canvas, out] = make(), [mask, m] = make(), [wax, g] = make(), rnd = dice(seed), path = [];
@@ -36,17 +36,16 @@ export function waxText(lines, { size, u, w, lead = 0.96, pad = 1.5, color = '#f
   });
   Object.assign(canvas.style, { width: `${w * u}px`, height: `${high * u}px` });
   let done = 0;
-  g.strokeStyle = color;
   canvas.draw = k => {
     const upto = k * (path.length - 1), last = Math.floor(upto), f = upto - last;
-    while (done < last) { g.lineWidth = step * (1.15 + rnd() * 0.75); g.globalAlpha = 0.86; g.beginPath(); g.moveTo(...path[done]); g.lineTo(...path[done + 1]); g.stroke(); done++; }
+    while (done < last) { g.strokeStyle = colors[Math.floor(rnd() * colors.length)]; g.lineWidth = step * (1.15 + rnd() * 0.75); g.globalAlpha = 0.86; g.beginPath(); g.moveTo(...path[done]); g.lineTo(...path[done + 1]); g.stroke(); done++; }
     const a = path[last], b = path[Math.min(path.length - 1, last + 1)], tip = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
     out.clearRect(0, 0, w, high);
     out.globalCompositeOperation = 'source-over';
     out.save(); out.setTransform(1, 0, 0, 1, 0, 0); out.drawImage(wax, 0, 0); out.restore();
-    if (k < 1) { out.strokeStyle = color; out.lineWidth = step * 1.4; out.globalAlpha = 0.86; out.beginPath(); out.moveTo(...a); out.lineTo(...tip); out.stroke(); }
+    if (k < 1) { out.strokeStyle = under; out.lineWidth = step * 1.4; out.globalAlpha = 0.86; out.beginPath(); out.moveTo(...a); out.lineTo(...tip); out.stroke(); }
     // a paler coat below, so that the words read from across the room
-    out.globalCompositeOperation = 'destination-over'; out.globalAlpha = 0.62 * k; out.fillStyle = color;
+    out.globalCompositeOperation = 'destination-over'; out.globalAlpha = 0.66 * k; out.fillStyle = under;
     for (const l of at) write(out, 'fillText', ...l);
     out.globalAlpha = 1;
     out.globalCompositeOperation = 'destination-in';
@@ -78,7 +77,7 @@ const DOODLES = [
   'M22 70Q4 68 10 50Q18 38 32 44Q38 20 60 26Q78 32 76 48Q96 48 92 64Q88 72 78 70Z',                                        // a cloud
   'M58 6L24 54H48L38 94L78 40H54Z',                                                                                     // lightning
 ];
-/** An svg of doodles all over a w × h wall (in u). They keep to a loose grid so that none overlap. */
+/** An svg of doodles all over a w × h sky (in u), like constellations. They keep to a loose grid so that none overlap. */
 export function doodles(w = 140, h = 80, cell = 13) {
   const rnd = dice(9);
   let out = '', last = [];

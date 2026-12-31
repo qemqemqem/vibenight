@@ -11,6 +11,7 @@ export const SETTINGS = {
   playVibes: { default: true, type: 'bool', group: 'What plays', label: '👀 Vibes', help: 'Just watch: visuals with no phone controls. Vibes only = background mode.' },
   playToys: { default: true, type: 'bool', group: 'What plays', label: '🧸 Toys', help: 'Drop-in, no winning: paint, herd, make music.' },
   playGames: { default: true, type: 'bool', group: 'What plays', label: '🎮 Games', help: 'Players and a winner. Games only = rapid-fire party games.' },
+  phoneIdleMinutes: { default: 5, min: 1, max: 60, step: 1, group: 'What plays', label: 'A phone is idle after (min)', help: 'Only Vibes play while no phone is in use. A phone left open and untouched this long stops counting.' },
 
   minSeconds: { default: 30, min: 5, max: 300, step: 5, group: 'Run length', label: 'Shortest run (s)', help: 'Timer pieces run at least this long at 1× pace, whatever their vibe.yaml says.' },
   maxSeconds: { default: 60, min: 10, max: 600, step: 5, group: 'Run length', label: 'Longest run (s)', help: 'Timer pieces are capped at this.' },

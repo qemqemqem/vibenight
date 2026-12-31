@@ -61,11 +61,24 @@ let points = null;            // this phone's party points: { points, rank, of, 
 let wantNext = 0;             // after "Play next game": join the first play after this playId that has room
 
 let forgeUi = null;
+let usedAt = Date.now();      // when someone last opened, picked up or touched this phone
 const net = connect({
-  hello: () => ({ t: 'hello', role: 'phone', id: me.id, name: me.name || undefined, github: me.github, key, code: partyCode }),
+  hello: () => ({ t: 'hello', role: 'phone', here: Date.now() - usedAt < 30_000, id: me.id, name: me.name || undefined, github: me.github, key, code: partyCode }),
   onMessage,
   onStatus: up => $('#conn').classList.toggle('hidden', up),
 });
+
+// With no phone in use the screen plays only Vibes, so say when this one is. (Touches
+// inside a controller come through its own messages.)
+let toldAt = 0;
+function used() {
+  usedAt = Date.now();
+  if (usedAt - toldAt < 10_000) return;
+  toldAt = usedAt;
+  net.send({ t: 'here' });
+}
+for (const ev of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, used, { passive: true, capture: true });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') used(); });
 
 // New engine code: reload when the server says so, or when it comes back with a new build.
 let build = null;

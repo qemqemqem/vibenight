@@ -269,7 +269,8 @@ can still play anything from the library.
   ```
 - About two thirds of a party plays before anything comes round again. Give it
   some pieces that run with no players (`players.min: 0`, or no controller), or
-  the screen waits whenever nobody has joined.
+  the screen waits whenever nobody has joined. A Vibe is best: while no phone is
+  in use, the party's Vibes are all that plays.
 
 ## Party points and highlights
 
@@ -454,7 +455,9 @@ Rules of thumb:
 - **Look good at 6 seconds.** CI's screenshot, which becomes your default
   thumbnail, is taken about 6 s in. Slow-growing pieces should start with something on screen.
 - **No players is normal.** Look good with zero players (attract mode), and
-  cope with players joining and leaving at any time.
+  cope with players joining and leaving at any time. While no phone is in use the
+  shuffle picks only `kind: vibe` pieces; toys and games come back when someone
+  opens the page or touches their phone.
 - **Late joiners join in the middle.** Joining stays open after the lobby, so
   `vn.onJoin` can fire mid-round; don't assume `vn.onStart`'s players are
   everyone. Put the newcomer straight into play (a safe spawn, the back of the

@@ -1,6 +1,7 @@
 // WebSocket hub: phones and projector hosts talk to the director through here.
 //
-// phone → server : hello, profile, skip, linger, queue, join, leave, start, in, react, rate, admin, rejoin
+// phone → server : hello, profile, skip, linger, queue, join, leave, start, in, react, rate, admin, rejoin,
+//                  here (someone is using this phone; hello { here } says the page was just opened)
 //                  (react 😍 / 👍 / 👎 is also the phone's rating of the piece; skip and linger { on: false }
 //                  take the vote back; rate { playId, e } is the sheet after a play, which may have finished)
 //                  (a phone the host booted is ignored until it sends rejoin)
@@ -232,7 +233,7 @@ export class Hub {
       c.phoneId = id;
       // host controls only on this machine or the local wifi, never through a tunnel
       c.admin = !!key && !c.net.tunneled && sameCode(m.key, key);
-      this.director.phoneConnected(id, { name: m.name, github: m.github });
+      this.director.phoneConnected(id, { name: m.name, github: m.github, here: m.here === true });
     }
     this.send(c, {
       t: 'welcome',

@@ -12,7 +12,7 @@ players:
   min: 2           # someone has to write, and someone else has to laugh
   max: 32
   join: lobby
-  lobby_seconds: 25
+  lobby_seconds: 40
 
 intro:
   style: overlay

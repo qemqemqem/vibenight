@@ -11,7 +11,7 @@ players:
   min: 2
   max: 32
   join: lobby
-  lobby_seconds: 30
+  lobby_seconds: 40
 
 intro:
   style: overlay

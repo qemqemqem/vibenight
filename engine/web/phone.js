@@ -245,6 +245,7 @@ function setState(s) {
   pinBtn.textContent = s.pinned ? '↩ Unpin · back to rotation' : '📌 Pin this (stop rotating)';
   pinBtn.disabled = !s.pinned && !p;
   $('#admin-standings').classList.toggle('on', s.showNext);
+  $('#now .bar').classList.toggle('hidden', !!s.pinned);   // Library mode has no clock
 
   // now playing
   if (!p) {

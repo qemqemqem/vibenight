@@ -53,11 +53,14 @@ stay in step. Phones and results follow the first projector opened with the
 key; if it closes, the next one takes over. A watch-only screen leads only while
 no keyed projector is up.
 
-**The library on the projector:** move the mouse and press 📚 (or `L`) to pick
-what plays from an alphabetical grid. The pick stays on screen, with no time
-limit and replaying when it ends, until you pick another or press **↩ Back to rotation**.
+**Library mode:** move the mouse and press **📚 Library** (or `L`) to pick what
+plays from an alphabetical grid. The pick stays on screen until you pick another:
+there's no time limit and no time bar, and a game starts again when it ends.
+**📌 Pin** (or `K`) starts Library mode with whatever's on now, without restarting
+it. Press it again, or **↩ Back to rotation** in the library, to go back to the
+rotation. While it's on, 📌 stays faintly in its place when the other buttons fade.
 
-**Projector keys:** `→` next · `K` pin/unpin · `X` skip vote · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `W` the podium after this piece · `A` edit-access requests · `Q` QR code · `M` mute · `S` settings · `Esc` close. Moving the mouse over the top-left shows 📌 Pin, ⏭ Skip, 🐞, 📚, 👥, 🏆, ⚙️, 🔑, **QR** and 🔊 buttons there.
+**Projector keys:** `→` next · `K` pin · `X` skip · `D` debug · `P` pause · `H` hide the current piece · `R` reload it · `L` library · `U` players · `W` the podium after this piece · `A` edit-access requests · `Q` QR code · `M` mute · `S` settings · `Esc` close. Moving the mouse over the top-left shows 📌 Pin, ⏭ Skip, 🐞, 📚 Library, 👥, 🏆, ⚙️, 🔑, **QR** and 🔊 buttons there.
 
 **Party points:** games give the phones that played them points, which add up over
 the night. Every couple of games, the screen shows the podium for about ten
@@ -67,7 +70,7 @@ their own total and place on their phone.
   after the current piece. Press it again to take that back.
 - The scores start over by themselves once nobody has scored for 8 hours. To do it
   now, press **Start party points over from zero** at the bottom of ⚙️ Settings.
-- The show never comes while a piece is pinned, unless you ask for it. `→` skips it.
+- The show never comes in Library mode, unless you ask for it. `→` skips it.
 - What counts as a game's points, and how games register highlights, is in
   AGENTS.md, Party points and highlights.
 
@@ -138,15 +141,13 @@ a GitHub issue form,
   ssh or https form), or `REPO_URL`. If that isn't a GitHub repo, the link and 🔑
   don't show.
 
-**⏭ Skip on the projector** is that screen's own skip vote, counted like a
-phone's (see [Skip votes](#skip-votes)): it speeds the piece up, enough votes
-skip it, and pressing again takes it back. Each open projector has one vote
-(it shows as 📺 in the vote pill), and closing it drops its vote. It's hidden while a piece is pinned. `→` is
-still the host's instant next.
+**⏭ Skip on the projector** (or `X`) moves on at once: it doesn't wait for the
+phones' [skip votes](#skip-votes). It's greyed out in Library mode, where you pick
+what's next.
 
 **Admin phone:**
 - Next now, Pause, and Hide this.
-- In the library: ⚡ Now plays any piece immediately; Hide and Unhide take pieces in and out of the rotation.
+- In the library: ⚡ Now plays any piece immediately (in Library mode, it stays on); Hide and Unhide take pieces in and out of the rotation.
 - ⚙️ Settings.
 
 ## 🎧 Let pieces hear the music
@@ -256,13 +257,12 @@ label at the right end of the time bar shows the current speed.
 
 ### Skip votes
 
-Phones vote with ⏭ Skip, and each projector has a ⏭ Skip button (or `X`) that
-counts as one more vote. A second tap takes a vote back.
+Phones vote with ⏭ Skip. A second tap takes a vote back.
 
 - **Votes needed:** N = max(1, ⌈skip share × connected phones⌉). With the
   default 0.5 that's 1 vote for 1–2 phones, 2 for 3–4, 3 for 5–6, and 5 for 10.
-  Only phones count towards N, since they're the people in the room;
-  projector votes add to the count. At N votes the piece is skipped.
+  At N votes the piece is skipped. The projector's own Skip isn't a vote: it
+  moves on at once.
 - **Each vote speeds it up:** the clock runs at the room's pace × (1 + speed-up
   × votes / N). With the default 2, one vote of three is 1.67×, two are 2.33×.
   In a quiet room that's on top of the 1.75×.
@@ -272,7 +272,7 @@ counts as one more vote. A second tap takes a vote back.
 - **On screen:** the vote pill at the bottom centre says who's voting, in
   vote order: `⏭ Skip 2/3 · Ada · Bo   ⏩ faster`.
   - A name is in the player's colour if they're playing the current piece, and
-    white otherwise. A projector's vote shows as 📺. After three names it's `+N`.
+    white otherwise. After three names it's `+N`.
   - Linger votes get a pill of their own below it: `⏳ +30s · Cy` (the time
     they've added) on a timer piece, `🔁 Again 1/3 · Cy` on a self-ending one.
   - A taken-back vote quietly drops out.
@@ -286,13 +286,13 @@ counts as one more vote. A second tap takes a vote back.
   - Nothing pops once the piece is ending.
 - **When the votes skip a piece,** the screen says who for 5 s, over the
   switch to the next piece: `⏭ Skipped by Ada, Bo` (after three names,
-  `+2 more`). The host's `→` isn't a vote, so it says nothing.
+  `+2 more`). The host's Skip and `→` aren't votes, so they say nothing.
 - While the full-size info box (intro, lobby) is wide enough to reach the
   pill, the pill and its pops slide right to clear it. Pieces see the pill as
   `vn.overlays.votes`. The pops may briefly cover the piece, like reaction floats.
-- Pinned pieces hold their clock, so votes don't speed them up (the pill
-  doesn't say faster); N phone votes restart a pinned piece, and the screen
-  says `⏭ Restarted by Ada, Bo`.
+- In Library mode the clock is held, so votes don't speed the piece up (the pill
+  doesn't say faster); N phone votes restart it, and the screen says
+  `⏭ Restarted by Ada, Bo`.
 
 ## Server config
 

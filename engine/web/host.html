@@ -48,10 +48,10 @@
 
   <!-- host controls: appear when the mouse moves -->
   <div id="host-controls">
-    <button id="pin" disabled title="Pin what's playing now: it stays on screen instead of rotating on (K)">📌 Pin</button>
-    <button id="skip" disabled title="This screen's skip vote: each vote speeds the piece up, enough votes skip it. Press again to take it back (X)">⏭ Skip</button>
+    <button id="pin" disabled>📌 Pin</button>
+    <button id="skip" disabled title="Skip this now (X)">⏭ Skip</button>
     <button id="toggle-debug" title="Debug overlay: recent changes to this piece (D)">🐞</button>
-    <button id="open-library" title="Library: pick what plays (L)">📚</button>
+    <button id="open-library" title="Pick what plays (L)">📚 Library</button>
     <button id="open-players" title="Players: who's on a phone, when they were last active, and Boot (U)">👥 <span class="n"></span></button>
     <button id="ask-standings" title="Show the party points after this piece (W)">🏆</button>
     <button id="open-master" title="Settings (S)">⚙️</button>
@@ -61,7 +61,6 @@
     <input id="volume" type="range" min="0" max="100" step="5" value="100" title="Sound on this screen (- / =)">
     <button id="toggle-hear" title="Listen: pieces react to this laptop's sound or a mic (V)">🎧</button>
     <button id="open-unlock" class="hidden" title="Unlock the host controls with the password">🔓</button>
-    <button id="unpin" class="hidden" title="Unpin and go back to rotation (K)">📌 Unpin · back to rotation</button>
     <!-- just under the buttons, on every screen (watch-only too): where to add pieces.
          The link is the server's repoUrl; without one it stays hidden. -->
     <div id="contribute" class="hidden">Contribute on GitHub! <a target="_blank" rel="noopener"></a></div>
@@ -109,7 +108,7 @@
     <div class="gate-inner">
       <div class="logo">vibe<span>hearth</span></div>
       <button id="go">Click to start (turns on sound)</button>
-      <div class="gate-help">Keys: → next · K pin/unpin · X vote skip · D debug · P pause · H hide current · R reload · L library · U players · W who's winning · A edit-access requests · Q QR code · M mute · - / = volume · V listen · S settings</div>
+      <div class="gate-help">Keys: → next · K pin · X skip · D debug · P pause · H hide current · R reload · L library · U players · W who's winning · A edit-access requests · Q QR code · M mute · - / = volume · V listen · S settings</div>
     </div>
   </div>
 

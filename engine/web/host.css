@@ -159,7 +159,7 @@ body.cursor { cursor: default; }
 #host-controls { position: fixed; top: 1.5vh; left: 1.2vw; display: flex; gap: 0.5vw; opacity: 0; transition: opacity 0.3s; z-index: 50; }
 body.cursor #host-controls, body.master #host-controls, body.roster #host-controls { opacity: 1; }
 /* opened without the admin key: watch only, so no host controls */
-body.watcher :is(#pin, #skip, #open-library, #open-players, #ask-standings, #open-master, #open-access, #unpin, #players, #toggle-hear, #hear) { display: none !important; }
+body.watcher :is(#pin, #skip, #open-library, #open-players, #ask-standings, #open-master, #open-access, #players, #toggle-hear, #hear) { display: none !important; }
 #host-controls button { font: 700 1.1vw system-ui; color: #fff; background: var(--glass); border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 0.6vw; padding: 0.4em 0.7em; cursor: pointer; backdrop-filter: blur(8px); }
 #unlock { position: fixed; top: calc(1.5vh + 3.2vw); left: 1.2vw; z-index: 55; display: flex; gap: 0.4vw; padding: 0.5vw;
@@ -169,10 +169,9 @@ body.watcher :is(#pin, #skip, #open-library, #open-players, #ask-standings, #ope
 #unlock button { cursor: pointer; }
 #host-controls button.on { background: rgba(77, 216, 255, 0.35); }
 /* buttons that don't apply right now grey out rather than vanish, and labels that
-   change (skip votes, the phone count) get fixed widths, so nothing shifts */
+   change (the phone count) get fixed widths, so nothing shifts */
 #host-controls button:disabled { opacity: 0.35; cursor: default; }
 #volume { width: 7vw; accent-color: #4dd8ff; align-self: center; cursor: pointer; }
-#skip { min-width: 7.6em; }
 #open-players .n { display: inline-block; min-width: 1.3em; text-align: left; }
 #open-access .n { display: inline-block; min-width: 1.3em; text-align: left; color: var(--dim); }
 #open-access .n.some { color: #ffe04d; }
@@ -208,11 +207,13 @@ body.master { cursor: default; }
 #master .set input[type=checkbox] { transform: scale(1.3); margin: 4px 2px; accent-color: var(--accent); flex: none; }
 
 /* ---- projector library (pick what plays) ---- */
-#pin { opacity: 0.85; }
-#unpin { background: rgba(255, 79, 216, 0.35) !important; }
+/* Library mode: 📌 stays where it is, faint, while the buttons around it fade (opacity only: the
+   mouse passing over them is what brings them back); and there's no clock, so no time bar */
 body.pinned #host-controls { opacity: 1; }
-body.pinned:not(.cursor):not(.master):not(.libopen):not(.roster) #host-controls > :not(#unpin) { display: none; }
-body.pinned:not(.cursor):not(.master):not(.libopen):not(.roster) #unpin { opacity: 0.45; }
+#host-controls > button, #volume { transition: opacity 0.3s; }
+body.pinned:not(.cursor):not(.master):not(.libopen):not(.roster) #host-controls > :not(#pin) { opacity: 0; }
+body.pinned:not(.cursor):not(.master):not(.libopen):not(.roster) #pin { opacity: 0.45; }
+body.pinned .timebar { display: none; }
 body.libopen { cursor: default; }
 body.libopen #host-controls { opacity: 1; }
 #hostlib { position: fixed; inset: 0; z-index: 55; overflow-y: auto; padding: 4vh 3vw; background: rgba(6, 6, 12, 0.96); font-size: 15px; }

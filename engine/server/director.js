@@ -10,10 +10,13 @@
 // The clock is paced by the room: it runs fast (idleRate) when no phone is doing
 // anything, at 1x with one engaged phone, and slows towards busyRate as more
 // phones join in. A self-ending game with players also ends once nobody has
-// touched a controller for idleEndSeconds. Skip votes (phones, and each open
-// projector) speed the clock up on top of that, × (1 + skipBoost × votes / needed),
-// and at `needed` votes the piece is skipped.
+// touched a controller for idleEndSeconds. Phones' skip votes speed the clock up on
+// top of that, × (1 + skipBoost × votes / needed), and at `needed` votes the piece is
+// skipped. The projector's own Skip doesn't vote: it moves on at once.
 //   outro   : a quick crossfade, or a few seconds of result overlay if the piece sent one
+//
+// Library mode (this.pinned): the piece the host pinned or picked from the library
+// stays on, with no clock, and starts over if it ends, until they pick another.
 //
 // Every few games that gave party points, a show comes between two pieces (phase
 // 'show', with no play): the podium, and sometimes a highlight from an earlier
@@ -312,10 +315,11 @@ export class Director {
         if (Math.abs(rate - p.rate) > 0.04) { p.rate = rate; this.changed(); }
         // keep clients' idle countdown honest: resend once input has moved on 4 s past what they know
         else if (this.idleEnds() && p.lastInput - (p.lastInputSent ?? 0) >= 4000) this.changed();
-        if (p.progress >= p.total && this.holdOn(p, t)) {
+        const timeUp = p.progress >= p.total && !this.pinned;   // Library mode has no time limit
+        if (timeUp && this.holdOn(p, t)) {
           // time's up, but people are still in it: stay until the room settles
           if (!p.holdingSince) { p.holdingSince = t; this.changed(); }
-        } else if (p.progress >= p.total) {
+        } else if (timeUp) {
           this.enterOutro(p.manifest.ends === 'self' ? 'Time limit reached' : null);
         } else if (this.idleEnds() && t - p.lastInput >= this.cfg.idleEndSeconds * 1000) {
           this.enterOutro("Nobody's playing");
@@ -565,7 +569,7 @@ export class Director {
       known: new Map(),      // phone id → name, for everyone who has been in this play
       points: new Map(),     // phone id → the party points it has earned in this play
       highlights: 0,         // how many moments the piece has registered
-      skip: new Set(),       // voter ids (phones, or host:<n> for projectors), in vote order
+      skip: new Set(),       // phone ids, in vote order
       linger: new Set(),
       lingerAdded: new Map(),   // voter id → the seconds its linger vote added (taken back with the vote)
       welcomed: new Set(),   // phones that have added the newcomer time this play
@@ -724,7 +728,6 @@ export class Director {
   }
 
   // ---- phone actions ------------------------------------------------------
-  // voterId: a phone id, or 'host:<n>' for a projector (one vote per projector connection).
   vote(voterId, kind) {
     const p = this.play;
     if (!p || this.phase === 'outro' || this.phase === 'idle' || this.isBooted(voterId)) return;
@@ -759,12 +762,12 @@ export class Director {
     const p = this.play;
     return [...ids].map(id => ({
       key: p.voteKeys.get(id),
-      name: id.startsWith('host:') ? '📺' : this.phones.get(id)?.name ?? 'Guest',
+      name: this.phones.get(id)?.name ?? 'Guest',
       color: p.players.get(id)?.color ?? null,
     }));
   }
 
-  // Take a vote back: a second tap on Skip or Linger, or a projector closing.
+  // Take a vote back: a second tap on Skip or Linger.
   // A linger vote takes back the seconds it added, though never the time already
   // played: a piece past its old end ends now.
   unvote(voterId, kind) {
@@ -1011,6 +1014,7 @@ export class Director {
         if (!this.pieces.get(slug)?.manifest) return;
         this.hidden.delete(slug);
         this.pieces.get(slug).broken = 0;
+        if (this.pinned) return this.admin('pin', slug);   // Library mode: this is the new pick
         this.queue.unshift({ slug, by: 'admin', byName: 'the host' });
         this.moveOn();
         break;
@@ -1029,7 +1033,7 @@ export class Director {
       case 'pause':
         this.setPaused(!this.paused);
         break;
-      // The projector's library: play this and stay on it (no rotation) until unpinned.
+      // Library mode: play this and stay on it (no rotation) until unpinned.
       case 'pin':
         if (!this.pieces.get(slug)?.manifest) return;
         this.pinned = slug;

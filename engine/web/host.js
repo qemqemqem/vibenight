@@ -41,7 +41,6 @@ let admin = false;    // opened with the admin key: host controls. Without it th
 let repoUrl = null;   // the GitHub repo, for "Contribute on GitHub!" and 🔑 edit-access requests (null: neither)
 let muted = localStorage.getItem('vn-muted') === '1';   // this screen's 🔇 (any screen, kept across reloads)
 let started = false;
-let skipVote = { playId: 0, on: false };   // this screen's own skip vote (see toggleSkip)
 let roster = null;    // the player list, sent only to admin projectors while it's open
 let rosterOffset = 0; // its server clock - Date.now() (state's serverNow stands still while paused)
 
@@ -86,7 +85,6 @@ function onMessage(m) {
       resumeHearing();
       pieces = m.pieces ?? [];
       parties = m.parties ?? [];
-      skipVote = { playId: 0, on: false };   // a new connection starts without a vote (the old one's went with it)
       voteSeen = null;                       // the votes already in are old news: no pops for them
       setState(m.state);
       forgeStrip.onState(m.state);
@@ -500,16 +498,16 @@ requestAnimationFrame(animate);
 
 // Pace indicator by the time bar: the clock runs fast in a quiet room and slow
 // in a busy one, and faster with skip votes; self-ending games warn before they
-// end for lack of input.
+// end for lack of input. In Library mode the clock is held, so there's no pace to show.
 const pace = $('#pace');
 function renderPace(p, now) {
   let text = '', cls = '';
   const idleLeft = p.idleEndsAt ? Math.ceil((p.idleEndsAt - now) / 1000) : Infinity;
   const speedup = p.votes?.speedup ?? 1;
   const room = p.rate / speedup;
-  const why = p.rate ? [room >= 1.15 ? 'quiet room' : room <= 0.85 ? 'busy room' : '', speedup > 1 ? 'skip votes' : ''].filter(Boolean) : [];   // rate 0 = paused
+  const why = p.rate && !state.pinned ? [room >= 1.15 ? 'quiet room' : room <= 0.85 ? 'busy room' : '', speedup > 1 ? 'skip votes' : ''].filter(Boolean) : [];   // rate 0 = paused
   if (idleLeft <= 8) { text = `💤 no one's playing · ending in ${Math.max(0, idleLeft)}s`; cls = 'warn'; }
-  else if (p.holding) { text = '🕯 staying while you play'; cls = 'slow'; }
+  else if (p.holding && !state.pinned) { text = '🕯 staying while you play'; cls = 'slow'; }
   else if (why.length) {
     cls = speedup > 1 ? 'skip' : room >= 1.15 ? 'fast' : 'slow';
     text = `${cls === 'slow' ? '⏳' : '⏩'} ${p.rate.toFixed(1)}× · ${why.join(' + ')}`;
@@ -522,9 +520,8 @@ function renderPace(p, now) {
 
 // ---- who's voting: the pill, a pop for each new vote, and who skipped it -----------
 // The server lists each kind's voters in vote order as { key, name, color }: color
-// is their player colour if they're playing this piece, and a projector's vote is
-// named 📺. The key is a per-play number (never the phone id) that tells us which
-// votes are new.
+// is their player colour if they're playing this piece. The key is a per-play number
+// (never the phone id) that tells us which votes are new.
 const VOTE_NAMES = 3;          // names in the pill (and the skip verdict) before "+N"
 const POP_MS = 3000;           // how long a pop stays up
 const POP_MAX = 3;             // pops on screen at once: a newer one pushes the oldest out
@@ -644,16 +641,15 @@ function toggleQr() {
   syncControls();
 }
 function syncControls() {
-  const pinned = !!state?.pinned;
+  const pinned = !!state?.pinned;   // Library mode
   document.body.classList.toggle('pinned', pinned);
-  $('#unpin').classList.toggle('hidden', !pinned);
   // Pin and Skip stay in place and grey out when they don't apply, so the buttons never shift
-  $('#pin').disabled = pinned || !state?.play;
-  const p = state?.play;
-  const skip = $('#skip');
-  skip.disabled = !canSkip();
-  skip.classList.toggle('on', canSkip() && skipVote.playId === p.playId && skipVote.on);
-  skip.textContent = canSkip() && p.votes.skip ? `⏭ Skip ${p.votes.skip}/${p.votes.need}` : '⏭ Skip';
+  const pin = $('#pin');
+  pin.disabled = !pinned && !state?.play;
+  pin.classList.toggle('on', pinned);
+  pin.title = pinned ? 'Back to rotation (K)' : 'Library mode: this stays on until you pick something else (K)';
+  $('#open-library').classList.toggle('on', pinned);
+  $('#skip').disabled = !canSkip();
   $('#hostlib-rotation').classList.toggle('hidden', !pinned);
   $('#toggle-qr').classList.toggle('on', qrShown());
   $('#ask-standings').classList.toggle('on', !!state?.showNext);
@@ -686,7 +682,7 @@ function renderDebug() {
   const p = state?.play;
   box.querySelector('.dbg-title').textContent = p ? p.title : 'Nothing playing';
   box.querySelector('.dbg-meta').textContent = p
-    ? `${p.slug} · @${p.author} · ${state.phase}${state.pinned ? ' · 📌 pinned' : ''}${p.rate && p.rate !== 1 ? ` · ${p.rate}×` : ''}`   // debug: the real GitHub account
+    ? `${p.slug} · @${p.author} · ${state.phase}${state.pinned ? ' · 📚 library mode' : ''}${p.rate && p.rate !== 1 ? ` · ${p.rate}×` : ''}`   // debug: the real GitHub account
     : '';
   if (!p) { box.querySelector('.dbg-log').innerHTML = ''; debugKey = null; return; }
   const k = `${p.slug}@${p.version}`;
@@ -798,7 +794,8 @@ $('#players-list').addEventListener('click', e => {
 $('#open-players').addEventListener('click', toggleRoster);
 $('#players-close').addEventListener('click', closeRoster);
 
-// ---- library: pick what plays (pinned until you pick another or go back to rotation)
+// ---- library: pick what plays. A pick, or 📌, is Library mode: that piece stays on, with
+// no clock, until you pick another or go back to rotation (state.pinned, on the server)
 const KIND_ICON = { vibe: '👀 Vibe', toy: '🧸 Toy', game: '🎮 Game' };
 // a piece's family in the library: what it grew from and what grew from it (who wished it is its byline)
 function fam(p) {
@@ -849,22 +846,15 @@ $('#hostlib-grid').addEventListener('click', e => {
   closeHostLib();
 });
 const unpin = () => { net.send({ t: 'admin', a: 'unpin' }); closeHostLib(); };
-$('#unpin').addEventListener('click', unpin);
 // Pin what's playing now: the same pin as a library pick, so the director holds
 // its clock (and replays it if it ends) instead of moving on.
 const pinCurrent = () => { if (state?.play) net.send({ t: 'admin', a: 'pin', slug: state.play.slug }); };
-$('#pin').addEventListener('click', pinCurrent);
-// Skip: this screen's own vote, like a phone's. Each vote speeds the piece up and
-// enough of them skip it; pressing again takes it back. Greyed out while pinned (unpin instead).
+const togglePin = () => (state?.pinned ? unpin() : pinCurrent());
+$('#pin').addEventListener('click', togglePin);
+// Skip: phones vote, but this screen just moves on. Greyed out in Library mode, where a pick does that.
 function canSkip() { return !!state?.play && !state.pinned && ['intro', 'lobby', 'playing'].includes(state.phase); }
-function toggleSkip() {
-  if (!canSkip()) return;
-  const p = state.play;
-  skipVote = { playId: p.playId, on: !(skipVote.playId === p.playId && skipVote.on) };
-  net.send({ t: 'skip', on: skipVote.on });
-  syncControls();
-}
-$('#skip').addEventListener('click', toggleSkip);
+const skip = () => { if (canSkip()) net.send({ t: 'admin', a: 'next' }); };
+$('#skip').addEventListener('click', skip);
 $('#hostlib-rotation').addEventListener('click', unpin);
 
 // 🏆 the podium after this piece; again takes it back
@@ -1046,8 +1036,8 @@ window.addEventListener('keydown', e => {
   if (!started || e.target.closest?.('#master input, #unlock, #volume')) return;
   if (!admin && !['d', 'q', 'm', 'r', '-', '=', 'Escape'].includes(e.key)) return;   // a watcher: no host controls
   if (e.key === 'ArrowRight' || e.key === 'n') net.send({ t: 'admin', a: 'next' });
-  else if (e.key === 'k') (state?.pinned ? unpin() : pinCurrent());
-  else if (e.key === 'x') toggleSkip();
+  else if (e.key === 'k') togglePin();
+  else if (e.key === 'x') skip();
   else if (e.key === 'd') toggleDebug();
   else if (e.key === 'p') net.send({ t: 'admin', a: 'pause' });
   else if (e.key === 'h' && state?.play) net.send({ t: 'admin', a: 'hide', slug: state.play.slug });

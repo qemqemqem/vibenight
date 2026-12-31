@@ -913,6 +913,69 @@ test('Vibes / Toys / Games filter: only checked kinds play, but requests still d
   assert.equal(d.play.slug, 'race');
 });
 
+// ---- Vibes only while no phone is in use ------------------------------------------
+const quietRoom = () => [
+  piece('show'), piece('stars'), piece('paint', { controller: 'touchpad', players: { min: 0, max: 8, join: 'anytime' } }),
+  piece('race', { ends: 'self', players: { min: 1, max: 4 }, controller: 'joystick' }),
+];
+const kindsUp = d => [...new Set(d.eligible().map(p => p.manifest.kind))].sort();
+
+test('with no phones only vibes play; everything does once one connects, and vibes again when it goes', () => {
+  const { d, step } = setup(quietRoom());
+  const nextUp = () => { d.admin('next'); step(4); step(0.1); return d.play.manifest.kind; };
+  d.tick(); step(0.1);
+  assert.equal(d.play.manifest.kind, 'vibe');
+  for (let i = 0; i < 8; i++) assert.equal(nextUp(), 'vibe');
+  const { playId } = d.play;
+  d.phoneConnected('p1', { name: 'Ada' });
+  d.tick();
+  assert.equal(d.play.playId, playId, 'the vibe on screen is not cut off');
+  assert.deepEqual(kindsUp(d), ['game', 'toy', 'vibe']);
+  assert.ok(Array.from({ length: 6 }, nextUp).some(k => k !== 'vibe'));
+  d.phoneDisconnected('p1');
+  d.tick();
+  assert.deepEqual(kindsUp(d), ['vibe']);
+  assert.ok(d.upcoming().every(u => u.kind === 'vibe'), 'up next is picked again');
+  for (let i = 0; i < 8; i++) assert.equal(nextUp(), 'vibe');
+});
+
+test('a phone left open stops counting after phoneIdleMinutes; using it brings the games back', () => {
+  const { d, clock } = setup(quietRoom(), { phoneIdleMinutes: 5 });
+  d.phoneConnected('p1', { name: 'Ada' });
+  clock.advance(299);
+  assert.deepEqual(kindsUp(d), ['game', 'toy', 'vibe']);
+  clock.advance(2);
+  assert.deepEqual(kindsUp(d), ['vibe']);
+  d.phoneDisconnected('p1');
+  d.phoneConnected('p1', { name: 'Ada', here: false });
+  assert.deepEqual(kindsUp(d), ['vibe'], 'a reconnect by itself is nobody');
+  d.phoneConnected('p1', { name: 'Ada', here: true });
+  assert.deepEqual(kindsUp(d), ['game', 'toy', 'vibe'], 'opening the page is');
+  clock.advance(301);
+  d.phoneActive('p1');
+  assert.deepEqual(kindsUp(d), ['game', 'toy', 'vibe']);
+  d.boot('p1');
+  assert.deepEqual(kindsUp(d), ['vibe'], 'a booted phone does not count');
+});
+
+test('an empty room: the host still plays anything, and a new game waits for someone', () => {
+  const { d, step } = setup(quietRoom());
+  d.tick(); step(0.1);
+  d.admin('play', 'paint'); step(4); step(0.1);
+  assert.equal(d.play.slug, 'paint');
+  d.setPieces([...quietRoom(), piece('fresh', { controller: 'touchpad' })]);
+  assert.equal(d.chooseNext().why, 'shuffle');
+  d.phoneConnected('p1', { name: 'Ada' });
+  assert.deepEqual(d.chooseNext(), { slug: 'fresh', why: 'fresh' });
+});
+
+test('an empty room with no vibes to play: the other kinds carry on', () => {
+  const { d } = setup(quietRoom(), { playVibes: false });
+  assert.deepEqual(kindsUp(d), ['toy'], 'the host turned vibes off');
+  const none = setup(quietRoom().filter(p => p.manifest.kind !== 'vibe'));
+  assert.deepEqual(kindsUp(none.d), ['toy']);
+});
+
 test('idle reason says why nothing plays', () => {
   const d = new Director({ config: {} });
   d.setHostsReady(1);

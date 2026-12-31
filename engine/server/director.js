@@ -22,6 +22,9 @@
 // 'show', with no play): the podium, and sometimes a highlight from an earlier
 // game. Points and highlights are kept by the scoreboard (scoreboard.js).
 //
+// Toys and games need someone to play them: while no phone in the room is in use,
+// the rotation is Vibes only (someoneHere()).
+//
 // The director is plain state + a tick(); the hub wires it to sockets.
 // Time comes from an injected clock so tests can drive it.
 
@@ -70,6 +73,7 @@ export class Director {
     this.fresh = new Set();        // new or updated since last played
     this.phones = new Map();       // id → { id, name, github, sockets }
     this.hostsReady = 0;
+    this.awake = false;            // someoneHere(), as of the last tick
     this.phase = 'idle';
     this.play = null;
     this.playSeq = 0;
@@ -213,16 +217,23 @@ export class Director {
       if (min > phones && !this.cfg.only && !this.pinned) continue;
       out.push(p);
     }
+    // Nobody's here: Vibes only. With none to play (the party has none, or the host
+    // turned them off), the rest carry on rather than leave the screen empty.
+    if (!anyKind && !this.cfg.only && !this.pinned && !this.someoneHere()) {
+      const vibes = out.filter(p => p.manifest.kind === 'vibe');
+      if (vibes.length) return vibes;
+    }
     return out;
   }
 
   // ---- phones & hosts -----------------------------------------------------
   phoneConnected(id, profile) {
-    // a phone opening the page for the first time counts as active; a reconnect doesn't
+    // a phone someone has just opened counts as active (profile.here); a reconnect by itself doesn't
     const isNew = !this.phones.has(id);
     const ph = this.phones.get(id) ?? { id, name: 'Guest', github: '', sockets: 0, lastActive: this.now(), booted: null };
     ph.sockets += 1;
     ph.goneAt = 0;
+    if (profile?.here) ph.lastActive = this.now();
     if (profile) this.setProfile(id, profile, ph);
     this.phones.set(id, ph);
     if (isNew) this.welcome(id);
@@ -269,6 +280,13 @@ export class Director {
     for (const ph of this.phones.values()) if (ph.sockets > 0 && !ph.booted) n++;
     return n;
   }
+  // Is anyone here to play? Someone is while a phone is connected and has been used in
+  // the last phoneIdleMinutes. A closed tab or a locked phone disconnects by itself; the
+  // time limit is for a page left open on a table.
+  someoneHere(t = this.now()) {
+    const since = t - this.cfg.phoneIdleMinutes * 60_000;
+    return [...this.phones.values()].some(ph => ph.sockets > 0 && !ph.booted && ph.lastActive >= since);
+  }
   // Someone did something on this phone (the hub calls this for each message it sends).
   phoneActive(id) {
     const ph = this.phones.get(id);
@@ -290,6 +308,9 @@ export class Director {
     if (this.paused) return;
     const t = this.now();
     if (this.phase !== 'idle') this.dropGonePlayers(t);
+    // someone arrived, or the last one left: what's up next is picked again
+    const awake = this.someoneHere(t);
+    if (awake !== this.awake) { this.awake = awake; this.planned = null; this.changed(); }
     switch (this.phase) {
       case 'idle':
         if (this.hostsReady > 0) this.startNext();

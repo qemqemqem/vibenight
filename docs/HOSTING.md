@@ -199,6 +199,7 @@ whether a merge has reached the server.
 | **What plays** | | |
 | Party | Everything | Limits the room to one party's pieces: the shuffle, requests and the phones' library. You can still play anything from the library. The parties are the files in `parties/`; a piece joins with the party's slug in its `tags` (see AGENTS.md, Parties). |
 | 👀 Vibes · 🧸 Toys · 🎮 Games | all on | Which kinds rotate. Games only gives a WarioWare-style run of party games; Vibes only gives background mode. "Play next" requests play whatever their kind. |
+| A phone is idle after | 5 min | Only Vibes play while no phone is in use. A closed or locked phone stops counting by itself, usually within a minute; one left open stops after this long untouched. |
 | **Party points** | | |
 | Podium after every | 2 games | The show between games comes after this many games that gave points or registered a highlight. 0 = only when you ask for it. |
 | **Projector** | | |
@@ -221,6 +222,10 @@ of time, so what they see is what plays.
 3. A weighted **shuffle** that avoids the last three pieces. The weight goes up
    with the phones' votes and lingers, down with 👎 and skips, and up for
    recently built pieces.
+
+**With no phone in use, 2 and 3 pick only Vibes.** Toys and games come back with the
+next piece once someone opens the page or touches their phone. If there are no Vibes
+to play (the party has none, or they're turned off), the other kinds keep playing.
 
 **Every emoji is a reaction and a vote.** A phone's vote on a play is the value
 of the last emoji it sent during that play that has one: one vote per phone per

@@ -231,37 +231,28 @@ function fakeSocket() {
   return ws;
 }
 
-test('each projector casts one skip vote: pressing again takes it back, closing the screen drops it', () => {
-  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')], { skipBoost: 2 });
+test("the projector's Skip moves on at once, however many phones are in the room", () => {
+  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')]);
   sixPhones(d);
   d.tick(); step(0.1);
   const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });
   const say = (ws, m) => ws.emit('message', JSON.stringify(m));
   const connect = hello => { const ws = fakeSocket(); hub.onConnection(ws); say(ws, hello); return ws; };
-  const screen = () => { const ws = connect({ t: 'hello', role: 'host', key: 'k' }); say(ws, { t: 'hostReady' }); return ws; };
   try {
-    const a = screen(), b = screen();
-    say(a, { t: 'skip', on: true });
-    say(a, { t: 'skip', on: true });
-    assert.equal(d.play.skip.size, 1, 'the same screen counts once');
-    assert.equal(d.play.rate, 1.67);
-    say(b, { t: 'skip', on: true });
-    assert.equal(d.play.skip.size, 2, 'a second screen is a second vote');
-    say(b, { t: 'skip', on: false });
-    assert.equal(d.play.skip.size, 1, 'pressing again takes it back');
-    a.emit('close');
-    assert.equal(d.play.skip.size, 0, "a closed screen's vote goes with it");
-    assert.equal(d.play.rate, 1);
-
-    const keyless = connect({ t: 'hello', role: 'host', key: 'nope' });
-    say(keyless, { t: 'skip', on: true });
-    assert.equal(d.play.skip.size, 0, 'a page without the admin key cannot vote');
-
     const phone = connect({ t: 'hello', role: 'phone', id: 'phone-1' });
     say(phone, { t: 'skip' });
-    assert.equal(d.play.skip.size, 1, 'a phone page without `on` still votes');
+    assert.equal(d.play.skip.size, 1, 'a phone page without `on` votes');
+    assert.equal(d.phase, 'playing', "and one phone's vote is not enough");
     say(phone, { t: 'skip', on: false });
     assert.equal(d.play.skip.size, 0, "a phone's second tap takes it back");
+
+    const { slug } = d.play;
+    say(connect({ t: 'hello', role: 'host', key: 'nope' }), { t: 'admin', a: 'next' });
+    assert.equal(d.phase, 'playing', 'a page without the admin key cannot skip');
+    say(connect({ t: 'hello', role: 'host', key: 'k' }), { t: 'admin', a: 'next' });
+    assert.equal(d.phase, 'outro', 'the projector needs nobody else');
+    step(4); step(0.1);
+    assert.notEqual(d.play.slug, slug);
   } finally {
     hub.close();
   }
@@ -330,27 +321,6 @@ test('a taken-back vote drops out; the key stays put while a vote stands, and fo
   assert.deepEqual([next.skippers, next.lingerers, next.lingered], [[], [], 0]);
 });
 
-test("a projector's vote shows as 📺, with no colour", () => {
-  const { d, step } = setup([piece('a', { seconds: 60 }), piece('b')], { skipBoost: 2 });
-  sixPhones(d);
-  d.tick(); step(0.1);
-  const hub = new Hub({ director: d, config: { adminKey: 'k' }, publicInfo: () => ({}) });
-  const say = (ws, m) => ws.emit('message', JSON.stringify(m));
-  try {
-    const screen = fakeSocket();
-    hub.onConnection(screen);
-    say(screen, { t: 'hello', role: 'host', key: 'k' });
-    say(screen, { t: 'skip', on: true });
-    const [vote] = d.publicState().play.votes.skippers;
-    assert.deepEqual({ name: vote.name, color: vote.color }, { name: '📺', color: null });
-    assert.equal(typeof vote.key, 'number');
-    screen.emit('close');
-    assert.deepEqual(d.publicState().play.votes.skippers, [], "a closed screen's vote drops out");
-  } finally {
-    hub.close();
-  }
-});
-
 test('a skip that passes says who voted it off; the host skipping does not', () => {
   const { d, step } = setup([piece('a', toy), piece('b', toy)]);
   for (const id of [ADA, BO, CY, DEE]) d.phoneConnected(id, { name: NAMED[id] });
@@ -414,12 +384,10 @@ test('a projector opened without the admin key watches: it plays, but has no hos
     say(watcher, { t: 'admin', a: 'pause' });
     say(watcher, { t: 'admin', a: 'hide', slug });
     say(watcher, { t: 'settings', patch: { skipBoost: 0 } });
-    say(watcher, { t: 'skip', on: true });
     assert.notEqual(d.phase, 'outro', 'next ignored');
     assert.equal(d.paused, false, 'pause ignored');
     assert.equal(d.hidden.has(slug), false, 'hide ignored');
     assert.notEqual(d.settings().skipBoost, 0, 'settings ignored');
-    assert.equal(d.play.skip.size, 0, 'skip ignored');
 
     const keyed = connect({ t: 'hello', role: 'host', key: 'k' });
     assert.equal(sent(keyed).find(m => m.t === 'welcome').admin, true);
@@ -997,6 +965,31 @@ test('pinning the piece that is playing now holds it in place (no restart) and u
   d.admin('unpin');
   step(120); step(4); step(0.1);
   assert.notEqual(d.play.playId, playId, 'rotation resumes after unpinning');
+});
+
+test("Library mode: an admin phone's ⚡ Now is the new pick, and stays on", () => {
+  const { d, step } = setup([piece('a', { seconds: 30 }), piece('b', { seconds: 30 }), piece('c', { seconds: 30 })]);
+  d.tick(); step(0.1);
+  d.admin('pin', d.play.slug);
+  d.admin('play', 'c'); step(4); step(0.1);
+  assert.equal(d.play.slug, 'c');
+  assert.equal(d.publicState().pinned, 'c');
+  step(400);
+  assert.equal(d.phase, 'playing');
+  assert.equal(d.queue.length, 0, 'nothing is left waiting for the rotation');
+});
+
+test('Library mode: a piece pinned in overtime stays on when the room goes quiet', () => {
+  const { d, step } = setup([piece('a', { seconds: 30, controller: 'joystick', players: { min: 0, max: 4, join: 'anytime' } }), piece('b')], { holdWhileActive: true, settleSeconds: 10, holdMaxSeconds: 300 });
+  d.phoneConnected('phone-1', { name: 'Ada' });
+  d.tick(); step(0.1);
+  const { slug, playId } = d.play;
+  for (let i = 0; i < 35; i++) { d.noteActivity('phone-1'); step(1); }
+  assert.ok(d.publicState().play.holding, 'its time is up, and it stays while the room is in it');
+  d.admin('pin', slug);
+  step(60); step(60);
+  assert.equal(d.phase, 'playing');
+  assert.equal(d.play.playId, playId, 'it does not start over');
 });
 
 // ---- the projector's player list and Boot --------------------------------------

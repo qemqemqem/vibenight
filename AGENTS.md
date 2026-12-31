@@ -215,11 +215,16 @@ gone in about 17 s, and a 60 s piece in a busy room can run about 2 minutes. A s
 bar shows the pace. `vn.timeLeft()` follows the current pace, and `vn.pace` is
 the speed itself.
 
-**Skip votes:** phones, and the projector's ⏭ Skip button, vote to skip. Each
-vote speeds the clock up on top of the pace, by 1 + 2 × votes / needed (one vote
-of three makes it 1.67× faster), and the piece is skipped once half the connected
-phones have voted (the host can change both numbers). A second tap takes a vote
-back. `vn.pace` and `vn.timeLeft()` include the speed-up.
+**Skip votes:** phones vote to skip. Each vote speeds the clock up on top of the
+pace, by 1 + 2 × votes / needed (one vote of three makes it 1.67× faster), and
+the piece is skipped once half the connected phones have voted (the host can
+change both numbers). A second tap takes a vote back. `vn.pace` and
+`vn.timeLeft()` include the speed-up. The projector's ⏭ Skip doesn't vote: it
+skips at once.
+
+**Library mode:** when the host pins your piece, or picks it from the projector's
+library, it stays on with no time limit and no time bar until they pick another.
+If it ends itself, it starts over.
 
 **Self-ending games aren't paced:** their `seconds` cap runs in real time. Skip
 votes still speed that cap up, so a long game nobody likes ends sooner; your

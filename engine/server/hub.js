@@ -4,9 +4,8 @@
 //                  (react 😍 / 👍 / 👎 is also the phone's rating of the piece; skip and linger { on: false }
 //                  take the vote back; rate { playId, e } is the sheet after a play, which may have finished)
 //                  (a phone the host booted is ignored until it sends rejoin)
-// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate | points | highlight | source), skip, admin, settings,
+// host  → server : hello, hostReady, piece (ready | hb | end | error | toPhone | vibrate | points | highlight | source), admin, settings,
 //                  roster { on } (the player list: pushed while it's open), boot { p }
-//                  (skip { on }: a projector's own skip vote, one per connection; on: false takes it back)
 //                  A projector opened without the admin key only watches: hello, hostReady and piece,
 //                  plus unlock { password }, which answers unlocked { key } or a toast.
 // server → all   : welcome, state, library, toast, commit (the commit the server runs, when it changes)
@@ -37,7 +36,6 @@ export class Hub {
     this.clients = new Set();
     this.statePending = false;
     this.primary = null;   // the lead projector: the first one started (its piece talks to phones)
-    this.hostSeq = 0;      // numbers projector connections, so each casts its own skip vote
     // The player list, for admin projectors that have it open: ages tick on the
     // projector, and this keeps each phone's last activity fresh.
     this.rosterTimer = setInterval(() => this.sendRosters(), 1000);
@@ -98,7 +96,7 @@ export class Hub {
     ws.on('close', () => {
       this.clients.delete(c);
       if (c.role === 'phone') this.director.phoneDisconnected(c.phoneId);
-      if (c.role === 'host') { this.director.unvote(c.voterId, 'skip'); this.updateHosts(); }
+      if (c.role === 'host') this.updateHosts();
     });
   }
 
@@ -124,7 +122,6 @@ export class Hub {
       if (!c.admin) return;
       if (m.t === 'admin') return d.admin(m.a, m.slug);
       if (m.t === 'settings') return d.updateSettings(m.patch);
-      if (m.t === 'skip') return m.on === false ? d.unvote(c.voterId, 'skip') : d.vote(c.voterId, 'skip');
       if (m.t === 'roster') { c.rosterOn = m.on !== false; c.lastRoster = ''; return this.sendRosters(); }
       if (m.t === 'boot' && typeof m.p === 'string') return d.boot(m.p);
       if (m.t === 'forge' && this.forge) return this.forge.admin(m.a, String(m.id));
@@ -221,7 +218,6 @@ export class Hub {
       // Anyone may open the projector page and watch; the admin key adds the host controls.
       c.role = 'host';
       c.admin = !!key && sameCode(m.key, key);
-      c.voterId = `host:${++this.hostSeq}`;   // can't clash with phone ids (no colons there)
     } else {
       const id = typeof m.id === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(m.id) ? m.id : null;
       if (!id) { c.ws.close(); return; }

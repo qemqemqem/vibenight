@@ -1,6 +1,6 @@
 # 2026 in Pictures
 
-A slideshow of 2026: 86 photos, one short fact on each, in date order. It needs no phones, makes no sound and
+A slideshow of 2026: 84 photos, one short fact on each, in date order. It needs no phones, makes no sound and
 loads nothing from the internet. A photo stays up for 9 seconds, and once round takes about 17 minutes.
 
 ## Leave it on between games

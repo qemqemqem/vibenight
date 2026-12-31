@@ -17,7 +17,7 @@
   },
   {
     "id": "meteor",
-    "date": "January 14",
+    "date": "January",
     "fact": "A webcam that watches the weather on Hawaii’s Mauna Kea caught a fireball, an extra-bright meteor.",
     "source": "https://noirlab.edu/public/images/iotw2602a/",
     "photo": "photos/meteor.jpg",
@@ -171,22 +171,6 @@
     }
   },
   {
-    "id": "stork",
-    "date": "February 9",
-    "fact": "The wood stork came off the US endangered species list. It had been on it since 1984.",
-    "source": "https://www.fws.gov/press-release/2026-02/wood-stork-delisted",
-    "photo": "photos/stork.jpg",
-    "place": "br",
-    "focus": [0.5, 0.55],
-    "note": "A stork with twigs for its nest, in 2016",
-    "credit": {
-      "author": "Andy Morffew",
-      "licence": "CC BY 2.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Wood_Stork_(26242916680).jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
-    }
-  },
-  {
     "id": "braathen",
     "date": "February 14",
     "fact": "Brazil’s Lucas Pinheiro Braathen won the giant slalom. It was South America’s first Winter Olympic medal.",
@@ -327,6 +311,22 @@
     }
   },
   {
+    "id": "stork",
+    "date": "March 9",
+    "fact": "The wood stork came off the US endangered species list. It had been on it since 1984.",
+    "source": "https://www.fws.gov/press-release/2026-02/wood-stork-delisted",
+    "photo": "photos/stork.jpg",
+    "place": "br",
+    "focus": [0.5, 0.55],
+    "note": "A stork with twigs for its nest, in 2016",
+    "credit": {
+      "author": "Andy Morffew",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Wood_Stork_(26242916680).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
     "id": "crane",
     "date": "March 17",
     "fact": "Japan took the red-crowned crane off its threatened list. There were 33 in 1952, and now there are 1,927.",
@@ -422,7 +422,7 @@
   {
     "id": "fuji",
     "date": "April 10",
-    "fact": "Mount Fuji from the International Space Station, almost straight overhead. Its last big eruption was in 1707.",
+    "fact": "Mount Fuji from almost straight above, on the International Space Station. It last had a big eruption in 1707.",
     "source": "https://images.nasa.gov/details/iss074e0459342",
     "photo": "photos/fuji.jpg",
     "place": "bl",
@@ -432,22 +432,6 @@
       "licence": "Public domain",
       "page": "https://images.nasa.gov/details/iss074e0459342",
       "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
-    }
-  },
-  {
-    "id": "lacma",
-    "date": "April 19",
-    "fact": "Los Angeles opened a new art museum building that stretches right across Wilshire Boulevard.",
-    "source": "https://en.wikipedia.org/wiki/David_Geffen_Galleries",
-    "photo": "photos/lacma.jpg",
-    "place": "bl",
-    "focus": [0.5, 0.45],
-    "note": "In February, before it opened",
-    "credit": {
-      "author": "ArchEyes Magazine",
-      "licence": "CC BY 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:LACMA-Exterior-View-ROLM-ArchEyes-5.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -479,6 +463,22 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:2026_London_Marathon_Upper_Thames_Street_from_Blackfriars_Bridge_01.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "lacma",
+    "date": "May 4",
+    "fact": "Los Angeles opened a new art museum building that stretches right across Wilshire Boulevard.",
+    "source": "https://en.wikipedia.org/wiki/David_Geffen_Galleries",
+    "photo": "photos/lacma.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.45],
+    "note": "In February, before it opened",
+    "credit": {
+      "author": "ArchEyes Magazine",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:LACMA-Exterior-View-ROLM-ArchEyes-5.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -654,6 +654,22 @@
     }
   },
   {
+    "id": "otter",
+    "date": "June 23",
+    "fact": "A river otter turned up in the Bronx, the first seen there in about 100 years.",
+    "source": "https://newsroom.wcs.org/News-Releases/articleType/ArticleView/articleId/26542/WCS-Bronx-Zoo-Announces-First-River-Otter-Spotted-in-the-Bronx-in-100-Years-Along-the-Bronx-River.aspx",
+    "photo": "photos/otter.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "Another river otter, in Yellowstone in 2015",
+    "credit": {
+      "author": "Neal Herbert / National Park Service",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:River_Otter_(Lontra_canadensis).jpg",
+      "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm"
+    }
+  },
+  {
     "id": "ships",
     "date": "July 4",
     "fact": "48 tall ships from 20 countries sailed into New York Harbor for the Fourth of July.",
@@ -702,8 +718,8 @@
   },
   {
     "id": "elt",
-    "date": "July 6",
-    "fact": "In Chile, the Extremely Large Telescope turned for the first time. All 3,500 metric tons rest on a film of oil.",
+    "date": "July",
+    "fact": "In Chile, the Extremely Large Telescope turned for the first time. People got all 3,500 metric tons moving by hand.",
     "source": "https://www.eso.org/public/images/potw2627a/",
     "photo": "photos/elt.jpg",
     "place": "br",
@@ -776,22 +792,6 @@
       "licence": "CC BY 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:2026-07-17_17-39-10_TDF-Belfort.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
-    }
-  },
-  {
-    "id": "alamut",
-    "date": "July 26",
-    "fact": "Alamut, the Iranian castle behind the legend of the Assassins, became a World Heritage site.",
-    "source": "https://www.timeout.com/news/25-new-unesco-world-heritage-sites-2026-072726",
-    "photo": "photos/alamut.jpg",
-    "place": "tl",
-    "focus": [0.5, 0.5],
-    "note": "The castle’s rock in 2011",
-    "credit": {
-      "author": "Alireza Javaheri",
-      "licence": "CC BY 3.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Iran_-_Qazvin_-_Alamout_Castle_View.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by/3.0"
     }
   },
   {
@@ -932,22 +932,6 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:2026_Flower_Carpet_of_Brussels_012.png",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
-    }
-  },
-  {
-    "id": "otter",
-    "date": "August 19",
-    "fact": "A river otter turned up in the Bronx, the first seen there in about 100 years.",
-    "source": "https://newsroom.wcs.org/News-Releases/articleType/ArticleView/articleId/26542/WCS-Bronx-Zoo-Announces-First-River-Otter-Spotted-in-the-Bronx-in-100-Years-Along-the-Bronx-River.aspx",
-    "photo": "photos/otter.jpg",
-    "place": "tl",
-    "focus": [0.5, 0.5],
-    "note": "Another river otter, in Yellowstone in 2015",
-    "credit": {
-      "author": "Neal Herbert / National Park Service",
-      "licence": "Public domain",
-      "page": "https://commons.wikimedia.org/wiki/File:River_Otter_(Lontra_canadensis).jpg",
-      "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm"
     }
   },
   {
@@ -1107,8 +1091,8 @@
   },
   {
     "id": "kekova",
-    "date": "October 15",
-    "fact": "The oldest shipwreck ever found turned up off Turkey. It’s at least 4,400 years old, jars and all.",
+    "date": "October",
+    "fact": "The oldest shipwreck ever found lies off Turkey. Only its jars are left, and they’re at least 4,400 years old.",
     "source": "https://archaeology.org/news/2026/10/15/worlds-oldest-shipwreck-discovered-in-the-mediterranean/",
     "photo": "photos/kekova.jpg",
     "place": "bl",
@@ -1324,21 +1308,6 @@
       "author": "ESA/Webb, NASA & CSA, P. Zeidler, E. Sabbi, A. Nota",
       "licence": "CC BY 4.0",
       "page": "https://esawebb.org/images/potm2612a/",
-      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
-    }
-  },
-  {
-    "id": "solstice",
-    "date": "December 21",
-    "fact": "Earth at the moment of the winter solstice, with the South Pole tilted toward the Sun.",
-    "source": "https://www.rmg.co.uk/stories/time/when-winter-solstice-shortest-day",
-    "photo": "photos/solstice.jpg",
-    "place": "tl",
-    "focus": [0.5, 0.5],
-    "credit": {
-      "author": "Japan Meteorological Agency / CSU/CIRA",
-      "licence": "CC BY 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Full_Day_of_the_Earth_During_the_Winter_Solstice_(CIRA_2026-12-21).png",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   }

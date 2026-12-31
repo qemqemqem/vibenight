@@ -1,5 +1,51 @@
 [
   {
+    "id": "poison",
+    "date": "January 7",
+    "fact": "Poison from this plant turned up on 60,000-year-old arrowheads in South Africa. It’s the oldest arrow poison known.",
+    "source": "https://www.su.se/english/news/articles/2026-01-08-worlds-oldest-arrow-poison---60000-year-old-traces-reveal-early-advanced-hunting-techniques",
+    "photo": "photos/poison.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.45],
+    "note": "Gifbol, in a Pretoria garden in 2006",
+    "credit": {
+      "author": "SAplants",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Boophone_disticha_1DS-II_6060.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "meteor",
+    "date": "January",
+    "fact": "A webcam that watches the weather on Hawaii’s Mauna Kea caught a fireball, an extra-bright meteor.",
+    "source": "https://noirlab.edu/public/images/iotw2602a/",
+    "photo": "photos/meteor.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.3],
+    "credit": {
+      "author": "International Gemini Observatory/NOIRLab/NSF/AURA",
+      "licence": "CC BY 4.0",
+      "page": "https://noirlab.edu/public/images/iotw2602a/",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "mandarin",
+    "date": "January 18",
+    "fact": "A mandarin duck on a frozen pond in Germany. Europe had its coldest January since 2010.",
+    "source": "https://climate.copernicus.eu/copernicus-fifth-warmest-january-sees-2026-start-weather-extremes-across-both-hemispheres",
+    "photo": "photos/mandarin.jpg",
+    "place": "br",
+    "focus": [0.5, 0.42],
+    "credit": {
+      "author": "Stephan Sprinz",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Mandarin_duck_(Aix_galericulata)_on_ice_01.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
     "id": "aurora",
     "date": "January 19",
     "fact": "The strongest solar radiation storm since 2003 hit Earth, and auroras glowed over Europe.",
@@ -29,6 +75,37 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Photographic_silhouette_skyline_of_Taipei_at_sunset_2026.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "helly",
+    "date": "January 27",
+    "fact": "In Shetland, about a thousand people in costume marched with torches, then burned a Viking longship.",
+    "source": "https://www.shetnews.co.uk/2026/01/27/knut-greats-galley-goes-flames/",
+    "photo": "photos/helly.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "The same parade, Up Helly Aa, in 2018",
+    "credit": {
+      "author": "Griceylipper",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Lerwick_Up_Helly_Aa_Guizers_in_Procession.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "snowflake",
+    "date": "January 31",
+    "fact": "This snowflake started to melt before the photographer was done.",
+    "source": "https://commons.wikimedia.org/wiki/File:Stellar_dendrite_snowflake.jpg",
+    "photo": "photos/snowflake.jpg",
+    "place": "br",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Janeklass",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Stellar_dendrite_snowflake.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -109,6 +186,21 @@
     }
   },
   {
+    "id": "monkseal",
+    "date": "February 17",
+    "fact": "About 1,600 Hawaiian monk seals are left, but their numbers are growing. This one was asleep on Kauai.",
+    "source": "https://www.fisheries.noaa.gov/species/hawaiian-monk-seal",
+    "photo": "photos/monkseal.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.55],
+    "credit": {
+      "author": "E bailey",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Hawaiian_monk_seal_close-up_(Neomonachus_schauinslandi).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "wolfdog",
     "date": "February 18",
     "fact": "A wolfdog named Nazgul ran onto an Olympic ski course during a race and crossed the finish line.",
@@ -141,6 +233,37 @@
     }
   },
   {
+    "id": "tortoise",
+    "date": "February 20",
+    "fact": "Giant tortoises are back on Floreana, in the Galápagos, after more than 180 years. 158 young ones were set free.",
+    "source": "https://www.darwinfoundation.org/en/news/newsroom/158-endangered-tortoises-released-onto-floreana-island-galapagos-for-first-time-in-over-180-years",
+    "photo": "photos/tortoise.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.45],
+    "note": "A tortoise from another Galápagos island, in 2015",
+    "credit": {
+      "author": "Diego Delso, delso.photo",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Tortuga_gigante_de_San_Crist%C3%B3bal_(Chelonoidis_chathamensis),_isla_Santa_Cruz,_islas_Gal%C3%A1pagos,_Ecuador,_2015-07-26,_DD_14.JPG",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "torrent",
+    "date": "February 22",
+    "fact": "Torrent, in Spain, welcomed the Year of the Fire Horse with a parade it called the Cavalcade of Fire.",
+    "source": "https://www.valenciabonita.es/2026/02/15/cabalgata-del-ano-nuevo-chino-2026-en-torrent/",
+    "photo": "photos/torrent.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.4],
+    "credit": {
+      "author": "Francesc Fort",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Correfocs_a_l'Any_Nou_Xin%C3%A9s_MMXXVI_14.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "bloom",
     "date": "March",
     "fact": "Death Valley, the driest place in North America, had its best wildflower bloom since 2016.",
@@ -153,6 +276,21 @@
       "licence": "Public domain",
       "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm",
       "page": "https://www.nps.gov/deva/learn/nature/wildflowers.htm"
+    }
+  },
+  {
+    "id": "tarsier",
+    "date": "March 2",
+    "fact": "For its size, no mammal has bigger eyes than the Philippine tarsier. They can’t move, so its head turns instead.",
+    "source": "https://en.wikipedia.org/wiki/Philippine_tarsier",
+    "photo": "photos/tarsier.jpg",
+    "place": "tr",
+    "focus": [0.45, 0.45],
+    "credit": {
+      "author": "Charles J. Sharp",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Philippine_tarsier_(Carlito_syrichta_fraterculus)_Bohol.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -173,6 +311,38 @@
     }
   },
   {
+    "id": "stork",
+    "date": "March 9",
+    "fact": "The wood stork came off the US endangered species list. It had been on it since 1984.",
+    "source": "https://www.fws.gov/press-release/2026-02/wood-stork-delisted",
+    "photo": "photos/stork.jpg",
+    "place": "br",
+    "focus": [0.5, 0.55],
+    "note": "A stork with twigs for its nest, in 2016",
+    "credit": {
+      "author": "Andy Morffew",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Wood_Stork_(26242916680).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
+    "id": "crane",
+    "date": "March 17",
+    "fact": "Japan took the red-crowned crane off its threatened list. There were 33 in 1952, and now there are 1,927.",
+    "source": "https://www.nippon.com/en/japan-data/h02739/",
+    "photo": "photos/crane.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.6],
+    "note": "Cranes in Hokkaido in 2011",
+    "credit": {
+      "author": "Alastair Rae",
+      "licence": "CC BY-SA 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Grus_japonensis_-Hokkaido,_Japan_-several-8_(1).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0"
+    }
+  },
+  {
     "id": "bts",
     "date": "March 21",
     "fact": "BTS came back after almost four years, with a free concert in the middle of Seoul.",
@@ -187,6 +357,21 @@
       "page": "https://commons.wikimedia.org/wiki/File:BTS_COMEBACK_LIVE_ARIRANG_(55160717442).jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "authorFull": "Lee Jeong Woo (이정우) / Ministry of Culture, Sports and Tourism via Republic of Korea from Seoul, Republic of Korea"
+    }
+  },
+  {
+    "id": "kuomboka",
+    "date": "March 28",
+    "fact": "When the Zambezi floods, the Lozi king in Zambia moves to higher ground, on a barge with an elephant on top.",
+    "source": "https://www.zambiatourism.com/date-set-for-2026-kuomboka-ceremony/",
+    "photo": "photos/kuomboka.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.55],
+    "credit": {
+      "author": "THE ONE PEOPLE",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Kumboka_2026_Ceremony_23.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -235,6 +420,21 @@
     }
   },
   {
+    "id": "fuji",
+    "date": "April 10",
+    "fact": "Mount Fuji from almost straight above, on the International Space Station. It last had a big eruption in 1707.",
+    "source": "https://images.nasa.gov/details/iss074e0459342",
+    "photo": "photos/fuji.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "NASA/Chris Williams",
+      "licence": "Public domain",
+      "page": "https://images.nasa.gov/details/iss074e0459342",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
     "id": "comet",
     "date": "April",
     "fact": "A comet called PanSTARRS flew past the Sun. It won’t be back for about 170,000 years, if ever.",
@@ -263,6 +463,68 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:2026_London_Marathon_Upper_Thames_Street_from_Blackfriars_Bridge_01.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "lacma",
+    "date": "May 4",
+    "fact": "Los Angeles opened a new art museum building that stretches right across Wilshire Boulevard.",
+    "source": "https://en.wikipedia.org/wiki/David_Geffen_Galleries",
+    "photo": "photos/lacma.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.45],
+    "note": "In February, before it opened",
+    "credit": {
+      "author": "ArchEyes Magazine",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:LACMA-Exterior-View-ROLM-ArchEyes-5.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "zhuque",
+    "date": "May 13",
+    "fact": "Stargazers in Wisconsin thought this was a strange aurora. It was fuel dumped by a Chinese rocket.",
+    "source": "https://commons.wikimedia.org/wiki/File:Zhuque-2E_propellant_dump_over_Wisconsin.jpg",
+    "photo": "photos/zhuque.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Brainandforce",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Zhuque-2E_propellant_dump_over_Wisconsin.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "psyche",
+    "date": "May 15",
+    "fact": "NASA’s Psyche swung past Mars to pick up speed, 2,864 miles away. It’s going to an asteroid rich in metal.",
+    "source": "https://www.jpl.nasa.gov/news/nasas-psyche-mission-aces-mars-flyby-targets-metal-rich-asteroid/",
+    "photo": "photos/psyche.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.8],
+    "credit": {
+      "author": "NASA/JPL-Caltech/ASU",
+      "licence": "Public domain",
+      "page": "https://www.jpl.nasa.gov/images/pia26771-nasas-psyche-mission-images-the-crescent-of-mars/",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
+    "id": "condor",
+    "date": "May",
+    "fact": "A California condor called B9 flew a loop through Oregon. It was the first seen there in the wild since 1904.",
+    "source": "https://www.opb.org/article/2026/06/02/oregon-first-california-condor-visit-122-years/",
+    "photo": "photos/condor.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.5],
+    "note": "This is another condor, in 2008",
+    "credit": {
+      "author": "Bureau of Land Management",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Condors_on_the_Rise_(15357990491).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
     }
   },
   {
@@ -313,6 +575,22 @@
     }
   },
   {
+    "id": "shrimp",
+    "date": "June 6",
+    "fact": "Two more people passed the test to fish for shrimp on horseback in Oostduinkerke, Belgium. That makes 15.",
+    "source": "https://www.brusselstimes.com/2176897/two-new-shrimp-fishermen-on-horseback-pass-exam-in-oostduinkerke",
+    "photo": "photos/shrimp.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.38],
+    "note": "At a shrimp festival up the coast, in August",
+    "credit": {
+      "author": "Gabon100",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:2026_Garnalenfeesten_-_Vosseslag_11.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "azteca",
     "date": "June 11",
     "fact": "Mexico City’s Estadio Azteca opened the World Cup. It’s the first stadium to host three of them.",
@@ -344,6 +622,22 @@
     }
   },
   {
+    "id": "sumo",
+    "date": "June 14",
+    "fact": "Sumo came to Paris for the first time since 1995. The winner got a trophy and a whole wagyu ox.",
+    "source": "https://www.flashscore.fr/actualites/le-japonais-kotozakura-remporte-le-tournoi-de-paris-de-sumo-et-un-boeuf-wagyu/0EgnOtAr/",
+    "photo": "photos/sumo.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.45],
+    "note": "Throwing salt, the day before the final",
+    "credit": {
+      "author": "Like tears in rain",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:2026_Paris_sumo_tournament_(1043).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "cave",
     "date": "June",
     "fact": "The artist JR turned the oldest bridge in Paris into an inflatable cave. Walking through it was free.",
@@ -357,6 +651,22 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Paris_1er_%C3%8Ele_de_la_Cit%C3%A9_615.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "otter",
+    "date": "June 23",
+    "fact": "A river otter turned up in the Bronx, the first seen there in about 100 years.",
+    "source": "https://newsroom.wcs.org/News-Releases/articleType/ArticleView/articleId/26542/WCS-Bronx-Zoo-Announces-First-River-Otter-Spotted-in-the-Bronx-in-100-Years-Along-the-Bronx-River.aspx",
+    "photo": "photos/otter.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "Another river otter, in Yellowstone in 2015",
+    "credit": {
+      "author": "Neal Herbert / National Park Service",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:River_Otter_(Lontra_canadensis).jpg",
+      "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm"
     }
   },
   {
@@ -391,6 +701,37 @@
     }
   },
   {
+    "id": "lego",
+    "date": "July 5",
+    "fact": "Formula 1 drivers paraded around Silverstone in Lego cars, each made of more than 28,000 bricks.",
+    "source": "https://www.thestar.com.my/news/nation/2026/07/05/f1-drivers-amuse-british-gp-crowd-with-lego-car-chaos",
+    "photo": "photos/lego.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "George Russell of Mercedes",
+    "credit": {
+      "author": "Jason Puddephatt",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:George_Russell_Lego_Kart_(55384147505).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "elt",
+    "date": "July",
+    "fact": "In Chile, the Extremely Large Telescope turned for the first time. People got all 3,500 metric tons moving by hand.",
+    "source": "https://www.eso.org/public/images/potw2627a/",
+    "photo": "photos/elt.jpg",
+    "place": "br",
+    "focus": [0.5, 0.55],
+    "credit": {
+      "author": "ESO/Cimolai",
+      "licence": "CC BY 4.0",
+      "page": "https://www.eso.org/public/images/potw2627a/",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
     "id": "finnie",
     "date": "July 23",
     "fact": "Glasgow hosted the Commonwealth Games. The mascot was a unicorn with a traffic cone for a horn.",
@@ -422,6 +763,22 @@
     }
   },
   {
+    "id": "okefenokee",
+    "date": "July 25",
+    "fact": "Georgia’s Okefenokee Swamp became a World Heritage site. This alligator is wearing duckweed.",
+    "source": "https://en.wikipedia.org/wiki/Okefenokee_Swamp",
+    "photo": "photos/okefenokee.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "In 2016",
+    "credit": {
+      "author": "sgharvey",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Okefenokee_Nov_2016_118.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
     "id": "tour",
     "date": "July 26",
     "fact": "Tadej Pogačar won his fifth Tour de France. Nobody has ever won more.",
@@ -435,6 +792,54 @@
       "licence": "CC BY 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:2026-07-17_17-39-10_TDF-Belfort.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "bridge",
+    "date": "July 27",
+    "fact": "The Gordie Howe bridge opened between Detroit and Canada. Its towers are shaped like hockey sticks.",
+    "source": "https://en.wikipedia.org/wiki/Gordie_Howe_International_Bridge",
+    "photo": "photos/bridge.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "One night in May",
+    "credit": {
+      "author": "TheWxResearcher",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Gordie_Howe_International_Bridge_at_night_2026-05-16.jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
+    "id": "tiger",
+    "date": "July 31",
+    "fact": "Kazakhstan has a wild tiger for the first time in more than 70 years. Her name, Umit, means hope.",
+    "source": "https://news.mongabay.com/short-article/2026/08/kazakhstan-releases-first-tiger-into-the-wild-in-70-years/",
+    "photo": "photos/tiger.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.45],
+    "note": "This is another Siberian tiger, in 2023",
+    "credit": {
+      "author": "Mathias Appel",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Siberian_Tiger_-_53008827199.jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
+    "id": "opera",
+    "date": "July",
+    "fact": "The opera house in Manaus, deep in the Amazon, became a World Heritage site. It opened on New Year’s Eve, 1896.",
+    "source": "https://en.wikipedia.org/wiki/Amazon_Theatre",
+    "photo": "photos/opera.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "In 2024",
+    "credit": {
+      "author": "Ridiculopathy",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Interior_of_Teatro_Amazonas,_Manaus,_Brazil_01.jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
     }
   },
   {
@@ -454,6 +859,51 @@
     }
   },
   {
+    "id": "corona",
+    "date": "August 12",
+    "fact": "Mainland Spain had its first total solar eclipse since 1905.",
+    "source": "https://en.wikipedia.org/wiki/Solar_eclipse_of_August_12,_2026",
+    "photo": "photos/corona.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Luc Viatour, Lucnix.be",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Eclipse-totale-2026-couronne-Luc-Viatour.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "prague",
+    "date": "August 12",
+    "fact": "In Prague, the Moon covered 86 percent of the Sun, just above the horizon.",
+    "source": "https://orbitalradar.com/eclipse/2026-august-12/prague",
+    "photo": "photos/prague.jpg",
+    "place": "br",
+    "focus": [0.5, 0.55],
+    "credit": {
+      "author": "Václav Jiroušek",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Solar_eclipse_of_2026_August_12_in_Prague_(Prague_Castle_from_Riegrovy_sady).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "phobos",
+    "date": "August 12",
+    "fact": "On the day of Earth’s eclipse, a rover on Mars saw one too: the moon Phobos crossing the Sun.",
+    "source": "https://www.jpl.nasa.gov/images/pia26811-perseverance-captures-another-phobos-transit/",
+    "photo": "photos/phobos.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "NASA/JPL-Caltech/ASU/MSSS/SSI",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:Perseverance_Captures_Another_Phobos_Transit_(PIA26811).png",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
     "id": "perseids",
     "date": "August 13",
     "fact": "Hours after the eclipse, the Perseid meteors peaked in a sky with no Moon.",
@@ -467,6 +917,21 @@
       "licence": "CC BY 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Perseidenstrom_12._13.08.2026_(55480054226).jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "carpet",
+    "date": "August 13",
+    "fact": "Brussels covered its main square with Hokusai’s Great Wave, made mostly of dahlias. It lasted four days.",
+    "source": "https://www.designboom.com/art/brussels-hokusais-great-wave-dahlias-flower-carpet-2026/",
+    "photo": "photos/carpet.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.9],
+    "credit": {
+      "author": "Maud Faivre / urban.brussels",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:2026_Flower_Carpet_of_Brussels_012.png",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -502,6 +967,52 @@
     }
   },
   {
+    "id": "nomad",
+    "date": "September",
+    "fact": "Kyrgyzstan hosted the World Nomad Games, with more than 40 sports. One of them is hunting with eagles.",
+    "source": "https://timesca.com/horses-eagles-and-fire-the-steppe-awakens-as-the-2026-world-nomad-games-return-to-kyrgyzstan/",
+    "photo": "photos/nomad.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.4],
+    "credit": {
+      "author": "Adeenn",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Berkutchi_at_the_world_nomad_games.jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
+    "id": "plover",
+    "date": "September 3",
+    "fact": "The Great Lakes’ piping plovers had a record year: 99 nesting pairs, and 184 chicks that learned to fly.",
+    "source": "https://www.fws.gov/press-release/2026-09/record-breaking-season-endangered-great-lakes-piping-plovers",
+    "photo": "photos/plover.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.55],
+    "note": "A plover chick in Connecticut, in June",
+    "credit": {
+      "author": "Paul Danese",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:20260604_piping_plover_sandy_point_bs_PD05825-2.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "zundert",
+    "date": "September 6",
+    "fact": "In Zundert, in the Netherlands, neighbors build parade floats out of dahlias, up to 400,000 on each one.",
+    "source": "https://www.euronews.com/2026/09/07/400000-dahlias-and-giant-floats-netherlands-hosts-spectacular-flower-parade",
+    "photo": "photos/zundert.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.4],
+    "credit": {
+      "author": "Erwin Martens",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Bloemencorso_Zundert_2026_-_Mascherata.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
     "id": "bayeux",
     "date": "September 10",
     "fact": "The Bayeux Tapestry went on show in London. It hadn’t been in England for almost 1,000 years.",
@@ -513,6 +1024,21 @@
       "author": "Cnbrb",
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:British_Museum_Bayeux_Tapestry_exhibition_02.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "boattram",
+    "date": "September 19",
+    "fact": "San Francisco took its 1934 boat tram out for a ride. It came from Blackpool, in England.",
+    "source": "https://www.streetcar.org/muni-heritage-weekend-sept-19-20-2026/",
+    "photo": "photos/boattram.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Daniel Lu",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Blackpool_Boat_Tram_on_the_Embarcadero_during_Muni_Heritage_Weekend_line_scan_dllu.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -560,6 +1086,52 @@
       "author": "Maxime Laterreur",
       "licence": "CC BY 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Potiron_g%C3%A9ant_(Cucurbita_maxima_%27Atlantic_Giant%27)_au_Jardin_botanique_de_Montr%C3%A9al,_Montr%C3%A9al,_Qu%C3%A9bec,_Canada.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "kekova",
+    "date": "October",
+    "fact": "The oldest shipwreck ever found lies off Turkey. Only its jars are left, and they’re at least 4,400 years old.",
+    "source": "https://archaeology.org/news/2026/10/15/worlds-oldest-shipwreck-discovered-in-the-mediterranean/",
+    "photo": "photos/kekova.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.75],
+    "note": "Sunken ruins at Kekova, near the wreck, in 2014",
+    "credit": {
+      "author": "rheins",
+      "licence": "CC BY 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Sunken_City_of_Kekova_-_2014.10_-_panoramio.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/3.0"
+    }
+  },
+  {
+    "id": "seamoon",
+    "date": "October 16",
+    "fact": "Sydney put 100 sculptures along the coast by Bondi Beach.",
+    "source": "https://www.theaureview.com/arts/sculpture-by-the-sea-2026-opens-at-bondi-with-100-artworks-and-a-milestone-30th-anniversary/",
+    "photo": "photos/seamoon.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.3],
+    "credit": {
+      "author": "Chris Olszewski",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Sculpture_by_the_Sea_Bondi,_Sydney,_2026,_07.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "macnas",
+    "date": "October 26",
+    "fact": "A straw-haired giant walked through Dublin in the Macnas parade. This year’s title was Fiáin, Irish for “wild.”",
+    "source": "https://www.go-to-ireland.com/macnas-parade-dublin-halloween-2026/",
+    "photo": "photos/macnas.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.4],
+    "credit": {
+      "author": "Thomas Dahlstrøm Nielsen",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:The_Dublin_Macnas_Halloween_Parade_(2026)_-_l.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
@@ -645,6 +1217,38 @@
     }
   },
   {
+    "id": "mercury",
+    "date": "November 21",
+    "fact": "The BepiColombo spacecraft went into orbit around Mercury, after eight years and nine flybys.",
+    "source": "https://www.dlr.de/en/latest/news/2026/bepicolombo-arrives-at-mercury-next-the-two-orbiters-separate",
+    "photo": "photos/mercury.jpg",
+    "place": "bl",
+    "focus": [0.5, 1],
+    "note": "Mercury in false color, from an earlier mission",
+    "credit": {
+      "author": "NASA/JHUAPL/Carnegie Institution",
+      "licence": "Public domain",
+      "page": "https://images.nasa.gov/details/PIA16853",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
+    "id": "goat",
+    "date": "November 29",
+    "fact": "Gävle, Sweden, puts up a giant straw goat every Christmas. About half of them have been burned down.",
+    "source": "https://en.wikipedia.org/wiki/G%C3%A4vle_goat",
+    "photo": "photos/goat.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.4],
+    "note": "The goat in 2009",
+    "credit": {
+      "author": "Seppo Laine",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:G%C3%A4vle_goat_on_December_21,_2009.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
     "id": "hawk",
     "date": "November",
     "fact": "A Virginia hawk got too fat to fly from eating the neighbors’ chickens. It slimmed down and was set free.",
@@ -690,6 +1294,21 @@
       "licence": "Public domain",
       "page": "https://commons.wikimedia.org/wiki/File:Galactic_Center_(1532620_-_12_5-Res).jpg",
       "authorFull": "Image: NASA, STScI, Caltech/IPAC; Image Processing: Alyssa Pagan (STScI), Joseph DePasquale (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA-GSFC)"
+    }
+  },
+  {
+    "id": "ngc602",
+    "date": "December 18",
+    "fact": "Hundreds of baby stars, 200,000 light-years away. The Webb telescope can see through the dust that hides them.",
+    "source": "https://esawebb.org/images/potm2612a/",
+    "photo": "photos/ngc602.jpg",
+    "place": "br",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "ESA/Webb, NASA & CSA, P. Zeidler, E. Sabbi, A. Nota",
+      "licence": "CC BY 4.0",
+      "page": "https://esawebb.org/images/potm2612a/",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   }
 ]

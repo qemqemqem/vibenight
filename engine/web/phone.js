@@ -197,7 +197,7 @@ function renderParty() {
   if (!$('#library').classList.contains('hidden')) renderLibrary();
 }
 
-// ---- party points: this phone's own total and place (the podium is on the big screen) ----
+// ---- party points: this phone's own total and place (the standings are on the big screen) ----
 const place = p => (p.of > 1 ? `${ordinal(p.rank)} of ${p.of}` : 'first on the board');
 function setPoints(p) {
   points = p?.points ? p : null;
@@ -263,7 +263,7 @@ function setState(s) {
   // now playing
   if (!p) {
     $('#now-label').textContent = s.phase === 'show' ? 'On the big screen' : 'vibe hearth';
-    $('#now-title').textContent = s.phase === 'idle' ? 'Nothing playing yet' : s.phase !== 'show' ? '…' : s.show.beats.some(b => b.type === 'podium') ? 'Who’s winning?' : 'Remember this?';
+    $('#now-title').textContent = s.phase === 'idle' ? 'Nothing playing yet' : s.phase !== 'show' ? '…' : s.show.beats.some(b => b.type === 'podium') ? 'Party points' : 'Remember this?';
     $('#now-sub').textContent = '';
   } else {
     const labels = { intro: 'Up next', lobby: 'Joining now', playing: 'Now playing', outro: 'Just played' };

@@ -95,45 +95,51 @@ const circle = keys => { const f = track(keys.map(([t, ...v]) => [t, v]), smooth
   const out = fwd.multiplyScalar(Math.cos(a) * Math.cos(h)).addScaledVector(right, Math.sin(a) * Math.cos(h)).addScaledVector(up, -Math.sin(h));
   return { P, rot: aim(out, [x, y], UP, roll), at: rayTo([x, y], far), yaw };
 }; };
-// Close to the Earth, beside the ball with the horizon level, then tipping down behind it to follow it in.
-// keys: [time, compass bearing of the view, how far down, how far off, x, y]
-const beside = (keys, from, to, goalSpot, ballSpot, far) => { const f = track(keys.map(([t, ...v]) => [t, v]), smoother); return T => {
+// Close to the Earth, beside the ball, with the horizon level. keys: [time, compass bearing of the view, how far down, how far off, x, y]
+const beside = keys => { const f = track(keys.map(([t, ...v]) => [t, v]), smoother); return T => {
   const [az, down, off, x, y] = f(T), P = place(T), u = P.clone().normalize(), e = UP.clone().cross(u).normalize(), n = u.clone().cross(e);
   const out = n.multiplyScalar(Math.cos(az * DEG) * Math.cos(down * DEG)).addScaledVector(e, Math.sin(az * DEG) * Math.cos(down * DEG)).addScaledVector(u, -Math.sin(down * DEG));
-  const k = smoother((T - from) / (to - from)), rot = aim(out, [x, y], u), at = rayTo([x, y], off);
-  if (k > 0) { rot.slerp(aim(THERE.clone().sub(P).normalize(), goalSpot(T), u), k); at.lerp(rayTo(ballSpot, far), k); }
-  return { P, rot, at };
+  return { P, rot: aim(out, [x, y], u), at: rayTo([x, y], off) };
 }; };
 // The Earth alone, and a far-off glint on its way.
 function earthrise(T) {
-  const k = (T + 1150) / 60, P = dirOf(20 + 4 * k, -84 - 15 * k).multiplyScalar(3.5 - 0.25 * k);
-  return { P, rot: aim(P.clone().negate().normalize(), [0.16 - 0.10 * k, -0.24], UP, -8), at: rayTo([-0.52 + 0.14 * k, 0.40 - 0.10 * k], 400), sun: 172 };
+  const k = (T + 1150) / 60, P = dirOf(27 + 5 * k, -96 - 10 * k).multiplyScalar(3.4 - 0.5 * k);
+  return { P, rot: aim(P.clone().negate().normalize(), [0.16 - 0.10 * k, -0.24], UP, -8), at: rayTo([-0.52 + 0.14 * k, 0.40 - 0.10 * k], 400), sun: 196, clouds: 0.6 };
 }
-// Waiting above California: it comes in over our shoulder and falls away ahead.
-const passing = track([[-340, [0.95, 1.9, Math.log(3.2)]], [-312, [0.62, 0.82, Math.log(8)]], [-285, [0.40, 0.40, Math.log(24)]], [-225, [0.05, 0.02, Math.log(150)]]]);
-function overhead(T) {
-  const k = (T + 340) / 110, P = dirOf(25 + 5 * k, -138 + 6 * k).multiplyScalar(3.0 - 0.75 * k), rot = aim(THERE.clone().sub(P).normalize(), [0.10 - 0.06 * k, -0.10 + 0.06 * k], UP, 6 - 6 * k);
+// Looking down at the map, north at the top, and moving in on the goal. keys: [time, height in Earth radii, how far off to the
+// south and east in degrees per radius of height, where the goal is on screen]
+const chart = (keys, more) => { const f = track(keys.map(([t, high, ...v]) => [t, [Math.log(high), ...v]]), smoother); return T => {
+  const [l, south, east, x, y] = f(T), high = Math.exp(l), ground = dirOf(GOAL.lat - south * high, GOAL.lon + east * high), P = ground.multiplyScalar(1 + high), rot = aim(THERE.clone().sub(P).normalize(), [x, y], UP);
+  return { P, rot, high, spot: [x, y], ...more(T, rot, high) };
+}; };
+// The ball on a map shot: [time, x, y, how far], falling toward the goal.
+const falling = (keys, goal) => { const f = track(keys.map(([t, ...v]) => [t, v]), smoother); return (T, rot, spot) => { const [x, y, far] = f(T), at = rayTo([x, y], far); return { at, heading: rayTo(spot, goal).sub(at).normalize().applyQuaternion(rot) }; }; };
+// Waiting above North America: it comes in over our shoulder and falls away toward the coast.
+const passing = track([[-340, [1.25, 1.7, Math.log(3.4)]], [-312, [0.66, 0.44, Math.log(9)]], [-285, [0.42, 0.20, Math.log(20)]], [-225, [0.06, 0.05, Math.log(90)]]]);
+const overhead = chart([[-340, 1.62, 1, 15, -0.34, 0.02], [-314, 1.55, 1, 15, -0.34, 0.02], [-262, 0.30, 4, 10, -0.06, 0.02], [-236, 0.27, 4, 10, -0.05, 0.02]], (T, rot) => {
   const spot = T => { const [x, y, far] = passing(T); return rayTo([x, y], Math.exp(far)); };
-  return { P, rot, at: spot(T), heading: spot(T + 1).sub(spot(T - 1)).normalize().applyQuaternion(rot) };
-}
+  return { at: spot(T), heading: spot(T + 1).sub(spot(T - 1)).normalize().applyQuaternion(rot), clouds: 0.35, sun: 192 - 26 * between(T, -334, -236) };
+});
+const toBay = falling([[-170, -0.95, -0.80, 9], [-146, -0.52, -0.46, 13], [-114, -0.44, -0.40, 14]], 60), toTown = falling([[-90, -0.62, -0.62, 11], [-66, -0.44, -0.46, 13], [-46, -0.04, -0.36, 12], [-34, 0, -0.34, 11]], 60);
+const coast = chart([[-170, 0.17, 6, 3, 0.06, -0.02], [-158, 0.16, 6, 3, 0.06, -0.02], [-134, 0.0215, 10, 0, 0.10, 0.10], [-112, 0.0185, 10, 0, 0.10, 0.10]], (T, rot, high) => ({ ...toBay(T, rot, [0.1, 0.1]), clouds: 0, glow: [0.5 * between(T, -142, -126), 0.0016] }));
+const dive = chart([[-90, 0.0165, 10, 0, 0.12, 0.10], [-72, 0.0135, 12, 0, 0.14, 0.10], [-57, 0.0042, 20, 0, 0.10, 0.06], [-51, 0.0036, 22, 0, 0.08, 0.06], [-34, 0.00013, 30, 0, 0, 0.14]], (T, rot, high) => ({ ...toTown(T, rot, [0.1, 0.1]), clouds: 0, glow: [0.45 + 0.1 * between(T, -60, -40), Math.max(0.00009, Math.min(0.0016, high * 0.42))] }));
 const deep = circle(ROUND), swing = circle(SWING);
-const entry = beside([[-204, 262, 16, 8.5, 0.10, 0.02], [-184, 272, 20, 8, 0.12, 0], [-150, 318, 30, 7.5, 0.10, -0.10], [-118, 350, 34, 8, 0, -0.3]], -166, -126, () => [0, 0.12], [0, -0.44], 10.5);
-const dive = beside([[-86, 335, 9, 8.5, 0.30, 0.10], [-70, 352, 12, 8, 0.26, 0.04], [-45, 40, 30, 8, 0, -0.2]], -72, -47, () => [0, 0.14], [0, -0.42], 10.5);
+const entry = beside([[-204, 262, 16, 8.5, 0.10, 0.02], [-184, 272, 20, 8, 0.12, 0], [-150, 300, 20, 7.5, 0.10, 0]]);
 const comets = [], wobble = (t, k) => V(Math.sin(t * 31) + Math.sin(t * 47.3), Math.sin(t * 37.1) + Math.cos(t * 53), 0).multiplyScalar(k);
 const BOLT = V(1, 0.95, 0.84);
 
 // Draws the view from space into `target`. Returns the camera shake and warmth for the finish.
 function drawSpace(T, t, target, view) {
   cam.fov = 40; tanY = Math.tan(20 * DEG); tanX = tanY * cam.aspect;
-  const { P, rot, at, sun: noon, heading } = view(T), d = P.length(), alt = d - 1, down = P.clone().multiplyScalar(-1 / d), sun = dirOf(-16, noon ?? sunLon(T));
+  const { P, rot, at, sun: noon, heading, clouds, glow } = view(T), d = P.length(), alt = d - 1, down = P.clone().multiplyScalar(-1 / d), sun = dirOf(-16, noon ?? sunLon(T));
   const fire = heat(T), dust = glitter(T) * (1 - fire), lone = view === earthrise, shake = wobble(t, 0.007 * fire * fire * (lone ? 0 : 1)), toGoal = heading ?? THERE.clone().sub(P).normalize();
   at.add(shake.clone().multiplyScalar(2));
   cam.quaternion.copy(rot); cam.updateMatrixWorld();
   const m3 = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld), ballAt = at.clone().applyQuaternion(rot), far = at.length(), day = 1 - 0.7 * between(T, -240, -180);
 
   sky.back.rot.value.copy(m3); sky.back.fov.value.set(tanX, tanY); sky.back.gain.value = sky.stars.gain.value = 1 - 0.6 * between(T, -330, -190); sky.stars.t.value = t; sky.stars.px.value = H / 1080;
-  const e = earth.u; e.rot.value.copy(m3); e.fov.value.set(tanX, tanY); earth.place(P); e.sun.value.copy(sun); e.pix.value = 2 * tanY / H; e.t.value = T; e.cloudy.value = 1 - 0.95 * between(T, -290, -200);
-  e.fireK.value = 0.42 * between(T, -62, -38); e.fireR.value = Math.max(0.00009, alt * 0.42);
+  const e = earth.u; e.rot.value.copy(m3); e.fov.value.set(tanX, tanY); earth.place(P); e.sun.value.copy(sun); e.pix.value = 2 * tanY / H; e.t.value = T; e.cloudy.value = clouds ?? 1 - 0.95 * between(T, -290, -200);
+  [e.fireK.value, e.fireR.value] = glow ?? [0, 1];
   earth.mesh.visible = alt < 700;
 
   if (ball.group.parent !== space) space.add(ball.group);
@@ -214,6 +220,7 @@ const SHOTS = [
   [-334, 8, drawSpace, overhead],
   [-246, 8, drawCity, bridge],
   [-202, 8, drawSpace, entry],
+  [-166, 8, drawSpace, coast],
   [-124, 7, drawCity, night],
   [-84, 7, drawSpace, dive],
   [-42, 6, drawCity, strike],
@@ -230,6 +237,7 @@ function draw(T, t) {
 
 // ---- words ---------------------------------------------------------------------------
 const hms = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+const TITLES = [[-1793, 18], [-1360, 15], [-846, 24], [-470, 18], [-324, 16], [-116, 17]];   // when the show's name comes up, and for how long
 const shown = {};
 const show = (key, value, put) => { if (shown[key] !== value) { shown[key] = value; put(value); } };
 $('#year h1').textContent = year;
@@ -237,11 +245,12 @@ function words(T) {
   const text = hms.format(midnight + Math.floor(T) * 1000).replace(/\s?[AP]M/i, ''), last = T >= -10 && T < 0;
   show('time', text, x => { $('#clock').innerHTML = [...x].map(c => `<i${c === ':' ? ' class="c"' : ''}>${c}</i>`).join(''); });
   show('size', T >= -60 && T < 0 ? 'huge' : T >= -600 && T < 0 ? 'big' : '', x => { $('#clock').classList.remove('big', 'huge'); if (x) $('#clock').classList.add(x); });
-  show('off', T >= -11.5 && T < 46, x => $('#clock').classList.toggle('off', x));
+  show('off', T >= -11.5 && T < 12, x => $('#clock').classList.toggle('off', x));
+  show('late', T >= 0, x => $('#clock').classList.toggle('late', x));
   show('last', T >= -11.2 && T < 0, x => $('#count').classList.toggle('on', x));
   if (last) { show('n', Math.ceil(-T), x => { $('#count b').textContent = x; $('#count b').animate([{ transform: 'scale(1.18)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.16, easing: 'ease-in' }, { transform: 'scale(.97)', opacity: 0.45 }], { duration: 1000, fill: 'forwards' }); }); $('#count circle + circle').style.strokeDashoffset = 289.03 * (1 - ((-T) % 1 || 1)); }
-  show('year', T >= 1.3 && T < 42, x => $('#year').classList.toggle('on', x));
-  show('small', T >= 12, x => $('#year').classList.toggle('small', x));
+  show('year', T >= 1.3, x => $('#year').classList.toggle('on', x));
+  show('title', TITLES.some(([from, long]) => T >= from && T < from + long), x => $('#title').classList.toggle('on', x));
 }
 
 // ---- go --------------------------------------------------------------------------------

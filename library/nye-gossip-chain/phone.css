@@ -13,6 +13,9 @@ p { margin: 0; }
 .phone button.quiet { color: var(--ivory); }
 header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .clock { flex: none; min-width: 1.4em; text-align: right; font: 650 38px/1 var(--display); font-variation-settings: 'opsz' 11; font-variant-numeric: lining-nums tabular-nums; }
+.when { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.at { font-size: 15px; line-height: 1; color: var(--soft); white-space: nowrap; }
+.at:empty { display: none; }
 .clock.hurry { color: var(--gold); animation: beat 1s infinite; }
 @keyframes beat { 30% { transform: scale(1.14); } }
 .tip { font-size: 17px; color: var(--gold-hi); }

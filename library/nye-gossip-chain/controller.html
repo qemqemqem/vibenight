@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="./phone.css">
 <body class="phone">
 <section id="v-write" hidden>
-  <header><h1></h1><b class="clock"></b></header>
+  <header><h1></h1><div class="when"><b class="clock"></b><span class="at"></span></div></header>
   <div id="sheet"><canvas></canvas></div>
   <div id="slip"><textarea rows="3" maxlength="90" enterkeyhint="done" autocomplete="off" autocapitalize="sentences"></textarea></div>
   <p class="tip" hidden></p>
@@ -14,7 +14,7 @@
   <div id="ideas"><p>Ideas</p><div></div><button id="others" class="quiet">More</button></div>
 </section>
 <section id="v-draw" hidden>
-  <header><div id="prompt"></div><b class="clock"></b></header>
+  <header><div id="prompt"></div><div class="when"><b class="clock"></b><span class="at"></span></div></header>
   <div id="board"><canvas id="pad"></canvas><p class="tip" hidden></p></div>
   <div id="inks"></div>
   <div id="tools"><span id="pens"></span><button id="undo" class="quiet">Undo</button><button class="done">Done</button></div>

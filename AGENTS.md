@@ -275,7 +275,7 @@ can still play anything from the library.
 ## Party points and highlights
 
 Points carry over from game to game. Every couple of games that gave some, a
-short show comes between two pieces: the podium, and sometimes a callback to a
+quiet page comes between two pieces: the standings, and sometimes a callback to a
 highlight from an earlier game ("Remember this?"). Any game can feed both.
 
 **Points: put each player's `id` on your scores.** That's all most games need:
@@ -310,12 +310,12 @@ vn.highlight(`${a.name} snuffed out ${b.name} with 1% left on the wick`, { playe
 - **Pick the good ones.** Up to 6 per play are kept, and 1 or 2 is plenty. If the
   best moment is only known at the end (the worst guess of the game), keep it as
   you go and register it just before `vn.end()`.
-- `players`: the ids of who it's about. Their characters
-  carry it onto the screen, up to four of them.
+- `players`: the ids of who it's about. If your line names none of them, their
+  names go under it.
 - `image`: a canvas, image or video, copied on the spot and shown up to 800 px
   wide. Great for drawings. Copy a WebGL canvas in the frame you rendered it, or
   it comes out black; transparent parts come out black too. Without an image,
-  the `emoji` is shown big.
+  the `emoji` goes above the line.
 - `big: true` is for a once-a-night moment: it gets called back to more often.
 - Highlights outlive the night: "Remember this?" may be from last week.
 
@@ -682,7 +682,7 @@ commit to retry.
 
 ```
 engine/server/   director.js (rotation state machine) · scoreboard.js (party points, highlights, the show between games) · hub.js (WebSockets) · server.js (HTTP) · manifest.js (vibe.yaml contract) · parties.js
-engine/web/      host.* (projector) · show*.js (the podium and highlights between games, on a canvas) · character.js + ink.js (the players' characters, hand-drawn outlines) · index.html + phone.* (phones) · dev.html (projector + virtual phones)
+engine/web/      host.* (projector) · show.* (the standings and highlights between games) · character.js + ink.js (the players' characters on their phones, hand-drawn outlines) · index.html + phone.* (phones) · dev.html (projector + virtual phones)
 engine/sdk/      vibenight.js (piece SDK) · controller.js + padkit.* + pads/ (phone controllers)
 engine/ci/       policy-core.js · policy.js · smoke.js
 engine/tools/    new-piece.js · check.js

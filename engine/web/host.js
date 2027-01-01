@@ -202,7 +202,6 @@ function reveal() {
 const show = initShow({
   el: $('#show'),
   now: () => (state?.paused ? state.serverNow : Date.now() + serverOffset),
-  loudness: () => (started && !muted ? volume : 0),
 });
 function renderShow() {
   const old = [...stage.querySelectorAll('iframe')];
@@ -857,7 +856,7 @@ const skip = () => { if (canSkip()) net.send({ t: 'admin', a: 'next' }); };
 $('#skip').addEventListener('click', skip);
 $('#hostlib-rotation').addEventListener('click', unpin);
 
-// 🏆 the podium after this piece; again takes it back
+// 🏆 the standings after this piece; again takes it back
 const askStandings = () => net.send({ t: 'admin', a: 'standings' });
 $('#ask-standings').addEventListener('click', askStandings);
 confirmTap($('#points-reset'), () => net.send({ t: 'admin', a: 'resetPoints' }));

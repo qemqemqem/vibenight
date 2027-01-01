@@ -1,24 +1,18 @@
-// Drawing by hand on a canvas: ink outlines that wobble, chunky lettering, and the
-// easings the score show moves with. Everything here is a function of its arguments
-// and the time given to boil(), so any moment can be drawn again exactly.
+// Drawing by hand on a canvas: ink outlines that wobble, and a few easings. Everything
+// here is a function of its arguments and the time given to boil(), so any moment can
+// be drawn again exactly.
 
 export const INK = '#1a0d2e';
-export const TAPE = '#ffe7a8';
 
 // ---- time -----------------------------------------------------------------------------
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, k) => a + (b - a) * k;
 export const ramp = (t, from, to) => clamp((t - from) / (to - from));       // 0 before, 1 after
 export const easeOut = k => 1 - (1 - k) ** 3;
-export const easeIn = k => k ** 3;
-export const easeBoth = k => k * k * (3 - 2 * k);
 export const pop = (t, from, seconds = 0.4) => {                            // 0 → past 1 → 1
   const k = ramp(t, from, from + seconds) - 1;
   return 1 + 2.9 * k ** 3 + 1.9 * k ** 2;
 };
-// a knock that rings out: 1 at `from`, swinging through 0, gone in about a second
-export const ring = (t, from, hz = 2.8, damp = 6) => (t < from ? 0 : Math.exp(-damp * (t - from)) * Math.cos(2 * Math.PI * hz * (t - from)));
-export const arc = k => 4 * k * (1 - k);                                    // a jump's height over 0..1
 
 // the same numbers for the same seeds, on every screen
 export function rnd(...seeds) {
@@ -81,11 +75,6 @@ export const slab = once((w, h, r = 10) => {
   return `M${-x + r} ${-y}${line(-x + r, -y, x - r, -y)}Q${x} ${-y} ${x} ${-y + r}${line(x, -y + r, x, y - r)}Q${x} ${y} ${x - r} ${y}`
     + `${line(x - r, y, -x + r, y)}Q${-x} ${y} ${-x} ${y - r}${line(-x, y - r, -x, -y + r)}Q${-x} ${-y} ${-x + r} ${-y}Z`;
 });
-// torn off a roll: straight along the sides, ragged at both ends
-export const tape = once((w, h) => {
-  const end = (x, dir) => Array.from({ length: 5 }, (_, i) => `L${x + (i % 2 ? 7 : 0) * dir} ${dir > 0 ? -h / 2 + (i * h) / 4 : h / 2 - (i * h) / 4}`).join('');
-  return `M${-w / 2} ${-h / 2}${end(w / 2, 1)}${end(-w / 2, -1)}Z`;
-});
 export const star = once((r, points = 12, inner = 0.78) => {
   return `${Array.from({ length: points * 2 }, (_, i) => {
     const a = (i / (points * 2)) * 2 * Math.PI, q = i % 2 ? r * inner : r;
@@ -121,53 +110,4 @@ export function put(ctx, x, y, { rot = 0, sx = 1, sy = sx } = {}, draw) {
   if (sx !== 1 || sy !== 1) ctx.scale(sx || 1e-4, sy || 1e-4);
   draw(ctx);
   ctx.restore();
-}
-
-// ---- lettering ----------------------------------------------------------------------------
-export const font = px => `900 ${px}px "Titan One", system-ui, sans-serif`;
-// One line of text with its middle at (0, 0). line: how thick the ink around it is; drop: how deep it stands
-export function letter(ctx, text, px, { fill = '#fff', line = 0, drop = 0, align = 'center' } = {}) {
-  ctx.font = font(px);
-  ctx.textAlign = align;
-  ctx.textBaseline = 'alphabetic';
-  const y = px * 0.35;
-  if (line) {
-    ctx.strokeStyle = ctx.fillStyle = INK;
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = line;
-    for (let d = drop; d >= 0; d -= 3) ctx.strokeText(text, 0, y + d);
-  }
-  ctx.fillStyle = fill;
-  ctx.fillText(text, 0, y);
-}
-export const widthOf = (ctx, text, px) => { ctx.font = font(px); return ctx.measureText(text).width; };
-// → { text, px }: smaller to fit `width`, and cut with … once it would be smaller than `min`
-export function fit(ctx, text, width, px, min = px * 0.62) {
-  const size = Math.min(px, (px * width) / widthOf(ctx, text, px));
-  if (size >= min) return { text, px: size };
-  const all = [...text];
-  while (all.length > 1 && widthOf(ctx, `${all.join('')}…`, min) > width) all.pop();
-  return { text: `${all.join('').trimEnd()}…`, px: min };
-}
-// → { px, gap, lines: [{ width, words: [{ text, x, i }] }] }: at most `max` lines, evenly filled
-export function wrap(ctx, text, { width, px, max = 2, min = 24 }) {
-  const words = text.split(/\s+/).filter(Boolean);
-  for (;; px *= 0.94) {
-    const gap = px * 0.3;
-    const sizes = words.map(w => widthOf(ctx, w, px));
-    const flow = limit => {
-      const lines = [];
-      words.forEach((w, i) => {
-        const last = lines.at(-1);
-        if (last && last.width + gap + sizes[i] <= limit) { last.words.push({ text: w, x: last.width + gap, i }); last.width += gap + sizes[i]; }
-        else lines.push({ width: sizes[i], words: [{ text: w, x: 0, i }] });
-      });
-      return lines;
-    };
-    const lines = flow(width);
-    if ((lines.length > max || Math.max(...sizes) > width) && px > min) continue;
-    let [lo, hi] = [Math.max(...sizes), width];   // the narrowest that still takes as few lines
-    for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (flow(mid).length > lines.length) lo = mid; else hi = mid; }
-    return { px, gap, lines: flow(hi) };
-  }
 }

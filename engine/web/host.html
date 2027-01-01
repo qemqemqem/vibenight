@@ -7,11 +7,13 @@
   <link rel="stylesheet" href="/fonts/titan-one.css">
   <link rel="stylesheet" href="/host.css">
   <link rel="stylesheet" href="/show.css">
+  <!-- the show's type; without internet it falls back to what the machine has -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,600&family=Jost:wght@400;500&display=swap" media="print" onload="this.media='all'">
 </head>
 <body>
   <div id="stage"></div>
-  <!-- between two games, now and then: the podium and a highlight from earlier (show.js) -->
-  <div id="show" class="hidden"><canvas></canvas></div>
+  <!-- between two games, now and then: the standings and a highlight from earlier (show.js) -->
+  <div id="show" class="hidden"></div>
 
   <!-- lower-left: piece info (lingers, then shrinks to a tag) + lobby countdown.
        .emoji: the piece's all-time reaction counts, one small line (hidden in the tag) -->

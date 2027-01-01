@@ -1,13 +1,13 @@
-// The little character that stands for a player: on the podium, in the crowd and on
-// their phone. Drawn from one number, their `look` on the scoreboard, so it's the same
-// all night. Rubber-hose arms and legs, so it can act: see the pose drawCharacter takes.
-import { INK, boil, clamp, dot, ink, lerp, mix, oval, put, ring, rnd, sketch, slab, stamp, star } from './ink.js';
+// The little character that stands for a player on their phone. Drawn from one number,
+// their `look` on the scoreboard, so it's the same all night. Rubber-hose arms and legs,
+// so it can act: see the pose drawCharacter takes.
+import { INK, boil, clamp, dot, ink, mix, oval, put, rnd, sketch, slab, stamp, star } from './ink.js';
 
 const COLORS = [
   '#ff5d5d', '#4dabff', '#ffd23f', '#4ce08a', '#c77dff', '#ff9f43',
   '#00d2d3', '#ff6bcb', '#a3e635', '#f8fafc', '#fb7185', '#38bdf8',
 ];
-export const colorOf = look => (look === null ? '#a6a6bd' : COLORS[look % COLORS.length]);
+const colorOf = look => (look === null ? '#a6a6bd' : COLORS[look % COLORS.length]);
 
 // Bodies are drawn in a 100 × 110 box. top: where a hat sits, and how wide the head is there
 const BODIES = [
@@ -28,18 +28,11 @@ const EYES = [
 ];
 const MOUTHS = {
   smile: ctx => ink(ctx, sketch('M36 73Q50 87 64 73', 0.8), null, 5),
-  flat: ctx => ink(ctx, sketch('M39 78Q50 74 61 78', 0.8), null, 5),
-  sad: ctx => ink(ctx, sketch('M37 81Q50 69 63 81', 0.8), null, 5),
   joy: ctx => {
     const open = sketch('M32 70Q50 74 68 70Q67 92 50 92Q33 92 32 70Z', 0.8);
     ink(ctx, open, '#5a1030', 4);
     ctx.save(); ctx.clip(open); ink(ctx, sketch(oval(13, 9)), null, 0); ctx.translate(50, 92); ink(ctx, sketch(oval(14, 9)), '#ff7a90', 0); ctx.restore();
     ink(ctx, open, null, 4);
-  },
-  oh: ctx => put(ctx, 50, 79, {}, () => ink(ctx, sketch(oval(8, 10.5), 0.45), '#5a1030', 4)),
-  grit: ctx => {
-    ink(ctx, sketch('M33 71Q50 68 67 71Q69 78 67 85Q50 88 33 85Q31 78 33 71Z', 0.8), '#fff', 4);
-    ink(ctx, sketch('M33 78H67M42 70V86M50 70V86M58 70V86', 0.6), null, 2.5);
   },
 };
 
@@ -107,27 +100,23 @@ const partsOf = look => {
     print: (n + Math.floor(n / 6) * 2) % 4,
   };
 };
-export const hatOf = look => { const p = partsOf(look); return p.hat && ((ctx, t) => p.hat(ctx, ...p.hatColors, t)); };
 
 // Standing at (x, y) = the soles of the feet, about 124 units tall at s = 1.
-//   sx, sy      squash and stretch, from the feet;  rot: lean, from the feet;  spin: turn, about the belly
-//   hands       [[x, y], [x, y]] from the belly, theirs on our left first;  front: arms in front of the body
+//   sx, sy      squash and stretch, from the feet
+//   hands       [[x, y], [x, y]] from the belly, theirs on our left first
 //   feet        [[x, y], [x, y]] off where they'd stand (y up is negative)
-//   eyes        where they look, each -1..1;  lid: 0 open … 1 shut;  happy: eyes shut with joy
-//   mouth       smile | joy | flat | sad | oh | grit;  brow: 'worry' | 'cross'
-//   hat         false once it's been knocked off;  over(ctx): something on the head;  held(ctx): in their left hand
+//   lid         0 open … 1 shut;  happy: eyes shut with joy
+//   mouth       smile | joy
 export function drawCharacter(ctx, look, pose = {}) {
   const {
-    x = 0, y = 0, s = 1, sx = 1, sy = 1, rot = 0, spin = 0, t = 0,
-    hands = [[-56, 18], [56, 18]], front = false, feet = [[0, 0], [0, 0]],
-    eyes = [0, 0], lid = 0, happy = false, mouth = 'smile', brow = null, hat = true, over = null, held = null,
+    x = 0, y = 0, s = 1, sx = 1, sy = 1, t = 0,
+    hands = [[-56, 18], [56, 18]], feet = [[0, 0], [0, 0]],
+    lid = 0, happy = false, mouth = 'smile',
   } = pose;
   const p = partsOf(look);
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(rot);
   ctx.scale(s * sx, s * sy);
-  if (spin) { ctx.translate(0, -64); ctx.rotate(spin); ctx.translate(0, 64); }
 
   for (const i of [0, 1]) {
     const side = i ? 1 : -1;
@@ -135,29 +124,20 @@ export function drawCharacter(ctx, look, pose = {}) {
     hose(ctx, [side * 14, -26], foot, 22, [side, 0.2], p.color);
     put(ctx, foot[0] + side * 4, foot[1], { rot: clamp(feet[i][1] / 60, -0.6, 0) * -side }, () => ink(ctx, sketch('M-11 5Q-13 -6 0 -7Q13 -6 13 5Z', 0.8), p.light, 4));
   }
-  const arms = () => [0, 1].forEach(i => {
+  for (const i of [0, 1]) {
     const side = i ? 1 : -1;
     const hand = [hands[i][0], hands[i][1] - 60];
-    const from = front ? [side * 38, -52] : [side * 27, -52];
-    hose(ctx, from, hand, 56, [side * 0.6, 1], p.color);
-    if (i && held) put(ctx, ...hand, {}, held);
+    hose(ctx, [side * 27, -52], hand, 56, [side * 0.6, 1], p.color);
     put(ctx, ...hand, {}, () => ink(ctx, sketch(oval(8.5), 0.4), p.light, 4));
-  });
-  if (!front) arms();
+  }
 
   ctx.translate(-50, -FLOOR);
   put(ctx, -4, -4, {}, () => stamp(ctx, `body ${look}`, 108, 118, c => { c.translate(4, 4); drawBody(c, p); }));
 
   MOUTHS[mouth](ctx);
-  drawEyes(ctx, p.eyes, eyes, lid, happy);
-  if (brow) for (const s2 of [-1, 1]) {
-    const [inner, outer] = brow === 'worry' ? [28, 34] : [35, 28];
-    ink(ctx, sketch(`M${50 + s2 * 9} ${inner}L${50 + s2 * 25} ${outer}`, 0.8), null, 4.5);
-  }
+  drawEyes(ctx, p.eyes, lid, happy);
   const [top, wide] = p.body.top;
-  if (hat && p.hat) put(ctx, 50, top, { sx: wide }, () => p.hat(ctx, ...p.hatColors, t + p.n));
-  if (over) put(ctx, 50, top, {}, over);
-  if (front) { ctx.translate(50, FLOOR); arms(); }
+  if (p.hat) put(ctx, 50, top, { sx: wide }, () => p.hat(ctx, ...p.hatColors, t + p.n));
   ctx.restore();
 }
 
@@ -190,20 +170,20 @@ function hose(ctx, [x1, y1], [x2, y2], length, [bx, by], color) {
   }
 }
 
-function drawEyes(ctx, { at, pupil }, [lx, ly], lid, happy) {
+function drawEyes(ctx, { at, pupil }, lid, happy) {
   for (const [x, y, r] of at) put(ctx, x, y, {}, () => {
     const w = r || 7;
     if (happy) return ink(ctx, sketch(`M${-w} 3Q0 ${-w * 1.3 - 2} ${w} 3`, 0.6), null, 5);
     if (lid > 0.8) return ink(ctx, sketch(`M${-w} 0Q0 4 ${w} 0`, 0.6), null, 5);
     ctx.scale(1, 1 - lid * 0.8);
     if (!r) {
-      dot(ctx, lx * 4, ly * 4, 5.5, INK, 9.5);
-      return dot(ctx, lx * 4 + 1.5, ly * 4 - 4, 2, '#fff', 2.6);
+      dot(ctx, 0, 0, 5.5, INK, 9.5);
+      return dot(ctx, 1.5, -4, 2, '#fff', 2.6);
     }
     ink(ctx, sketch(oval(r), 0.45), '#fff', 3.5);
-    const q = Math.min(pupil, r * 0.6), room = r - q - 0.5;
-    dot(ctx, lx * room, ly * room, q, INK);
-    dot(ctx, lx * room + q * 0.35, ly * room - q * 0.4, q * 0.3, '#fff');
+    const q = Math.min(pupil, r * 0.6);
+    dot(ctx, 0, 0, q, INK);
+    dot(ctx, q * 0.35, -q * 0.4, q * 0.3, '#fff');
   });
 }
 
@@ -216,11 +196,6 @@ export function idle(t, look) {
   const since = (t + rnd(n, 2) * wait) % wait;
   return { t, sx: 1 - breath, sy: 1 + breath, lid: since < 0.16 ? 1 - Math.abs(since / 0.08 - 1) : 0 };
 }
-// landing on something: flat, then too tall, then still
-export const squash = (t, at, by = 0.3) => { const k = ring(t, at) * by; return { sx: 1 + k * 0.8, sy: 1 - k }; };
-export const both = (a, b) => ({ sx: a.sx * b.sx, sy: a.sy * b.sy });
-export const towards = (from, to) => { const [dx, dy] = [to[0] - from[0], to[1] - from[1]]; const d = Math.hypot(dx, dy) || 1; return [dx / d, dy / d]; };
-export const blend = (a, b, k) => a.map((p, i) => p.map((v, j) => lerp(v, b[i][j], k)));   // hands or feet, part way
 
 // ---- on the phone ----------------------------------------------------------------------------
 // A canvas in place of `el`'s contents, drawn once, or again every frame while pose(t) is given.

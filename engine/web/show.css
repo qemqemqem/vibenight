@@ -1,3 +1,36 @@
-/* The show between two games (show.js draws it): over the stage, under toasts, reactions and host controls. */
-#show { position: fixed; inset: 0; overflow: hidden; }
-#show canvas { display: block; width: 100%; height: 100%; }
+/* The show between two games (show.js fills it in): over the stage, under toasts, reactions and host controls.
+   Black, gold and ivory. 1u = 1% of a 16:9 stage's width. */
+#show { --u: min(1vw, 1.7778vh); --ivory: #f8f3e7; --soft: rgba(248, 243, 231, 0.66); --gold: #e3b45c;
+  position: fixed; inset: 0; overflow: hidden; background: #050507; color: var(--ivory); opacity: 0; transition: opacity 0.6s;
+  font: 400 calc(var(--u) * 2.9)/1.2 Jost, Futura, "Century Gothic", system-ui, sans-serif; }
+#show.on { opacity: 1; }
+#show .page { position: absolute; inset: 0; padding-bottom: calc(var(--u) * 2); display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.6s; }
+#show .page.on { opacity: 1; }
+#show p { margin: 0; }
+#show h2 { margin: 0; color: var(--gold); font: 600 calc(var(--u) * 3.6)/1.1 "Bodoni Moda", Didot, "Bodoni 72", serif; font-variation-settings: "opsz" 11; }
+
+/* ---- standings ---- */
+#show .rows { display: grid; grid-template-columns: repeat(4, auto); margin-top: calc(var(--u) * 2); font-size: calc(var(--u) * 2.9); }   /* as wide as what's in it */
+#show .row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 0.17em 0; font-variant-numeric: lining-nums tabular-nums; }
+#show .rank { color: var(--soft); text-align: right; }
+#show .name { min-width: calc(var(--u) * 20); max-width: calc(var(--u) * 40); padding: 0.2em 0 0.2em calc(var(--u) * 2.4); margin: -0.2em 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#show .gained { padding-left: calc(var(--u) * 3); font-size: calc(var(--u) * 2.2); color: var(--soft); text-align: right; }
+#show .points { padding-left: calc(var(--u) * 3); text-align: right; }
+#show .first :is(.rank, .name, .points) { color: var(--gold); }
+#show .led .first { font: 600 1.4em/1.15 "Bodoni Moda", Didot, "Bodoni 72", serif; font-variation-settings: "opsz" 11; font-variant-numeric: lining-nums tabular-nums; }
+#show .led .first .gained { font-family: Jost, Futura, "Century Gothic", system-ui, sans-serif; font-weight: 400; }
+#show .few .rows { font-size: calc(var(--u) * 3.8); margin-top: calc(var(--u) * 3.4); }
+#show .few .row { padding: 0.28em 0; }
+#show .few.led .first { font-size: 1.6em; }
+#show .more { margin-top: calc(var(--u) * 1.2); font-size: calc(var(--u) * 2.2); color: var(--soft); }
+
+/* ---- a highlight ---- */
+#show .line { max-width: calc(var(--u) * 76); margin-top: calc(var(--u) * 3); text-align: center; text-wrap: balance; overflow-wrap: anywhere; font: 600 calc(var(--u) * 5.2)/1.18 "Bodoni Moda", Didot, "Bodoni 72", serif; font-variation-settings: "opsz" 11; }
+#show .line.long { font-size: calc(var(--u) * 4.2); }
+#show .line.longest { font-size: calc(var(--u) * 3.6); }
+#show .pictured .line { margin-top: calc(var(--u) * 1.8); font-size: calc(var(--u) * 3.3); }
+#show .pictured .line.longest { font-size: calc(var(--u) * 2.8); }
+#show img { margin-top: calc(var(--u) * 2); max-width: calc(var(--u) * 60); height: calc(var(--u) * 26); object-fit: contain; }
+#show .emoji { margin-top: calc(var(--u) * 2.6); font-size: calc(var(--u) * 7); line-height: 1.1; }
+#show .whose { margin-top: calc(var(--u) * 1.4); font-size: calc(var(--u) * 2.6); }
+#show .when { margin-top: calc(var(--u) * 1.6); font-size: calc(var(--u) * 2.2); color: var(--soft); }

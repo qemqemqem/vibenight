@@ -7,7 +7,8 @@ import vn from '/sdk/vibenight.js';
 import { TRANSITIONS, STILL, PIECES } from './transitions.js';
 
 const HOLD = 20;           // seconds each photo stays up between changes
-const ZOOM = 0.11;         // how much closer (or further) a photo gets while it's up
+const ZOOM = 0.06;         // how much closer (or further) a photo gets while it's up
+const SNUG = 1.06;         // a photo this near the screen's shape fills it
 const LIFE = HOLD + 9;     // seconds that zoom takes: the hold, a change on each side, and some to spare
 const MAX_PIXELS = 2.6e6;  // the photos are 1920 wide, so a 4K canvas would only cost more
 const FLASHY = 0.3;        // how often the change of photo is a flashy one
@@ -103,24 +104,22 @@ async function bitmapOf(slide) {
   if (!res.ok) throw new Error(`${slide.photo}: ${res.status}`);
   return createImageBitmap(await res.blob());
 }
-const makePic = i => ({ i, slide: slides[i], tex: null, w: 1, h: 1, age: 0, closer: Math.random() < .5, side: Math.random() < .5 ? -1 : 1 });
+const makePic = i => ({ i, slide: slides[i], tex: null, w: 1, h: 1, age: 0, closer: Math.random() < .5 });
 
-// The part of the photo that's on screen: it fills the screen around the slide's
-// focus point, and drifts and zooms slowly as the photo ages.
+// Where the screen sits on the photo: centre and size, in photo coordinates. The whole
+// photo shows, with room beside or above it if it's another shape, and it zooms slowly
+// towards the slide's focus point, or back out from it.
 function crop(pic) {
-  const ia = pic.w / pic.h, va = canvas.width / canvas.height;
-  const full = va > ia ? [1, ia / va] : [va / ia, 1];
-  const pose = (zoom, drift) => {
+  const r = canvas.width / canvas.height / (pic.w / pic.h);   // over 1: the screen is the wider one
+  const snug = Math.max(r, 1 / r) < SNUG;
+  const acrossFits = snug ? r > 1 : r < 1;     // the photo is exactly as wide as the screen, or exactly as tall
+  const full = acrossFits ? [1, 1 / r] : [r, 1];
+  const pose = zoom => {
     const size = full.map(s => s / zoom);
-    const at = pic.slide.focus.map((f, k) => {
-      const c = f + drift * (k ? .03 : .05 * pic.side);
-      return Math.min(1 - size[k] / 2, Math.max(size[k] / 2, c));
-    });
-    return [...at, ...size];
+    return [...pic.slide.focus.map((f, k) => size[k] >= 1 ? .5 : Math.min(1 - size[k] / 2, Math.max(size[k] / 2, f))), ...size];
   };
-  const wide = pose(1.015, -1), near = pose(1.015 + ZOOM, 1);
-  const t = Math.min(1, pic.age / LIFE), k = pic.closer ? t : 1 - t;
-  return wide.map((v, n) => v + (near[n] - v) * k);
+  const t = Math.min(1, pic.age / LIFE), k = pic.closer ? t : 1 - t, whole = pose(1), close = pose(1 + ZOOM);
+  return whole.map((v, n) => v + (close[n] - v) * k);
 }
 
 function draw(name, a, b, p, seed = 0) {
@@ -139,6 +138,7 @@ function draw(name, a, b, p, seed = 0) {
   gl.uniform1f(u.uT, clock % 1000);
   gl.uniform1f(u.uSeed, seed);
   gl.uniform1f(u.uAsp, canvas.width / canvas.height);
+  gl.uniform1f(u.uHigh, canvas.height);
   if (name === 'pieces') {
     const rows = 22, cols = Math.round(rows * canvas.width / canvas.height);
     gl.uniform2f(u.uGrid, cols, rows);
@@ -188,8 +188,10 @@ function resize() {
 
 // ---- the words ------------------------------------------------------------------
 const caption = $('caption'), scrim = $('scrim');
-let place = 'bl';
-function say(slide) {
+let place = 'bl', spoken = null;   // the corner, and the photo the words belong to
+function say(pic) {
+  const slide = pic.slide;
+  spoken = pic;
   place = slide.place;
   caption.dataset.place = scrim.dataset.place = place;
   $('date').textContent = slide.date;
@@ -208,6 +210,9 @@ function say(slide) {
 // Fit the box to the lines, so a caption on the right really sits at the right.
 function shrinkWrap() {
   caption.style.width = '';
+  // beside a tall photo, the words fit in the room next to it
+  const room = (innerWidth - innerHeight * spoken.w / spoken.h) / 2 / innerWidth;
+  caption.style.maxWidth = room > .2 ? `${room * 100 - 6.5}vw` : '';
   const lines = [...caption.children].flatMap(p => {
     const range = document.createRange();
     range.selectNodeContents(p);
@@ -306,7 +311,7 @@ function step(dt) {
   if (turn) {
     next.age += dt;
     turn.p = Math.min(1, turn.p + dt / TRANSITIONS[turn.name].seconds);
-    if (turn.p > .74 && !turn.said) { turn.said = true; say(next.slide); }
+    if (turn.p > .74 && !turn.said) { turn.said = true; say(next); }
     if (turn.p >= 1) endTurn();
   }
 }
@@ -321,7 +326,7 @@ let lost = false;
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
 canvas.addEventListener('webglcontextrestored', async () => {
   buildPrograms();
-  if (turn) { cur = next; turn = null; held = 0; if (!caption.classList.contains('on')) say(cur.slide); }
+  if (turn) { cur = next; turn = null; held = 0; if (!caption.classList.contains('on')) say(cur); }
   dropNext();
   upload(cur, await bitmapOf(cur.slide));
   lost = false;
@@ -339,14 +344,14 @@ const show = globalThis.slideshow = {
     const pic = await load(slides.findIndex(s => s.id === id));
     dropNext();
     gl.deleteTexture(cur.tex);
-    cur = pic; cur.age = age; turn = null; held = 0; say(pic.slide); setMode('hold'); render(); fetchNext();
+    cur = pic; cur.age = age; turn = null; held = 0; say(pic); setMode('hold'); render(); fetchNext();
   },
   // Stop part way through a change from the current slide to `id`.
   async freeze(name, p, id, seed = .37) {
     this.frozen = true;
     if (next?.slide.id !== id) await fetchNext(slides.findIndex(s => s.id === id));
     turn = { name, p, seed, said: false }; next.age = p * 2.5;
-    p > .74 ? say(next.slide) : hush();
+    p > .74 ? say(next) : hush();
     setMode('turn'); render();
   },
 };
@@ -354,7 +359,7 @@ const show = globalThis.slideshow = {
 cur = await loadFrom(recall(), { patient: false });
 await Promise.all([document.fonts.load('40px Shrikhand'), document.fonts.load('650 40px Bricolage')]);
 setMode('hold');
-say(cur.slide);
+say(cur);
 render();
 remember(cur.i);
 fetchNext();

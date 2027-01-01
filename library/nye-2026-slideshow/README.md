@@ -37,7 +37,8 @@ Pinning (`K`) also keeps it up, but then requests wait until you unpin it.
    ```
 
    - `place` is the corner for the words: `tl`, `tr`, `bl` or `br`. Pick the quiet part of the photo.
-   - `focus` is the point to keep in view when the screen is a different shape from the photo: 0 to 1 across, 0 to 1 down.
+   - `focus` is the point the slow zoom goes towards: 0 to 1 across, 0 to 1 down. The whole photo shows, and a dim blur of it
+     fills any room at the sides, so don't crop photos to fit the screen.
 3. Run `node library/nye-2026-slideshow/check.mjs`, then look at it:
    `http://localhost:7071/library/nye-2026-slideshow/?slide=short-name`
 

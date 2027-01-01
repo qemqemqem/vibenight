@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { NOISE } from './glsl.js';
 import { makeFire, makeStar, TURB, turbulence, rngOf } from './fire.js';
 import { makeCrew } from './crew.js';
+import { makeParty } from './party.js';
 
 const V = (...a) => new THREE.Vector3(...a);
 const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
@@ -165,9 +166,11 @@ export function makeCity(sky, { soft }) {
 
   // ---- and the city burns: flames on the roofs, smoke over them, embers ----
   const burn = { turb: { value: turbulence() }, s: { value: -1 }, t: light.t, px: light.px }, FL = soft ? 40 : 300, fa = [], fb = [], fires = [];
-  const hot = boxes.map(([x, z, w, , h]) => ({ x, z, w, top: Math.max(0, ground(x, z) - 0.4) + h, d: Math.hypot(x - IMPACT.x, z - IMPACT.z) })).filter(b => b.x < 24).sort((p, q) => p.d - q.d);
+  const safe = boxes.filter(([x, z]) => [[-18.2, -25], [-21.2, -20], [-24.8, -19.5]].some(p => p[0] === x && p[1] === z));   // there's a party on these roofs
+  const hot = boxes.filter(b => !safe.includes(b)).map(([x, z, w, , h]) => ({ x, z, w, top: Math.max(0, ground(x, z) - 0.4) + h, d: Math.hypot(x - IMPACT.x, z - IMPACT.z) })).filter(b => b.x < 24).sort((p, q) => p.d - q.d);
   for (let i = 0; i < FL; i++) { const b = hot[Math.floor(hot.length * (i / FL) ** 1.25)], big = r() ** 2.2, tall = 1.6 + 5.2 * big + (b.d < 9 ? 1.6 : 0); fa.push(b.x, b.top * (0.45 + 0.5 * r()), b.z + 0.5, 0.35 + b.d * 0.14 + 5 * r()); fb.push(tall * (0.50 + 0.35 * r()), tall, r() * 60, 0.55 + 0.45 * r()); fires.push({ x: fa.at(-4), y: fa.at(-3), z: fa.at(-2), power: tall * tall }); }
   const crew = makeCrew({ light, LIT, fires, quay, soft }); world.add(crew.group);
+  const party = makeParty({ light, LIT, quay, soft, roofs: safe.map(([x, z, w, d, h, , turn]) => ({ x, z, w, d, turn, top: Math.max(0, ground(x, z) - 0.4) + h + 0.4 })) }); world.add(party.group);
   const quads = (a, b) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(a), 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(b), 4)); g.instanceCount = a.length / 4; return g; };
   const stand = 'vec3 f = normalize(vec3(cameraPosition.x-at.x, 0., cameraPosition.z-at.z)), sd = vec3(f.z, 0., -f.x);';
   const flames = quads(fa, fb); flames.setAttribute('gone', new THREE.InstancedBufferAttribute(Float32Array.from(fires, f => f.out), 1));
@@ -234,9 +237,10 @@ export function makeCity(sky, { soft }) {
   return { scene, world, light, ballAt, fire, star, left: crew.left, dome: dome.material.uniforms,
     size(w, h) { mirror.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); water.material.uniforms.res.value.set(w, h); },
     launch(T, x) { const s = shell(Math.floor(x * 9999), 0); extra.push({ ...s, t: T + 1.4, y: 13 + 12 * x }); if (extra.length > 6) extra.shift(); },
-    after(T, camera) {   // T ≥ 0: seconds since midnight
+    after(T, camera, where) {   // T ≥ 0: seconds since midnight
       const on = T >= 0; boom.visible = on && T < 14; shards.visible = on && T < 48; blaze.visible = embers.visible = on && T < 176; smoke.visible = on && T < 240; burn.s.value = T;
       light.dark.value = on ? Math.min(0.62, T * 0.05) * Math.min(1, Math.max(0, (206 - T) / 32)) : 0;   // the power goes, and comes back building by building
+      party.update(where, T, camera);
       crew.update(T, light.t.value, water.material.uniforms.res.value.y); fw.visible = on || extra.length > 0;
       face.copy(camera.quaternion); boom.quaternion.copy(face); boom.material.uniforms.s.value = T; shards.material.uniforms.s.value = T; light.shock.value = on && T < 9 ? T : -1;
       light.burst.value.set(0, 0, 0);
@@ -247,9 +251,9 @@ export function makeCity(sky, { soft }) {
         if (age > 0) { const b = 0.15 * Math.exp(-age * 2.6); light.burst.value.add(X.set(...s.c).multiplyScalar(b)); } }
     },
     draw(renderer, camera, target) {
-      water.visible = false; world.scale.y = -1; crew.mirrored(true); world.updateMatrixWorld(true);
+      water.visible = false; world.scale.y = -1; crew.mirrored(true); party.mirrored(true); world.updateMatrixWorld(true);
       renderer.setRenderTarget(mirror); renderer.clear(); renderer.render(scene, camera);
-      water.visible = true; world.scale.y = 1; crew.mirrored(false); world.updateMatrixWorld(true);
+      water.visible = true; world.scale.y = 1; crew.mirrored(false); party.mirrored(false); world.updateMatrixWorld(true);
       renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, camera);
     } };
 }

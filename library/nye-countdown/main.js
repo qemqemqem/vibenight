@@ -166,15 +166,18 @@ function drawSpace(T, t, target, view) {
 // ---- cameras over San Francisco ------------------------------------------------------
 // [time, place, looking at]
 const path = (...keys) => { const f = track(keys.map(([t, a, b]) => [t, [...a, ...b]]), smoother); return T => { const v = f(T); return { from: V(v[0], v[1], v[2]), to: V(v[3], v[4], v[5]) }; }; };
-const WIDE = [3, 2.7, 45], STREETS = [-9, 12.6, -20];
+const STREETS = [-9, 12.6, -20];
 const calm = path([-862, [9, 1.5, 42], [-9, 3.5, -20]], [-795, [3, 3.6, 44], [-8, 17, -20]]);                // a quiet night, and a new star
 const closer = path([-482, [-36, 2.6, 21], [-20, 8, -27]], [-425, [-24, 4.4, 18], [-17, 14, -27]]);            // downtown, and it's brighter
 const bridge = path([-250, [27, 1.5, 34], [4, 9, -16]], [-190, [21, 3.2, 38], [0, 15, -18]]);                  // under the bridge, and it's on fire
 const night = path([-126, [13, 2.4, 47], [-3, 13.5, -20]], [-78, [4, 2.7, 46], [-8, 12.8, -20]]);
-const strike = path([-42, [15, 2.3, 47], [3, 16.5, -20]], [-13, [6, 2.6, 44], [-5, 13.6, -20]], [0, [3, 2.7, 41], STREETS], [16, [2, 3.2, 49], [-9, 16.5, -20]],
+const strike = path([-42, [15, 2.3, 47], [3, 16.5, -20]], [-13, [6, 2.6, 44], [-5, 13.6, -20]], [0, [3, 2.55, 41.3], STREETS], [16, [2, 2.55, 44.5], [-9, 13.4, -20]],
   // the fire crews: the boats come in, we join one, go up to the ladders, and pull back as the last fires go out
-  [26, [3, 3.0, 47], [-9, 14.5, -20]], [48, [-3, 2.5, 36], [-12, 11, -20]], [70, [-15.0, 1.2, 11.9], [-16.4, 3.7, -20]], [100, [-16.2, 1.2, 11.8], [-17.1, 3.8, -20]], [122, [-23.2, 7.8, -4.6], [-26.0, 9.4, -28]], [142, [-23.9, 7.7, -5.0], [-25.6, 9.4, -28]], [176, [1, 5.5, 45], [-10, 13, -22]],
-  [225, [-6, 15, 41], [-13, 8, -24]], [250, [-3, 15.5, 42], [-12, 8.5, -24]], [320, WIDE, [-9, 15, -20]], [350, WIDE, [-9, 15, -20]], [420, [-17, 3.6, 17], [-19, 11, -27]], [450, [-20, 4, 16], [-20, 11, -27]], [530, [2, 3.2, 49], [-9, 16, -20]]);
+  [27, [2.6, 2.75, 43.5], [-9, 13, -20]], [47, [-3, 3.8, 36.5], [-12, 11, -20]], [70, [-15.0, 1.2, 11.9], [-16.4, 3.7, -20]], [100, [-16.2, 1.2, 11.8], [-17.1, 3.8, -20]], [122, [-23.2, 7.8, -4.6], [-26.0, 9.4, -28]], [142, [-23.9, 7.7, -5.0], [-25.6, 9.4, -28]], [176, [1, 5.5, 45], [-10, 13, -22]],
+  [225, [-6, 15, 41], [-13, 8, -24]], [250, [-3, 15.5, 42], [-12, 8.5, -24]], 
+  // down among the partiers, over to the party boat and the city, and back to the pier to the end
+  [300, [7, 2.35, 41.6], [-4, 12.6, -20]], [352, [-1, 2.35, 41.2], [-9, 12.8, -20]], [378, [-6, 4.4, 34], [-14, 11, -24]], [425, [-10.2, 1.9, 14.6], [-16, 6.2, -27]], [455, [-12.4, 1.85, 13.6], [-16.5, 6.2, -27]], [500, [-6, 4.6, 33], [-13, 12, -22]], [535, [1.5, 2.35, 41.8], [-7.5, 12.8, -20]], [600, [4.5, 2.35, 41.4], [-7, 12.8, -20]]);
+const CROWD = new Map([[calm, 'calm'], [closer, 'closer'], [bridge, 'bridge'], [night, 'main'], [strike, 'main']]);   // the partiers in front of each
 // where the ball is on each one's screen: [across, up, how far, how big]
 const SKY = new Map([
   [calm, track([[-862, [0.34, 0.62, 600, 0]], [-795, [0.20, 0.30, 600, 0]]])],
@@ -207,7 +210,7 @@ function drawCity(T, t, target, shot) {
   city.fire.set({ at, dir: v, R: Math.max(R, 0.01), k: on && !starry ? hot : 0, t, pix: 2 * a / H, toCam: cityCam.position.clone().sub(at), long: shot === strike ? 34 : 30 });
   city.star.set({ at, k: !on ? 0 : shot === calm ? 0.45 + 0.35 * between(T, -862, -795) : shot === closer ? 1.3 : shot === bridge ? 0.8 : 0, t, size: shot === closer ? 0.15 : 0.11, gold: shot === bridge ? 0.9 : 0.1 });
   city.dome.smoke.value = on ? 0 : between(T, 0.5, 10) * (1 - between(T, 100, 210));
-  city.after(T, cityCam);
+  city.after(T, cityCam, CROWD.get(shot));
   city.draw(renderer, cityCam, target);
   return { shake, warm: on ? 0.25 * near + 0.5 * final : 0.25 * left, flash: on ? 0 : 1.5 * Math.exp(-T * 4.5) };
 }
@@ -280,7 +283,7 @@ function frame(t) {
   post.u.t.value = t % 100;
   post.finish(k);
 }
-if (!soft) for (const x of [-1700, -1120, -360, -150, -100, -60, -20, 5, 80]) draw(x, 0);   // get every shader ready now, not at the cut
+if (!soft) for (const x of [-1700, -1120, -830, -450, -360, -220, -150, -100, -60, -20, 5, 40, 80]) draw(x, 0);   // get every shader ready now, not at the cut
 let sound = null;
 vn.onStart(() => { sound ??= makeSound(); });
 vn.onEnd(() => sound?.stop());

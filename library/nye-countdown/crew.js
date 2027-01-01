@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { NOISE } from './glsl.js';
 import { TURB, turbulence, rngOf } from './fire.js';
+import { model, box, rod, blob, detail } from './shapes.js';
 
 const V = (...a) => new THREE.Vector3(...a), UP = V(0, 1, 0);
 const clamp = x => Math.min(1, Math.max(0, x)), ease = x => { x = clamp(x); return x * x * (3 - 2 * x); }, between = (T, a, b) => ease((T - a) / (b - a)), lerp = (a, b, k) => a + (b - a) * k;
@@ -13,25 +14,13 @@ const BOATS = [{ x: -31, z: 1, from: [44, 3], go: 4, stop: 44, hoses: [1.3] }, {
 const TRUCKS = [{ x: -33, from: -49, go: 9, stop: 31 }, { x: -24.5, from: -49, go: 6, stop: 30 }, { x: -14.5, from: 16, go: 7, stop: 32 }, { x: -5, from: 16, go: 11, stop: 33 }];
 const ONFOOT = [-38, -29, -21, -18, -10, -1];   // pairs with a hose on the waterfront
 
-// ---- models: colored shapes baked into one mesh ----
-function model() {
-  const pos = [], nor = [], paint = [];
-  const me = {
-    add(g, color, glow = 0) { if (g.index) g = g.toNonIndexed(); pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) paint.push(...color, glow); return me; },
-    done() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('paint', new THREE.Float32BufferAttribute(paint, 4)); return g; },
-  };
-  return me;
-}
-const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-let round = 1;   // how finely round things are made: 1 for close up
-const rod = (a, b, r0, r1 = r0, n = Math.round(12 * round)) => { const p = V(...a), d = V(...b).sub(p), l = d.length(); return new THREE.CylinderGeometry(r1, r0, l, n).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate(...a); };
-const blob = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, Math.round(16 * round), Math.round(12 * round)).scale(sx, sy, sz).translate(x, y, z);
+// ---- models ----
 const RED = [0.55, 0.035, 0.02], WHITE = [0.62, 0.59, 0.54], DARK = [0.03, 0.03, 0.035], STEEL = [0.30, 0.30, 0.32], BAND = [0.95, 0.80, 0.34], COAT = [0.13, 0.10, 0.065], LAMP = [1, 0.50, 0.17];
 
 // One unit tall, facing -z, feet braced. The one in front has the nozzle, and the one behind carries the hose.
 const NOZZLE = V(0, 0.79, -0.43);
 function firefighter(front, near) {
-  round = near ? 1 : 0.42;
+  detail.round = near ? 1 : 0.42;
   const m = model(), HAT = front ? [0.90, 0.55, 0.05] : [0.62, 0.05, 0.03];
   for (const [x, z] of [[-0.11, -0.13], [0.12, 0.13]]) {
     m.add(rod([x * 0.6, 0.47, 0], [x, 0.12, z], 0.082, 0.064), COAT).add(rod([x * 0.97, 0.19, z * 0.9], [x * 0.99, 0.225, z * 0.86], 0.074), BAND, 0.45);
@@ -50,7 +39,7 @@ function firefighter(front, near) {
   const hose = pts => m.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V(...p))), near ? 24 : 7, 0.032, near ? 8 : 4), [0.50, 0.40, 0.22]);
   if (front) { m.add(rod([0, 0.64, -0.21], [0, 0.72, -0.33], 0.036), DARK).add(rod([0, 0.72, -0.33], NOZZLE.toArray(), 0.040, 0.024), [0.70, 0.52, 0.18]); hose([[0, 0.64, -0.21], [0.02, 0.55, -0.02], [0.13, 0.50, 0.22], [0.16, 0.50, 0.50]]); }
   else hose([[-0.05, 0.54, -0.50], [0, 0.55, -0.26], [0.16, 0.42, 0.05], [0.24, 0.05, 0.42], [0.10, 0.035, 0.75]]);
-  round = 1;
+  detail.round = 1;
   return m.done();
 }
 

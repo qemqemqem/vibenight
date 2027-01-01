@@ -14,7 +14,8 @@ for (const s of slides) {
   if (s.fact?.length > 118) bad(`the fact is ${s.fact.length} characters; keep it to about 115`);
   if (!['tl', 'tr', 'bl', 'br'].includes(s.place)) bad('place must be tl, tr, bl or br');
   if (!(s.focus?.length === 2 && s.focus.every(n => n >= 0 && n <= 1))) bad('focus must be two numbers from 0 to 1');
-  if (!/^https:\/\//.test(s.source ?? '')) bad('source must be a link');
+  const links = [s.source].flat();
+  if (links.length > 3 || !links.every(u => /^https:\/\//.test(u ?? ''))) bad('source must be a link, or a list of up to three');
   const { author, licence, licenceUrl, page } = s.credit ?? {};
   if (!author || !licence || !/^https:\/\//.test(page ?? '')) bad('credit needs author, licence and page');
   if (!/^(Public domain|CC0|CC BY(-SA)? \d\.\d)$/.test(licence ?? '')) bad(`licence "${licence}" isn't one this public repo can use`);

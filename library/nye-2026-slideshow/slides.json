@@ -1,5 +1,35 @@
 [
   {
+    "id": "iria",
+    "date": "January 3",
+    "fact": "In Nigeria’s Niger Delta, a ceremony called Iria marks a woman’s move from one stage of life to the next.",
+    "source": "https://en.wikipedia.org/wiki/Iria_ceremony",
+    "photo": "photos/iria.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.35],
+    "credit": {
+      "author": "Dappasolomon001",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Iriabo_Stella_Obomanu_Womanhood_Celebration_28.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "locust",
+    "date": "January 4",
+    "fact": "Tickle a desert locust’s back legs for two hours and it stops being a loner. That’s how a swarm gets started.",
+    "source": "https://www.cam.ac.uk/research/news/a-brain-chemical-changes-locusts-from-harmless-grasshoppers-to-swarming-pests",
+    "photo": "photos/locust.jpg",
+    "place": "tr",
+    "focus": [0.45, 0.5],
+    "credit": {
+      "author": "NorbertNagel",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Desert_locust_-_W%C3%BCstenheuschrecke_-_Criquet_p%C3%A8lerin_-_Schistocerca_gregaria.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "poison",
     "date": "January 7",
     "fact": "Poison from this plant turned up on 60,000-year-old arrowheads in South Africa. It’s the oldest arrow poison known.",
@@ -174,12 +204,12 @@
     "photo": "photos/helly.jpg",
     "place": "tl",
     "focus": [0.5, 0.5],
-    "note": "The same parade, Up Helly Aa, in 2018",
+    "note": "The longship burning in 2017",
     "credit": {
-      "author": "Griceylipper",
-      "licence": "CC BY 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Lerwick_Up_Helly_Aa_Guizers_in_Procession.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+      "author": "Stephen McKay",
+      "licence": "CC BY-SA 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Burning_the_galley_-_Up_Helly_Aa_-_geograph.org.uk_-_5273566.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0"
     }
   },
   {
@@ -219,13 +249,13 @@
     "fact": "At 22, Carlos Alcaraz became the youngest man to win all four of tennis’s Grand Slam tournaments.",
     "source": "https://aljazeera.com/sports/2026/2/1/alcaraz-beats-djokovic-to-win-australian-open-completes-career-slam",
     "photo": "photos/alcaraz.jpg",
-    "place": "br",
-    "focus": [0.42, 1.0],
-    "note": "Alcaraz at the US Open in September",
+    "place": "bl",
+    "focus": [0.6, 0.35],
+    "note": "Practicing at the US Open in August",
     "credit": {
-      "author": "Oleg Yunakov",
+      "author": "Nrbelex",
       "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Carlos_Alcaraz_vs._Wu_Yibing_(2026_US_Open)_-_05.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Alcaraz_-_US_Open_2026.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -261,17 +291,16 @@
   {
     "id": "cauldron",
     "date": "February 6",
-    "fact": "For the first time, two Olympic cauldrons burned at once: this one in Milan, and one in Cortina.",
-    "source": "https://en.wikipedia.org/wiki/2026_Winter_Olympics_opening_ceremony",
+    "fact": "The Winter Olympics had two cauldrons at once, a first. This one, in Milan, is based on Leonardo da Vinci’s knots.",
+    "source": "https://en.wikipedia.org/wiki/2026_Winter_Olympics_cauldron",
     "photo": "photos/cauldron.jpg",
-    "place": "br",
-    "focus": [0.49, 0.7],
-    "note": "The cauldron the next day",
+    "place": "bl",
+    "focus": [0.52, 0.5],
     "credit": {
-      "author": "Eurovince",
-      "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Milan_Cortina_2026_Cauldron_and_Arco_della_Pace_01.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      "author": "Alex Sirac",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Vasque_olympique_%C3%A0_Milan_01.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -296,13 +325,14 @@
     "fact": "Brazil’s Lucas Pinheiro Braathen won the giant slalom. It was South America’s first Winter Olympic medal.",
     "source": "https://www.npr.org/2026/02/15/nx-s1-5715075/brazil-braathen-gold-south-americas-first-winter-olympics-medal",
     "photo": "photos/braathen.jpg",
-    "place": "tr",
-    "focus": [0.45, 0.45],
+    "place": "bl",
+    "focus": [0.5, 0.3],
+    "note": "Showing the medal to Brazil’s president, Lula",
     "credit": {
-      "author": "Dispe",
-      "licence": "CC0",
-      "page": "https://commons.wikimedia.org/wiki/File:Lucas_Pinheiro_Braathen_(BRA)_-_Bormio_-_Alpine_skiing_at_the_2026_Winter_Olympics_%E2%80%93_Men%27s_giant_slalom_-_04.jpg",
-      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+      "author": "Ricardo Stuckert / Lula Oficial",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:27.02.2026_-_Encontro_com_o_atleta_medalhista_de_ouro_nos_Jogos_Ol%C3%ADmpicos_de_Inverno_Mil%C3%A3o%E2%80%93Cortina_2026,_Lucas_Pinheiro_Braathen.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -382,6 +412,22 @@
     }
   },
   {
+    "id": "strider",
+    "date": "February 28",
+    "fact": "A water strider stands on the skin of the water. You can see it bend under each foot.",
+    "source": "https://en.wikipedia.org/wiki/Gerridae",
+    "photo": "photos/strider.jpg",
+    "place": "bl",
+    "focus": [0.52, 0.5],
+    "note": "In the Philippines",
+    "credit": {
+      "author": "Charles J. Sharp",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Water_strider_(Gerridae_sp.)_Makiling.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "bloom",
     "date": "March",
     "fact": "Death Valley, the driest place in North America, had its best wildflower bloom since 2016.",
@@ -394,6 +440,22 @@
       "licence": "Public domain",
       "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm",
       "page": "https://www.nps.gov/deva/learn/nature/wildflowers.htm"
+    }
+  },
+  {
+    "id": "cooler",
+    "date": "March 1",
+    "fact": "In southern Tunisia, some well water comes up at about 160 degrees. It cools on towers before it goes to the crops.",
+    "source": "https://meetings-archive.aps.org/dfd/2006/lo/6/",
+    "photo": "photos/cooler.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "note": "In the oasis town of Nefta",
+    "credit": {
+      "author": "Skander zarrad",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Refroidisseur_d%27eau_%C3%A0_Nefta.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -479,14 +541,14 @@
     "fact": "The wood stork came off the US endangered species list. It had been on it since 1984.",
     "source": "https://www.fws.gov/press-release/2026-02/wood-stork-delisted",
     "photo": "photos/stork.jpg",
-    "place": "br",
-    "focus": [0.5, 0.55],
-    "note": "A stork with twigs for its nest, in 2016",
+    "place": "tl",
+    "focus": [0.7, 0.4],
+    "note": "In Louisiana, in July",
     "credit": {
-      "author": "Andy Morffew",
-      "licence": "CC BY 2.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Wood_Stork_(26242916680).jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+      "author": "Brandon Johnson",
+      "licence": "CC BY 4.0",
+      "page": "https://www.inaturalist.org/observations/383116063",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -495,14 +557,14 @@
     "fact": "Japan took the red-crowned crane off its threatened list. There were 33 in 1952, and now there are 1,927.",
     "source": "https://www.nippon.com/en/japan-data/h02739/",
     "photo": "photos/crane.jpg",
-    "place": "bl",
-    "focus": [0.5, 0.6],
-    "note": "Cranes in Hokkaido in 2011",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "In Hokkaido, in January",
     "credit": {
-      "author": "Alastair Rae",
-      "licence": "CC BY-SA 2.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Grus_japonensis_-Hokkaido,_Japan_-several-8_(1).jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0"
+      "author": "Casey H. Richart",
+      "licence": "CC BY 4.0",
+      "page": "https://www.inaturalist.org/observations/345332754",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -528,14 +590,12 @@
     "source": "https://www.pbs.org/newshour/amp/world/k-pop-sensation-bts-returns-with-a-free-comeback-concert-in-seoul-after-a-4-year-hiatus",
     "photo": "photos/bts.jpg",
     "place": "bl",
-    "focus": [0.6, 0.4],
-    "note": "A fan at the square that day",
+    "focus": [0.5, 0.45],
+    "note": "At the World Cup final in July",
     "credit": {
-      "author": "Lee Jeong Woo / Republic of Korea",
-      "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:BTS_COMEBACK_LIVE_ARIRANG_(55160717442).jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-      "authorFull": "Lee Jeong Woo (이정우) / Ministry of Culture, Sports and Tourism via Republic of Korea from Seoul, Republic of Korea"
+      "author": "Daniel Torok / The White House",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:P20260719DT-1104_BTS_perform_at_the_FIFA_World_Cup_Final.jpg"
     }
   },
   {
@@ -575,13 +635,14 @@
     "fact": "When the Zambezi floods, the Lozi king in Zambia moves to higher ground, on a barge with an elephant on top.",
     "source": "https://www.zambiatourism.com/date-set-for-2026-kuomboka-ceremony/",
     "photo": "photos/kuomboka.jpg",
-    "place": "bl",
-    "focus": [0.5, 0.55],
+    "place": "tl",
+    "focus": [0.5, 0.45],
+    "note": "The barge in 2006",
     "credit": {
-      "author": "THE ONE PEOPLE",
-      "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Kumboka_2026_Ceremony_23.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      "author": "Dietmar Hatzenbichler",
+      "licence": "CC BY-SA 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Nalikwanda.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0"
     }
   },
   {
@@ -612,6 +673,22 @@
       "licence": "Public domain",
       "page": "https://images.nasa.gov/details/art002e000192",
       "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
+    "id": "zombie",
+    "date": "April 4",
+    "fact": "This isn’t quite a mushroom. Under the moss, it’s growing out of a buried insect, most likely a moth caterpillar.",
+    "source": "https://www.first-nature.com/fungi/paraisaria-gracilis.php",
+    "photo": "photos/zombie.jpg",
+    "place": "bl",
+    "focus": [0.6, 0.4],
+    "note": "In a wood in Germany",
+    "credit": {
+      "author": "Achim Lammerts (Syntaxys)",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:2026-04-04_Z5-3850E_Achim-Lammerts_Ophiocordyceps-gracilis.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -695,14 +772,14 @@
     "fact": "Zurich predicts the summer by burning a snowman. His head blew off in 12 minutes, 48 seconds, so it should be good.",
     "source": "https://www.bluewin.ch/en/news/switzerland/the-boogg-explodes-after-12-minutes-and-48-seconds-the-summer-is-expected-to-be-beautiful-li.3198105",
     "photo": "photos/boogg.jpg",
-    "place": "tr",
-    "focus": [0.4, 0.45],
-    "note": "On his way through town the day before",
+    "place": "tl",
+    "focus": [0.5, 0.3],
+    "note": "A snowman from 2011, mid-bang",
     "credit": {
-      "author": "Albinfo",
-      "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Sechsel%C3%A4uten-Sonntag_2026_20_35_33_069000.jpeg",
-      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      "author": "Roland zh",
+      "licence": "CC BY-SA 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:B%C3%B6%C3%B6gg_-_Sechsel%C3%A4uten_2011-04-11_18-10-52_01.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0"
     }
   },
   {
@@ -798,17 +875,16 @@
   {
     "id": "lacma",
     "date": "May 4",
-    "fact": "Los Angeles opened a new art museum building that stretches right across Wilshire Boulevard.",
-    "source": "https://en.wikipedia.org/wiki/David_Geffen_Galleries",
+    "fact": "Los Angeles’ biggest art museum opened a new home, raised one floor up. Part of it crosses over Wilshire Boulevard.",
+    "source": "https://en.wikipedia.org/wiki/Los_Angeles_County_Museum_of_Art",
     "photo": "photos/lacma.jpg",
-    "place": "bl",
-    "focus": [0.5, 0.45],
-    "note": "In February, before it opened",
+    "place": "br",
+    "focus": [0.5, 0.5],
     "credit": {
-      "author": "ArchEyes Magazine",
-      "licence": "CC BY 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:LACMA-Exterior-View-ROLM-ArchEyes-5.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+      "author": "Superraptor123",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Exterior_of_the_David_Geffen_Galleries_at_LACMA,_October_2026.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -823,6 +899,22 @@
       "author": "A. Berdeu/ESO",
       "licence": "CC BY 4.0",
       "page": "https://www.eso.org/public/images/potw2621a/",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "seedshrimp",
+    "date": "May 9",
+    "fact": "Seed shrimp are often just a millimeter long. Some make sperm six times as long as they are.",
+    "source": "https://en.wikipedia.org/wiki/Ostracod",
+    "photo": "photos/seedshrimp.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "From an old mine in Estonia. The round thing is a bubble.",
+    "credit": {
+      "author": "Janeklass",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:A_micrograph_showing_four_ostracods.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
@@ -859,12 +951,11 @@
   {
     "id": "icecore",
     "date": "May",
-    "fact": "A 1.7-mile core of Antarctic ice goes back up to 1.2 million years. The bubbles inside it are ancient air.",
+    "fact": "This is Antarctic ice, sliced thin and lit to show its crystals. Another core there reached ice 1.2 million years old.",
     "source": "https://gizmodo.com/the-deepest-antarctic-ice-core-yet-unlocks-1-2-million-years-of-earths-climate-history-2000758836",
     "photo": "photos/icecore.jpg",
     "place": "bl",
     "focus": [0.5, 0.5],
-    "note": "A slice of another Antarctic core, lit to show its crystals",
     "credit": {
       "author": "Sepp Kipfstuhl/AWI",
       "licence": "CC BY 3.0",
@@ -900,6 +991,21 @@
       "licence": "Public domain",
       "page": "https://www.jpl.nasa.gov/images/pia26771-nasas-psyche-mission-images-the-crescent-of-mars/",
       "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
+    "id": "eurovision",
+    "date": "May 16",
+    "fact": "Finland’s Linda Lampenius got special permission to play live at Eurovision. The violin was made in 1781.",
+    "source": "https://wtop.com/world/2026/05/finlands-hotly-tipped-eurovision-performance-features-flames-a-valuable-violin-and-a-safety-plan/",
+    "photo": "photos/eurovision.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Granada",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:20260516_Linda_Lampenius_Z09_0506.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -954,14 +1060,14 @@
     "fact": "A California condor called B9 flew a loop through Oregon. It was the first seen there in the wild since 1904.",
     "source": "https://www.opb.org/article/2026/06/02/oregon-first-california-condor-visit-122-years/",
     "photo": "photos/condor.jpg",
-    "place": "tr",
+    "place": "bl",
     "focus": [0.5, 0.5],
-    "note": "This is another condor, in 2008",
+    "note": "This is another condor, number 80, in California in March",
     "credit": {
-      "author": "Bureau of Land Management",
-      "licence": "CC BY 2.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Condors_on_the_Rise_(15357990491).jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+      "author": "Brooke J.",
+      "licence": "CC BY 4.0",
+      "page": "https://www.inaturalist.org/observations/345609014",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -977,22 +1083,6 @@
       "licence": "CC BY 4.0",
       "page": "https://noirlab.edu/public/images/iotw2619a/",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
-    }
-  },
-  {
-    "id": "eurovision",
-    "date": "May",
-    "fact": "Vienna hosted the 70th Eurovision Song Contest, and about 131 million people watched.",
-    "source": "https://www.eurovision.com/newsroom/release/70th-eurovision-song-contest-huge-hit-with-young-audiences-united-by-music/",
-    "photo": "photos/eurovision.jpg",
-    "place": "tl",
-    "focus": [0.5, 0.6],
-    "credit": {
-      "author": "Tobias Kleinlercher",
-      "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Spectators_-_Eurovision_Song_Contest_2026_by_TheTokl_-_09.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-      "authorFull": "Tobias Kleinlercher / Wikipedia"
     }
   },
   {
@@ -1064,13 +1154,27 @@
     "source": "https://global.espn.com/football/story/_/id/49033183/mexico-south-africa-2026-world-cup-azetca-opening-game",
     "photo": "photos/azteca.jpg",
     "place": "bl",
-    "focus": [0.5, 0.8],
-    "note": "Building the giant trophy at the opening ceremony",
+    "focus": [0.5, 0.4],
     "credit": {
       "author": "Omar David Sandoval Sida",
       "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Assembly_of_the_World_Cup_trophy_during_the_World_Cup_2026_opening_ceremony.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Conclusion_of_the_2026_World_Cup_Opening_Ceremony.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "lajkonik",
+    "date": "June 11",
+    "fact": "Every June, a man dressed as a Tatar warrior goes through Kraków tapping people with his mace, for luck.",
+    "source": "https://en.wikipedia.org/wiki/Lajkonik",
+    "photo": "photos/lajkonik.jpg",
+    "place": "bl",
+    "focus": [0.55, 0.35],
+    "credit": {
+      "author": "Jakub Hałun",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Poch%C3%B3d_Lajkonika_2026_w_Krakowie,_20260611_2012_1799.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -1142,12 +1246,11 @@
     "source": "https://www.euronews.com/culture/2026/06/16/on-the-pont-neuf-artist-jrs-caverne-opens-to-the-public",
     "photo": "photos/cave.jpg",
     "place": "bl",
-    "focus": [0.55, 0.6],
-    "note": "In May, just before it opened",
+    "focus": [0.45, 0.5],
     "credit": {
-      "author": "GFreihalter",
+      "author": "אורי ברקת",
       "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Paris_1er_%C3%8Ele_de_la_Cit%C3%A9_615.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:La_Caverne_du_Pont_Neuf_1.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1267,12 +1370,12 @@
     "fact": "At Naadam, Mongolia’s summer festival, people eat khuushuur, a fried pastry filled with mutton.",
     "source": "https://en.wikipedia.org/wiki/Khuushuur",
     "photo": "photos/khuushuur.jpg",
-    "place": "tl",
-    "focus": [0.5, 0.6],
+    "place": "bl",
+    "focus": [0.5, 0.5],
     "credit": {
       "author": "KQuhen",
       "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Naadam_Khuushuur_Ulaanbaatar_2026_06.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Naadam_Khuushuur_Ulaanbaatar_2026_03.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1327,13 +1430,29 @@
     "source": "https://www.glasgowlife.org.uk/news/magic-moment-official-glasgow-2026-mascot-finnie-unveiled",
     "photo": "photos/finnie.jpg",
     "place": "bl",
-    "focus": [0.45, 0.5],
-    "note": "Finnie in July 2025, a year before the Games",
+    "focus": [0.5, 0.4],
+    "note": "Finnie in 2025, beside Scotland’s first minister, John Swinney",
     "credit": {
       "author": "Scottish Government",
       "licence": "CC BY 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Finnie_the_unicorn_mascot.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Finnie_the_Unicorn_mascot_(cropped).jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "linescan",
+    "date": "July 24",
+    "fact": "This camera sees one thin line, again and again. Things that move past it show up. Everything else turns to stripes.",
+    "source": "https://en.wikipedia.org/wiki/Strip_photography",
+    "photo": "photos/linescan.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.6],
+    "note": "Police on California Street, in San Francisco",
+    "credit": {
+      "author": "Daniel Lu",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:San_Francisco_Police_Department_motorcycle_officers_line_scan_2026_dllu.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -1342,12 +1461,12 @@
     "fact": "Tokyo set off about 20,000 fireworks by the Sumida River, a tradition that began in 1733.",
     "source": "https://www.gotokyo.org/en/spot/ev100/index.html",
     "photo": "photos/fireworks.jpg",
-    "place": "tl",
-    "focus": [0.6, 0.25],
+    "place": "bl",
+    "focus": [0.5, 0.3],
     "credit": {
       "author": "Sergiy Galyonkin",
       "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Fireworks_beside_Tokyo_Skytree_(55606337066).jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Woman_watching_fireworks_over_Tokyo_(55425348259).jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1447,17 +1566,15 @@
   {
     "id": "iceland",
     "date": "August 12",
-    "fact": "Day turned to night in Iceland. It was Reykjavík’s first total solar eclipse since 1433.",
-    "source": "https://guidetoiceland.is/best-of-iceland/2026-solar-eclipse-in-iceland",
+    "fact": "A NASA jet chased the eclipse past Iceland at 50,000 feet, to stay in the Moon’s shadow for longer.",
+    "source": "https://science.nasa.gov/image-article/apod-2026-september-5-chasing-the-moons-shadow/",
     "photo": "photos/iceland.jpg",
-    "place": "tr",
-    "focus": [0.5, 0.6],
-    "note": "Watching the eclipse from the beach at Garðskagi",
+    "place": "tl",
+    "focus": [0.6, 0.5],
     "credit": {
-      "author": "Steinninn",
-      "licence": "CC BY-SA 3.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Solar_Eclipse_Gar%C3%B0skagi.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+      "author": "NASA",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:Chasing_the_Moon%27s_Shadow_(APOD_2026-09-05).jpg"
     }
   },
   {
@@ -1508,16 +1625,16 @@
   {
     "id": "perseids",
     "date": "August 13",
-    "fact": "Hours after the eclipse, the Perseid meteors peaked in a sky with no Moon.",
-    "source": "https://www.scientificamerican.com/article/the-perseid-meteor-shower-aligns-with-a-total-solar-eclipse-this-year-heres-how-to-see-it/",
+    "fact": "The Perseid meteors come back every August, when Earth passes through dust that a comet left behind.",
+    "source": "https://science.nasa.gov/solar-system/meteors-meteorites/perseids/",
     "photo": "photos/perseids.jpg",
-    "place": "bl",
-    "focus": [0.5, 0.6],
-    "note": "Three hours of meteors, combined",
+    "place": "tr",
+    "focus": [0.3, 0.5],
+    "note": "64 meteors from one night in 2024, over the German coast, with an aurora",
     "credit": {
-      "author": "Martin Myotis",
+      "author": "Stephan Sprinz",
       "licence": "CC BY 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Perseidenstrom_12._13.08.2026_(55480054226).jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Aurora_and_perseids.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
@@ -1528,11 +1645,11 @@
     "source": "https://www.designboom.com/art/brussels-hokusais-great-wave-dahlias-flower-carpet-2026/",
     "photo": "photos/carpet.jpg",
     "place": "tl",
-    "focus": [0.5, 0.9],
+    "focus": [0.5, 0.7],
     "credit": {
       "author": "Maud Faivre / urban.brussels",
       "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:2026_Flower_Carpet_of_Brussels_012.png",
+      "page": "https://commons.wikimedia.org/wiki/File:2026_Flower_Carpet_of_Brussels_040.tif",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1648,14 +1765,13 @@
     "fact": "The Great Lakes’ piping plovers had a record year: 99 nesting pairs, and 184 chicks that learned to fly.",
     "source": "https://www.fws.gov/press-release/2026-09/record-breaking-season-endangered-great-lakes-piping-plovers",
     "photo": "photos/plover.jpg",
-    "place": "tl",
-    "focus": [0.5, 0.55],
-    "note": "A plover chick in Connecticut, in June",
+    "place": "tr",
+    "focus": [0.6, 0.5],
     "credit": {
-      "author": "Paul Danese",
-      "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:20260604_piping_plover_sandy_point_bs_PD05825-2.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      "author": "Forest Botial-Jarvis",
+      "licence": "CC BY 4.0",
+      "page": "https://www.inaturalist.org/observations/399432435",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -1695,11 +1811,41 @@
     "source": "https://www.britishmuseum.org/exhibitions/bayeux-tapestry",
     "photo": "photos/bayeux.jpg",
     "place": "bl",
-    "focus": [0.7, 0.6],
+    "focus": [0.5, 0.4],
+    "note": "In this part, from 1066, people point at Halley’s Comet",
     "credit": {
-      "author": "Cnbrb",
+      "author": "Myrabella",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:Bayeux_Tapestry_scene32_Halley_comet.jpg"
+    }
+  },
+  {
+    "id": "fatbear",
+    "date": "September 12",
+    "fact": "Walker, bulking up at Brooks Falls in Alaska. He was one of the contenders in this year’s Fat Bear Week.",
+    "source": ["https://www.npr.org/2026/09/18/nx-s1-5973938/fat-bear-week-2026-bracket", "https://www.cbsnews.com/news/fat-bear-week-2026-winner-backpack/"],
+    "photo": "photos/fatbear.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.5],
+    "note": "A bear called Backpack won",
+    "credit": {
+      "author": "C. Loberg / National Park Service",
+      "licence": "Public domain",
+      "page": "https://www.nps.gov/articles/000/bear-151-walker.htm"
+    }
+  },
+  {
+    "id": "knik",
+    "date": "September 18",
+    "fact": "Alaska’s Knik Glacier used to dam up a lake, then let it all go at once, nearly every year until the 1960s.",
+    "source": "https://en.wikipedia.org/wiki/Knik_Glacier",
+    "photo": "photos/knik.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Eric Kilby",
       "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:British_Museum_Bayeux_Tapestry_exhibition_02.jpg",
+      "page": "https://commons.wikimedia.org/wiki/File:Knik_Glacier_Teeth_(55573228595).jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1719,34 +1865,18 @@
     }
   },
   {
-    "id": "lucas",
-    "date": "September 22",
-    "fact": "Star Wars creator George Lucas opened a museum in Los Angeles, with more than 40,000 works of art.",
-    "source": "https://www.pbs.org/newshour/arts/must-see-exhibits-at-george-lucass-new-museum-of-narrative-art-in-la",
-    "photo": "photos/lucas.jpg",
-    "place": "br",
-    "focus": [0.5, 0.35],
+    "id": "squirrel",
+    "date": "September 28",
+    "fact": "Red squirrels hang mushrooms in trees, and save them for later.",
+    "source": "https://northernwoodlands.org/articles/article/tracking-tips-putting-food-up",
+    "photo": "photos/squirrel.jpg",
+    "place": "bl",
+    "focus": [0.6, 0.4],
     "credit": {
-      "author": "Kriddl",
-      "licence": "CC0",
-      "page": "https://commons.wikimedia.org/wiki/File:Lucas_Museum_of_Narrative_Art_(2026).jpg",
-      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
-    }
-  },
-  {
-    "id": "fatbear",
-    "date": "September 29",
-    "fact": "A bear called Backpack won Alaska’s Fat Bear Week, seven years after his mother, Holly, won it.",
-    "source": "https://www.pbs.org/newshour/nation/gentle-giant-backpack-declared-winner-of-alaskas-fat-bear-week",
-    "photo": "photos/fatbear.jpg",
-    "place": "tr",
-    "focus": [0.4, 0.42],
-    "note": "This is Holly in 2019",
-    "credit": {
-      "author": "National Park Service",
-      "licence": "Public domain",
-      "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm",
-      "page": "https://www.nps.gov/katm/learn/nature/fat-bear-week-past-and-present.htm"
+      "author": "Rhododendrites",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Red_squirrel_eating_a_mushroom_(80727).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -1766,18 +1896,18 @@
   },
   {
     "id": "pumpkin",
-    "date": "October 10",
-    "fact": "Ron Wallace grew the heaviest pumpkin ever: 3,156 pounds.",
-    "source": "https://www.guinnessworldrecords.com/news/2026/10/pumpkinpalooza-how-the-worlds-biggest-pumpkin-record-fell-twice-in-one-week",
+    "date": "October 12",
+    "fact": "Every October in Damariscotta, Maine, people hollow out giant pumpkins and race them. Some add a motor.",
+    "source": "https://www.mainepumpkinfest.com/regatta",
     "photo": "photos/pumpkin.jpg",
     "place": "bl",
-    "focus": [0.5, 0.35],
-    "note": "A smaller giant in Montreal, about 680 pounds",
+    "focus": [0.6, 0.5],
+    "note": "A practice run in 2016",
     "credit": {
-      "author": "Maxime Laterreur",
-      "licence": "CC BY 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Potiron_g%C3%A9ant_(Cucurbita_maxima_%27Atlantic_Giant%27)_au_Jardin_botanique_de_Montr%C3%A9al,_Montr%C3%A9al,_Qu%C3%A9bec,_Canada.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+      "author": "Matthew Bellemare",
+      "licence": "CC BY-SA 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Motor_Pumpkin_Boat_Practice_(193068605).jpeg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0"
     }
   },
   {
@@ -1871,14 +2001,29 @@
     }
   },
   {
+    "id": "giraffe",
+    "date": "November 1",
+    "fact": "This male giraffe is after a taste of her urine. It tells him whether she’s ready to mate.",
+    "source": "https://www.ucdavis.edu/curiosity/news/heavy-necking-new-insights-sex-life-giraffes",
+    "photo": "photos/giraffe.jpg",
+    "place": "tl",
+    "focus": [0.55, 0.4],
+    "credit": {
+      "author": "Timothy A. Gonsalves",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Male_Female_Urinating_Giraffe_Serengeti_Nov26_A7R_07324.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "bushby",
     "date": "November 2",
     "fact": "Karl Bushby got home to Hull, England, after walking around the world. It took him 28 years.",
-    "source": "https://www.ctvnews.ca/lifestyle/article/karl-bushby-completes-28-year-31000-mile-walk-around-world-and-returns-to-mothers-house/",
+    "source": ["https://www.ctvnews.ca/lifestyle/article/karl-bushby-completes-28-year-31000-mile-walk-around-world-and-returns-to-mothers-house/", "https://www.worldofreel.com/blog/2026/11/10/werner-herzogs-next-documentary-walk-of-life-follows-man-who-walked-home-for-28-years-targets-2027-premiere"],
     "photo": "photos/bushby.jpg",
     "place": "tl",
     "focus": [0.45, 0.55],
-    "note": "Bushby is second from the left, with his family",
+    "note": "Bushby is second from the left. Werner Herzog, who filmed his return, is somewhere behind him.",
     "credit": {
       "author": "Hullian111",
       "licence": "CC BY-SA 4.0",
@@ -1917,6 +2062,21 @@
     }
   },
   {
+    "id": "greatwall",
+    "date": "November 8",
+    "fact": "Snow on the Great Wall of China. In places, the builders used sticky rice in the mortar.",
+    "source": "https://www.historynewsnetwork.org/article/127312",
+    "photo": "photos/greatwall.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Steven Sun",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Badaling_Greatwall_(North)_in_snow_20261108_02.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "route66",
     "date": "November 11",
     "fact": "Route 66 turned 100. This car, an Oakland, is the same age as the road.",
@@ -1950,18 +2110,17 @@
   {
     "id": "voyager",
     "date": "November 18",
-    "fact": "Voyager 1 got so far from Earth that a radio signal takes 24 hours to reach it. Nothing we’ve built has gone farther.",
+    "fact": "Voyager 1 got so far away that a radio signal takes 24 hours to reach it. It carries a gold record, like this one.",
     "source": "https://www.jpl.nasa.gov/news/nasas-voyager-1-makes-history-reaching-one-light-day-from-earth/",
     "photo": "photos/voyager.jpg",
-    "place": "tl",
-    "focus": [0.65, 0.45],
-    "note": "An artist’s picture, not a photo",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "note": "John Casani, who ran the project, in 1977. Behind him is Voyager 2.",
     "credit": {
       "author": "NASA / JPL-Caltech",
       "licence": "Public domain",
-      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
-      "page": "https://images.nasa.gov/details/PIA17462",
-      "label": "Illustration"
+      "page": "https://images.nasa.gov/details/PIA17035",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
     }
   },
   {

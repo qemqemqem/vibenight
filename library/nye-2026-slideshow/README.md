@@ -1,7 +1,7 @@
 # 2026 in Pictures
 
-A slideshow of 2026: 135 photos, one short fact on each, in date order. It needs no phones, makes no sound and
-loads nothing from the internet. A photo stays up for 20 seconds, and once round takes about 48 minutes.
+A slideshow of 2026: 146 photos, one short fact on each, in date order. It needs no phones, makes no sound and
+loads nothing from the internet. A photo stays up for 20 seconds, and once round takes about 52 minutes.
 
 ## Leave it on between games
 
@@ -37,6 +37,7 @@ Pinning (`K`) also keeps it up, but then requests wait until you unpin it.
    ```
 
    - `place` is the corner for the words: `tl`, `tr`, `bl` or `br`. Pick the quiet part of the photo.
+   - `source` can also be a list of up to three links, when one page doesn't cover it all.
    - `focus` is the point the slow zoom goes towards: 0 to 1 across, 0 to 1 down. The whole photo shows, and a dim blur of it
      fills any room at the sides, so don't crop photos to fit the screen.
 3. Run `node library/nye-2026-slideshow/check.mjs`, then look at it:

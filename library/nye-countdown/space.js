@@ -285,7 +285,7 @@ export function makePlanets(renderer, { soft }) {
 // over the bay. Closer maps take over where they cover: the world, California, the Bay Area, the city.
 // Where it's heading. Near it, places are measured from here instead of from the Earth's centre, to keep every digit that counts.
 export const GOAL = { lat: 37.837, lon: -122.271 };
-const BOXES = { ca: [29, -130, 45, -112], bay: [37.25, -123.1, 38.25, -121.83], sf: [37.69, -122.54, 37.84, -122.35], oak: [37.762, -122.366, 37.912, -122.176], spot: [37.8205, -122.292, 37.8535, -122.25] };
+const BOXES = { na: [10, -145, 65, -55], ca: [29, -130, 45, -112], nor: [36.5, -124.2, 39, -120.8], bay: [37.25, -123.1, 38.25, -121.83], sf: [37.69, -122.54, 37.84, -122.35], oak: [37.762, -122.366, 37.912, -122.176], spot: [37.8205, -122.292, 37.8535, -122.25] };
 export function makeEarth(renderer, { soft }) {
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
   const blue = new THREE.DataTexture(new Uint8Array([24, 44, 74, 255]), 1, 1); blue.needsUpdate = true;
@@ -297,12 +297,12 @@ export function makeEarth(renderer, { soft }) {
   pm.frustumCulled = false; s.add(pm); renderer.setRenderTarget(clouds); renderer.render(s, new THREE.Camera()); renderer.setRenderTarget(null);
   const box = n => ({ value: new THREE.Vector4(...BOXES[n]) }), near = n => ({ value: new THREE.Vector4(...BOXES[n].map((x, i) => x - (i % 2 ? GOAL.lon : GOAL.lat))) });
   const g0 = dirOf(GOAL.lat, GOAL.lon), gE = V(0, 1, 0).cross(g0).normalize(), gN = g0.clone().cross(gE);
-  const u = { rot: { value: new THREE.Matrix3() }, fov: { value: new THREE.Vector2() }, P: { value: V(0, 0, 9) }, sun: { value: V(1, 0, 0) }, pix: { value: 0.001 }, t: { value: 0 }, fireK: { value: 0 }, fireR: { value: 0.002 }, cloudy: { value: 1 }, have: { value: new THREE.Vector4() }, haveSpot: { value: 0 }, goal: { value: g0 }, goalE: { value: gE }, goalN: { value: gN }, goalLat: { value: new THREE.Vector2(Math.sin(GOAL.lat * Math.PI / 180), Math.cos(GOAL.lat * Math.PI / 180)) }, fromGoal: { value: V() }, rise: { value: 1 },
-    clouds: { value: clouds.texture }, day: { value: blue }, night: { value: black }, caDay: { value: blue }, caNight: { value: black }, bayDay: { value: blue }, bayNight: { value: black }, sfDay: { value: blue }, sfNight: { value: black }, oakDay: { value: blue }, oakNight: { value: black }, spotDay: { value: blue }, spotNight: { value: black }, caBox: box('ca'), bayBox: near('bay'), sfBox: near('sf'), oakBox: near('oak'), spotBox: near('spot') };
+  const u = { rot: { value: new THREE.Matrix3() }, fov: { value: new THREE.Vector2() }, P: { value: V(0, 0, 9) }, sun: { value: V(1, 0, 0) }, pix: { value: 0.001 }, t: { value: 0 }, fireK: { value: 0 }, fireR: { value: 0.002 }, cloudy: { value: 1 }, have: { value: new THREE.Vector4() }, haveNor: { value: 0 }, haveWide: { value: 0 }, wide: { value: 1 }, goal: { value: g0 }, goalE: { value: gE }, goalN: { value: gN }, goalLat: { value: new THREE.Vector2(Math.sin(GOAL.lat * Math.PI / 180), Math.cos(GOAL.lat * Math.PI / 180)) }, fromGoal: { value: V() }, rise: { value: 1 },
+    clouds: { value: clouds.texture }, day: { value: blue }, night: { value: black }, caDay: { value: blue }, caNight: { value: black }, bayDay: { value: blue }, bayNight: { value: black }, sfDay: { value: blue }, sfNight: { value: black }, oakDay: { value: blue }, oakNight: { value: black }, endDay: { value: blue }, endNight: { value: black }, norDay: { value: blue }, norNight: { value: black }, naBox: box('na'), norBox: near('nor'), caBox: box('ca'), bayBox: near('bay'), sfBox: near('sf'), oakBox: near('oak'), spotBox: near('spot') };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: 'varying vec2 q; void main(){ q = position.xy; gl_Position = vec4(position.xy, .99997, 1.); }',
-    fragmentShader: `${NOISE} varying vec2 q; uniform mat3 rot; uniform vec2 fov; uniform vec3 P, sun, goal, goalE, goalN, fromGoal; uniform vec4 have; uniform vec2 goalLat; uniform float pix, t, fireK, fireR, cloudy, rise, haveSpot;
-      uniform sampler2D clouds, day, night, caDay, caNight, bayDay, bayNight, sfDay, sfNight, oakDay, oakNight, spotDay, spotNight; uniform vec4 caBox, bayBox, sfBox, oakBox, spotBox;
+    fragmentShader: `${NOISE} varying vec2 q; uniform mat3 rot; uniform vec2 fov; uniform vec3 P, sun, goal, goalE, goalN, fromGoal; uniform vec4 have; uniform vec2 goalLat; uniform float pix, t, fireK, fireR, cloudy, rise, haveNor, haveWide, wide;
+      uniform sampler2D clouds, day, night, caDay, caNight, bayDay, bayNight, sfDay, sfNight, oakDay, oakNight, norDay, norNight, endDay, endNight; uniform vec4 naBox, norBox, caBox, bayBox, sfBox, oakBox, spotBox;
       vec2 inBox(vec2 l, vec4 b){ return vec2((l.y-b.y)/(b.w-b.y), (l.x-b.x)/(b.z-b.x)); }
       float edge(vec2 u, float f){ vec2 e = smoothstep(0., f, u)*smoothstep(0., f, 1.-u); return e.x*e.y; }
       vec3 lin(vec3 c){ return c*c*(c*.3+.7); }
@@ -314,17 +314,21 @@ export function makeEarth(renderer, { soft }) {
           float s = rise/(-b+sqrt(max(0., b*b-rise))); vec3 n = normalize(P+s*rd); float face = max(.02, -dot(n, rd)), foot = s*pix/sqrt(face);
           vec2 l = vec2(asin(clamp(n.y,-1.,1.)), atan(-n.z, n.x))*57.29578; vec2 g = vec2(l.y/360.+.5, l.x/180.+.5);
           float lod = log2(max(1e-6, foot*652.)); vec3 a = lin(textureLod(day, g, lod).rgb); float w = textureLod(night, g, lod).r;
-          vec2 k = inBox(l, caBox); float e = edge(k, .10)*have.x; if (e > 0.) { float d = lod+4.32; a = mix(a, lin(textureLod(caDay, k, d).rgb), e); w = mix(w, textureLod(caNight, k, d).r, e); }
+          vec2 k = inBox(l, naBox); float e = wide > .5 ? edge(k, .12)*haveWide : 0.; if (e > 0.) { float d = lod+2.; a = mix(a, lin(textureLod(endDay, k, d).rgb), e); w = mix(w, textureLod(endNight, k, d).r, e); }
+          k = inBox(l, caBox); e = edge(k, .10)*have.x; if (e > 0.) { float d = lod+4.32; a = mix(a, lin(textureLod(caDay, k, d).rgb), e); w = mix(w, textureLod(caNight, k, d).r, e); }
           vec3 D = fromGoal+s*rd; float away = length(D), y = dot(D, goalE), no = dot(D, goalN), h = 1.+dot(D, goal), x = h*goalLat.y-no*goalLat.x, yx = y/x;
           l = vec2((no-goalLat.x*y*yx*.5)/(h+goalLat.y*y*yx*.5), yx*(1.-yx*yx/3.))*57.29578; bool close = away < .05;   // degrees from the goal
-          k = inBox(l, bayBox); e = close ? edge(k, .14)*have.y : 0.; if (e > 0.) { float d = lod+8.14; a = mix(a, lin(textureLod(bayDay, k, d).rgb)*.8, e); w = mix(w, textureLod(bayNight, k, d).r*1.15, e); }
-          k = inBox(l, sfBox); e = close ? edge(k, .10)*have.z : 0.; if (e > 0.) { float d = lod+9.88; a = mix(a, lin(textureLod(sfDay, k, d).rgb)*.8, e); w = mix(w, textureLod(sfNight, k, d).r*1.15, e); }
-          k = inBox(l, oakBox); e = close ? edge(k, .10)*have.w : 0.; if (e > 0.) { float d = lod+9.88; a = mix(a, lin(textureLod(oakDay, k, d).rgb)*.8, e); w = mix(w, textureLod(oakNight, k, d).r*1.1, e); }
-          k = inBox(l, spotBox); e = close ? edge(k, .16)*haveSpot : 0.; if (e > 0.) { float d = lod+12.06; a = mix(a, lin(textureLod(spotDay, k, d).rgb)*.8, e); w = mix(w, min(1., textureLod(spotNight, k, d).r*(1.15+1.1*smoothstep(.0, 2.5, d))), e); }
+          // the closer maps fade in on the way down
+          k = inBox(l, norBox); float closer = smoothstep(.10,.035,high); e = close ? edge(k, .22)*haveNor*closer : 0.; if (e > 0.) { float d = lod+6.73; a = mix(a, lin(textureLod(norDay, k, d).rgb)*mix(.8, .5, smoothstep(.02,.07,high)), e); w = mix(w, textureLod(norNight, k, d).r, e); }
+          k = inBox(l, bayBox); e = close ? edge(k, .14)*have.y*closer : 0.; if (e > 0.) { float d = lod+8.14; a = mix(a, lin(textureLod(bayDay, k, d).rgb)*.8, e); w = mix(w, textureLod(bayNight, k, d).r*mix(.72, 1.15, smoothstep(-1.,1.5,d)), e); }
+          k = inBox(l, sfBox); e = close ? edge(k, .10)*have.z*closer : 0.; if (e > 0.) { float d = lod+9.88; a = mix(a, lin(textureLod(sfDay, k, d).rgb)*.8, e); w = mix(w, textureLod(sfNight, k, d).r*mix(.85, 1.15, smoothstep(-.5,1.5,d)), e); }
+          k = inBox(l, oakBox); e = close ? edge(k, .10)*have.w*closer : 0.; if (e > 0.) { float d = lod+9.88; a = mix(a, lin(textureLod(oakDay, k, d).rgb)*.8, e); w = mix(w, min(1., textureLod(oakNight, k, d).r*(1.1+1.1*smoothstep(.0, 3., d))), e); }
+          k = inBox(l, spotBox); e = close && wide < .5 ? edge(k, .16)*haveWide : 0.; if (e > 0.) { float d = lod+12.06; a = mix(a, lin(textureLod(endDay, k, d).rgb)*.8, e); w = mix(w, min(1., textureLod(endNight, k, d).r*(1.15+1.1*smoothstep(.0, 2.5, d))), e); }
           float sea = smoothstep(.0,.02, a.b-a.r*1.15), up = dot(n, sun), light = smoothstep(-.10,.30,up)*max(.10,up+.1), dark = smoothstep(.06,-.14,up);
           vec2 cg = g+vec2(t*.000012, 0.); float cl = textureLod(clouds, cg, log2(max(1e-6, foot*326.))).r*cloudy, sh = textureLod(clouds, cg+vec2(.0016,-.001), lod).r*cloudy;
           vec3 moon = vec3(.040,.058,.105);
-          c = (a*2.9 + sea*vec3(.010,.050,.115))*light*(1.-.55*sh) + mix(a, vec3(.010,.014,.022), sea)*moon*(.9+2.2*smoothstep(.2,.01,high)*smoothstep(.0002,.004,high))*dark;   // at night the sea is black, whichever map it's from
+          float map = smoothstep(.03,.12,high)*smoothstep(3.2,1.8,high);   // from a map's distance the night is lighter, so the coast shows
+          c = (a*2.9 + sea*vec3(.010,.050,.115))*light*(1.-.55*sh) + mix(a, vec3(.010,.014,.022), sea)*moon*(.9+2.6*smoothstep(.2,.01,high)*smoothstep(.0002,.004,high)+5.5*map)*dark + sea*vec3(.0010,.0034,.0105)*map*dark;   // at night the sea is black, whichever map it's from
           c += pow(max(0., dot(reflect(rd, n), sun)), 90.)*sea*vec3(1.,.72,.42)*1.6*(1.-cl);
           vec3 lamp = mix(vec3(1.,.48,.13), vec3(1.,.86,.62), smoothstep(.25,1.,w));
           c += lamp*(w*w*mix(.60, 3.2, smoothstep(.05,1.6,high)) + w*.05)*dark*(1.-.8*cl);
@@ -340,18 +344,23 @@ export function makeEarth(renderer, { soft }) {
         gl_FragColor = vec4(c, max(cover, (1.-cover)*clamp(exp(-o/air)*.8, 0., 1.)));
       }` }));
   mesh.frustumCulled = false; mesh.renderOrder = -8;
+  // The widest and the closest maps share one pair of slots, since a graphics card only promises 16: see place().
+  const ends = { na: [blue, black, 0], spot: [blue, black, 0] };
   const load = (name, file, then) => new Promise(done => new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', colorSpaceConversion: 'none' }).load(new URL(`tex/${file}.jpg`, import.meta.url).href, img => {
     const t = new THREE.Texture(img); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 1; if (!then) t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true;
-    renderer.initTexture(t); u[name].value = t; then?.(); done(true);
+    if (/night/.test(file)) { t.format = THREE.RedFormat; }   // lamps need one channel, and a quarter of the memory
+    renderer.initTexture(t); if (u[name]) u[name].value = t; then?.(t); done(true);
   }, undefined, e => { console.error(`couldn't load ${file}`, e); done(false); }));
-  return { mesh, u, place(P) { u.P.value.copy(P); u.fromGoal.value.copy(P).sub(g0); const d = P.length(); u.rise.value = (d - 1) * (d + 1); },
+  return { mesh, u, place(P) { u.P.value.copy(P); u.fromGoal.value.copy(P).sub(g0); const d = P.length(); u.rise.value = (d - 1) * (d + 1); const far = d > 1.02; u.wide.value = far ? 1 : 0; [u.endDay.value, u.endNight.value, u.haveWide.value] = far ? ends.na : ends.spot; },
     async load() {   // one at a time, so the show never stutters for long
     await load('day', 'earth-day'); await load('night', 'earth-night');
+    await load('', 'na-day', t => { ends.na[0] = t; }); await load('', 'na-night', t => { ends.na[1] = t; ends.na[2] = 1; });
     await load('caDay', 'ca-day'); await load('caNight', 'ca-night', () => { u.have.value.x = 1; });
+    await load('norDay', 'nor-day'); await load('norNight', 'nor-night', () => { u.haveNor.value = 1; });
     await load('bayDay', 'bay-day'); await load('bayNight', 'bay-night', () => { u.have.value.y = 1; });
     await load('sfDay', 'sf-day'); await load('sfNight', 'sf-night', () => { u.have.value.z = 1; });
     await load('oakDay', 'oak-day'); await load('oakNight', 'oak-night', () => { u.have.value.w = 1; });
-    await load('spotDay', 'spot-day'); await load('spotNight', 'spot-night', () => { u.haveSpot.value = 1; });
+    await load('', 'spot-day', t => { ends.spot[0] = t; }); await load('', 'spot-night', t => { ends.spot[1] = t; ends.spot[2] = 1; });
   } };
 }
 

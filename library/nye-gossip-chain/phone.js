@@ -287,6 +287,7 @@ function message(big, lines, { made = false, more = false, chain = null } = {}) 
   if (chain) $('#chain .told').prepend(h('h2', '', chain.mine ? 'The chain you started' : 'A chain you were in'));
   view('v-msg');
 }
+const stepped = () => (S.of ? `Step ${S.k} of ${S.of}` : '');
 const counted = () => (S.of && count?.k === S.k ? `${count.in} of ${count.of} done` : '');
 let page = '';
 function draw() {
@@ -296,7 +297,8 @@ function draw() {
     case 'hello': return;
     case 'write': case 'tell': case 'draw':
       openStep();
-      if (S.done) return once(`done ${S.k} ${counted()}`, () => message('Done!', [counted()], { made: true, more: true }));
+      for (const el of document.querySelectorAll('.at')) el.textContent = stepped();      // not only on a new page: the first one opens before the game starts
+      if (S.done) return once(`done ${stepped()} ${counted()}`, () => message('Done!', [stepped(), counted()], { made: true, more: true }));
       return once(`${S.s} ${S.k}`, S.s === 'draw' ? drawPage : writePage);
     case 'collect':
       return once(`collect ${S.k}`, () => {

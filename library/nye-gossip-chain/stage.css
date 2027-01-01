@@ -76,6 +76,7 @@ section.off { opacity: 0; pointer-events: none; visibility: hidden; transition: 
 #work .sub:empty { display: none; }
 #work .in { color: var(--gold-hi); }
 #work .steps { left: calc(var(--u) * 6); }
+#work .at { left: calc(var(--u) * 6); font-size: calc(var(--u) * 3); line-height: 1.2; color: var(--gold-hi); text-shadow: 0 0 0.4em #000, 0 0 0.16em #000; }
 #work .steps b { position: absolute; width: calc(var(--u) * 4.2); height: calc(var(--u) * 2.9); transform: translate(-50%, -50%); border-radius: calc(var(--u) * 0.16); background: #14121a; box-shadow: inset 0 0 0 calc(var(--u) * 0.1) rgba(227, 180, 92, 0.5); }
 #work .steps b.pic { width: calc(var(--u) * 3.5); height: calc(var(--u) * 3.5); }
 #work .steps b svg { display: block; width: 100%; height: 100%; fill: none; stroke: rgba(227, 180, 92, 0.6); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

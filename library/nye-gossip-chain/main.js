@@ -22,7 +22,7 @@ document.body.insertAdjacentHTML('afterbegin', `
 <div id="cast"></div>
 <div id="app">
   <section id="lobby"><div class="abs display title gilt">Gossip <br>Chain</div><div class="abs" id="demo"><div class="world"></div></div></section>
-  <section id="work" class="off"><div class="abs display head"></div><div class="abs display clock"></div><div class="abs steps"></div><div class="abs side"><div class="sub"></div><div class="in"></div></div></section>
+  <section id="work" class="off"><div class="abs display head"></div><div class="abs display clock"></div><div class="abs steps"></div><div class="abs at"></div><div class="abs side"><div class="sub"></div><div class="in"></div></div></section>
   <section id="show" class="off"><div class="abs display which"></div><div class="world"></div>
     <div class="abs off" id="verdict"></div></section>
   <section id="page" class="off"><div class="abs display head">Other chains</div><div class="abs rows"></div></section>
@@ -381,6 +381,7 @@ function drawWork() {
     b.style.left = u((i + 0.5) * gap);
     return b;
   }));
+  $('#work .at').textContent = `Step ${G.step} of ${G.steps}`;
   G.gap = gap;
   show('work');
   drawCount();
@@ -399,6 +400,7 @@ function drawCount() {
   $('#work').style.setProperty('--top', top);
   stepsAt = top + (rows > 1 ? 14.4 : 17);
   $('#work .steps').style.top = u(stepsAt);
+  $('#work .at').style.top = u(stepsAt + 3.4);
   const w = working(), done = w.filter(p => G.tasks.get(p.id).done).length;
   $('#work .in').textContent = done === w.length ? 'Everyone’s done' : `${done} of ${w.length} done`;
   hangBall();
@@ -465,13 +467,13 @@ async function playChain(chain, k, of, speed) {
   tie = null;
   $('#verdict').classList.add('off');
   $('#show .which').style.opacity = 1;
-  $('#show .which').textContent = of > 1 ? `Chain ${k} of ${of}` : '';
   track.clear();
   show('show');
   sfx.chainOpen();
   for (const [i, l] of chain.links.entries()) {
     const pace = l.up ? speed * 0.5 : speed;     // a chain that split in two starts with links everyone has seen
     G.at = i;
+    $('#show .which').textContent = `${of > 1 ? `Chain ${k} of ${of}, step` : 'Step'} ${i + 1} of ${chain.links.length}`;
     l.up = true;
     track.focus(i, i ? 700 : 0);
     track.add(l, { replay: 2.2 * pace });

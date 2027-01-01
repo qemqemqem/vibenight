@@ -5,7 +5,7 @@ kind: game
 enabled: true
 
 ends: self
-seconds: 600       # more time makes longer chains: five steps at the usual 300 s cap, up to nine at 600 s
+seconds: 300
 
 controller: controller.html
 players:

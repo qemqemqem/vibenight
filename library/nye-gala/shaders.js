@@ -210,8 +210,8 @@ fn corner(i: u32) -> vec2f { return array(vec2f(-1, -1), vec2f(1, -1), vec2f(-1,
   let gap = 0.05 + 0.5 * aa * G.look.w / 3.0; let e = min(tile.uv, 1.0 - tile.uv);
   let grout = smoothstep(gap * 0.35, gap, min(e.x * 1.15, e.y)); let h = hash2(tile.id + 1.7);
   let tint = mix(vec3f(0.92, 0.95, 1.0), vec3f(1.0, 0.70, 0.27), G.look.z);
-  var c = room(r, G.time) * tint * (0.72 + 0.5 * h);
-  c += tint * 7.0 * step(0.985, hash2(tile.id + floor(G.time * 2.6 + h * 9.0) * 0.37)) * G.ball.w;
+  var c = room(r, G.time) * tint * (0.72 + 0.5 * h); c /= 1.0 + 1.1 * max(c.r, max(c.g, c.b));     // no tile is brighter than the text
+  c += tint * 0.5 * step(0.985, hash2(tile.id + floor(G.time * 2.6 + h * 9.0) * 0.37)) * G.ball.w;
   c *= mix(0.05, 1.0, grout) * (0.45 + 0.9 * G.ball.w) * mix(0.32, 1.0, pow(n.z, 0.55));
   c += tint * 0.16 * pow(1.0 - n.z, 4.0) * (0.3 + G.ball.w);
   return vec4f(c * on, on);
@@ -228,14 +228,14 @@ fn corner(i: u32) -> vec2f { return array(vec2f(-1, -1), vec2f(1, -1), vec2f(-1,
   let z = 0.12 + 0.88 * hash1(K * 3.1 + n * 7.7); let a = TAU * hash1(K * 5.3 + n * 1.9); let s = sqrt(1.0 - z * z);
   let tile = tileAt(toBall(vec3f(s * cos(a), s * sin(a), z))); let m = fromBall(tile.n);
   let b = clamp(dot(room(reflect(vec3f(0, 0, -1), m), G.time), vec3f(0.3)), 0.0, 14.0);
-  let power = pow(sin(PI * fract(c)), 2.0) * smoothstep(0.35, 5.0, b) * G.ball.w * step(0.0, m.z);
+  let power = pow(sin(PI * fract(c)), 2.0) * smoothstep(2.0, 9.0, b) * G.ball.w * step(0.0, m.z);
   let size = select(0.0, (0.55 + G.ball.z * 0.62) * (0.35 + 0.65 * hash1(K + 2.2)) * sqrt(power), power > 0.02);
   return Quad(clip(G.ball.xy + vec2f(m.x, -m.y) * G.ball.z + corner(i) * size), corner(i), vec4f(power, size, 0, 0));
 }
 @fragment fn glint(v: Quad) -> @location(0) vec4f {
   let p = abs(v.uv); let e = v.k.y * G.px; let fade = max(0.0, 1.0 - max(p.x, p.y)); let thin = max(1.0, e * 0.02);
   let star = exp(-p.y * e / thin) * exp(-p.x * 4.5) + exp(-p.x * e / thin) * exp(-p.y * 4.5); let halo = exp(-dot(p, p) * 26.0) * 0.5;
-  return vec4f(mix(WHITE, mix(PALE, GOLD, 0.5), G.look.z) * (star + halo) * fade * v.k.x * 3.4, 0.0);
+  return vec4f(mix(WHITE, mix(PALE, GOLD, 0.5), G.look.z) * (star + halo) * fade * v.k.x * 0.9, 0.0);
 }
 `;
 

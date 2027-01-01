@@ -1,7 +1,7 @@
 // node --test library/nye-which-year/quiz/bank.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBank as parse, choosePlan, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, idOf } from './bank.js';
+import { parseBank as parse, choosePlan, stillToAsk, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, idOf } from './bank.js';
 
 const link = 'https://en.wikipedia.org/wiki/Quiz';
 const parseBank = list => parse(list.map(q => ({ link, ...q })));   // every question needs a link
@@ -76,6 +76,22 @@ test('the plan prefers questions nobody has seen, then the oldest', () => {
   assert.deepEqual(ids, ['Q0', 'Q1', 'Q10', 'Q11', 'Q8', 'Q9']);
   const years = parseBank([2020, 2021, 2022, 2010, 2011, 2012, 1950, 1960, 1970].map(y => ({ q: `Y${y}`, year: y })));
   assert.deepEqual(choosePlan(years, 2, Math.random, { rounds: true }).map(q => q.round), [10, 10, 25, 25, 100, 100]);
+});
+
+test('Which Year gets to its last round however slow the room is', () => {
+  const play = (clock, each) => {
+    const asked = [];
+    let left = [10, 25, 100].flatMap(round => Array(5).fill({ round }));
+    for (let room = clock; left.length && room >= 1; room -= each) {
+      left = stillToAsk(left, asked.at(-1), room);
+      asked.push(left[0].round);
+      left = left.slice(1);
+    }
+    return [10, 25, 100].map(r => asked.filter(x => x === r).length);
+  };
+  assert.deepEqual(play(16, 1), [5, 5, 5]);          // time for everything
+  assert.deepEqual(play(10.2, 1), [4, 3, 3]);        // a five-minute clock, and everyone takes as long as they can
+  assert.deepEqual(play(10.2, 0.75), [5, 4, 4]);     // the same clock, and quicker answers
 });
 
 test('the number line holds the answer and leaves wild guesses off', () => {

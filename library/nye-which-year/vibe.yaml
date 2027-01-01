@@ -5,7 +5,7 @@ kind: game
 enabled: true
 
 ends: self
-seconds: 295
+seconds: 450       # 15 questions at up to 28 s, the round cards and the points. The room's game cap can be shorter: then it asks fewer
 
 controller: controller.html
 players:

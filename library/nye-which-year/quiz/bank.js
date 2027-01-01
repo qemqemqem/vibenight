@@ -128,6 +128,15 @@ export function choosePlan(bank, n, rnd, { asked = {}, rounds = false } = {}) {
   return shuffled(fresh(bank).slice(0, n), rnd);
 }
 
+/**
+ * The questions still to ask, when the clock has room for about `room` more. Which Year cuts a round short rather than
+ * run out of time before the later ones.
+ */
+export function stillToAsk(left, round, room) {
+  const later = left.filter(q => q.round !== round), rounds = new Set(later.map(q => q.round)).size;
+  return rounds && room < 1 + 3 * rounds ? later : left;
+}
+
 // ---- scoring ---------------------------------------------------------------------
 export const FULL = 1000, EXACT = 500, CLOSEST = 250;
 const ten = x => Math.round(x / 10) * 10;

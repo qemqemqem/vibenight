@@ -5,7 +5,7 @@
 // A transition is a fragment shader that draws the screen at progress uP
 // (0 = only the old photo, 1 = only the new one). In it:
 //   A(p), B(p)   the old and new photos at p (0..1 across the screen, y up), moving as they move
-//   vP, uAsp     this pixel (0..1), and the screen's width / height
+//   vP, uAsp     this pixel (0..1), and the screen's width / height (uHigh: its height in pixels)
 //   uT, uSeed    seconds, and a number that differs each time
 // At uP = 0 and 1 it must show exactly A and B, or the cut will jump.
 // `quiet: true` is for the calm ones (show.js picks those most of the time).
@@ -14,12 +14,27 @@
 export const HEAD = `#version 300 es
 precision highp float;
 uniform sampler2D uA, uB;
-uniform vec4 uCropA, uCropB;   // centre and size of the part on screen, in photo coordinates
-uniform float uLodA, uLodB, uP, uT, uSeed, uAsp;
+uniform vec4 uCropA, uCropB;   // centre and size of the screen, in photo coordinates (over 1: wider or taller than the photo)
+uniform float uLodA, uLodB, uP, uT, uSeed, uAsp, uHigh;
 const float PI = 3.14159265, TAU = 6.2831853;
 const vec3 GOLD = vec3(.965, .788, .27), PAPER = vec3(1., .98, .94);
-vec3 A(vec2 p) { return textureLod(uA, uCropA.xy + (vec2(p.x, 1. - p.y) - .5) * uCropA.zw, uLodA).rgb; }
-vec3 B(vec2 p) { return textureLod(uB, uCropB.xy + (vec2(p.x, 1. - p.y) - .5) * uCropB.zw, uLodB).rgb; }
+// The whole photo, and where it leaves room, a dim blur of itself that carries on from its edge.
+vec3 photo(sampler2D s, vec4 crop, float lod, vec2 p) {
+  p = clamp(p, 0., 1.);
+  vec2 q = crop.xy + (vec2(p.x, 1. - p.y) - .5) * crop.zw;
+  vec2 in2 = clamp((.5 - abs(q - .5)) / (crop.zw * vec2(1. / uAsp, 1.) / uHigh) + .5, 0., 1.);   // how much of this pixel is photo
+  float in1 = in2.x * in2.y;
+  vec3 col = in1 > 0. ? textureLod(s, q, lod).rgb : vec3(0.);
+  if (in1 > .999) return col;
+  vec2 size = vec2(textureSize(s, 0)), m = 1. - abs(1. - mod(q, 2.));   // m: mirrored back into the photo
+  float soft = log2(max(size.x, size.y) / 24.);
+  vec2 d = .5 * exp2(soft) / size;
+  vec3 blur = textureLod(s, m + d, soft).rgb + textureLod(s, m - d, soft).rgb
+            + textureLod(s, m + vec2(d.x, -d.y), soft).rgb + textureLod(s, m + vec2(-d.x, d.y), soft).rgb;
+  return mix(blur * .25 * .26, col, in1);
+}
+vec3 A(vec2 p) { return photo(uA, uCropA, uLodA, p); }
+vec3 B(vec2 p) { return photo(uB, uCropB, uLodB, p); }
 float h1(float n) { return fract(sin(n * 127.1 + 11.7) * 43758.5453); }
 float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {

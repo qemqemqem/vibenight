@@ -582,7 +582,7 @@ function animate() {
   $('#now-bar').style.width = `${(frac * 100).toFixed(1)}%`;
   if (padOpen && state.phase === 'lobby') {
     const el = document.querySelector('[data-lobby-count]');
-    if (el) el.textContent = Math.max(0, Math.ceil((p.phaseEndsAt - now) / 1000));
+    if (el) el.textContent = Math.max(0, Math.ceil(p.rate * (p.phaseEndsAt - now) / 1000));
   }
 }
 requestAnimationFrame(animate);

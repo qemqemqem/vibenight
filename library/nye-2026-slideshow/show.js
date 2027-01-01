@@ -10,6 +10,7 @@ const HOLD = 9;            // seconds each photo stays up between changes
 const ZOOM = 0.11;         // how much closer (or further) a photo gets while it's up
 const LIFE = HOLD + 9;     // seconds that zoom takes: the hold, a change on each side, and some to spare
 const MAX_PIXELS = 2.6e6;  // the photos are 1920 wide, so a 4K canvas would only cost more
+const FLASHY = 0.3;        // how often the change of photo is a flashy one
 const MEMORY = 'nye-2026-slideshow';
 
 const $ = id => document.getElementById(id);
@@ -254,15 +255,19 @@ async function fetchNext(i = following(cur.i)) {
   if (mine === request) next = pic; else gl.deleteTexture(pic.tex);
 }
 
-// Every transition once, in a shuffled order, before any comes round again.
-let bag = [], lastTurn = null;
+// Mostly quiet changes, with a flashy one now and then. Each kind goes through all
+// of its own, in a shuffled order, before any comes round again.
+const bags = { quiet: [], flashy: [] };
+let lastTurn = null;
 function pickTransition() {
   if (params.has('transition')) return params.get('transition');
-  if (!bag.length) {
-    bag = Object.keys(TRANSITIONS).map(n => [Math.random(), n]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-    if (bag[0] === lastTurn) bag.push(bag.shift());
+  const kind = Math.random() < FLASHY ? 'flashy' : 'quiet';
+  if (!bags[kind].length) {
+    bags[kind] = Object.keys(TRANSITIONS).filter(n => !!TRANSITIONS[n].quiet === (kind === 'quiet'))
+      .map(n => [Math.random(), n]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    if (bags[kind][0] === lastTurn) bags[kind].push(bags[kind].shift());
   }
-  return lastTurn = bag.shift();
+  return lastTurn = bags[kind].shift();
 }
 function startTurn() {
   turn = { name: pickTransition(), p: 0, seed: Math.random(), said: false };

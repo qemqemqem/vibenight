@@ -44,8 +44,9 @@ Pinning (`K`) also keeps it up, but then requests wait until you unpin it.
 Guests see this between quiz rounds, so keep the answers in `nye-which-year`, `nye-2026-facts`, `nye-2027-odds` and
 `nye-fake-facts` out of the facts and the photos.
 
-`?transition=` shows one change of photo again and again: `mirrorball`, `confetti`, `champagne`, `fireworks`,
-`streamers`, `midnight` or `goldleaf`. They're in `transitions.js`.
+The changes of photo are in `transitions.js`. About 70% are quiet (`fade`, `slide`, `wipe`) and the rest are flashy
+(`mirrorball`, `confetti`, `champagne`, `fireworks`, `streamers`, `midnight`, `goldleaf`): `FLASHY` in `show.js` sets
+the share. `?transition=` shows one of them again and again.
 
 ## Credits
 

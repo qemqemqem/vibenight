@@ -1,6 +1,6 @@
-// The changes of photo. Each one is a midnight of its own: a mirror ball, a
-// burst of confetti, a glass filling up, fireworks, streamers, the clock
-// striking twelve, and gold leaf.
+// The changes of photo. Most are quiet: a fade, a slide to the side, a soft wipe.
+// Now and then one is a midnight of its own: a mirror ball, a burst of confetti,
+// a glass filling up, fireworks, streamers, the clock striking twelve, or gold leaf.
 //
 // A transition is a fragment shader that draws the screen at progress uP
 // (0 = only the old photo, 1 = only the new one). In it:
@@ -8,6 +8,7 @@
 //   vP, uAsp     this pixel (0..1), and the screen's width / height
 //   uT, uSeed    seconds, and a number that differs each time
 // At uP = 0 and 1 it must show exactly A and B, or the cut will jump.
+// `quiet: true` is for the calm ones (show.js picks those most of the time).
 // `pieces: true` also draws the old photo as torn-up quads on top (see PIECES).
 
 export const HEAD = `#version 300 es
@@ -37,6 +38,24 @@ const FRAG = 'in vec2 vP;\nout vec4 o;\n';
 export const STILL = `${HEAD}${FRAG}void main() { o = vec4(B(vP), 1.); }`;
 
 export const TRANSITIONS = {
+  fade: { seconds: 1.6, quiet: true, frag: `
+void main() { o = vec4(mix(A(vP), B(vP), smoothstep(0., 1., uP)), 1.); }` },
+
+  // The new photo pushes the old one off to the left or the right.
+  slide: { seconds: 1.5, quiet: true, frag: `
+void main() {
+  float k = uP * uP * uP * (uP * (uP * 6. - 15.) + 10.), way = uSeed < .5 ? 1. : -1.;
+  float x = vP.x + way * k;
+  o = vec4(x >= 0. && x <= 1. ? A(vec2(x, vP.y)) : B(vec2(x - way, vP.y)), 1.);
+}` },
+
+  // A fade that crosses the screen from one side.
+  wipe: { seconds: 1.9, quiet: true, frag: `
+void main() {
+  float k = uP * uP * (3. - 2. * uP), x = uSeed < .5 ? vP.x : 1. - vP.x;
+  o = vec4(mix(A(vP), B(vP), smoothstep(0., .45, k * 1.45 - x)), 1.);
+}` },
+
   // The photo is made of mirrors. They turn over in a ripple and catch the light.
   mirrorball: { seconds: 2.6, frag: `
 void main() {

@@ -210,3 +210,7 @@ header { display: flex; align-items: center; justify-content: space-between; mar
 .forge-admin .builds small { display: inline; margin-left: 0.3em; }
 .forge-admin .row { display: flex; gap: 0.5em; margin-top: 0.4em; }
 .forge-admin .row button { flex: 1; padding: 0.55em; }
+
+/* a party's finale: nothing can be skipped, picked or wished for until it's over */
+body.finale :is(#skip, #linger, #forge, #library, #wishes, #wish-compose, .panel:has(#queue)),
+body.finale #admin > :not(.label, #open-settings) { display: none !important; }

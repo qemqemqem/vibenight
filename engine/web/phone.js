@@ -248,6 +248,7 @@ function setState(s) {
   serverOffset = s.serverNow - Date.now();
   const p = s.play;
   renderParty();
+  document.body.classList.toggle('finale', !!s.finale);   // nothing else can play: only the reactions stay (phone.css)
   notePlayed(s);   // before mine resets: the sheet lights the vote this phone gave
   if (p && p.playId !== mine.playId) mine = { playId: p.playId, vote: null, skip: false, linger: false };
   if ((p?.playId ?? 0) !== sourcesPlay) renderSources();

@@ -337,3 +337,6 @@ body.roster { cursor: default; }
 #forge-alert small { color: #ffd5cc; font-size: 0.8vw; }
 #forge-alert button { font: 700 0.9vw system-ui; color: #fff; background: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 0.6vw; padding: 0.4vw 0.8vw; cursor: pointer; justify-self: start; }
 body.forge-alerting #forge-strip { top: 34vh; }
+
+/* a party's finale: nothing else can play until it's over, so the buttons that change what's on are gone */
+body.finale :is(#pin, #skip, #open-library, #ask-standings, #hostlib) { display: none; }

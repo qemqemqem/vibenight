@@ -1,0 +1,14 @@
+title: Countdown to 2027
+author: qemqemqem
+description: A disco ball is falling toward San Francisco. It lands at midnight.
+kind: vibe
+enabled: false
+ends: timer
+seconds: 300
+intro:
+  style: none
+reactions:
+  hint: Each emoji sets off a light in the sky
+notes: >-
+  The NYE 2027 party's finale (parties/nye-2027.yaml), New Year's Eve 11:30 pm to 12:10 am. That's the only time it
+  should play, so it's out of the shuffle. Everything follows the clock in California; README.md says how to jump to any moment.

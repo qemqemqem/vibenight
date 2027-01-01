@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Countdown to 2027</title>
+<link rel="stylesheet" href="/library/nye-gala/gala.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #top { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; pointer-events: none; text-align: center; }
+  #clock { display: flex; margin-top: calc(1.1 * var(--u)); font-size: calc(5.6 * var(--u)); transition: font-size 2.5s cubic-bezier(.3, 0, .2, 1), opacity .5s; filter: drop-shadow(0 .03em .12em rgba(0, 0, 0, .85)) drop-shadow(0 0 .5em rgba(0, 0, 0, .55)); }
+  #clock.big { font-size: calc(8.8 * var(--u)); }
+  #clock.huge { font-size: calc(13 * var(--u)); }
+  #clock.off { opacity: 0; }
+  #clock i { font-style: normal; width: .62em; }
+  #clock i.c { width: .3em; }
+  #say { margin: calc(.2 * var(--u)) 0 0; font: 500 calc(2.5 * var(--u))/1.2 var(--text); letter-spacing: .04em; opacity: 0; transition: opacity 1.2s; text-shadow: 0 0 .5em #000, 0 0 .2em #000; }
+  #say.on { opacity: 1; }
+  #count { position: fixed; left: 50%; top: calc(1 * var(--u)); width: calc(27 * var(--u)); height: calc(27 * var(--u)); margin-left: calc(-13.5 * var(--u)); display: none; }
+  #count.on { display: block; }
+  #count svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); filter: drop-shadow(0 0 calc(1 * var(--u)) rgba(255, 170, 60, .75)); }
+  #count circle { fill: rgba(5, 4, 7, .38); stroke: rgba(255, 240, 196, .22); stroke-width: 2.2; }
+  #count circle + circle { fill: none; stroke: #ffe9b0; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 289.03; }
+  #count b { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(18 * var(--u)); line-height: 1; padding-bottom: .06em; color: #fffaf0; text-shadow: 0 0 .12em rgba(255, 170, 60, .9), 0 .02em .06em rgba(0, 0, 0, .8); }
+  #year { position: fixed; inset: 0; display: grid; place-content: start center; justify-items: center; opacity: 0; transition: opacity 1.6s, transform 2.5s cubic-bezier(.3, 0, .2, 1); padding-top: calc(1 * var(--u)); transform-origin: 50% 0; filter: drop-shadow(0 0 calc(1.4 * var(--u)) rgba(0, 0, 0, .8)); }
+  #year.on { opacity: 1; transition-duration: .5s, 2.5s; }
+  #year.small { transform: scale(.5); }
+  #year h1 { margin: 0; font-size: calc(22 * var(--u)); line-height: 1; }
+  #year p { margin: 0; text-shadow: 0 0 .4em rgba(50, 22, 0, .95), 0 0 .12em rgba(50, 22, 0, .9); font-size: calc(5.4 * var(--u)); line-height: 1.1; color: var(--ivory); }
+  #year.on h1 { animation: land 1.1s cubic-bezier(.15, 1.3, .4, 1) backwards, sheen 5s ease-in-out infinite alternate; }
+  @keyframes land { from { transform: scale(2.4); opacity: 0; } }
+</style>
+<body>
+<div id="top"><div id="clock" class="display title"></div><p id="say"></p></div>
+<div id="count"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/><circle cx="50" cy="50" r="46"/></svg><b class="display title"></b></div>
+<div id="year"><h1 class="display title gilt"></h1><p class="display">Happy New Year!</p></div>
+<script type="module" src="./main.js"></script>

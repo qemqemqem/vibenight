@@ -1,7 +1,7 @@
 # 2026 in Pictures
 
 A slideshow of 2026: 112 photos, one short fact on each, in date order. It needs no phones, makes no sound and
-loads nothing from the internet. A photo stays up for 9 seconds, and once round takes about 23 minutes.
+loads nothing from the internet. A photo stays up for 20 seconds, and once round takes about 40 minutes.
 
 ## Leave it on between games
 
@@ -46,7 +46,7 @@ Pinning (`K`) also keeps it up, but then requests wait until you unpin it.
 This repo is public. Slides that shouldn't be, such as personal photos, go in `extra/`, which git ignores: an
 `extra/slides.json` in the same format and in date order, and its photos in `extra/photos/`. Copy the folder into
 `library/nye-2026-slideshow/` where the server runs. The show mixes those slides in by date. A longer `fact` gets
-smaller type and more time on screen.
+smaller type.
 
 Guests see this between quiz rounds, so keep the answers in the `nye-last-…-years` games, `nye-2026-facts`,
 `nye-2027-odds` and `nye-fake-facts` out of the facts and the photos.

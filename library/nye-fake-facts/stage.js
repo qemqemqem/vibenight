@@ -6,7 +6,7 @@ import vn from '/sdk/vibenight.js';
 import { parseFacts, clean, tooClose, shuffled, factsFor, voteTime, deal, makeBallot, scoreBallot, canPick, unmaskOrder, told, partyPoints, FOUND } from './game.js';
 import { gala } from '/library/nye-gala/gala.js';
 import { crew, DEFS } from './crew.js';
-import { loadPhotos, makePrint } from '/library/nye-which-year/quiz/photos.js';
+import { loadPhotos, makePrint } from '/library/nye-last-10-years/quiz/photos.js';
 import * as sfx from './sound.js';
 
 const TITLE = 'Liars’ Ball';

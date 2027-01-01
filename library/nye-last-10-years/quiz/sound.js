@@ -34,7 +34,6 @@ export const join = () => { note(72, 0, 0.1, { gain: 0.05, slide: 5 }); note(84,
 export const locked = () => note(76, 0, 0.09, { gain: 0.05, slide: 7 });
 export const tick = last => note(last ? 88 : 81, 0, 0.05, { type: 'sine', gain: last ? 0.07 : 0.025, attack: 0.002 });
 export const ask = () => { note(67, 0, 0.16, { gain: 0.05 }); note(74, 0.09, 0.22, { gain: 0.05 }); };
-export const round = () => [60, 67, 72, 76].forEach((m, i) => bell(m, i * 0.13, 0.07, 1.1));
 export const hop = i => note(60 + i * 2, 0, 0.07, { gain: 0.05 });
 /** A snare roll while the ball looks for the answer. */
 export function roll(seconds) {

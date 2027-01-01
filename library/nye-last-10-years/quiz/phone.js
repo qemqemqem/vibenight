@@ -1,4 +1,4 @@
-// The NYE quizzes' phone page, for all three games: a year picker, a number pad or a list of options.
+// The NYE quizzes' phone page, for all of them: a year picker, a number pad or a list of options.
 // It draws whatever the big screen's latest state for this player says (stage.js, snapshot()).
 import vnc from '/sdk/controller.js';
 import { sourceLink } from '/sdk/padkit.js';
@@ -125,7 +125,6 @@ function page() {
   if (S.late && S.s !== 'question') return [mid(me(), big('You’re in!'), h('div', '', 'You can answer the next question.'))];
   switch (S.s) {
     case 'lobby': return [mid(me(), big('You’re in!'))];
-    case 'round': return [mid(me(), big(`The last ${S.round} years`))];
     case 'question': {
       if (v !== null) return [mid(me(), h('div', '', 'Your answer'), big(shown(q, v)), soft(`${Math.max(S.in, S.mine === null ? 1 : 0)} of ${S.of} answered`))];
       const text = h('div', 'q', q.text), timer = h('div', 'timer', h('i'));

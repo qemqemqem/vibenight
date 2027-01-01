@@ -6,18 +6,29 @@
 import vn from '/sdk/vibenight.js';
 import { TRANSITIONS, STILL, PIECES } from './transitions.js';
 
-const HOLD = 9;            // seconds each photo stays up between changes
+const HOLD = 9;            // seconds each photo stays up between changes, or longer if there's more to read
 const ZOOM = 0.11;         // how much closer (or further) a photo gets while it's up
-const LIFE = HOLD + 9;     // seconds that zoom takes: the hold, a change on each side, and some to spare
 const MAX_PIXELS = 2.6e6;  // the photos are 1920 wide, so a 4K canvas would only cost more
 const FLASHY = 0.3;        // how often the change of photo is a flashy one
 const MEMORY = 'nye-2026-slideshow';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
 // ---- the slides ---------------------------------------------------------------
 const slides = await (await fetch('slides.json')).json();
+{
+  // extra/ holds slides that only this server has (README.md says why). Each goes in after the others from its day.
+  const res = await fetch('extra/slides.json');
+  if (!res.ok && res.status !== 404) throw new Error(`extra/slides.json: ${res.status}`);
+  const day = s => { const [month, d] = s.date.split(' '); return 100 * MONTHS.indexOf(month) + (Number(d) || 0); };
+  let at = 0;
+  for (const s of res.ok ? await res.json() : []) {
+    while (at < slides.length && day(slides[at]) <= day(s)) at++;
+    slides.splice(at++, 0, s);
+  }
+}
 {
   const seen = new Set();
   for (const s of slides) {
@@ -93,6 +104,9 @@ async function bitmapOf(slide) {
 }
 const makePic = i => ({ i, slide: slides[i], tex: null, w: 1, h: 1, age: 0, closer: Math.random() < .5, side: Math.random() < .5 ? -1 : 1 });
 
+// Long enough to read its words.
+const holdOf = pic => Math.max(HOLD, 3 + pic.slide.fact.split(' ').length * .3);
+
 // The part of the photo that's on screen: it fills the screen around the slide's
 // focus point, and drifts and zooms slowly as the photo ages.
 function crop(pic) {
@@ -107,7 +121,7 @@ function crop(pic) {
     return [...at, ...size];
   };
   const wide = pose(1.015, -1), near = pose(1.015 + ZOOM, 1);
-  const t = Math.min(1, pic.age / LIFE), k = pic.closer ? t : 1 - t;
+  const t = Math.min(1, pic.age / (holdOf(pic) + 9)), k = pic.closer ? t : 1 - t;
   return wide.map((v, n) => v + (near[n] - v) * k);
 }
 
@@ -182,6 +196,7 @@ function say(slide) {
   caption.dataset.place = scrim.dataset.place = place;
   $('date').textContent = slide.date;
   $('fact').textContent = slide.fact;
+  caption.classList.toggle('long', slide.fact.length > 130);
   vn.source(slide.fact, slide.source);
   const c = slide.credit;
   $('note').textContent = slide.note ?? '';
@@ -288,7 +303,7 @@ function step(dt) {
   if (!turn) {
     if (live) held += dt;
     if (held > 4 && !cur.seen) { cur.seen = true; remember(following(cur.i)); }   // long enough to have read it
-    if (held >= HOLD && next && !ending) startTurn();
+    if (held >= holdOf(cur) && next && !ending) startTurn();
   }
   if (turn) {
     next.age += dt;

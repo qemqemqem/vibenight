@@ -6,23 +6,35 @@ that's missing, too long or too close to the truth.
 ```json
 {
   "id": "toilet",
-  "fact": "In July, Kansas City firefighters cut open a portable toilet to free a man who had climbed down into the tank for ___",
+  "fact": "A man climbed into the tank of a portable toilet to get back ___",
   "truth": "his bottle of Mountain Dew",
   "fakes": ["his wedding ring", "a frightened raccoon", "…at least six of these"],
   "close": ["mountain dew", "soda", "bottle"],
-  "detail": "He had dropped it the night before. He was in there for about eight hours.",
+  "detail": "He was in there for about eight hours. Firefighters in Kansas City had to cut the toilet open.",
   "source": "https://…"
 }
 ```
 
-- **fact**: one true sentence with one `___`, up to 130 characters. The best holes can be filled by many kinds of thing. A
-  hole that only fits a name, a number or a single category makes the lies all look alike.
+- **fact**: one short, plain, true sentence that ends in `___`. Aim for under 80 characters, 95 at the very most (the check
+  allows 130). See "How to write the sentence".
 - **truth**: what goes in the hole, written the way a guest would type it: a short phrase of up to 45 characters, no full stop.
 - **fakes**: the game's own lies. They fill up the list when few people are playing, and they're what "Write one for me" offers.
 - **close**: words that give the truth away. Someone who types one of these is asked for a different lie. Words of five letters or
   more also catch longer forms ("bicycl" catches "bicycles").
 - **detail**: a line shown with the truth, up to 125 characters.
 - **source**: the page that says it's true.
+
+## How to write the sentence
+
+People read it once, across a room, and have 40 seconds to write a lie. They have to know at once what to type.
+
+- **Who did what.** Start with the subject: "Dutch villagers celebrate New Year's Eve by blowing up ___".
+- **The hole comes last, and it's a thing:** an object, an animal, a person, a place. If it has to be an action, put it after a
+  plain "to". Never put it in the middle, or after "that", "because", "while", "when" or "they".
+- **Leave out the date and the place,** unless the sentence is wrong or dull without them. They can go in the detail line.
+- **No side clauses,** no strings of "of", "for" and "with", and no "the giveaway was", "it's ___" or "is said to have".
+- **Test it:** read it aloud with the word "blank" at the end. If you can't say what kind of answer is wanted, write it again. If
+  it can't be said that plainly, pick another fact.
 
 ## What makes a good one
 
@@ -34,11 +46,10 @@ predictions, more than for local news. In order of importance:
    When it's revealed, people should say "no way!", not "of course" and not "who cares".
 2. **Nobody knows it already.** If a guest who reads the news could fill in the hole, leave it out, however funny it is. The same goes
    for a truth that's the first joke everyone thinks of: they'd type it, and the game would have to refuse it.
-3. **The surprise is in the hole, not in the set-up.** The sentence gives a person, a place and a situation you can picture, and
-   stops one beat before the odd part. If it's already funny without the ending, the ending has nothing left to do.
-4. **The hole takes many kinds of answer, all in the same grammar.** Try to write five lies in a minute. If they're all foods, or all
-   names, the hole is too narrow. If they can't share a grammar ("a dog", "running away"), it's too loose. The one above is
-   about right: he could have been after any object, animal or person.
+3. **The surprise is in the hole, not in the set-up.** The sentence gives a situation you can picture, and stops one beat before
+   the odd part. If it's already funny without the ending, the ending has nothing left to do.
+4. **The hole takes many different things.** Try to write five lies in a minute. If they're all foods, or all names, the hole is
+   too narrow. The one above is about right: he could have been after any object or animal.
 5. **Nothing in the sentence points at the truth.** "People who want a year of travel run around the block with ___" is a
    suitcase before anyone has picked up a phone.
 6. **The truth is written like a guest's lie:** short, plain, lower case. An exact number or a careful adjective stands

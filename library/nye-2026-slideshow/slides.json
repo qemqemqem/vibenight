@@ -1,5 +1,35 @@
 [
   {
+    "id": "iria",
+    "date": "January 3",
+    "fact": "In Nigeria’s Niger Delta, a ceremony called Iria marks a woman’s move from one stage of life to the next.",
+    "source": "https://en.wikipedia.org/wiki/Iria_ceremony",
+    "photo": "photos/iria.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.35],
+    "credit": {
+      "author": "Dappasolomon001",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Iriabo_Stella_Obomanu_Womanhood_Celebration_28.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "locust",
+    "date": "January 4",
+    "fact": "Tickle a desert locust’s back legs for two hours and it stops being a loner. That’s how a swarm gets started.",
+    "source": "https://www.cam.ac.uk/research/news/a-brain-chemical-changes-locusts-from-harmless-grasshoppers-to-swarming-pests",
+    "photo": "photos/locust.jpg",
+    "place": "tr",
+    "focus": [0.45, 0.5],
+    "credit": {
+      "author": "NorbertNagel",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Desert_locust_-_W%C3%BCstenheuschrecke_-_Criquet_p%C3%A8lerin_-_Schistocerca_gregaria.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "poison",
     "date": "January 7",
     "fact": "Poison from this plant turned up on 60,000-year-old arrowheads in South Africa. It’s the oldest arrow poison known.",
@@ -382,6 +412,22 @@
     }
   },
   {
+    "id": "strider",
+    "date": "February 28",
+    "fact": "A water strider stands on the skin of the water. You can see it bend under each foot.",
+    "source": "https://en.wikipedia.org/wiki/Gerridae",
+    "photo": "photos/strider.jpg",
+    "place": "bl",
+    "focus": [0.52, 0.5],
+    "note": "In the Philippines",
+    "credit": {
+      "author": "Charles J. Sharp",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Water_strider_(Gerridae_sp.)_Makiling.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "bloom",
     "date": "March",
     "fact": "Death Valley, the driest place in North America, had its best wildflower bloom since 2016.",
@@ -394,6 +440,22 @@
       "licence": "Public domain",
       "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm",
       "page": "https://www.nps.gov/deva/learn/nature/wildflowers.htm"
+    }
+  },
+  {
+    "id": "cooler",
+    "date": "March 1",
+    "fact": "In southern Tunisia, some well water comes up at about 160 degrees. It cools on towers before it goes to the crops.",
+    "source": "https://meetings-archive.aps.org/dfd/2006/lo/6/",
+    "photo": "photos/cooler.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "note": "In the oasis town of Nefta",
+    "credit": {
+      "author": "Skander zarrad",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Refroidisseur_d%27eau_%C3%A0_Nefta.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -573,13 +635,14 @@
     "fact": "When the Zambezi floods, the Lozi king in Zambia moves to higher ground, on a barge with an elephant on top.",
     "source": "https://www.zambiatourism.com/date-set-for-2026-kuomboka-ceremony/",
     "photo": "photos/kuomboka.jpg",
-    "place": "bl",
-    "focus": [0.5, 0.55],
+    "place": "tl",
+    "focus": [0.5, 0.45],
+    "note": "The barge in 2006.",
     "credit": {
-      "author": "THE ONE PEOPLE",
-      "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Kumboka_2026_Ceremony_23.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      "author": "Dietmar Hatzenbichler",
+      "licence": "CC BY-SA 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Nalikwanda.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0"
     }
   },
   {
@@ -610,6 +673,22 @@
       "licence": "Public domain",
       "page": "https://images.nasa.gov/details/art002e000192",
       "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
+    "id": "zombie",
+    "date": "April 4",
+    "fact": "This isn’t quite a mushroom. Under the moss, it’s growing out of a buried insect, most likely a moth caterpillar.",
+    "source": "https://www.first-nature.com/fungi/paraisaria-gracilis.php",
+    "photo": "photos/zombie.jpg",
+    "place": "bl",
+    "focus": [0.6, 0.4],
+    "note": "In a wood in Germany",
+    "credit": {
+      "author": "Achim Lammerts (Syntaxys)",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:2026-04-04_Z5-3850E_Achim-Lammerts_Ophiocordyceps-gracilis.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -824,6 +903,22 @@
     }
   },
   {
+    "id": "seedshrimp",
+    "date": "May 9",
+    "fact": "Seed shrimp are often just a millimeter long. Some make sperm six times as long as they are.",
+    "source": "https://en.wikipedia.org/wiki/Ostracod",
+    "photo": "photos/seedshrimp.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "From an old mine in Estonia. The round thing is a bubble.",
+    "credit": {
+      "author": "Janeklass",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:A_micrograph_showing_four_ostracods.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
     "id": "mayas",
     "date": "May 10",
     "fact": "To welcome spring, girls in Madrid sit perfectly still. The city banned the custom in the 1600s for causing disorder.",
@@ -896,6 +991,21 @@
       "licence": "Public domain",
       "page": "https://www.jpl.nasa.gov/images/pia26771-nasas-psyche-mission-images-the-crescent-of-mars/",
       "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
+    "id": "eurovision",
+    "date": "May 16",
+    "fact": "Finland’s Linda Lampenius got special permission to play live at Eurovision. The violin was made in 1781.",
+    "source": "https://wtop.com/world/2026/05/finlands-hotly-tipped-eurovision-performance-features-flames-a-valuable-violin-and-a-safety-plan/",
+    "photo": "photos/eurovision.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Granada",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:20260516_Linda_Lampenius_Z09_0506.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -976,22 +1086,6 @@
     }
   },
   {
-    "id": "eurovision",
-    "date": "May",
-    "fact": "Vienna hosted the 70th Eurovision Song Contest, and about 131 million people watched.",
-    "source": "https://www.eurovision.com/newsroom/release/70th-eurovision-song-contest-huge-hit-with-young-audiences-united-by-music/",
-    "photo": "photos/eurovision.jpg",
-    "place": "tl",
-    "focus": [0.5, 0.6],
-    "credit": {
-      "author": "Tobias Kleinlercher",
-      "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:Spectators_-_Eurovision_Song_Contest_2026_by_TheTokl_-_09.jpg",
-      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-      "authorFull": "Tobias Kleinlercher / Wikipedia"
-    }
-  },
-  {
     "id": "kilauea",
     "date": "June 1",
     "fact": "Hawaii’s Kīlauea shot up lava for the 48th time in one eruption, breaking a record from the 1980s.",
@@ -1066,6 +1160,21 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Conclusion_of_the_2026_World_Cup_Opening_Ceremony.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "lajkonik",
+    "date": "June 11",
+    "fact": "Every June, a man dressed as a Tatar warrior goes through Kraków tapping people with his mace, for luck.",
+    "source": "https://en.wikipedia.org/wiki/Lajkonik",
+    "photo": "photos/lajkonik.jpg",
+    "place": "bl",
+    "focus": [0.55, 0.35],
+    "credit": {
+      "author": "Jakub Hałun",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Poch%C3%B3d_Lajkonika_2026_w_Krakowie,_20260611_2012_1799.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -1331,6 +1440,22 @@
     }
   },
   {
+    "id": "linescan",
+    "date": "July 24",
+    "fact": "This camera sees one thin line, again and again. Things that move past it show up. Everything else turns to stripes.",
+    "source": "https://en.wikipedia.org/wiki/Strip_photography",
+    "photo": "photos/linescan.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.6],
+    "note": "Police on California Street, in San Francisco",
+    "credit": {
+      "author": "Daniel Lu",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:San_Francisco_Police_Department_motorcycle_officers_line_scan_2026_dllu.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "fireworks",
     "date": "July 25",
     "fact": "Tokyo set off about 20,000 fireworks by the Sumida River, a tradition that began in 1733.",
@@ -1520,11 +1645,11 @@
     "source": "https://www.designboom.com/art/brussels-hokusais-great-wave-dahlias-flower-carpet-2026/",
     "photo": "photos/carpet.jpg",
     "place": "tl",
-    "focus": [0.5, 0.9],
+    "focus": [0.5, 0.7],
     "credit": {
       "author": "Maud Faivre / urban.brussels",
       "licence": "CC BY-SA 4.0",
-      "page": "https://commons.wikimedia.org/wiki/File:2026_Flower_Carpet_of_Brussels_012.png",
+      "page": "https://commons.wikimedia.org/wiki/File:2026_Flower_Carpet_of_Brussels_040.tif",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1689,7 +1814,7 @@
     "focus": [0.5, 0.4],
     "note": "In this part, from 1066, people point at Halley’s Comet",
     "credit": {
-      "author": "Photo: Myrabella",
+      "author": "Myrabella",
       "licence": "Public domain",
       "page": "https://commons.wikimedia.org/wiki/File:Bayeux_Tapestry_scene32_Halley_comet.jpg"
     }
@@ -1710,6 +1835,21 @@
     }
   },
   {
+    "id": "knik",
+    "date": "September 18",
+    "fact": "Alaska’s Knik Glacier used to dam up a lake, then let it all go at once, nearly every year until the 1960s.",
+    "source": "https://en.wikipedia.org/wiki/Knik_Glacier",
+    "photo": "photos/knik.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Eric Kilby",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Knik_Glacier_Teeth_(55573228595).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "boattram",
     "date": "September 19",
     "fact": "San Francisco took its 1934 boat tram out for a ride. It came from Blackpool, in England.",
@@ -1721,6 +1861,21 @@
       "author": "Daniel Lu",
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Blackpool_Boat_Tram_on_the_Embarcadero_during_Muni_Heritage_Weekend_line_scan_dllu.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "squirrel",
+    "date": "September 28",
+    "fact": "Red squirrels hang mushrooms in trees, and save them for later.",
+    "source": "https://northernwoodlands.org/articles/article/tracking-tips-putting-food-up",
+    "photo": "photos/squirrel.jpg",
+    "place": "bl",
+    "focus": [0.6, 0.4],
+    "credit": {
+      "author": "Rhododendrites",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Red_squirrel_eating_a_mushroom_(80727).jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1846,6 +2001,21 @@
     }
   },
   {
+    "id": "giraffe",
+    "date": "November 1",
+    "fact": "This male giraffe is after a taste of her urine. It tells him whether she’s ready to mate.",
+    "source": "https://www.ucdavis.edu/curiosity/news/heavy-necking-new-insights-sex-life-giraffes",
+    "photo": "photos/giraffe.jpg",
+    "place": "tl",
+    "focus": [0.55, 0.4],
+    "credit": {
+      "author": "Timothy A. Gonsalves",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Male_Female_Urinating_Giraffe_Serengeti_Nov26_A7R_07324.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "bushby",
     "date": "November 2",
     "fact": "Karl Bushby got home to Hull, England, after walking around the world. It took him 28 years.",
@@ -1889,6 +2059,21 @@
       "licence": "CC BY 4.0",
       "page": "https://noirlab.edu/public/images/iotw2646a/",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "greatwall",
+    "date": "November 8",
+    "fact": "Snow on the Great Wall of China. In places, the builders used sticky rice in the mortar.",
+    "source": "https://www.historynewsnetwork.org/article/127312",
+    "photo": "photos/greatwall.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Steven Sun",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Badaling_Greatwall_(North)_in_snow_20261108_02.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {

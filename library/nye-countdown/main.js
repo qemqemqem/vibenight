@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import vn from 'vibenight';
 import { makePost } from './post.js';
-import { makeSky, makeBall, makePlanets, makeEarth, makeDrift, dirOf, GOAL } from './space.js';
+import { makeSky, makeBall, makePlanets, makeEarth, makeDrift, tumble, chaos, dirOf, GOAL } from './space.js';
 import { makeFire, makeStar } from './fire.js';
 import { makeCity, IMPACT } from './city.js';
 import { makeSound } from './sound.js';
@@ -127,13 +127,15 @@ const deep = circle(ROUND), swing = circle(SWING);
 const entry = beside([[-204, 262, 16, 8.5, 0.10, 0.02], [-184, 272, 20, 8, 0.12, 0], [-150, 300, 20, 7.5, 0.10, 0]]);
 const comets = [], wobble = (t, k) => V(Math.sin(t * 31) + Math.sin(t * 47.3), Math.sin(t * 37.1) + Math.cos(t * 53), 0).multiplyScalar(k);
 const BOLT = V(1, 0.95, 0.84);
+// The air throws it about as it falls: how far it's knocked off its line, across and up, in ball radii.
+const knocked = T => { const k = 0.34 * heat(T) * chaos(T) ** 2; return V(Math.sin(T * 1.1) + 0.6 * Math.sin(T * 2.7 + 1) + 0.3 * Math.sin(T * 6.1), Math.sin(T * 1.37 + 2) + 0.6 * Math.sin(T * 3.1) + 0.3 * Math.sin(T * 5.3 + 1), 0).multiplyScalar(k); };
 
 // Draws the view from space into `target`. Returns the camera shake and warmth for the finish.
 function drawSpace(T, t, target, view) {
   cam.fov = 40; tanY = Math.tan(20 * DEG); tanX = tanY * cam.aspect;
   const { P, rot, at, sun: noon, heading, clouds, glow } = view(T), d = P.length(), alt = d - 1, down = P.clone().multiplyScalar(-1 / d), sun = dirOf(-16, noon ?? sunLon(T));
   const fire = heat(T), dust = glitter(T) * (1 - fire), lone = view === earthrise, shake = wobble(t, 0.007 * fire * fire * (lone ? 0 : 1)), toGoal = heading ?? THERE.clone().sub(P).normalize();
-  at.add(shake.clone().multiplyScalar(2));
+  at.add(shake.clone().multiplyScalar(2)); if (!lone) at.add(knocked(T));
   cam.quaternion.copy(rot); cam.updateMatrixWorld();
   const m3 = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld), ballAt = at.clone().applyQuaternion(rot), far = at.length(), day = 1 - 0.7 * between(T, -240, -180);
 
@@ -143,7 +145,7 @@ function drawSpace(T, t, target, view) {
   earth.mesh.visible = alt < 700;
 
   if (ball.group.parent !== space) space.add(ball.group);
-  ball.group.visible = !lone; ball.group.position.copy(ballAt); ball.group.scale.setScalar(1); ball.spinner.rotation.set(0.35, T * 0.62, 0.18); ball.spinner.updateMatrixWorld();
+  ball.group.visible = !lone; ball.group.position.copy(ballAt); ball.group.scale.setScalar(1); tumble(T, ball.spinner.quaternion); ball.spinner.updateMatrixWorld();
   const b = ball.u; b.sun.value.copy(sun); b.t.value = t; b.px.value = H / 1080; b.fireAmt.value = fire * 1.1; b.heading.value.copy(toGoal); b.gain.value = 0.35 + 0.65 * day;
   b.earth.value.set(down.x, down.y, down.z, Math.sqrt(Math.max(0, 1 - 1 / (d * d))));
   ball.rays.k.value = (1 - 0.75 * fire) * (far > 60 ? 0.3 : 1);
@@ -169,7 +171,9 @@ const calm = path([-862, [9, 1.5, 42], [-9, 3.5, -20]], [-795, [3, 3.6, 44], [-8
 const closer = path([-482, [-36, 2.6, 21], [-20, 8, -27]], [-425, [-24, 4.4, 18], [-17, 14, -27]]);            // downtown, and it's brighter
 const bridge = path([-250, [27, 1.5, 34], [4, 9, -16]], [-190, [21, 3.2, 38], [0, 15, -18]]);                  // under the bridge, and it's on fire
 const night = path([-126, [13, 2.4, 47], [-3, 13.5, -20]], [-78, [4, 2.7, 46], [-8, 12.8, -20]]);
-const strike = path([-42, [15, 2.3, 47], [3, 16.5, -20]], [-13, [6, 2.6, 44], [-5, 13.6, -20]], [0, [3, 2.7, 41], STREETS], [16, [2, 3.2, 49], [-9, 16.5, -20]], [60, [13, 3.0, 47], [-9, 14, -20]], [72, [13.5, 3.0, 47], [-9, 14, -20]], [135, [-15, 3.6, 17], [-20, 10.5, -27]], [160, [-19, 4.0, 15], [-20, 10.5, -27]],
+const strike = path([-42, [15, 2.3, 47], [3, 16.5, -20]], [-13, [6, 2.6, 44], [-5, 13.6, -20]], [0, [3, 2.7, 41], STREETS], [16, [2, 3.2, 49], [-9, 16.5, -20]],
+  // the fire crews: the boats come in, we join one, go up to the ladders, and pull back as the last fires go out
+  [26, [3, 3.0, 47], [-9, 14.5, -20]], [48, [-3, 2.5, 36], [-12, 11, -20]], [70, [-15.0, 1.2, 11.9], [-16.4, 3.7, -20]], [100, [-16.2, 1.2, 11.8], [-17.1, 3.8, -20]], [122, [-23.2, 7.8, -4.6], [-26.0, 9.4, -28]], [142, [-23.9, 7.7, -5.0], [-25.6, 9.4, -28]], [176, [1, 5.5, 45], [-10, 13, -22]],
   [225, [-6, 15, 41], [-13, 8, -24]], [250, [-3, 15.5, 42], [-12, 8.5, -24]], [320, WIDE, [-9, 15, -20]], [350, WIDE, [-9, 15, -20]], [420, [-17, 3.6, 17], [-19, 11, -27]], [450, [-20, 4, 16], [-20, 11, -27]], [530, [2, 3.2, 49], [-9, 16, -20]]);
 // where the ball is on each one's screen: [across, up, how far, how big]
 const SKY = new Map([
@@ -188,23 +192,24 @@ function drawCity(T, t, target, shot) {
   const where = T => { if (shot !== strike) return un(seen(T)); const k = clamp((T + 41) / 41) ** 1.4; return un(seen(-41)).multiplyScalar((1 - k) ** 2).addScaledVector(un([0.80, -0.02, 130]), 2 * k * (1 - k)).addScaledVector(IMPACT, k * k); };
   const now = Math.min(T, 0), at = where(now), v = at.clone().sub(where(now - 0.5)), on = T < 0, hot = on ? heat(T) : 0, starry = shot === calm || shot === closer;
   const R = shot === strike ? 6.4 - 2.0 * between(T, -30, 0) : seen(T)[3], near = T > -127 ? 1 : shot === bridge ? 0.35 * hot : 0;
+  if (on) at.add(knocked(T).multiplyScalar(R * 0.8 * clamp(-T / 4)).applyQuaternion(cityCam.quaternion));
   if (shot === bridge) v.copy(un([0.2, -0.5, 300]).sub(un([-0.5, 0.9, 560])));   // too far off to see it move
   const ahead = at.clone().sub(cityCam.position).normalize(); if (shot === strike) v.addScaledVector(ahead, -0.8 * v.dot(ahead));   // so the trail shows at its full length
-  const L = city.light, close = at.distanceTo(IMPACT), flicker = 0.93 + 0.07 * Math.sin(t * 17), flames = on ? 0 : between(T, 1, 14), lick = 0.84 + 0.10 * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 17.9);
+  const L = city.light, close = at.distanceTo(IMPACT), flicker = 0.93 + 0.07 * Math.sin(t * 17), left = on ? 0 : city.left(T), flames = between(T, 1, 14) * left, lick = 0.84 + 0.10 * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 17.9);
   L.t.value = t; L.px.value = H / 1080;
   L.fireAt.value.copy(on ? at : IMPACT); if (!on) L.fireAt.value.set(IMPACT.x + 3, 10, IMPACT.z + 9);
   L.fireK.value = on ? near * (0.30 + 0.35 * between(T, -60, -8) + 2.6 * Math.exp(-close / 22)) * flicker * (1 + close * close * 0.00042) : 9 * Math.exp(-T * 0.8) + 1.5 * flames * lick;   // on the city
   L.skyK.value = on ? near * (0.75 + 0.9 * between(T, -60, 0)) * flicker : 3.5 * Math.exp(-T * 0.7) + 0.55 * flames * lick;   // on the clouds
   if (ball.group.parent !== city.ballAt) city.ballAt.add(ball.group);
   ball.group.visible = true; city.ballAt.visible = on && !starry && R > 0; city.ballAt.position.copy(at); city.ballAt.scale.setScalar(Math.max(R, 0.01));
-  ball.group.position.set(0, 0, 0); ball.group.scale.setScalar(1); ball.spinner.rotation.set(0.35, T * 0.9, 0.18); ball.rays.k.value = 0.5 * (1 - hot);
+  ball.group.position.set(0, 0, 0); ball.group.scale.setScalar(1); tumble(T, ball.spinner.quaternion); ball.rays.k.value = 0.5 * (1 - hot);
   const b = ball.u; b.t.value = t; b.px.value = H / 1080; b.fireAmt.value = 1.1 * hot; b.heading.value.copy(v).normalize(); b.gain.value = 1; b.earth.value.w = 2; b.sun.value.set(0.3, 0.5, 0.8).normalize();
   city.fire.set({ at, dir: v, R: Math.max(R, 0.01), k: on && !starry ? hot : 0, t, pix: 2 * a / H, toCam: cityCam.position.clone().sub(at), long: shot === strike ? 34 : 30 });
   city.star.set({ at, k: !on ? 0 : shot === calm ? 0.45 + 0.35 * between(T, -862, -795) : shot === closer ? 1.3 : shot === bridge ? 0.8 : 0, t, size: shot === closer ? 0.15 : 0.11, gold: shot === bridge ? 0.9 : 0.1 });
-  city.dome.smoke.value = on ? 0 : between(T, 0.5, 10);
+  city.dome.smoke.value = on ? 0 : between(T, 0.5, 10) * (1 - between(T, 100, 210));
   city.after(T, cityCam);
   city.draw(renderer, cityCam, target);
-  return { shake, warm: on ? 0.25 * near + 0.5 * final : 0.25, flash: on ? 0 : 1.5 * Math.exp(-T * 4.5) };
+  return { shake, warm: on ? 0.25 * near + 0.5 * final : 0.25 * left, flash: on ? 0 : 1.5 * Math.exp(-T * 4.5) };
 }
 
 // ---- the cut -------------------------------------------------------------------------
@@ -275,7 +280,7 @@ function frame(t) {
   post.u.t.value = t % 100;
   post.finish(k);
 }
-if (!soft) for (const x of [-1700, -1120, -360, -150, -100, -60, -20, 5]) draw(x, 0);   // get every shader ready now, not at the cut
+if (!soft) for (const x of [-1700, -1120, -360, -150, -100, -60, -20, 5, 80]) draw(x, 0);   // get every shader ready now, not at the cut
 let sound = null;
 vn.onStart(() => { sound ??= makeSound(); });
 vn.onEnd(() => sound?.stop());

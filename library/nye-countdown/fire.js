@@ -5,7 +5,7 @@ import { NOISE } from './glsl.js';
 
 const V = (...a) => new THREE.Vector3(...a);
 const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide };
-const rngOf = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+export const rngOf = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 // Turbulence, baked once into a tile of 8 by 8 units. Hundreds of flames overlap, so working it out at every pixel is too slow.
 export const TURB = `${NOISE} uniform sampler2D turb; float tur(vec2 p){ return texture2D(turb, p*.125).r; }`;

@@ -1,7 +1,7 @@
 // The NYE quizzes' big screen. Each quiz's index.html calls runQuiz() with its own words and questions.json;
 // phone.js is the other half. The ball counts each question down, then lands on the answer.
 import vn from '/sdk/vibenight.js';
-import { parseBank, choosePlan, shuffled, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, firstYear, idOf, PARTS, ROUNDS, THIS_YEAR } from './bank.js';
+import { parseBank, choosePlan, stillToAsk, shuffled, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, firstYear, idOf, PARTS, ROUNDS, THIS_YEAR } from './bank.js';
 import { makeBall } from './ball.js';
 import { loadPhotos, makePrint } from './photos.js';
 import { gala } from '/library/nye-gala/gala.js';
@@ -327,7 +327,7 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
     const s = px(), { ctx, width: W, height: H } = top, at = out(ball);
     top.canvas.hidden = g.ok;
     // Its cord would run through the question while the ball looks for the answer.
-    if (g.ok) g.ball.set({ ...at, r: ball.r, light: 0.55 + 0.75 * ball.glow, cord: G.mode === 'judging' || (G.mode === 'reveal' && !G.print?.el.isConnected) ? at.y : -2 });
+    if (g.ok) g.ball.set({ ...at, r: ball.r, light: 0.2 + 0.4 * ball.glow, cord: G.mode === 'judging' || (G.mode === 'reveal' && !G.print?.el.isConnected) ? at.y : -2 });
     else {
       ctx.clearRect(0, 0, W, H);
       ctx.save();
@@ -764,18 +764,21 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
     });
   }
 
-  // Is there time on the engine's clock for another question after this one?
-  const timeForMore = k => vn.timeLeft() > k * (seconds + REVEAL_S) + FINAL_S;
+  // How many more questions the engine's clock has time for, if every one of them takes as long as it can.
+  const roomFor = () => (vn.timeLeft() - FINAL_S) / (seconds + REVEAL_S);
 
   async function play() {
-    G.n = plan.length;
-    let round = null, silent = 0;
-    for (let i = 0; i < plan.length; i++) {
-      if (i > 0 && !timeForMore(1)) break;
-      const q = plan[i];
-      G.qi = i + 1;
+    let round = null, silent = 0, left = plan;
+    while (left.length) {
+      const room = roomFor();
+      if (G.qi && room < 1) break;
+      if (rounds) left = stillToAsk(left, round, room);
+      const q = left[0];
+      left = left.slice(1);
+      G.qi++;
       G.q = q;
-      G.double = i === plan.length - 1 || !timeForMore(2);
+      G.double = !left.length || room < 2;
+      G.n = G.double ? G.qi : G.qi + left.length;
       if (rounds && q.round !== round) { round = q.round; await roundCard(q); }
       await ask(q);
       silent = G.answers.size ? 0 : silent + 1;

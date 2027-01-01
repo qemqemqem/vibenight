@@ -23,10 +23,13 @@ it faster.
 | Midnight | It explodes, and the city burns. "2027", "Happy New Year!" and the fireworks fill the screen to the end |
 | 12:00:10 | Fire trucks and fireboats come in. We join a boat's crew, then go up to the ladders, as the fires go out one by one |
 | 12:03 | The last fire is out. The lights come back on, the crews leave, and the city is back to normal |
+| 12:05 | Down among the partiers on the pier, over to the party boat at 12:07, and back to the pier to the end |
 
 - `main.js`: the timeline. `SHOTS` lists every shot: when it starts, how long it takes to dissolve in, and its camera.
   `space.js`: sky, ball, rays, planets, Earth. `fire.js`: the trail of fire. `city.js`: San Francisco, the explosion, the
-  fires and the fireworks. `crew.js`: the firefighters, and which hose puts out which fire, and when. `post.js`: dissolves, glow and film look. `sound.js`.
+  fires and the fireworks. `crew.js`: the firefighters, and which hose puts out which fire, and when. `party.js`: the
+  partiers, in every scene on the ground. `shapes.js`: what people, boats and trucks are built from. `post.js`: dissolves,
+  glow and film look. `sound.js`.
 - `GOAL` in `space.js` is the spot on the map it dives at. The maps in `tex/` nest, each sharper than the last: `earth`, `na`,
   `ca`, `nor`, `bay`, then `sf` and `oak`, then `spot`. The last two would need redoing for a goal somewhere else.
 - The ball spins smoothly at first and tumbles more and more wildly as it falls (`tumble` in `space.js`).

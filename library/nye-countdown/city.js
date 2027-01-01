@@ -2,7 +2,8 @@
 // and the towers stand taller than life so they read across a room. Everything in `world` is drawn twice: upside down for the
 // reflection in the water, then for real.
 import * as THREE from 'three';
-import { NOISE, FULL } from './glsl.js';
+import { NOISE } from './glsl.js';
+import { makeFire, makeStar, TURB, turbulence } from './fire.js';
 
 const V = (...a) => new THREE.Vector3(...a);
 const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
@@ -21,22 +22,22 @@ export function makeCity(sky, { soft }) {
   const scene = new THREE.Scene(), world = new THREE.Group();
   scene.add(world);
   // the light everything shares: the fireball (or the blast), and the glow of fireworks
-  const light = { fireAt: { value: V(0, 50, 0) }, fireK: { value: 0 }, skyK: { value: 0 }, burst: { value: V(0, 0, 0) }, t: { value: 0 }, px: { value: 1 }, shock: { value: -1 } };
-  const LIT = /* glsl */`uniform vec3 fireAt, burst; uniform float fireK, t, shock;
+  const light = { fireAt: { value: V(0, 50, 0) }, fireK: { value: 0 }, skyK: { value: 0 }, burst: { value: V(0, 0, 0) }, t: { value: 0 }, px: { value: 1 }, shock: { value: -1 }, dark: { value: 0 } };
+  const LIT = /* glsl */`uniform vec3 fireAt, burst; uniform float fireK, t, shock, dark;
     vec3 lit(vec3 w, vec3 n){ vec3 l = fireAt-w; float d = length(l); return vec3(1.,.46,.13)*fireK*(.22+.9*max(0., dot(n, l/d)))/(1.+d*d*.0011) + burst*(.25+.75*max(0., dot(n, normalize(vec3(-.2,.8,.4))))); }
     float ringAt(vec3 w){ float r = length(w.xz-vec2(${IMPACT.x}.,${IMPACT.z}.)); return shock < 0. ? 0. : exp(-pow((r-shock*26.)/(2.+shock*3.), 2.))*exp(-shock*.9); }`;
 
   // ---- sky ----
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...light, sky: { value: sky.cube }, smoke: { value: 0 } },
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...light, sky: { value: sky.cube }, smoke: { value: 0 }, turb: { value: turbulence() } },
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `${NOISE} varying vec3 d; uniform samplerCube sky; uniform vec3 fireAt, burst; uniform float skyK, t, smoke; void main(){ vec3 p = normalize(d); float y = max(0., p.y);
+    fragmentShader: `${TURB} varying vec3 d; uniform samplerCube sky; uniform vec3 fireAt, burst; uniform float skyK, t, smoke; void main(){ vec3 p = normalize(d); float y = max(0., p.y);
       vec3 c = mix(vec3(.050,.040,.046), vec3(.0045,.007,.018), pow(y, .42)); c += vec3(.34,.17,.055)*exp(-y*13.)*(.45+.55*exp(-pow((p.x+.30)*2.4,2.)));
       c += textureCube(sky, vec3(p.x, p.y, -p.z)).rgb*.55*smoothstep(.10,.5,y);
       vec3 f = normalize(fireAt-vec3(3.,2.6,46.)); float k = max(0., dot(p, f));
-      vec2 q = p.xz/(y+.14); float cl = fbm(vec3(q*1.25+vec2(t*.012,0.), t*.01), 6), cover = smoothstep(.46,.78,cl)*smoothstep(.02,.16,y);
+      vec2 q = p.xz/(y+.14); float cl = tur(q*1.1+vec2(t*.012,.3))*.82 + tur(q*.47-vec2(t*.004,1.7))*.30 + tur(q*4.3+vec2(t*.02,t*.008))*.12 - .12, cover = smoothstep(.46,.78,cl)*smoothstep(.02,.16,y);
       c = mix(c, vec3(.020,.018,.022)+vec3(.12,.06,.02)*exp(-y*6.), cover*.75);
       c += skyK*vec3(1.,.36,.08)*(pow(k,90.)*.55 + pow(k,14.)*.10 + pow(k,3.)*.020)*(1.+cover*2.2*(.3+cl));
-      c += burst*(.05+.20*cover+.10*exp(-y*5.)) + smoke*vec3(.040,.027,.018)*fbm(vec3(q*.9+t*.02,3.), 5)*smoothstep(.75,.05,y);
+      c += burst*(.05+.20*cover+.10*exp(-y*5.)) + smoke*vec3(.040,.027,.018)*tur(q*.9+t*.02)*smoothstep(.75,.05,y);
       gl_FragColor = vec4(c, 1.); }` }));
   dome.renderOrder = -10; dome.frustumCulled = false; world.add(dome);
 
@@ -74,7 +75,7 @@ export function makeCity(sky, { soft }) {
   bm.geometry.setAttribute('look', new THREE.InstancedBufferAttribute(seeds, 4));
   const WIN = /* glsl */`vec3 windows(vec2 uv, float id, float busy){ vec2 c = uv*vec2(6.4,5.6), i = floor(c), f = fract(c); float far = clamp(max(fwidth(c.x), fwidth(c.y))*1.1, 0., 1.);
       float r = h12(i+id*7.3), on = step(1.-busy, r)*(.35+.65*h12(i.yx+id)); float floor_ = step(.90, h12(vec2(i.y, id)))*.5; float hole = smoothstep(.10,.22,f.x)*smoothstep(.90,.78,f.x)*smoothstep(.16,.28,f.y)*smoothstep(.88,.76,f.y);
-      vec3 tint = mix(vec3(1.,.50,.16), vec3(1.,.80,.50), h12(i+id*3.1)); tint = mix(tint, vec3(.80,.90,1.), step(.955, h12(vec2(id, i.y)))); return tint*mix((on+floor_)*hole, busy*.27, far); }`;
+      vec3 tint = mix(vec3(1.,.50,.16), vec3(1.,.80,.50), h12(i+id*3.1)); tint = mix(tint, vec3(.80,.90,1.), step(.955, h12(vec2(id, i.y)))); return tint*step(dark, h11(id*1.7+.3))*mix((on+floor_)*hole, busy*.27, far); }`;   // past `dark`, the power's out
   bm.material = new THREE.ShaderMaterial({ uniforms: light,
     vertexShader: 'attribute vec4 look; varying vec3 w, n, o; varying vec4 k; void main(){ k = look; o = position*look.xyz; mat3 m = mat3(instanceMatrix); n = normalize(m*(normal/vec3(dot(m[0],m[0]), dot(m[1],m[1]), dot(m[2],m[2])))); vec4 p = instanceMatrix*vec4(position,1.); w = p.xyz; gl_Position = projectionMatrix*modelViewMatrix*p; }',
     fragmentShader: `${NOISE} ${LIT} ${WIN} varying vec3 w, n, o; varying vec4 k; void main(){ vec3 N = normalize(n); float roof = step(.5, N.y); vec2 uv = vec2(abs(N.x) > .6 || abs(o.x) > k.x*.499 ? o.z : o.x, o.y);
@@ -136,18 +137,9 @@ export function makeCity(sky, { soft }) {
     fragmentShader: `${NOISE} ${LIT} varying vec2 u; varying vec3 w; void main(){ float n = fbm(vec3(w.x*.09-t*.05, w.y*.5, t*.03), 5); float a = smoothstep(.0,.25,u.x)*smoothstep(1.,.6,u.x)*smoothstep(1.,.15,u.y+(.5-n)*.9)*smoothstep(.28,.62,n); gl_FragColor = vec4(vec3(.060,.050,.046)+lit(w, vec3(0.,1.,0.))*.20, a*.72); }` }));
   for (const [x, y, z, sx, sy] of [[16, 1.3, -18, 62, 3.6], [22, 1.1, 2, 40, 2.6]]) { const f = fog.clone(); f.position.set(x, y, z); f.scale.set(sx, sy, 1); f.renderOrder = 2; world.add(f); }
 
-  // ---- the fireball: the ball itself is main.js's, this is its tail ----
-  const tail = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), new THREE.ShaderMaterial({ ...add, depthTest: true, uniforms: { t: light.t, k: { value: 1 }, asp: { value: 5 } },
-    vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `${NOISE} varying vec2 u; uniform float t, k, asp; void main(){ float x = u.x*asp-1., y = (u.y-.5)*2.;   // x: in half-widths behind the head
-      float n = fbm(vec2(x*.75-t*3.6, y*2.1), 5), m = fbm(vec2(x*2.2-t*7.5, y*5.5+3.), 4); y += (n-.5)*.55*smoothstep(-.3,2.5,x);
-      float along = clamp((x+.5)/(asp-1.5), 0., 1.), wide = .56*pow(1.-along, .60)*smoothstep(-.62,-.02,x)+.015; float body = smoothstep(wide, wide*.10, abs(y))*smoothstep(1.,.86,along)*smoothstep(-.60,-.34,x);
-      float h = body*(1.45-along*1.15)*(.46+.95*n+.50*m); h += exp(-dot(vec2(x*1.1,y),vec2(x*1.1,y))*6.)*.62;
-      float sparks = smoothstep(.985,1., h12(floor(vec2(x*16.-t*26., y*34.)))) * smoothstep(wide*2.4, wide*.5, abs(y))*(1.-along);
-      vec3 c = fire(h*smoothstep(.97,.66,u.x)) + sparks*vec3(5.,2.4,.7); gl_FragColor = vec4(c*k, 1.); }` }));
-  tail.renderOrder = 4; tail.frustumCulled = false; world.add(tail);
   // the ball, falling past the city
   const ballAt = new THREE.Group(); world.add(ballAt);
+  const fire = makeFire({ soft }), star = makeStar(); world.add(fire.group, star.mesh);
 
   // ---- midnight: the burst, and every mirror on the ball thrown into the sky ----
   const boom = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...add, uniforms: { s: { value: -1 } }, vertexShader: 'varying vec2 q; void main(){ q = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -164,6 +156,35 @@ export function makeCity(sky, { soft }) {
       c = mix(vec3(1.,.70,.30), vec3(1.,.97,.90), look.w)*(.25+7.*blink+5.*exp(-s*2.2))*life; gl_PointSize = life > 0. ? clamp(px*(170.+230.*blink)*(.3+.7*look.y)/-v.z, 1.6, 60.) : 0.; }`,
     fragmentShader: 'precision highp float; varying vec3 c; void main(){ vec2 q = (gl_PointCoord-.5)*2.; float d = length(q); float s = pow(max(0.,1.-d),2.)+.8*exp(-abs(q.x)*14.)*max(0.,1.-abs(q.y))+.8*exp(-abs(q.y)*14.)*max(0.,1.-abs(q.x)); gl_FragColor = vec4(c*s, 1.); }' }));
   shards.frustumCulled = false; shards.renderOrder = 6; shards.visible = false; world.add(shards);
+
+  // ---- and the city burns: flames on the roofs, smoke over them, embers ----
+  const burn = { turb: { value: turbulence() }, s: { value: -1 }, t: light.t, px: light.px }, FL = soft ? 40 : 300, fa = [], fb = [];
+  const hot = boxes.map(([x, z, w, , h]) => ({ x, z, w, top: Math.max(0, ground(x, z) - 0.4) + h, d: Math.hypot(x - IMPACT.x, z - IMPACT.z) })).filter(b => b.x < 24).sort((p, q) => p.d - q.d);
+  for (let i = 0; i < FL; i++) { const b = hot[Math.floor(hot.length * (i / FL) ** 1.25)], big = r() ** 2.2, tall = 1.6 + 5.2 * big + (b.d < 9 ? 1.6 : 0); fa.push(b.x, b.top * (0.45 + 0.5 * r()), b.z + 0.5, 0.35 + b.d * 0.14 + 5 * r()); fb.push(tall * (0.50 + 0.35 * r()), tall, r() * 60, 0.55 + 0.45 * r()); }
+  const quads = (a, b) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(a), 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(b), 4)); g.instanceCount = a.length / 4; return g; };
+  const stand = 'vec3 f = normalize(vec3(cameraPosition.x-at.x, 0., cameraPosition.z-at.z)), sd = vec3(f.z, 0., -f.x);';
+  const blaze = new THREE.Mesh(quads(fa, fb), new THREE.ShaderMaterial({ ...add, side: THREE.DoubleSide, uniforms: burn,
+    vertexShader: `attribute vec4 at, look; uniform float s, t; varying vec2 q; varying float id, k; void main(){ ${stand} q = vec2(position.x+.5, position.y); id = look.z; float up = smoothstep(0., 5., s-at.w); k = look.w*up*(.82+.18*sin(t*7.+look.z*9.));
+      vec3 p = at.xyz + sd*position.x*look.x*(.6+.4*up) + vec3(.35*position.y*position.y*look.y, position.y*look.y*(.35+.65*up)*(.88+.12*sin(t*2.3+look.z)), 0.); gl_Position = up > 0. ? projectionMatrix*modelViewMatrix*vec4(p, 1.) : vec4(2.,2.,2.,1.); }`,
+    fragmentShader: `${TURB} varying vec2 q; varying float id, k; uniform float t; void main(){ vec2 c = vec2((q.x-.5)*2., clamp(q.y, 0., 1.)); float n = tur(vec2(c.x*1.3+id, c.y*2.1-t*1.25+id*2.)), e = tur(vec2(c.x*3.2-id, c.y*4.6-t*2.5));
+      c.x += (n-.5)*1.1*c.y; float w = mix(.95, .10, pow(c.y, .8)); float h = (1.-abs(c.x)/w)*1.25 - c.y*.85 + (n-.5)*1.7 + (e-.5)*1.0 + .20; h = clamp(h, 0., 1.)*smoothstep(1.,.75,q.y)*smoothstep(0.,.06,q.y)*smoothstep(1.,.8,abs(q.x-.5)*2.); gl_FragColor = vec4(fire(h*.92)*k*.85, 1.); }` }));
+  blaze.frustumCulled = false; blaze.renderOrder = 3; blaze.visible = false; world.add(blaze);
+  const sa = [], sb = [], PL = soft ? 5 : 16;
+  for (let i = 0; i < PL; i++) { const b = hot[Math.floor(hot.length * 0.85 * (i / PL))]; sa.push(b.x + 2 * r(), 1.5 + 2 * r(), b.z - 4 - 6 * r(), 2 + b.d * 0.12 + 3 * r()); sb.push(13 + 9 * r(), 26 + 16 * r(), r() * 60, 0.5 + 0.35 * r()); }
+  const smoke = new THREE.Mesh(quads(sa, sb), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...burn, burst: light.burst },
+    vertexShader: `attribute vec4 at, look; uniform float s; varying vec2 q; varying float id, k; void main(){ ${stand} q = vec2(position.x+.5, position.y); id = look.z; float up = smoothstep(0., 16., s-at.w); k = look.w*up;
+      vec3 p = at.xyz + sd*position.x*look.x*(.35+position.y) + vec3(6.*position.y*position.y, position.y*look.y*(.3+.7*up), 0.); gl_Position = up > 0. ? projectionMatrix*modelViewMatrix*vec4(p, 1.) : vec4(2.,2.,2.,1.); }`,
+    fragmentShader: `${TURB} varying vec2 q; varying float id, k; uniform float t; uniform vec3 burst; void main(){ vec2 c = vec2((q.x-.5)*2., clamp(q.y, 0., 1.)); vec2 b = vec2(c.x*(.55+c.y)*1.9, c.y*5.6-t*.16); vec2 w = vec2(tur(b*.4+id+t*.03), tur(b*.4-id-t*.02))-.5; float n = tur(b*.75+w*2.6+id), m = tur(b*2.1+w*3.2-id);
+      float a = smoothstep(.27,.60, n*.72+m*.32)*smoothstep(1.,.30,abs(c.x)+(n-.5)*1.1)*smoothstep(0.,.10,c.y)*smoothstep(1.,.35,c.y)*k; vec3 col = vec3(.020,.016,.015) + vec3(1.,.36,.08)*pow(1.-c.y, 3.5)*(.10+.55*pow(m, 2.)) + vec3(.055,.030,.016)*m*m*(1.-c.y)*2. + burst*.10*m; gl_FragColor = vec4(col, a); }` }));
+  smoke.frustumCulled = false; smoke.renderOrder = 2; smoke.visible = false; world.add(smoke);
+  const EM = soft ? 120 : 1100, ea = new Float32Array(EM * 3), eb = new Float32Array(EM * 4);
+  for (let i = 0; i < EM; i++) { const b = hot[Math.floor(hot.length * 0.7 * r())]; ea.set([b.x, b.top * 0.8, b.z + 1], i * 3); eb.set([r(), r(), r(), 1 + b.d * 0.14 + 5 * r()], i * 4); }
+  const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(ea, 3)); eg.setAttribute('look', new THREE.BufferAttribute(eb, 4));
+  const embers = new THREE.Points(eg, new THREE.ShaderMaterial({ ...add, uniforms: burn,
+    vertexShader: `attribute vec4 look; uniform float s, t, px; varying vec3 c; void main(){ float a = fract(t*(.07+.09*look.x)+look.y); vec3 p = position + vec3(a*7.*look.z+sin(a*11.+look.z*50.)*.9, a*(9.+15.*look.x), cos(a*9.+look.y*50.)*.9); vec4 v = modelViewMatrix*vec4(p,1.); gl_Position = projectionMatrix*v;
+      float k = smoothstep(0.,6.,s-look.w)*smoothstep(0.,.08,a)*pow(1.-a,1.4)*(.5+.5*sin(t*11.+look.z*70.)); c = mix(vec3(1.,.62,.22), vec3(1.,.24,.04), a)*k*4.; gl_PointSize = k > .01 ? clamp(px*(110.+90.*look.z)/-v.z, 1.4, 9.) : 0.; }`,
+    fragmentShader: 'precision highp float; varying vec3 c; void main(){ float d = max(0., 1.-length(gl_PointCoord-.5)*2.); gl_FragColor = vec4(c*d*d*1.5, 1.); }' }));
+  embers.frustumCulled = false; embers.renderOrder = 4; embers.visible = false; world.add(embers);
 
   // ---- fireworks ----
   const SHELLS = soft ? 6 : 18, STARS = soft ? 60 : 190, TRAIL = soft ? 3 : 7, fn = SHELLS * STARS * TRAIL, fd = new Float32Array(fn * 3), fi = new Float32Array(fn * 4);
@@ -200,19 +221,11 @@ export function makeCity(sky, { soft }) {
 
   const face = new THREE.Quaternion(), X = V(), Y = V(), Z = V(), basis = new THREE.Matrix4();
   const extra = [];   // rockets sent from phones: { t, x, y, z, … }
-  return { scene, world, light, ballAt, dome: dome.material.uniforms,
+  return { scene, world, light, ballAt, fire, star, dome: dome.material.uniforms,
     size(w, h) { mirror.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); water.material.uniforms.res.value.set(w, h); },
     launch(T, x) { const s = shell(Math.floor(x * 9999), 1); extra.push({ ...s, t: T + 1.4, y: 13 + 12 * x }); if (extra.length > 6) extra.shift(); },
-    // The ball's place and its tail. v: which way it's falling.
-    fireball(at, v, radius, k, camera) {
-      ballAt.visible = tail.visible = k > 0;
-      ballAt.position.copy(at); ballAt.scale.setScalar(radius);
-      X.copy(v).negate().normalize(); Z.copy(camera.position).sub(at).normalize(); Y.crossVectors(Z, X).normalize(); Z.crossVectors(X, Y);
-      const len = radius * 21, wide = radius * 6.2;
-      tail.quaternion.setFromRotationMatrix(basis.makeBasis(X, Y, Z)); tail.scale.set(len, wide, 1); tail.position.copy(at).addScaledVector(X, -wide / 2); tail.material.uniforms.asp.value = 2 * len / wide; tail.material.uniforms.k.value = k;
-    },
     after(T, camera) {   // T ≥ 0: seconds since midnight
-      const on = T >= 0; boom.visible = on && T < 14; shards.visible = on && T < 48; fw.visible = on || extra.length > 0;
+      const on = T >= 0; boom.visible = on && T < 14; shards.visible = on && T < 48; blaze.visible = smoke.visible = embers.visible = on; burn.s.value = T; light.dark.value = on ? Math.min(0.62, T * 0.05) : 0; fw.visible = on || extra.length > 0;
       face.copy(camera.quaternion); boom.quaternion.copy(face); boom.material.uniforms.s.value = T; shards.material.uniforms.s.value = T; light.shock.value = on && T < 9 ? T : -1;
       light.burst.value.set(0, 0, 0);
       // busiest just after midnight and again at the end, with a breather in between

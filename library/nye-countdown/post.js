@@ -11,7 +11,7 @@ export function makePost(renderer, { samples }) {
   const tap = /* glsl */`precision highp float; varying vec2 vUv; uniform sampler2D a; uniform vec2 px; vec3 s(float x, float y){ return texture2D(a, vUv+px*vec2(x,y)).rgb; }`;
   const down = mat(`${tap} uniform float first; void main(){
     vec3 c = s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.); c = c*.125 + (s(0.,0.)*4. + (s(-2.,0.)+s(2.,0.)+s(0.,-2.)+s(0.,2.))*2. + s(-2.,-2.)+s(2.,-2.)+s(-2.,2.)+s(2.,2.))*.5/16.;
-    if (first > .5) { c = min(c, vec3(24.)); float l = max(c.r, max(c.g, c.b)); c *= smoothstep(.55, 1.6, l); }   // only what's bright glows
+    if (first > .5) { c = min(max(c, 0.), vec3(24.)); float l = max(c.r, max(c.g, c.b)); c *= smoothstep(.55, 1.6, l); }   // only what's bright glows
     gl_FragColor = vec4(c, 1.); }`, { a: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } });
   const up = mat(`${tap} uniform sampler2D b; uniform float k; void main(){
     vec3 c = (s(0.,0.)*4. + (s(-1.,0.)+s(1.,0.)+s(0.,-1.)+s(0.,1.))*2. + s(-1.,-1.)+s(1.,-1.)+s(-1.,1.)+s(1.,1.))/16.;
@@ -32,25 +32,30 @@ export function makePost(renderer, { samples }) {
       c += (h12(gl_FragCoord.xy + fract(t)*917.)-.5)*.022;
       gl_FragColor = vec4(c, 1.); }`,
     { a: { value: null }, glow: { value: null }, streaks: { value: null }, t: { value: 0 }, flash: { value: 0 }, dark: { value: 0 }, warm: { value: 0 }, shake: { value: new THREE.Vector2() }, tint: { value: new THREE.Vector3(1, 0.95, 0.84) } });
+  const blend = mat('precision highp float; varying vec2 vUv; uniform sampler2D a, b; uniform float k; void main(){ gl_FragColor = vec4(mix(texture2D(a, vUv).rgb, texture2D(b, vUv).rgb, k), 1.); }', { a: { value: null }, b: { value: null }, k: { value: 0 } });
   const LEVELS = 6;
-  let main, chain = [], ups = [], line;
+  let main, second, mixed, chain = [], ups = [], line;
   const draw = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(scene, cam); };
   return {
     u: finish.uniforms,
     get target() { return main; },
+    get second() { return second; },
     size(w, h) {
-      for (const r of [main, line, ...chain, ...ups]) r?.dispose();
-      main = target(w, h, { depthBuffer: true, samples });
+      for (const r of [main, second, mixed, line, ...chain, ...ups]) r?.dispose();
+      main = target(w, h, { depthBuffer: true, samples }); second = target(w, h, { depthBuffer: true, samples }); mixed = target(w, h);
       chain = Array.from({ length: LEVELS }, (_, i) => target(w / 2 ** (i + 1), h / 2 ** (i + 1)));
       ups = chain.slice(0, -1).map(r => target(r.width, r.height));
       line = target(w / 8, h / 8);
     },
-    finish(screen = null) {
-      let from = main;
+    // k: how far `second` has taken over from `target`
+    finish(k = 0, screen = null) {
+      let whole = main;
+      if (k > 0) { blend.uniforms.a.value = main.texture; blend.uniforms.b.value = second.texture; blend.uniforms.k.value = k; draw(blend, mixed); whole = mixed; }
+      let from = whole;
       chain.forEach((to, i) => { down.uniforms.a.value = from.texture; down.uniforms.px.value.set(1 / from.width, 1 / from.height); down.uniforms.first.value = i ? 0 : 1; draw(down, to); from = to; });
       streak.uniforms.a.value = chain[1].texture; streak.uniforms.px.value.set(1 / chain[2].width, 1 / chain[2].height); draw(streak, line);
       for (let i = LEVELS - 2; i >= 0; i--) { up.uniforms.a.value = from.texture; up.uniforms.b.value = chain[i].texture; up.uniforms.px.value.set(1 / from.width, 1 / from.height); draw(up, ups[i]); from = ups[i]; }
-      Object.assign(finish.uniforms.a, { value: main.texture }); finish.uniforms.glow.value = from.texture; finish.uniforms.streaks.value = line.texture;
+      finish.uniforms.a.value = whole.texture; finish.uniforms.glow.value = from.texture; finish.uniforms.streaks.value = line.texture;
       draw(finish, screen);
     },
   };

@@ -3,11 +3,11 @@
 // reflection in the water, then for real.
 import * as THREE from 'three';
 import { NOISE } from './glsl.js';
-import { makeFire, makeStar, TURB, turbulence } from './fire.js';
+import { makeFire, makeStar, TURB, turbulence, rngOf } from './fire.js';
+import { makeCrew } from './crew.js';
 
 const V = (...a) => new THREE.Vector3(...a);
 const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
-const rngOf = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const hump = (x, z, cx, cz, r, h) => h * Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (r * r));
 const shore = x => -7 + 1.6 * Math.sin(x * 0.16) + 0.8 * Math.sin(x * 0.47 + 1) - (x > 9 ? (x - 9) * 0.35 : 0);
 // How high the ground is. Below 0 is bay.
@@ -48,6 +48,12 @@ export function makeCity(sky, { soft }) {
   world.add(new THREE.Mesh(land, new THREE.ShaderMaterial({ uniforms: light, vertexShader: 'varying vec3 w, n; void main(){ w = position; n = normal; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `${NOISE} ${LIT} varying vec3 w, n; void main(){ if (w.y < -.1) discard; float g = fbm(w.xz*1.7, 4); vec3 a = mix(vec3(.030,.034,.030), vec3(.075,.062,.05), g); vec3 c = a*(.20 + lit(w, normalize(n))*1.6) + vec3(1.,.55,.2)*ringAt(w)*.5;
       c = mix(c, vec3(.030,.021,.016)+burst*.03, smoothstep(40.,150.,length(w-vec3(3.,2.,46.)))*.6); gl_FragColor = vec4(c, 1.); }` })));
+  // the waterfront road, where the fire trucks will stand
+  const quay = x => ({ z: shore(x) - 1.45, y: 0.34, yaw: -Math.atan2(shore(x + 0.5) - shore(x - 0.5), 1) }), road = [];
+  for (let x = -49.5; x < 17; x += 0.5) for (const [a, b] of [[[-0.95, 0.34], [0.95, 0.34]], [[0.95, 0.34], [1.0, -0.1]]]) { const p = (x, [dz, y]) => [x, y, quay(x).z + dz]; road.push(...p(x, a), ...p(x, b), ...p(x + 0.5, b), ...p(x, a), ...p(x + 0.5, b), ...p(x + 0.5, a)); }
+  const rdg = new THREE.BufferGeometry(); rdg.setAttribute('position', new THREE.Float32BufferAttribute(road, 3)); rdg.computeVertexNormals();
+  world.add(new THREE.Mesh(rdg, new THREE.ShaderMaterial({ uniforms: light, side: THREE.DoubleSide, vertexShader: 'varying vec3 w; void main(){ w = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `${NOISE} ${LIT} varying vec3 w; void main(){ float top = step(.335, w.y); vec3 a = mix(vec3(.060,.052,.046), vec3(.050,.048,.046), top)*(.8+.4*noise(w.xz*3.)); gl_FragColor = vec4(a*(.20+lit(w, vec3(0.,1.,0.))*1.4) + vec3(1.,.55,.2)*ringAt(w)*.5, 1.); }` })));
   const r = rngOf(1906), lamps = [], lampC = [];
   const wild = (x, z) => (x > 4 && z > -30) || (x > 18) || Math.hypot(x - 4, (z + 60) * 1.1) < 7 || Math.hypot(x - 20, z + 62) < 6;   // the Presidio and the peaks are dark
   for (let i = 0; i < 15000; i++) {
@@ -158,13 +164,15 @@ export function makeCity(sky, { soft }) {
   shards.frustumCulled = false; shards.renderOrder = 6; shards.visible = false; world.add(shards);
 
   // ---- and the city burns: flames on the roofs, smoke over them, embers ----
-  const burn = { turb: { value: turbulence() }, s: { value: -1 }, t: light.t, px: light.px }, FL = soft ? 40 : 300, fa = [], fb = [];
+  const burn = { turb: { value: turbulence() }, s: { value: -1 }, t: light.t, px: light.px }, FL = soft ? 40 : 300, fa = [], fb = [], fires = [];
   const hot = boxes.map(([x, z, w, , h]) => ({ x, z, w, top: Math.max(0, ground(x, z) - 0.4) + h, d: Math.hypot(x - IMPACT.x, z - IMPACT.z) })).filter(b => b.x < 24).sort((p, q) => p.d - q.d);
-  for (let i = 0; i < FL; i++) { const b = hot[Math.floor(hot.length * (i / FL) ** 1.25)], big = r() ** 2.2, tall = 1.6 + 5.2 * big + (b.d < 9 ? 1.6 : 0); fa.push(b.x, b.top * (0.45 + 0.5 * r()), b.z + 0.5, 0.35 + b.d * 0.14 + 5 * r()); fb.push(tall * (0.50 + 0.35 * r()), tall, r() * 60, 0.55 + 0.45 * r()); }
+  for (let i = 0; i < FL; i++) { const b = hot[Math.floor(hot.length * (i / FL) ** 1.25)], big = r() ** 2.2, tall = 1.6 + 5.2 * big + (b.d < 9 ? 1.6 : 0); fa.push(b.x, b.top * (0.45 + 0.5 * r()), b.z + 0.5, 0.35 + b.d * 0.14 + 5 * r()); fb.push(tall * (0.50 + 0.35 * r()), tall, r() * 60, 0.55 + 0.45 * r()); fires.push({ x: fa.at(-4), y: fa.at(-3), z: fa.at(-2), power: tall * tall }); }
+  const crew = makeCrew({ light, LIT, fires, quay, soft }); world.add(crew.group);
   const quads = (a, b) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(a), 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(b), 4)); g.instanceCount = a.length / 4; return g; };
   const stand = 'vec3 f = normalize(vec3(cameraPosition.x-at.x, 0., cameraPosition.z-at.z)), sd = vec3(f.z, 0., -f.x);';
-  const blaze = new THREE.Mesh(quads(fa, fb), new THREE.ShaderMaterial({ ...add, side: THREE.DoubleSide, uniforms: burn,
-    vertexShader: `attribute vec4 at, look; uniform float s, t; varying vec2 q; varying float id, k; void main(){ ${stand} q = vec2(position.x+.5, position.y); id = look.z; float up = smoothstep(0., 5., s-at.w); k = look.w*up*(.82+.18*sin(t*7.+look.z*9.));
+  const flames = quads(fa, fb); flames.setAttribute('gone', new THREE.InstancedBufferAttribute(Float32Array.from(fires, f => f.out), 1));
+  const blaze = new THREE.Mesh(flames, new THREE.ShaderMaterial({ ...add, side: THREE.DoubleSide, uniforms: burn,
+    vertexShader: `attribute vec4 at, look; attribute float gone; uniform float s, t; varying vec2 q; varying float id, k; void main(){ ${stand} q = vec2(position.x+.5, position.y); id = look.z; float up = smoothstep(0., 5., s-at.w)*(1.-smoothstep(gone-5., gone, s)); k = look.w*up*(.82+.18*sin(t*7.+look.z*9.));
       vec3 p = at.xyz + sd*position.x*look.x*(.6+.4*up) + vec3(.35*position.y*position.y*look.y, position.y*look.y*(.35+.65*up)*(.88+.12*sin(t*2.3+look.z)), 0.); gl_Position = up > 0. ? projectionMatrix*modelViewMatrix*vec4(p, 1.) : vec4(2.,2.,2.,1.); }`,
     fragmentShader: `${TURB} varying vec2 q; varying float id, k; uniform float t; void main(){ vec2 c = vec2((q.x-.5)*2., clamp(q.y, 0., 1.)); float n = tur(vec2(c.x*1.3+id, c.y*2.1-t*1.25+id*2.)), e = tur(vec2(c.x*3.2-id, c.y*4.6-t*2.5));
       c.x += (n-.5)*1.1*c.y; float w = mix(.95, .10, pow(c.y, .8)); float h = (1.-abs(c.x)/w)*1.25 - c.y*.85 + (n-.5)*1.7 + (e-.5)*1.0 + .20; h = clamp(h, 0., 1.)*smoothstep(1.,.75,q.y)*smoothstep(0.,.06,q.y)*smoothstep(1.,.8,abs(q.x-.5)*2.); gl_FragColor = vec4(fire(h*.92)*k*.85, 1.); }` }));
@@ -172,7 +180,7 @@ export function makeCity(sky, { soft }) {
   const sa = [], sb = [], PL = soft ? 5 : 16;
   for (let i = 0; i < PL; i++) { const b = hot[Math.floor(hot.length * 0.85 * (i / PL))]; sa.push(b.x + 2 * r(), 1.5 + 2 * r(), b.z - 4 - 6 * r(), 2 + b.d * 0.12 + 3 * r()); sb.push(13 + 9 * r(), 26 + 16 * r(), r() * 60, 0.5 + 0.35 * r()); }
   const smoke = new THREE.Mesh(quads(sa, sb), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...burn, burst: light.burst },
-    vertexShader: `attribute vec4 at, look; uniform float s; varying vec2 q; varying float id, k; void main(){ ${stand} q = vec2(position.x+.5, position.y); id = look.z; float up = smoothstep(0., 16., s-at.w); k = look.w*up;
+    vertexShader: `attribute vec4 at, look; uniform float s; varying vec2 q; varying float id, k; void main(){ ${stand} q = vec2(position.x+.5, position.y); id = look.z; float up = smoothstep(0., 16., s-at.w); k = look.w*up*(1.-smoothstep(0., 55., s-90.-at.w*6.));
       vec3 p = at.xyz + sd*position.x*look.x*(.35+position.y) + vec3(6.*position.y*position.y, position.y*look.y*(.3+.7*up), 0.); gl_Position = up > 0. ? projectionMatrix*modelViewMatrix*vec4(p, 1.) : vec4(2.,2.,2.,1.); }`,
     fragmentShader: `${TURB} varying vec2 q; varying float id, k; uniform float t; uniform vec3 burst; void main(){ vec2 c = vec2((q.x-.5)*2., clamp(q.y, 0., 1.)); vec2 b = vec2(c.x*(.55+c.y)*1.9, c.y*5.6-t*.16); vec2 w = vec2(tur(b*.4+id+t*.03), tur(b*.4-id-t*.02))-.5; float n = tur(b*.75+w*2.6+id), m = tur(b*2.1+w*3.2-id);
       float a = smoothstep(.27,.60, n*.72+m*.32)*smoothstep(1.,.30,abs(c.x)+(n-.5)*1.1)*smoothstep(0.,.10,c.y)*smoothstep(1.,.35,c.y)*k; vec3 col = vec3(.020,.016,.015) + vec3(1.,.36,.08)*pow(1.-c.y, 3.5)*(.10+.55*pow(m, 2.)) + vec3(.055,.030,.016)*m*m*(1.-c.y)*2. + burst*.10*m; gl_FragColor = vec4(col, a); }` }));
@@ -182,7 +190,7 @@ export function makeCity(sky, { soft }) {
   const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(ea, 3)); eg.setAttribute('look', new THREE.BufferAttribute(eb, 4));
   const embers = new THREE.Points(eg, new THREE.ShaderMaterial({ ...add, uniforms: burn,
     vertexShader: `attribute vec4 look; uniform float s, t, px; varying vec3 c; void main(){ float a = fract(t*(.07+.09*look.x)+look.y); vec3 p = position + vec3(a*7.*look.z+sin(a*11.+look.z*50.)*.9, a*(9.+15.*look.x), cos(a*9.+look.y*50.)*.9); vec4 v = modelViewMatrix*vec4(p,1.); gl_Position = projectionMatrix*v;
-      float k = smoothstep(0.,6.,s-look.w)*smoothstep(0.,.08,a)*pow(1.-a,1.4)*(.5+.5*sin(t*11.+look.z*70.)); c = mix(vec3(1.,.62,.22), vec3(1.,.24,.04), a)*k*4.; gl_PointSize = k > .01 ? clamp(px*(110.+90.*look.z)/-v.z, 1.4, 9.) : 0.; }`,
+      float k = smoothstep(0.,6.,s-look.w)*(1.-smoothstep(0.,8.,s-60.-105.*look.z))*smoothstep(0.,.08,a)*pow(1.-a,1.4)*(.5+.5*sin(t*11.+look.z*70.)); c = mix(vec3(1.,.62,.22), vec3(1.,.24,.04), a)*k*4.; gl_PointSize = k > .01 ? clamp(px*(110.+90.*look.z)/-v.z, 1.4, 9.) : 0.; }`,
     fragmentShader: 'precision highp float; varying vec3 c; void main(){ float d = max(0., 1.-length(gl_PointCoord-.5)*2.); gl_FragColor = vec4(c*d*d*1.5, 1.); }' }));
   embers.frustumCulled = false; embers.renderOrder = 4; embers.visible = false; world.add(embers);
 
@@ -200,11 +208,13 @@ export function makeCity(sky, { soft }) {
       vec4 v = modelViewMatrix*vec4(p,1.); gl_Position = projectionMatrix*v; c = H.rgb*b*5.5; gl_PointSize = b > .004 ? clamp(px*(330.-130.*look.y)/-v.z, 1.5, 20.) : 0.; }`,
     fragmentShader: 'precision highp float; varying vec3 c; void main(){ float d = length(gl_PointCoord-.5)*2.; gl_FragColor = vec4(c*pow(max(0.,1.-d),1.7), 1.); }' }));
   fw.frustumCulled = false; fw.renderOrder = 6; fw.visible = false; world.add(fw);
+  // When each one bursts: thick and fast after midnight, a little slower while the fires are out, then a cheer when they're all out.
+  const WHEN = []; for (let t = 2.2; t < 640; t += t < 75 ? 0.36 : t > 176 && t < 222 ? 0.38 : t > 540 ? 0.42 : 0.62) WHEN.push(t);
   const GOLDS = [[1, 0.72, 0.26], [1, 0.80, 0.42], [1, 0.95, 0.86], [1, 0.62, 0.18], [1, 0.88, 0.60], [0.72, 0.86, 1], [1, 0.45, 0.42], [1, 0.72, 0.26]];
-  // The show's script: shell k bursts at a time its number decides, so every screen has the same one.
-  function shell(k, every) {
+  // Shell k is the same on every screen.
+  function shell(k, t) {
     const q = rngOf(k * 2654435 + 5), willow = q() < 0.3, x = -34 + 62 * q(), z = -34 + 22 * q();
-    return { t: (k + 0.6 * q()) * every, x, y: 17 + 15 * q(), z, c: GOLDS[Math.floor(q() * GOLDS.length)], size: (willow ? 8.5 : 6.5) + 6 * q() ** 2, life: willow ? 4.6 : 2.7 + q(), willow: willow ? 1 : 0, sparkle: q() < 0.45 ? 1 : 0 };
+    return { t: t + 0.3 * q(), x, y: 17 + 15 * q(), z, c: GOLDS[Math.floor(q() * GOLDS.length)], size: (willow ? 8.5 : 6.5) + 6 * q() ** 2, life: willow ? 4.6 : 2.7 + q(), willow: willow ? 1 : 0, sparkle: q() < 0.45 ? 1 : 0 };
   }
 
   // ---- water ----
@@ -221,24 +231,25 @@ export function makeCity(sky, { soft }) {
 
   const face = new THREE.Quaternion(), X = V(), Y = V(), Z = V(), basis = new THREE.Matrix4();
   const extra = [];   // rockets sent from phones: { t, x, y, z, … }
-  return { scene, world, light, ballAt, fire, star, dome: dome.material.uniforms,
+  return { scene, world, light, ballAt, fire, star, left: crew.left, dome: dome.material.uniforms,
     size(w, h) { mirror.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); water.material.uniforms.res.value.set(w, h); },
-    launch(T, x) { const s = shell(Math.floor(x * 9999), 1); extra.push({ ...s, t: T + 1.4, y: 13 + 12 * x }); if (extra.length > 6) extra.shift(); },
+    launch(T, x) { const s = shell(Math.floor(x * 9999), 0); extra.push({ ...s, t: T + 1.4, y: 13 + 12 * x }); if (extra.length > 6) extra.shift(); },
     after(T, camera) {   // T ≥ 0: seconds since midnight
-      const on = T >= 0; boom.visible = on && T < 14; shards.visible = on && T < 48; blaze.visible = smoke.visible = embers.visible = on; burn.s.value = T; light.dark.value = on ? Math.min(0.62, T * 0.05) : 0; fw.visible = on || extra.length > 0;
+      const on = T >= 0; boom.visible = on && T < 14; shards.visible = on && T < 48; blaze.visible = embers.visible = on && T < 176; smoke.visible = on && T < 240; burn.s.value = T;
+      light.dark.value = on ? Math.min(0.62, T * 0.05) * Math.min(1, Math.max(0, (206 - T) / 32)) : 0;   // the power goes, and comes back building by building
+      crew.update(T, light.t.value, water.material.uniforms.res.value.y); fw.visible = on || extra.length > 0;
       face.copy(camera.quaternion); boom.quaternion.copy(face); boom.material.uniforms.s.value = T; shards.material.uniforms.s.value = T; light.shock.value = on && T < 9 ? T : -1;
       light.burst.value.set(0, 0, 0);
-      // busiest just after midnight and again at the end, with a breather in between
       const list = extra.filter(s => T - s.t < 5);
-      if (on) { const every = T < 75 ? 0.36 : 0.62, k0 = Math.floor((T + 1.5) / every); for (let k = k0; k > k0 - 26 && list.length < SHELLS; k--) { const s = shell(k, every); if (s.t > 2.2 && T - s.t < s.life && T - s.t > -1.5) list.push(s); } }
+      if (on) { let k = WHEN.findLastIndex(t => t < T + 1.5); for (const end = k - 26; k >= 0 && k > end && list.length < SHELLS; k--) { const s = shell(k, WHEN[k]); if (T - s.t < s.life && T - s.t > -1.5) list.push(s); } }
       for (let i = 0; i < SHELLS; i++) { const s = list[i]; if (!s) { shellU.at.value[i].set(0, -99, 0, 99); continue; } const age = T - s.t;
         shellU.at.value[i].set(s.x, s.y, s.z, age); shellU.hue.value[i].set(...s.c, 0); shellU.form.value[i].set(s.size, s.life, s.willow, s.sparkle);
         if (age > 0) { const b = 0.15 * Math.exp(-age * 2.6); light.burst.value.add(X.set(...s.c).multiplyScalar(b)); } }
     },
     draw(renderer, camera, target) {
-      water.visible = false; world.scale.y = -1; world.updateMatrixWorld(true);
+      water.visible = false; world.scale.y = -1; crew.mirrored(true); world.updateMatrixWorld(true);
       renderer.setRenderTarget(mirror); renderer.clear(); renderer.render(scene, camera);
-      water.visible = true; world.scale.y = 1; world.updateMatrixWorld(true);
+      water.visible = true; world.scale.y = 1; crew.mirrored(false); world.updateMatrixWorld(true);
       renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, camera);
     } };
 }

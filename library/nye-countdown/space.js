@@ -68,6 +68,37 @@ export function makeSky(renderer, { soft }) {
   return { group, back: back.material.uniforms, stars: stars.material.uniforms, cube: cube.texture };
 }
 
+// How the ball has turned by time T. It spins smoothly at first. Then something catches it, now and then, later all the time, and
+// each catch throws it into a new tumble. Worked out once from a fixed seed, so every screen shows the same fall.
+export const chaos = T => Math.min(1, Math.max(0, (T + 1560) / 1560)) ** 1.7;
+const SPIN = 0.62, START = -1800, STEPS = 30;
+let turns;
+function fall() {
+  const r = rngOf(2027), n = -START * STEPS, out = new Float32Array((n + 2) * 4), axis = V(0, 1, 0).applyEuler(new THREE.Euler(0.35, 0, 0));
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, START * SPIN, 0.18)), step = new THREE.Quaternion(), w = axis.clone().multiplyScalar(SPIN), want = w.clone(), way = V(), dt = 1 / STEPS;
+  let next = START + 260, caught = false;
+  for (let i = 0; i < n + 2; i++) {
+    const T = START + i * dt, c = chaos(T);
+    q.toArray(out, i * 4);
+    if (T >= next) {
+      const z = 2 * r() - 1, a = 6.2832 * r(), s = Math.sqrt(1 - z * z), hold = !caught && r() < 0.28;   // sometimes it nearly stops, and the next kick is a hard one
+      const rate = hold ? 0.06 : (caught ? 1.5 : 0.6) + 1.5 * r(); caught = hold;
+      want.copy(axis).multiplyScalar(SPIN * (1 - c)).addScaledVector(way.set(s * Math.cos(a), s * Math.sin(a), z), rate * Math.min(1, c * 1.35));
+      next = T + (18 + (1.2 - 18) * c ** 0.7) * (0.5 + r()) * (hold ? 0.5 : 1);
+    }
+    w.lerp(want, 1 - Math.exp(-dt / (2.6 - 2.3 * c)));
+    const l = w.length(); q.premultiply(step.setFromAxisAngle(way.copy(w).divideScalar(l || 1), l * dt)).normalize();
+  }
+  return out;
+}
+const later = new THREE.Quaternion();
+export function tumble(T, q) {
+  turns ??= fall();
+  if (T <= START) return q.setFromEuler(new THREE.Euler(0.35, T * SPIN, 0.18));
+  const at = (Math.min(T, 0) - START) * STEPS, i = Math.floor(at);
+  return q.fromArray(turns, i * 4).slerp(later.fromArray(turns, i * 4 + 4), at - i);
+}
+
 // The mirror ball. Each little mirror reflects the sky, the Earth, the sun and a ring of warm lights.
 const ROWS = 38;
 const LIGHTS = [[0.3, 0.85, 0.4, 1, 0.78, 0.42, 1.5], [-0.8, 0.3, 0.5, 1, 0.9, 0.72, 1.1], [0.7, -0.25, -0.65, 1, 0.66, 0.3, 1.2], [-0.35, -0.75, -0.5, 0.55, 0.72, 1, 0.8], [0.95, 0.35, 0.05, 1, 0.95, 0.85, 1], [-0.5, 0.15, -0.85, 1, 0.74, 0.36, 1.1], [0.1, -0.2, 0.97, 0.9, 0.9, 1, 0.9]];

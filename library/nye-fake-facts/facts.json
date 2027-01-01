@@ -5,7 +5,7 @@
     "truth": "underpants",
     "fakes": ["loaves of white bread", "old phones", "their own diaries", "wedding cakes", "library books", "unpaid parking tickets"],
     "close": ["underpant", "underwear", "undies", "pants", "boxer", "brief", "panties", "knicker", "clothes", "socks", "tea", "teabag"],
-    "detail": "Volunteers dug them up two months later. The less that was left, the more life in the soil. It won a 2026 Ig Nobel Prize.",
+    "detail": "Volunteers dug them up two months later. The less that was left, the more life there was in the soil.",
     "source": "https://www.eurekalert.org/news-releases/1141365"
   },
   {
@@ -51,7 +51,7 @@
     "fakes": ["photo of Frank Sinatra", "two-headed goat", "neon pig", "secret onion recipe", "suit of armor", "bowling ball from 1962"],
     "close": ["walrus", "penis", "bone", "genital"],
     "detail": "It was kept behind the bar at Donkey's Place in Camden.",
-    "source": "https://patch.com/us/across-america/iguana-pizza-sewer-people-other-curiosities-2026-weird-news-oddities"
+    "source": "https://www.inquirer.com/news/walrus-penis-bone-theft-donkeys-place-restaurant-anthony-bourdain-20260107.html"
   },
   {
     "id": "joust",
@@ -64,16 +64,16 @@
   },
   {
     "id": "puddle",
-    "fact": "Fake five-star reviews sent tourists to England to see ___",
+    "fact": "Fake five-star reviews tricked tourists into visiting ___",
     "truth": "a puddle",
     "fakes": ["a broken escalator", "a bus stop", "a wall with a face in it", "the back of a supermarket", "a wet bench", "a traffic cone on a statue"],
     "close": ["puddle", "waterfall", "water", "pond", "stream"],
-    "detail": "Reviewers compared the “Levenshulme Waterfall” in Manchester with Victoria Falls. Real visitors were less impressed.",
+    "detail": "Reviewers compared the “Levenshulme Waterfall” in Manchester, England, with Victoria Falls. Real visitors were let down.",
     "source": "https://www.lbc.co.uk/article/google-pranksters-lure-tourists-to-levenshulme-waterfall-5Hjdq2H_2/"
   },
   {
     "id": "socks",
-    "fact": "Smugglers at an airport in Peru were caught with socks full of ___",
+    "fact": "Travelers at an airport in Peru were caught with socks full of ___",
     "truth": "tarantulas",
     "fakes": ["parrot eggs", "gold teeth", "sleeping guinea pigs", "fake hundred-dollar bills", "baby caimans", "somebody's ashes"],
     "close": ["tarantula", "spider"],
@@ -118,12 +118,12 @@
   },
   {
     "id": "widows",
-    "fact": "Men in Ecuador beg for coins on New Year's Eve dressed as ___",
+    "fact": "Men in Ecuador beg for money on New Year's Eve dressed as ___",
     "truth": "grieving widows",
     "fakes": ["giant babies", "traffic police", "skeletons", "their own bosses", "the president", "pregnant nuns"],
     "close": ["widow", "women", "woman", "wife", "wives"],
-    "detail": "The money is for the funeral of the old year, a dummy that burns at midnight.",
-    "source": "https://www.expreso.ec/actualidad/las-viudas-del-ano-viejo-la-tradicion-ecuatoriana-vigente-desde-1950-269585.html"
+    "detail": "Their late husband is the old year, a dummy that's burned at midnight.",
+    "source": "https://www.eloriente.com/articulo/como-se-celebra-el-fin-de-ano-en-ecuador/42920"
   },
   {
     "id": "talca",
@@ -185,8 +185,8 @@
     "truth": "a giant sardine",
     "fakes": ["a live lobster", "a frozen anchor", "the lighthouse", "the oldest fisherman", "a stuffed moose", "the Canadian border"],
     "close": ["sardine", "fish", "herring"],
-    "detail": "It's eight feet long, and it comes down at midnight. The town used to can millions of real ones.",
-    "source": "https://www.bangordailynews.com/2015/01/01/news/eastport-rings-in-new-year-with-annual-sardine-drop/"
+    "detail": "It's eight feet long, and it comes down at midnight. The town used to have 18 canneries.",
+    "source": "https://www.nationalgeographic.com/travel/article/unique-new-years-events"
   },
   {
     "id": "wales",
@@ -195,7 +195,7 @@
     "fakes": ["a live sheep", "a leek the size of a child", "an empty coffin", "a wheel of burning cheese", "a bucket of warm beer", "the mayor in a wheelbarrow"],
     "close": ["horse", "skull"],
     "detail": "It's called the Mari Lwyd. You trade rhymes with it at the door, and if you lose, you have to let it in.",
-    "source": "https://www.horniman.ac.uk/story/the-mystery-of-mari-lwyd/"
+    "source": "https://en.wikipedia.org/wiki/Mari_Lwyd"
   },
   {
     "id": "hillbrow",
@@ -235,7 +235,7 @@
   },
   {
     "id": "sword",
-    "fact": "Experts could tell that a Viking sword was a knockoff by its ___",
+    "fact": "Experts think a Viking sword was a knockoff because of its ___",
     "truth": "misspelled brand name",
     "fakes": ["glued-on handle", "picture of the wrong god", "left-handed grip", "very short blade", "price tag", "smell"],
     "close": ["typo", "spell", "brand", "misspel", "spelt", "letter", "logo"],
@@ -275,7 +275,7 @@
     "truth": "Butter Penis",
     "fakes": ["Two-Dinners", "the Easily Lost", "Soup-Beard", "Half-a-Horse", "No-Pants", "the Slightly Tall", "Cries-at-Sea"],
     "close": ["butter", "penis", "dick", "cock", "willy"],
-    "detail": "His name was Kolbeinn. An early settler in Iceland was called Eystein Foul-Fart.",
+    "detail": "His name was Kolbeinn. A scholar has collected 517 Viking nicknames, including Eystein Foul-Fart.",
     "source": "https://www.medievalists.net/2025/07/real-viking-nicknames/"
   },
   {
@@ -302,7 +302,7 @@
     "truth": "the Iliad",
     "fakes": ["a recipe for beer", "a love letter", "a joke book", "a tax bill", "a divorce contract", "a children's story"],
     "close": ["iliad", "homer", "poem", "poetry", "troy", "trojan", "greek", "epic", "odyssey"],
-    "detail": "They were lying on the mummy's belly. They're from the long list of ships, the part that everybody skips.",
+    "detail": "They were lying on the mummy's belly. They're from the long list of ships, the part that many readers skip.",
     "source": "https://www.sciencedaily.com/releases/2026/07/260713084918.htm"
   },
   {
@@ -401,8 +401,8 @@
     "truth": "a war in Spain",
     "fakes": ["a very long party", "the tax season", "spring cleaning", "a boat race", "the wine harvest", "their diets"],
     "close": ["attack", "war", "invade", "invasion", "spain", "spanish", "conquer", "fight", "battle", "army"],
-    "detail": "New consuls used to take office in March. In 153 BC that was too late for the war, so they moved the date.",
-    "source": "https://en.wikipedia.org/wiki/Segeda"
+    "detail": "The consuls' year used to start in March. In 153 BC that was too late for the war, so they moved it to January 1.",
+    "source": "https://en.wikipedia.org/wiki/153_BC"
   },
   {
     "id": "leeches",

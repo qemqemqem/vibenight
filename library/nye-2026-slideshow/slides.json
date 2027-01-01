@@ -31,6 +31,21 @@
     }
   },
   {
+    "id": "icetrain",
+    "date": "January 15",
+    "fact": "A train made of ice in Harbin, China. The winter park there used over 400,000 cubic meters of ice and snow.",
+    "source": "https://www.chinadaily.com.cn/a/202601/06/WS695c64a7a310d6866eb322cb.html",
+    "photo": "photos/icetrain.jpg",
+    "place": "tl",
+    "focus": [0.72, 0.45],
+    "credit": {
+      "author": "Garosio33",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Harbin_Ice_%26_Snow_Festival_2026.jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
     "id": "meteor",
     "date": "January",
     "fact": "A webcam that watches the weather on Hawaii’s Mauna Kea caught a fireball, an extra-bright meteor.",
@@ -77,6 +92,36 @@
     }
   },
   {
+    "id": "rootbridge",
+    "date": "January 21",
+    "fact": "This bridge in India is alive. People grow them by guiding the roots of rubber fig trees across a river.",
+    "source": "https://en.wikipedia.org/wiki/Living_root_bridge",
+    "photo": "photos/rootbridge.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.4],
+    "credit": {
+      "author": "Joydeep Chakraborty",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Living_root_bridge,_Maghalaya,_India1.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "steam",
+    "date": "January 21",
+    "fact": "Steam engines pull a tourist train through Diaobingshan, in China. One of them is American.",
+    "source": "https://news.cgtn.com/news/2026-02-04/Liaoning-blends-industrial-history-with-travel-boom-1KtYk76kThC/share_amp.html",
+    "photo": "photos/steam.jpg",
+    "place": "bl",
+    "focus": [0.6, 0.45],
+    "credit": {
+      "author": "N509FZ",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:SY_1772_and_KD6_487_with_A121_at_Qiaonan_(20260121073616).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "honnold",
     "date": "January 25",
     "fact": "Alex Honnold climbed Taipei 101 with no ropes, in about 91 minutes, live on Netflix.",
@@ -90,6 +135,21 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Photographic_silhouette_skyline_of_Taipei_at_sunset_2026.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "saline",
+    "date": "January",
+    "fact": "This is salt water that was left to dry, under a microscope. Polarized light gives the crystals their colors.",
+    "source": "https://commons.wikimedia.org/wiki/File:A_polarized_light_micrograph_of_physiological_saline_crystals.jpg",
+    "photo": "photos/saline.jpg",
+    "place": "tl",
+    "focus": [0.6, 0.5],
+    "credit": {
+      "author": "Janeklass",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:A_polarized_light_micrograph_of_physiological_saline_crystals.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -153,6 +213,21 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Carlos_Alcaraz_vs._Wu_Yibing_(2026_US_Open)_-_05.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "alien",
+    "date": "February 1",
+    "fact": "A balloon festival in Château-d’Oex, in the Swiss Alps. The first balloon to go around the world took off there.",
+    "source": "https://en.wikipedia.org/wiki/Ch%C3%A2teau-d%27%C5%92x",
+    "photo": "photos/alien.jpg",
+    "place": "br",
+    "focus": [0.3, 0.35],
+    "credit": {
+      "author": "VasuVR",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:SW62-1-02-Chateau_DOex_Balloon_Festival_2.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -264,6 +339,21 @@
     }
   },
   {
+    "id": "liu",
+    "date": "February 19",
+    "fact": "Alysa Liu won Olympic gold in figure skating. She had quit at 16, and came back two years later.",
+    "source": "https://www.cbsnews.com/news/winter-olympics-figure-skating-alysa-liu-amber-glenn",
+    "photo": "photos/liu.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.45],
+    "credit": {
+      "author": "YantsImages (Asatur Yesayants)",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Alysa_LIUAsatur_Yesayants_-_YantsImages_7289.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "sagrada",
     "date": "February 20",
     "fact": "Barcelona’s Sagrada Família reached its full height, 566 feet, 144 years after work began.",
@@ -307,6 +397,21 @@
       "author": "Francesc Fort",
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Correfocs_a_l'Any_Nou_Xin%C3%A9s_MMXXVI_14.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "plasma",
+    "date": "February 27",
+    "fact": "It looks like a jellyfish, but it’s plasma, made with microwaves. A lab in Portugal uses it to make new materials.",
+    "source": "https://commons.wikimedia.org/wiki/File:Microwave_Plasma_Filamentation.jpg",
+    "photo": "photos/plasma.jpg",
+    "place": "br",
+    "focus": [0.5, 0.35],
+    "credit": {
+      "author": "AlexandraDuarteFranco",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Microwave_Plasma_Filamentation.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -388,6 +493,21 @@
     }
   },
   {
+    "id": "punch",
+    "date": "March 7",
+    "fact": "Punch, a baby monkey in a zoo near Tokyo, was abandoned by his mother. He carried a toy orangutan everywhere.",
+    "source": "https://www.timeout.com/tokyo/news/japans-punch-the-monkey-saga-a-timeline-030626",
+    "photo": "photos/punch.jpg",
+    "place": "tl",
+    "focus": [0.55, 0.5],
+    "credit": {
+      "author": "Daiei Onoguchi",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Punch_the_Monkey_Ichikawa_City_Zoo_2026_8.png",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "stork",
     "date": "March 9",
     "fact": "The wood stork came off the US endangered species list. It had been on it since 1984.",
@@ -420,6 +540,22 @@
     }
   },
   {
+    "id": "iditarod",
+    "date": "March 17",
+    "fact": "Jessie Holmes won the Iditarod, about 1,000 miles by dog sled, for the second year in a row. The dogs got steaks.",
+    "source": "https://www.cbsnews.com/news/iditarod-2026-jessie-holmes-wins-sled-dog-race-again",
+    "photo": "photos/iditarod.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.4],
+    "note": "Dogs at the ceremonial start in Anchorage, March 7",
+    "credit": {
+      "author": "Katy Perrault / BLM Alaska",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Lead_sled_dogs_(55177486007).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
     "id": "bts",
     "date": "March 21",
     "fact": "BTS came back after almost four years, with a free concert in the middle of Seoul.",
@@ -434,6 +570,22 @@
       "page": "https://commons.wikimedia.org/wiki/File:BTS_COMEBACK_LIVE_ARIRANG_(55160717442).jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "authorFull": "Lee Jeong Woo (이정우) / Ministry of Culture, Sports and Tourism via Republic of Korea from Seoul, Republic of Korea"
+    }
+  },
+  {
+    "id": "glassfrog",
+    "date": "March 21",
+    "fact": "When glass frogs sleep, they hide almost 90 percent of their red blood cells in their liver, and turn see-through.",
+    "source": "https://pratt.duke.edu/news/glassfrogs-hide-red-blood-cells-their-liver-become-transparent/",
+    "photo": "photos/glassfrog.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.35],
+    "note": "In the rainforest of San Cipriano, Colombia",
+    "credit": {
+      "author": "Ciri.macro",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Textura_de_cristal.jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
     }
   },
   {
@@ -527,6 +679,37 @@
     }
   },
   {
+    "id": "drums",
+    "date": "April 16",
+    "fact": "Talking drums in Osogbo, Nigeria. Squeeze one and the note goes up, so it can copy the sound of speech.",
+    "source": "https://en.wikipedia.org/wiki/Talking_drum",
+    "photo": "photos/drums.jpg",
+    "place": "tl",
+    "focus": [0.6, 0.6],
+    "credit": {
+      "author": "Timiadekola",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Osogbo_Ogun_Festival_2026_(The_Heartbeat_of_Ogun_Drummers_of_the_Sacred_Procession)_10.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "boogg",
+    "date": "April 20",
+    "fact": "Zurich predicts the summer by burning a snowman. His head blew off in 12 minutes, 48 seconds, so it should be good.",
+    "source": "https://www.bluewin.ch/en/news/switzerland/the-boogg-explodes-after-12-minutes-and-48-seconds-the-summer-is-expected-to-be-beautiful-li.3198105",
+    "photo": "photos/boogg.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.45],
+    "note": "On his way through town the day before",
+    "credit": {
+      "author": "Albinfo",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Sechsel%C3%A4uten-Sonntag_2026_20_35_33_069000.jpeg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "orb",
     "date": "April 22",
     "fact": "This golden orb from two miles deep off Alaska had puzzled people since 2023. It’s the base of a giant anemone.",
@@ -602,6 +785,21 @@
     }
   },
   {
+    "id": "foxes",
+    "date": "May 3",
+    "fact": "Two young foxes play in Delaware. Adult foxes seem to use Earth’s magnetic field to aim when they jump on a mouse.",
+    "source": "https://www.nationalgeographic.com/science/article/foxes-use-the-earths-magnetic-field-as-a-targeting-system",
+    "photo": "photos/foxes.jpg",
+    "place": "tl",
+    "focus": [0.55, 0.5],
+    "credit": {
+      "author": "Rhododendrites",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Red_fox_kits_playing_Bombay_Hook_(36455).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "lacma",
     "date": "May 4",
     "fact": "Los Angeles opened a new art museum building that stretches right across Wilshire Boulevard.",
@@ -644,6 +842,21 @@
       "author": "Javier Perez Montes",
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Las_Mayas_-_Lavapies_-_Madrid_-_2026_26.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "neurons",
+    "date": "May 11",
+    "fact": "Human nerve cells, grown in a lab in Portugal. Balls of them stand in for a brain, to study its diseases.",
+    "source": "https://commons.wikimedia.org/wiki/File:A_Star_of_Neurons,_Uma_Estrela_de_Neur%C3%B3nios.jpg",
+    "photo": "photos/neurons.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Madalena Simões-Abade",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:A_Star_of_Neurons,_Uma_Estrela_de_Neur%C3%B3nios.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -888,10 +1101,26 @@
     "photo": "photos/bigboy.jpg",
     "place": "bl",
     "focus": [0.5, 0.45],
+    "note": "Photo taken on June 20",
     "credit": {
       "author": "Davidng913",
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Union_Pacific_Nos._4012_and_4014_at_Steamtown.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "ando",
+    "date": "June 20",
+    "fact": "A museum staircase in Kobe, Japan. The architect, Tadao Ando, was a boxer who taught himself architecture.",
+    "source": "https://en.wikipedia.org/wiki/Tadao_Ando",
+    "photo": "photos/ando.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.6],
+    "credit": {
+      "author": "Daniel Lu (User:dllu)",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Hyogo_Prefectural_Museum_of_Art_spiral_staircase_Kobe_2026_dllu.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1003,6 +1232,52 @@
       "author": "Jason Puddephatt",
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:George_Russell_Lego_Kart_(55384147505).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "robocup",
+    "date": "July 5",
+    "fact": "For the first time, robots played soccer 11 against 11. The goal is to beat the human world champions by 2050.",
+    "source": "https://robocup.org/news/192",
+    "photo": "photos/robocup.jpg",
+    "place": "bl",
+    "focus": [0.45, 0.45],
+    "note": "From the same tournament, in Incheon, South Korea",
+    "credit": {
+      "author": "Ayleen Lührsen",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Diagonal_Shot.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "bluefrog",
+    "date": "July 10",
+    "fact": "This frog in Germany should be green. Its skin is missing the yellow, so it came out blue.",
+    "source": "https://en.wikipedia.org/wiki/Axanthism",
+    "photo": "photos/bluefrog.jpg",
+    "place": "tl",
+    "focus": [0.45, 0.5],
+    "credit": {
+      "author": "PtrQs",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:20260710_Teichfrosch_edibleFrog_MrBlue_DSC01716_PtrQs.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "khuushuur",
+    "date": "July 11",
+    "fact": "At Naadam, Mongolia’s summer festival, people eat khuushuur, a fried pastry filled with mutton.",
+    "source": "https://en.wikipedia.org/wiki/Khuushuur",
+    "photo": "photos/khuushuur.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.6],
+    "credit": {
+      "author": "KQuhen",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Naadam_Khuushuur_Ulaanbaatar_2026_06.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1147,6 +1422,35 @@
     }
   },
   {
+    "id": "megalodon",
+    "date": "July",
+    "fact": "A robot sub found giant shark teeth in the deep sea off the Cook Islands. They’re probably from a megalodon.",
+    "source": "https://oceanexplorer.noaa.gov/expedition-feature/mega-find-cook-islands/",
+    "photo": "photos/megalodon.jpg",
+    "place": "bl",
+    "focus": [0.6, 0.5],
+    "credit": {
+      "author": "NOAA Ocean Exploration",
+      "licence": "Public domain",
+      "page": "https://oceanexplorer.noaa.gov/expedition-feature/mega-find-cook-islands/",
+      "licenceUrl": "https://oceanexplorer.noaa.gov/expedition-ex2605-media-resources/"
+    }
+  },
+  {
+    "id": "nebuta",
+    "date": "August",
+    "fact": "Every August, giant paper lanterns go through the streets of Aomori, Japan. The big ones are 30 feet wide.",
+    "source": "https://www.nebuta.jp/foreign/english.html",
+    "photo": "photos/nebuta.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.4],
+    "credit": {
+      "author": "Andre Medina / U.S. Air Force",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:Team_Misawa_Participates_in_Aomori_Nebuta_Festival_(9866327).jpg"
+    }
+  },
+  {
     "id": "iceland",
     "date": "August 12",
     "fact": "Day turned to night in Iceland. It was Reykjavík’s first total solar eclipse since 1433.",
@@ -1239,6 +1543,21 @@
     }
   },
   {
+    "id": "castle",
+    "date": "August 23",
+    "fact": "1,800 people with ropes pulled the 400-ton tower of Japan’s Hirosaki Castle about 7 feet back toward its old spot.",
+    "source": "https://www.smithsonianmag.com/smart-news/1800-people-pull-a-400-ton-japanese-castle-keep-back-toward-its-original-location-after-a-decade-of-restoration-work-180989401/",
+    "photo": "photos/castle.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.45],
+    "credit": {
+      "author": "掬茶",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Relocation_work_of_Hirosaki_Castle_Keep_Tower_20260823b.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "moonrock",
     "date": "August 28",
     "fact": "This pale patch in Madagascar is anorthosite, the same rock that makes the bright parts of the Moon.",
@@ -1251,6 +1570,36 @@
       "licence": "Public domain",
       "page": "https://science.nasa.gov/earth/earth-observatory/moon-like-madagascar/",
       "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
+    "id": "jumpspider",
+    "date": "August 29",
+    "fact": "Jumping spiders have eight eyes, and can see almost all the way around themselves.",
+    "source": "https://en.wikipedia.org/wiki/Jumping_spider",
+    "photo": "photos/jumpspider.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.45],
+    "credit": {
+      "author": "Norbert Nagel",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Marpissa_muscosa_female_frontal_view_focus_stack.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "tripod",
+    "date": "August",
+    "fact": "The tripod fish stands on its fins on the bottom of the deep sea, and uses its long feelers to find food.",
+    "source": "https://oceanexplorer.noaa.gov/multimedia/tripod-fish/",
+    "photo": "photos/tripod.jpg",
+    "place": "bl",
+    "focus": [0.55, 0.5],
+    "credit": {
+      "author": "NOAA Ocean Exploration",
+      "licence": "Public domain",
+      "page": "https://oceanexplorer.noaa.gov/multimedia/tripod-fish/",
+      "licenceUrl": "https://oceanexplorer.noaa.gov/media-resources-ex2606/"
     }
   },
   {
@@ -1408,6 +1757,21 @@
     }
   },
   {
+    "id": "slime",
+    "date": "October 3",
+    "fact": "This is a pretzel slime mold, in the US. It isn’t a fungus. It swallows bacteria, the way an amoeba does.",
+    "source": "https://botit.botany.wisc.edu/toms_fungi/oct2003.html",
+    "photo": "photos/slime.jpg",
+    "place": "br",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "Michael Peters",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Hemitrichia_serpula_744899699.jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
     "id": "pumpkin",
     "date": "October 10",
     "fact": "Ron Wallace grew the heaviest pumpkin ever: 3,156 pounds.",
@@ -1451,6 +1815,21 @@
       "author": "Chris Olszewski",
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Sculpture_by_the_Sea_Bondi,_Sydney,_2026,_07.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "jelly",
+    "date": "October 24",
+    "fact": "A compass jellyfish off South Africa. Jellyfish are about 95 percent water, with no brain, blood or heart.",
+    "source": "https://oceanservice.noaa.gov/facts/jellyfish.html",
+    "photo": "photos/jelly.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.45],
+    "credit": {
+      "author": "Pbsouthwood",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Compass_jellyfish_over_Stef's_Reef_PA240050.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1513,6 +1892,21 @@
       "author": "Salma03regine",
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Final_Futsal_%C3%A0_Dakar_ARENA_JOJ_Dakar_2026.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "catrina",
+    "date": "November 1",
+    "fact": "The Day of the Dead parade in Madrid. This skeleton, La Catrina, began as a Mexican cartoonist’s etching around 1910.",
+    "source": "https://en.wikipedia.org/wiki/La_Calavera_Catrina",
+    "photo": "photos/catrina.jpg",
+    "place": "bl",
+    "focus": [0.55, 0.4],
+    "credit": {
+      "author": "Javier Perez Montes",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Desfile_-_Dia_de_Muertos_-_Madrid_35.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1608,6 +2002,21 @@
       "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
       "page": "https://images.nasa.gov/details/PIA17462",
       "label": "Illustration"
+    }
+  },
+  {
+    "id": "jawi",
+    "date": "November 20",
+    "fact": "In West Sumatra, people ride behind bulls through muddy rice fields, holding their tails. Nobody is named the winner.",
+    "source": "https://en.wikipedia.org/wiki/Pacu_jawi",
+    "photo": "photos/jawi.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.35],
+    "credit": {
+      "author": "Adhmi",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Pacu_Jawi_di_Sawah_Guguek_Nagari_Labuah,_Lima_Kaum,_Kab_Tanah_Datar.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {

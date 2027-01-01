@@ -19,14 +19,18 @@ const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
 // ---- the slides ---------------------------------------------------------------
-const slides = await (await fetch('slides.json')).json();
+let slides = await (await fetch('slides.json')).json();
 {
-  // extra/ holds slides that only this server has (README.md says why). Each goes in after the others from its day.
+  // extra/ holds slides that only this server has (README.md says why). Each goes in after the others from its day,
+  // and replaces a slide here with the same id.
   const res = await fetch('extra/slides.json');
   if (!res.ok && res.status !== 404) throw new Error(`extra/slides.json: ${res.status}`);
   const day = s => { const [month, d] = s.date.split(' '); return 100 * MONTHS.indexOf(month) + (Number(d) || 0); };
+  const extra = res.ok ? await res.json() : [];
+  const ids = new Set(extra.map(s => s.id));
+  slides = slides.filter(s => !ids.has(s.id));
   let at = 0;
-  for (const s of res.ok ? await res.json() : []) {
+  for (const s of extra) {
     while (at < slides.length && day(slides[at]) <= day(s)) at++;
     slides.splice(at++, 0, s);
   }

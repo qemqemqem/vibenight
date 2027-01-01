@@ -197,6 +197,22 @@
     }
   },
   {
+    "id": "honnold",
+    "date": "January 25",
+    "fact": "Alex Honnold climbed Taipei 101 with no ropes, in about 91 minutes, live on Netflix.",
+    "source": "https://www.npr.org/2026/01/25/nx-s1-5687809/american-rock-climber-alex-honnold-reaches-top-of-taipei-skyscraper",
+    "photo": "photos/honnold.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.3],
+    "note": "Taipei 101 in June 2026",
+    "credit": {
+      "author": "迷惘的人生",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Photographic_silhouette_skyline_of_Taipei_at_sunset_2026.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "helly",
     "date": "January 27",
     "fact": "In Shetland, about a thousand people in costume marched with torches, then burned a Viking longship.",
@@ -272,6 +288,22 @@
       "licence": "CC BY 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:SW62-1-02-Chateau_DOex_Balloon_Festival_2.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "doberman",
+    "date": "February 3",
+    "fact": "Penny the Doberman won the 150th Westminster dog show. She beat more than 2,500 other dogs.",
+    "source": "https://www.npr.org/2026/02/04/nx-s1-5699240/penny-the-doberman-pinscher-wins-the-150th-westminster-dog-show",
+    "photo": "photos/doberman.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.35],
+    "note": "This is another Doberman, in 2007",
+    "credit": {
+      "author": "pato garza",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Doberman_Pinscher_down.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
     }
   },
   {
@@ -351,6 +383,22 @@
     }
   },
   {
+    "id": "wolfdog",
+    "date": "February 18",
+    "fact": "A wolfdog named Nazgul ran onto an Olympic ski course during a race and crossed the finish line.",
+    "source": "https://npr.org/2026/02/18/nx-s1-5718025/surprise-four-legged-olympic-competitor-wows-cross-country-fans",
+    "photo": "photos/wolfdog.jpg",
+    "place": "br",
+    "focus": [0.35, 0.35],
+    "note": "This is another Czechoslovakian wolfdog, in 2007",
+    "credit": {
+      "author": "Gerej",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Czechoslovakian_Wolfdog_portrait.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
     "id": "liu",
     "date": "February 19",
     "fact": "Alysa Liu won Olympic gold in figure skating. She had quit at 16, and came back two years later.",
@@ -378,6 +426,22 @@
       "author": "Wikipsico43",
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Sagrada_Fam%C3%ADlia_exterior_Barcelona_2026.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "tortoise",
+    "date": "February 20",
+    "fact": "Giant tortoises are back on Floreana, in the Galápagos, after more than 180 years. 158 young ones were set free.",
+    "source": "https://www.darwinfoundation.org/en/news/newsroom/158-endangered-tortoises-released-onto-floreana-island-galapagos-for-first-time-in-over-180-years",
+    "photo": "photos/tortoise.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.45],
+    "note": "A tortoise from another Galápagos island, in 2015",
+    "credit": {
+      "author": "Diego Delso, delso.photo",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Tortuga_gigante_de_San_Crist%C3%B3bal_(Chelonoidis_chathamensis),_isla_Santa_Cruz,_islas_Gal%C3%A1pagos,_Ecuador,_2015-07-26,_DD_14.JPG",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -1255,6 +1319,22 @@
     }
   },
   {
+    "id": "otter",
+    "date": "June 23",
+    "fact": "A river otter turned up in the Bronx, the first seen there in about 100 years.",
+    "source": "https://newsroom.wcs.org/News-Releases/articleType/ArticleView/articleId/26542/WCS-Bronx-Zoo-Announces-First-River-Otter-Spotted-in-the-Bronx-in-100-Years-Along-the-Bronx-River.aspx",
+    "photo": "photos/otter.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.5],
+    "note": "Another river otter, in Yellowstone in 2015",
+    "credit": {
+      "author": "Neal Herbert / National Park Service",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:River_Otter_(Lontra_canadensis).jpg",
+      "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm"
+    }
+  },
+  {
     "id": "naledi",
     "date": "June 24",
     "fact": "Scientists tested teeth from 20 Homo naledi, an ancient human relative found in one cave. All may be female.",
@@ -1547,6 +1627,22 @@
       "licence": "Public domain",
       "page": "https://oceanexplorer.noaa.gov/expedition-feature/mega-find-cook-islands/",
       "licenceUrl": "https://oceanexplorer.noaa.gov/expedition-ex2605-media-resources/"
+    }
+  },
+  {
+    "id": "tiger",
+    "date": "July 31",
+    "fact": "Kazakhstan has a wild tiger for the first time in more than 70 years. Her name, Umit, means hope.",
+    "source": "https://news.mongabay.com/short-article/2026/08/kazakhstan-releases-first-tiger-into-the-wild-in-70-years/",
+    "photo": "photos/tiger.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.45],
+    "note": "This is another Siberian tiger, in 2023",
+    "credit": {
+      "author": "Mathias Appel",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Siberian_Tiger_-_53008827199.jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
     }
   },
   {
@@ -1865,6 +1961,21 @@
     }
   },
   {
+    "id": "lucas",
+    "date": "September 22",
+    "fact": "Star Wars creator George Lucas opened a museum in Los Angeles, with more than 40,000 works of art.",
+    "source": "https://www.pbs.org/newshour/arts/must-see-exhibits-at-george-lucass-new-museum-of-narrative-art-in-la",
+    "photo": "photos/lucas.jpg",
+    "place": "br",
+    "focus": [0.5, 0.35],
+    "credit": {
+      "author": "Kriddl",
+      "licence": "CC0",
+      "page": "https://commons.wikimedia.org/wiki/File:Lucas_Museum_of_Narrative_Art_(2026).jpg",
+      "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    }
+  },
+  {
     "id": "squirrel",
     "date": "September 28",
     "fact": "Red squirrels hang mushrooms in trees, and save them for later.",
@@ -1876,6 +1987,38 @@
       "author": "Rhododendrites",
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Red_squirrel_eating_a_mushroom_(80727).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "kekova",
+    "date": "October",
+    "fact": "The oldest shipwreck ever found lies off Turkey. Only its jars are left, and they’re at least 4,400 years old.",
+    "source": "https://archaeology.org/news/2026/10/15/worlds-oldest-shipwreck-discovered-in-the-mediterranean/",
+    "photo": "photos/kekova.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.75],
+    "note": "Sunken ruins at Kekova, near the wreck, in 2014",
+    "credit": {
+      "author": "rheins",
+      "licence": "CC BY 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Sunken_City_of_Kekova_-_2014.10_-_panoramio.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/3.0"
+    }
+  },
+  {
+    "id": "luna",
+    "date": "October",
+    "fact": "Luna the Jack Russell was lost in Yellowstone for 34 days. She was found waiting in a doghouse.",
+    "source": "https://cowboystatedaily.com/2026/10/14/we-got-her-10-pounds-lighter-terrier-rescued-after-34-days-in-yellowstone/",
+    "photo": "photos/luna.jpg",
+    "place": "br",
+    "focus": [0.45, 0.41],
+    "note": "This is another Jack Russell, in 2015",
+    "credit": {
+      "author": "Henk Bezemer",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:AlexiaJackrusselterri%C3%ABr03.JPG",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
@@ -2182,6 +2325,39 @@
       "licence": "CC BY 4.0",
       "page": "https://noirlab.edu/public/images/iotw2647a/",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "hawk",
+    "date": "November",
+    "fact": "A Virginia hawk got too fat to fly from eating the neighbors’ chickens. It slimmed down and was set free.",
+    "source": "https://newsable.asianetnews.com/world/overweight-hawk-that-feasted-on-chickens-loses-230g-takes-flight-articleshow-faddb07",
+    "photo": "photos/hawk.jpg",
+    "place": "br",
+    "focus": [0.4, 0.45],
+    "note": "This is another red-shouldered hawk, in 2014",
+    "credit": {
+      "author": "Melissa McMasters",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Red-shouldered_hawk_(20080686760).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+      "authorFull": "Melissa McMasters from Memphis, TN, United States"
+    }
+  },
+  {
+    "id": "goat",
+    "date": "November 29",
+    "fact": "Gävle, Sweden, puts up a giant straw goat every Christmas. About half of them have been burned down.",
+    "source": "https://en.wikipedia.org/wiki/G%C3%A4vle_goat",
+    "photo": "photos/goat.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.4],
+    "note": "The goat in 2009",
+    "credit": {
+      "author": "Seppo Laine",
+      "licence": "CC BY 2.0",
+      "page": "https://commons.wikimedia.org/wiki/File:G%C3%A4vle_goat_on_December_21,_2009.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
     }
   },
   {

@@ -16,6 +16,21 @@
     }
   },
   {
+    "id": "chatham",
+    "date": "January 10",
+    "fact": "Plankton bloomed in a ring around New Zealand’s Chatham Islands. It was so big, a satellite could see it.",
+    "source": "https://science.nasa.gov/earth/earth-observatory/blooming-seas-around-the-chatham-islands/",
+    "photo": "photos/chatham.jpg",
+    "place": "tl",
+    "focus": [0.45, 0.55],
+    "credit": {
+      "author": "NASA Earth Observatory/Lauren Dauphin",
+      "licence": "Public domain",
+      "page": "https://science.nasa.gov/earth/earth-observatory/blooming-seas-around-the-chatham-islands/",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
     "id": "meteor",
     "date": "January",
     "fact": "A webcam that watches the weather on Hawaii’s Mauna Kea caught a fireball, an extra-bright meteor.",
@@ -94,6 +109,22 @@
     }
   },
   {
+    "id": "nycice",
+    "date": "January 28",
+    "fact": "Ice filled the Hudson River. New York City stayed below freezing for more than a week.",
+    "source": "https://science.nasa.gov/earth/earth-observatory/chilled-new-york-city/",
+    "photo": "photos/nycice.jpg",
+    "place": "br",
+    "focus": [0.45, 0.5],
+    "note": "In false color: ice is pale blue, and plants are red",
+    "credit": {
+      "author": "NASA Earth Observatory/Michala Garrison",
+      "licence": "Public domain",
+      "page": "https://science.nasa.gov/earth/earth-observatory/chilled-new-york-city/",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
     "id": "snowflake",
     "date": "January 31",
     "fact": "This snowflake started to melt before the photographer was done.",
@@ -168,6 +199,22 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Milan_Cortina_2026_Cauldron_and_Arco_della_Pace_01.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "aloka",
+    "date": "February 12",
+    "fact": "A group of monks walked 2,300 miles from Texas to Washington for peace, with a dog called Aloka.",
+    "source": "https://governor.maryland.gov/leadership/ltgovernor/news/pages/Lieutenant-Governor-Welcomes-Monks.aspx",
+    "photo": "photos/aloka.jpg",
+    "place": "br",
+    "focus": [0.45, 0.5],
+    "note": "Aloka at the Maryland State House that day",
+    "credit": {
+      "author": "Maryland GovPics",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Lt_Governor_Miller_welcomes_Theravada_Buddhist_Monks_(55093992344).jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -294,6 +341,21 @@
     }
   },
   {
+    "id": "helmet",
+    "date": "March 2",
+    "fact": "Astronaut Jessica Meir, reflected in a spacesuit visor. It has a very thin layer of gold, to protect the eyes.",
+    "source": "https://images.nasa.gov/details/iss074e0336282",
+    "photo": "photos/helmet.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.42],
+    "credit": {
+      "author": "NASA/Jack Hathaway",
+      "licence": "Public domain",
+      "page": "https://images.nasa.gov/details/iss074e0336282",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
     "id": "moon",
     "date": "March 3",
     "fact": "The Moon turned red in a total lunar eclipse. The next one is on New Year’s Eve, 2028.",
@@ -308,6 +370,21 @@
       "page": "https://commons.wikimedia.org/wiki/File:Total_Lunar_Eclipse_Above_Kitt_Peak_(iotw2609a).jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0",
       "authorFull": "KPNO/NOIRLab/NSF/AURA/P. Horálek (Institute of Physics in Opava)"
+    }
+  },
+  {
+    "id": "richat",
+    "date": "March 6",
+    "fact": "The Eye of the Sahara, in Mauritania, is 25 miles wide. It looks like a crater, but it’s a dome of rock, worn down.",
+    "source": "https://science.nasa.gov/earth/earth-observatory/eyeing-the-richat-structure/",
+    "photo": "photos/richat.jpg",
+    "place": "br",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "NASA Earth Observatory/Lauren Dauphin",
+      "licence": "Public domain",
+      "page": "https://science.nasa.gov/earth/earth-observatory/eyeing-the-richat-structure/",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
     }
   },
   {
@@ -390,6 +467,21 @@
     }
   },
   {
+    "id": "moonlit",
+    "date": "April 2",
+    "fact": "This is the night side of Earth, lit by the Moon. The Artemis II crew took the picture on their way there.",
+    "source": "https://science.nasa.gov/earth/earth-observatory/a-moonlit-earth-as-seen-from-artemis-ii/",
+    "photo": "photos/moonlit.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.45],
+    "credit": {
+      "author": "NASA",
+      "licence": "Public domain",
+      "page": "https://images.nasa.gov/details/art002e000192",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
     "id": "earthset",
     "date": "April 6",
     "fact": "The Artemis II crew saw Earth set behind the Moon. Then they lost contact with home for 40 minutes.",
@@ -435,6 +527,20 @@
     }
   },
   {
+    "id": "orb",
+    "date": "April 22",
+    "fact": "This golden orb from two miles deep off Alaska had puzzled people since 2023. It’s the base of a giant anemone.",
+    "source": "https://www.noaa.gov/news/scientists-reveal-identity-of-mysterious-golden-orb-collected-during-noaa-expedition",
+    "photo": "photos/orb.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "NOAA Fisheries",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:Relicanthus_daphneae_golden_orb.jpg"
+    }
+  },
+  {
     "id": "comet",
     "date": "April",
     "fact": "A comet called PanSTARRS flew past the Sun. It won’t be back for about 170,000 years, if ever.",
@@ -447,6 +553,21 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:C2025_R3_(PanSTARRS)_on_8_April_2026.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "taxi",
+    "date": "April",
+    "fact": "In Chile, two trucks named Otto and Lore move telescope antennas that weigh over 100 tons each.",
+    "source": "https://www.eso.org/public/images/potw2615a/",
+    "photo": "photos/taxi.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.45],
+    "credit": {
+      "author": "S. Otarola/ESO",
+      "licence": "CC BY 4.0",
+      "page": "https://www.eso.org/public/images/potw2615a/",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -466,6 +587,21 @@
     }
   },
   {
+    "id": "m77",
+    "date": "April",
+    "fact": "The middle of this galaxy outshines all the rest of it. The black hole there is as heavy as eight million Suns.",
+    "source": "https://esawebb.org/images/potm2604a/",
+    "photo": "photos/m77.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "ESA/Webb, NASA & CSA, A. Leroy",
+      "licence": "CC BY 4.0",
+      "page": "https://esawebb.org/images/potm2604a/",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
     "id": "lacma",
     "date": "May 4",
     "fact": "Los Angeles opened a new art museum building that stretches right across Wilshire Boulevard.",
@@ -479,6 +615,52 @@
       "licence": "CC BY 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:LACMA-Exterior-View-ROLM-ArchEyes-5.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "lasers",
+    "date": "May",
+    "fact": "In Chile, lasers make fake stars 56 miles up. Telescopes use them to cancel out the blur of the air.",
+    "source": "https://www.eso.org/public/images/potw2621a/",
+    "photo": "photos/lasers.jpg",
+    "place": "br",
+    "focus": [0.5, 0.45],
+    "credit": {
+      "author": "A. Berdeu/ESO",
+      "licence": "CC BY 4.0",
+      "page": "https://www.eso.org/public/images/potw2621a/",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "mayas",
+    "date": "May 10",
+    "fact": "To welcome spring, girls in Madrid sit perfectly still. The city banned the custom in the 1600s for causing disorder.",
+    "source": "https://www.madridcitytourism.com/en/whats-on/fiesta-mayos-maya-lavapies-2026",
+    "photo": "photos/mayas.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.45],
+    "credit": {
+      "author": "Javier Perez Montes",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Las_Mayas_-_Lavapies_-_Madrid_-_2026_26.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "icecore",
+    "date": "May",
+    "fact": "A 1.7-mile core of Antarctic ice goes back up to 1.2 million years. The bubbles inside it are ancient air.",
+    "source": "https://gizmodo.com/the-deepest-antarctic-ice-core-yet-unlocks-1-2-million-years-of-earths-climate-history-2000758836",
+    "photo": "photos/icecore.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "note": "A slice of another Antarctic core, lit to show its crystals",
+    "credit": {
+      "author": "Sepp Kipfstuhl/AWI",
+      "licence": "CC BY 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Icecore-thinsection_awi.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/3.0"
     }
   },
   {
@@ -512,6 +694,37 @@
     }
   },
   {
+    "id": "blacksea",
+    "date": "May 27",
+    "fact": "Every spring and summer the Black Sea turns turquoise. The likely cause is plankton with tiny chalky plates.",
+    "source": "https://science.nasa.gov/earth/earth-observatory/a-turquoise-tint-for-the-black-sea/",
+    "photo": "photos/blacksea.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.55],
+    "note": "From the International Space Station, with Istanbul in the middle",
+    "credit": {
+      "author": "NASA",
+      "licence": "Public domain",
+      "page": "https://science.nasa.gov/earth/earth-observatory/a-turquoise-tint-for-the-black-sea/",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
+    "id": "hathaway",
+    "date": "May 29",
+    "fact": "On the space station, Jack Hathaway worked on a study of how weightlessness changes the crystals in medicines.",
+    "source": "https://images.nasa.gov/details/iss074e0621530",
+    "photo": "photos/hathaway.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.4],
+    "credit": {
+      "author": "NASA/Chris Williams",
+      "licence": "Public domain",
+      "page": "https://images.nasa.gov/details/iss074e0621530",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
     "id": "condor",
     "date": "May",
     "fact": "A California condor called B9 flew a loop through Oregon. It was the first seen there in the wild since 1904.",
@@ -525,6 +738,21 @@
       "licence": "CC BY 2.0",
       "page": "https://commons.wikimedia.org/wiki/File:Condors_on_the_Rise_(15357990491).jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
+    "id": "rubintrails",
+    "date": "May",
+    "fact": "A long exposure of the stars over the Rubin Observatory, in Chile. It’s expected to measure about 17 billion of them.",
+    "source": "https://noirlab.edu/public/images/iotw2619a/",
+    "photo": "photos/rubintrails.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "NSF–DOE Vera C. Rubin Observatory/NOIRLab/SLAC/AURA/H. Stockebrand",
+      "licence": "CC BY 4.0",
+      "page": "https://noirlab.edu/public/images/iotw2619a/",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {
@@ -591,6 +819,21 @@
     }
   },
   {
+    "id": "lencois",
+    "date": "June 8",
+    "fact": "It looks like a desert, but this park in Brazil gets more rain than Seattle. Its name means “bedsheets.”",
+    "source": "https://science.nasa.gov/earth/earth-observatory/the-paradox-of-lencois-maranhenses-national-park/",
+    "photo": "photos/lencois.jpg",
+    "place": "tr",
+    "focus": [0.45, 0.55],
+    "credit": {
+      "author": "NASA Earth Observatory/Michala Garrison",
+      "licence": "Public domain",
+      "page": "https://science.nasa.gov/earth/earth-observatory/the-paradox-of-lencois-maranhenses-national-park/",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
     "id": "azteca",
     "date": "June 11",
     "fact": "Mexico City’s Estadio Azteca opened the World Cup. It’s the first stadium to host three of them.",
@@ -638,6 +881,21 @@
     }
   },
   {
+    "id": "bigboy",
+    "date": "June 14",
+    "fact": "Two Big Boy steam engines, 1.2 million pounds each, met in Scranton. Only eight are left, and one still runs.",
+    "source": "https://www.wvia.org/news/local/2026-06-15/historic-steam-engine-draws-thousands-to-scranton-to-visit-steamtown-national-historic-site",
+    "photo": "photos/bigboy.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.45],
+    "credit": {
+      "author": "Davidng913",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Union_Pacific_Nos._4012_and_4014_at_Steamtown.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "cave",
     "date": "June",
     "fact": "The artist JR turned the oldest bridge in Paris into an inflatable cave. Walking through it was free.",
@@ -667,6 +925,38 @@
       "licence": "Public domain",
       "page": "https://commons.wikimedia.org/wiki/File:River_Otter_(Lontra_canadensis).jpg",
       "licenceUrl": "https://www.nps.gov/aboutus/disclaimer.htm"
+    }
+  },
+  {
+    "id": "naledi",
+    "date": "June 24",
+    "fact": "Scientists tested teeth from 20 Homo naledi, an ancient human relative found in one cave. All may be female.",
+    "source": "https://www.mpg.de/26838324/ancient-teeth-suggest-homo-naledi-fossils-in-a-cave-may-all-be-female",
+    "photo": "photos/naledi.jpg",
+    "place": "tr",
+    "focus": [0.5, 0.45],
+    "note": "Homo naledi bones from the cave, in 2015",
+    "credit": {
+      "author": "Lee Roger Berger research team",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Homo_naledi_skeletal_specimens.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "lhc",
+    "date": "June 29",
+    "fact": "CERN switched off the Large Hadron Collider, which started up in 2008, for an upgrade. It’s due back in 2030.",
+    "source": "https://home.cern/cern-bids-farewell-to-the-lhc-and-enters-long-shutdown-3/",
+    "photo": "photos/lhc.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.62],
+    "note": "Visitors at its CMS detector, in 2019",
+    "credit": {
+      "author": "SimonWaldherr",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:CERN_LHC_CMS_01.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
     }
   },
   {
@@ -714,6 +1004,20 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:George_Russell_Lego_Kart_(55384147505).jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "shakira",
+    "date": "July 19",
+    "fact": "The World Cup final had its first halftime show ever. Shakira shared it with Madonna, BTS and the Muppets.",
+    "source": "https://en.wikipedia.org/wiki/2026_FIFA_World_Cup_final_halftime_show",
+    "photo": "photos/shakira.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.42],
+    "credit": {
+      "author": "The White House",
+      "licence": "Public domain",
+      "page": "https://commons.wikimedia.org/wiki/File:P20260719DT-1237_President_Donald_J._Trump_and_First_Lady_Melania_Trump_attend_the_FIFA_World_Cup_Final.jpg"
     }
   },
   {
@@ -935,6 +1239,21 @@
     }
   },
   {
+    "id": "moonrock",
+    "date": "August 28",
+    "fact": "This pale patch in Madagascar is anorthosite, the same rock that makes the bright parts of the Moon.",
+    "source": "https://science.nasa.gov/earth/earth-observatory/moon-like-madagascar/",
+    "photo": "photos/moonrock.jpg",
+    "place": "bl",
+    "focus": [0.55, 0.45],
+    "credit": {
+      "author": "NASA",
+      "licence": "Public domain",
+      "page": "https://science.nasa.gov/earth/earth-observatory/moon-like-madagascar/",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
     "id": "roman-launch",
     "date": "August 30",
     "fact": "NASA’s Roman Space Telescope took off for a spot a million miles from Earth.",
@@ -1009,6 +1328,21 @@
       "author": "Erwin Martens",
       "licence": "CC BY 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:Bloemencorso_Zundert_2026_-_Mascherata.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
+    "id": "westindian",
+    "date": "September 7",
+    "fact": "Brooklyn’s West Indian American Day Carnival was back on Eastern Parkway, for its 59th year.",
+    "source": "https://www.bkreader.com/featured-news/scenes-from-brooklyns-2026-west-indies-parade-12752729",
+    "photo": "photos/westindian.jpg",
+    "place": "bl",
+    "focus": [0.55, 0.5],
+    "credit": {
+      "author": "Sashimi-b",
+      "licence": "CC BY 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:2026_West_Indian_Parade_Carnival_%E2%80%94_10.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
@@ -1121,6 +1455,21 @@
     }
   },
   {
+    "id": "sheep",
+    "date": "October 25",
+    "fact": "1,250 sheep walked through Madrid. Their shepherds paid the city 50 old coins per thousand, a deal from 1418.",
+    "source": "https://www.euronews.com/2026/10/25/thousands-of-sheep-take-over-madrids-streets-for-transhumance-festival",
+    "photo": "photos/sheep.jpg",
+    "place": "tr",
+    "focus": [0.4, 0.6],
+    "credit": {
+      "author": "Javier Perez Montes",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Fiesta_de_la_Trashumancia_2026_-_Madrid_05.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
     "id": "macnas",
     "date": "October 26",
     "fact": "A straw-haired giant walked through Dublin in the Macnas parade. This year’s title was Fiáin, Irish for “wild.”",
@@ -1184,6 +1533,36 @@
     }
   },
   {
+    "id": "gymnast",
+    "date": "November 7",
+    "fact": "France won the Swiss Cup in gymnastics by 0.3 points. This is Alizée Letrange, one of its team of four.",
+    "source": "https://www.bluewin.ch/en/sport/switzerland-narrowly-misses-the-final-and-finishes-third-li.3665530",
+    "photo": "photos/gymnast.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.45],
+    "credit": {
+      "author": "Quejaytee",
+      "licence": "CC BY-SA 4.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Aliz%C3%A9e_Letrange_at_the_2026_Swiss_Cup_artistic_gymnastics_competition_in_Zurich_Switzerland_15.jpg",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "gemini",
+    "date": "November",
+    "fact": "A July storm washed out the roads to this telescope in Chile. It took two months of work to get back up there.",
+    "source": "https://noirlab.edu/public/images/iotw2646a/",
+    "photo": "photos/gemini.jpg",
+    "place": "tl",
+    "focus": [0.5, 0.55],
+    "credit": {
+      "author": "International Gemini Observatory/NOIRLab/NSF/AURA/C. Corco",
+      "licence": "CC BY 4.0",
+      "page": "https://noirlab.edu/public/images/iotw2646a/",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  {
     "id": "route66",
     "date": "November 11",
     "fact": "Route 66 turned 100. This car, an Oakland, is the same age as the road.",
@@ -1197,6 +1576,21 @@
       "licence": "CC BY-SA 4.0",
       "page": "https://commons.wikimedia.org/wiki/File:1926_Oakland_%26_%221926_Route_66_2026%22_flag,_15th_Annual_All_Pontiac_Car_Show_2026-09-20.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    }
+  },
+  {
+    "id": "alpenglow",
+    "date": "November 13",
+    "fact": "The Himalayas about ten minutes before sunset, from the International Space Station. This glow is called alpenglow.",
+    "source": "https://science.nasa.gov/earth/earth-observatory/alpenglow-bathes-himalayas-in-gold/",
+    "photo": "photos/alpenglow.jpg",
+    "place": "br",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "NASA",
+      "licence": "Public domain",
+      "page": "https://science.nasa.gov/earth/earth-observatory/alpenglow-bathes-himalayas-in-gold/",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
     }
   },
   {
@@ -1233,6 +1627,21 @@
     }
   },
   {
+    "id": "streaks",
+    "date": "November 28",
+    "fact": "City lights and fishing boats in Southeast Asia, in a long exposure from the International Space Station.",
+    "source": "https://images.nasa.gov/details/iss075e0292191",
+    "photo": "photos/streaks.jpg",
+    "place": "bl",
+    "focus": [0.5, 0.5],
+    "credit": {
+      "author": "NASA/Luke Delaney",
+      "licence": "Public domain",
+      "page": "https://images.nasa.gov/details/iss075e0292191",
+      "licenceUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    }
+  },
+  {
     "id": "goat",
     "date": "November 29",
     "fact": "Gävle, Sweden, puts up a giant straw goat every Christmas. About half of them have been burned down.",
@@ -1246,6 +1655,21 @@
       "licence": "CC BY 2.0",
       "page": "https://commons.wikimedia.org/wiki/File:G%C3%A4vle_goat_on_December_21,_2009.jpg",
       "licenceUrl": "https://creativecommons.org/licenses/by/2.0"
+    }
+  },
+  {
+    "id": "clouds",
+    "date": "November",
+    "fact": "Clouds over the SOAR telescope, in Chile. The spot was chosen because it has over 300 clear nights a year.",
+    "source": "https://noirlab.edu/public/images/iotw2647a/",
+    "photo": "photos/clouds.jpg",
+    "place": "br",
+    "focus": [0.45, 0.5],
+    "credit": {
+      "author": "CTIO/NOIRLab/NSF/AURA/C. Corco",
+      "licence": "CC BY 4.0",
+      "page": "https://noirlab.edu/public/images/iotw2647a/",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
     }
   },
   {

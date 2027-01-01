@@ -267,6 +267,18 @@ can still play anything from the library.
   emoji: 🎆
   pieces: [knock-it-off, loop-racers]
   ```
+- **A finale** is a piece that has the screen to itself for a set time, while the
+  party is on. It cuts in even in the middle of a game, and until it's over nobody
+  can skip it, pause it or play anything else, the host included. (Switching the
+  party off in Settings ends it.) It doesn't need the party's tag.
+
+  ```yaml
+  finale:
+    piece: nye-countdown
+    from: 2026-12-31 23:30
+    to: 2027-01-01 00:10
+    timezone: America/Los_Angeles
+  ```
 - About two thirds of a party plays before anything comes round again. Give it
   some pieces that run with no players (`players.min: 0`, or no controller), or
   the screen waits whenever nobody has joined. A Vibe is best: while no phone is

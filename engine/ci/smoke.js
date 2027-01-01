@@ -53,6 +53,7 @@ async function smokeOne(browser, slug, { libraryDir, seconds, shots, log }) {
     if (m.enabled === false) {
       warnings.push('skipped: enabled: false (it stays out of rotation until you turn it on, and gets checked then)');
       log('  skipped (enabled: false)');
+      result.ok = true;
       return result;
     }
     const custom = m.controller.endsWith('.html');

@@ -190,6 +190,112 @@ test('the party setting: a known party or empty', () => {
   assert.equal(d.settings().party, 'nye');
 });
 
+// A party with a finale from 11:30 pm to 12:10 am. at('23:29:59') moves the clock, on New Year's Eve; at('00:10:00', 1) is the day after.
+const FINALE = { piece: 'ball', from: Date.parse('2026-12-31T23:30:00-08:00'), to: Date.parse('2027-01-01T00:10:00-08:00') };
+function finaleSetup(pieces = [tagged('a'), tagged('b'), piece('ball')], config = {}) {
+  const ms = (hms, day = 0) => Date.parse(`2026-12-31T${hms}-08:00`) + day * 86_400_000;
+  let t = ms('12:00:00');
+  const told = [];
+  const d = new Director({ now: () => t, rng: () => 0, config: { transitionSeconds: 1, party: 'nye', ...config } });
+  d.on(ev => { if (ev.type === 'toast' || ev.type === 'toPhone') told.push(ev.text ?? ev.msg.text); });
+  d.setParties([{ ...NYE, pieces: [], finale: FINALE }]);
+  d.setPieces(pieces, { initial: true });
+  d.setHostsReady(1);
+  const at = (hms, day) => { t = ms(hms, day); d.tick(); };
+  const wait = s => { t += s * 1000; d.tick(); if (d.play && !d.play.ready) { d.pieceReady(d.play.playId); d.tick(); } };
+  return { d, told, at, wait };
+}
+
+test('the finale cuts in at its start, mid-game, and stays until its end', () => {
+  const game = tagged('a', { ends: 'self', controller: 'joystick', players: { min: 0, max: 4, join: 'anytime' } });
+  const { d, at, wait } = finaleSetup([game, piece('ball')], { idleEndSeconds: 0 });
+  d.phoneConnected('p1', { name: 'Ada', here: true });
+  at('23:29:50');
+  wait(1);
+  at('23:29:59');
+  assert.deepEqual([d.play.slug, d.phase, d.publicState().finale], ['a', 'playing', false]);
+  at('23:30:00');
+  assert.equal(d.phase, 'outro');
+  wait(1);
+  assert.deepEqual([d.play.slug, d.phase, d.publicState().finale], ['ball', 'playing', true]);
+  const { playId } = d.play;
+  for (const [hms, day] of [['23:59:59'], ['00:00:00', 1], ['00:09:59', 1]]) at(hms, day);
+  assert.equal(d.play.playId, playId, 'the same play, never restarted');
+  at('00:10:00', 1);
+  wait(1);
+  assert.deepEqual([d.play.slug, d.pinned, d.publicState().finale], ['a', null, false], 'and the party goes on');
+  at('23:45:00', 1);
+  assert.equal(d.pinned, null, 'only that night');
+});
+
+test('during the finale nobody can change what is on, the host included', () => {
+  const { d, told, at, wait } = finaleSetup();
+  d.phoneConnected('p1', { name: 'Ada', here: true });
+  at('23:30:00');
+  wait(1);
+  const { playId } = d.play;
+  for (const a of ['next', 'pause', 'unpin', 'standings']) d.admin(a);
+  for (const a of ['play', 'pin', 'hide']) d.admin(a, a === 'hide' ? 'ball' : 'b');
+  for (const kind of ['skip', 'linger']) d.vote('p1', kind);
+  assert.equal(d.enqueue('p1', 'a'), false);
+  assert.equal(d.enqueue('p1', 'a', { host: true }), false);
+  d.setPieces([tagged('a'), tagged('b'), piece('ball'), tagged('just-merged')]);
+  wait(5);
+  assert.deepEqual([d.play.playId, d.phase, d.paused, d.pinned, d.queue.length], [playId, 'playing', false, 'ball', 0]);
+  assert.deepEqual(told, [], 'and nothing pops up over it');
+  d.react('p1', '🎉');
+  assert.equal(d.play.verdicts.get('p1'), '🎉', 'reactions still work');
+  d.updateSettings({ party: '' });
+  wait(0);
+  wait(1);
+  assert.equal(d.publicState().finale, false, 'switching the party off ends it');
+  d.admin('play', 'b');
+  wait(1);
+  assert.equal(d.play.slug, 'b');
+});
+
+test('the finale gets through a pause, a pin, a crash and a restart', () => {
+  const paused = finaleSetup();
+  paused.at('23:29:00');
+  paused.d.admin('pin', 'a');
+  paused.d.admin('pause');
+  paused.at('23:30:00');
+  paused.wait(1);
+  assert.deepEqual([paused.d.play.slug, paused.d.paused], ['ball', false]);
+  for (let i = 0; i < 4; i++) {
+    paused.d.pieceError(paused.d.play.playId, { message: 'boom', fatal: true });
+    paused.wait(3);
+  }
+  assert.deepEqual([paused.d.play.slug, paused.d.phase], ['ball', 'playing'], 'it starts over however often it crashes');
+  const restarted = finaleSetup();
+  restarted.at('23:58:00');
+  restarted.wait(1);
+  assert.equal(restarted.d.play.slug, 'ball');
+});
+
+test('no finale without its party, or without its piece', () => {
+  const off = finaleSetup(undefined, { party: '' });
+  off.at('23:45:00');
+  assert.equal(off.d.pinned, null);
+  off.d.updateSettings({ party: 'nye' });
+  off.at('23:46:00');
+  assert.equal(off.d.pinned, 'ball', 'the party went on late');
+  const gone = finaleSetup([tagged('a')]);
+  gone.at('23:45:00');
+  assert.equal(gone.d.pinned, null);
+  assert.deepEqual(gone.d.partyList()[0].errors, ['no piece called "ball"']);
+});
+
+test('party files: a finale, with plain errors', () => {
+  const parse = (from, to, timezone = 'America/Los_Angeles', piece = 'ball') => parseParty('nye', `title: NYE\nfinale:\n  piece: ${piece}\n  from: ${from}\n  to: ${to}\n  timezone: ${timezone}`);
+  assert.deepEqual(parse('2026-12-31 23:30', '2027-01-01 00:10').finale, FINALE);
+  assert.equal(parse('2026-07-04 21:00', '2026-07-04 22:00').finale.from, Date.parse('2026-07-04T21:00:00-07:00'), 'summer time');
+  assert.equal(parse('2026-12-31 23:30', '2027-01-01 00:10', 'Asia/Kolkata').finale.to, Date.parse('2027-01-01T00:10:00+05:30'));
+  assert.match(parse('2026-12-31 23:30', '2027-01-01 00:10', 'Mars/Base').errors[0], /timezone/);
+  assert.match(parse('2026-12-31 23:30', '2027-01-01 00:10', undefined, '[a]').errors[0], /piece/);
+  for (const [from, to] of [['11:30pm', '2027-01-01 00:10'], ['2026-12-31 23:30', '2026-12-31 00:10'], ['2026-12-31 23:30', '']]) assert.match(parse(from, to).errors[0], /from and a later to/);
+});
+
 test('party files: title, emoji and pieces, with plain errors', () => {
   assert.deepEqual(parseParty('nye', 'title: NYE\nemoji: 🎆\npieces: [a-b, c2]'), { slug: 'nye', title: 'NYE', emoji: '🎆', pieces: ['a-b', 'c2'], errors: [] });
   assert.deepEqual(parseParty('nye', 'title: NYE'), { slug: 'nye', title: 'NYE', emoji: '🎉', pieces: [], errors: [] });
@@ -216,7 +322,7 @@ test("the repo's own parties are valid, and every piece they list exists", () =>
   assert.ok(parties.some(p => p.slug === 'nye-2027'));
   for (const p of parties) {
     assert.deepEqual(p.errors, [], p.slug);
-    for (const s of p.pieces) assert.ok(fs.existsSync(path.join(ROOT, 'library', s, 'vibe.yaml')), `${p.slug}: ${s}`);
+    for (const s of [...p.pieces, ...(p.finale ? [p.finale.piece] : [])]) assert.ok(fs.existsSync(path.join(ROOT, 'library', s, 'vibe.yaml')), `${p.slug}: ${s}`);
   }
 });
 

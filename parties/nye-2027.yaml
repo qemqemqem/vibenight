@@ -3,3 +3,9 @@
 # Switch it on in ⚙️ Settings → What plays.
 title: NYE 2027
 emoji: 🎆
+# The countdown to midnight takes over the screen, and nothing else can play until it's done.
+finale:
+  piece: nye-countdown
+  from: 2026-12-31 23:30
+  to: 2027-01-01 00:10
+  timezone: America/Los_Angeles

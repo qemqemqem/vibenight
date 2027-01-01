@@ -18,6 +18,9 @@
 // Library mode (this.pinned): the piece the host pinned or picked from the library
 // stays on, with no clock, and starts over if it ends, until they pick another.
 //
+// A party's finale (this.finale) is pinned the same way, by itself, from its start to
+// its end. Meanwhile nobody can change what's on, the host included: checkFinale().
+//
 // Every few games that gave party points, a show comes between two pieces (phase
 // 'show', with no play): the podium, and sometimes a highlight from an earlier
 // game. Points and highlights are kept by the scoreboard (scoreboard.js).
@@ -79,6 +82,7 @@ export class Director {
     this.playSeq = 0;
     this.queue = [];               // [{ slug, by, byName }]
     this.planned = null;           // the next shuffle pick, rolled ahead so phones can show it
+    this.finale = null;            // the party's finale while it's on: { piece, from, to }
     this.pinned = null;            // host picked a piece from the projector's library: it stays, no rotation
     this.history = [];
     this.paused = false;
@@ -90,7 +94,7 @@ export class Director {
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit(ev) { for (const fn of this.listeners) fn(ev); }
   changed() { this.emit({ type: 'state' }); }
-  toast(text, extra = {}) { this.emit({ type: 'toast', text, ...extra }); }
+  toast(text, extra = {}) { if (!this.finale) this.emit({ type: 'toast', text, ...extra }); }
   tellPhone(phoneId, msg) { this.emit({ type: 'toPhone', phoneId, msg }); }
 
   // ---- live settings ------------------------------------------------------
@@ -182,10 +186,32 @@ export class Director {
   partyList() {
     const on = this.party();
     const list = [...this.parties.values(), ...(on && !this.parties.has(on.slug) ? [on] : [])];
-    return list.map(({ slug, title, emoji, pieces, errors }) => ({
+    return list.map(({ slug, title, emoji, pieces, finale, errors }) => ({
       slug, title, emoji,
-      errors: [...errors, ...pieces.filter(s => !this.pieces.has(s)).map(s => `no piece called "${s}"`)],
+      errors: [...errors, ...[...pieces, ...(finale ? [finale.piece] : [])].filter(s => !this.pieces.has(s)).map(s => `no piece called "${s}"`)],
     }));
+  }
+
+  // From its start to its end, the party's finale is all that plays: it cuts in on whatever
+  // is on, and votes, requests and the host's controls do nothing (locked()). Switching the
+  // party off in Settings ends it early.
+  checkFinale(t) {
+    const f = this.party()?.finale;
+    const on = f && t >= f.from && t < f.to && this.pieces.get(f.piece)?.manifest ? f : null;
+    if (on?.piece === this.finale?.piece) return;
+    this.finale = null;            // so that the host's controls below work
+    this.setPaused(false);
+    this.showNext = false;
+    this.admin('unpin');
+    if (on) this.admin('pin', on.piece);
+    else this.moveOn();
+    this.finale = on;
+    this.changed();
+  }
+
+  // Host actions the finale rules out: all that change what's on.
+  locked(action) {
+    return !!this.finale && ['next', 'play', 'pin', 'unpin', 'hide', 'pause', 'standings'].includes(action);
   }
 
   // A party just went on: guests' requests from outside it won't play, so tell them.
@@ -305,8 +331,9 @@ export class Director {
 
   // ---- the clock ----------------------------------------------------------
   tick() {
-    if (this.paused) return;
     const t = this.now();
+    this.checkFinale(t);
+    if (this.paused) return;
     if (this.phase !== 'idle') this.dropGonePlayers(t);
     // someone arrived, or the last one left: what's up next is picked again
     const awake = this.someoneHere(t);
@@ -763,7 +790,7 @@ export class Director {
   // ---- phone actions ------------------------------------------------------
   vote(voterId, kind) {
     const p = this.play;
-    if (!p || this.phase === 'outro' || this.phase === 'idle' || this.isBooted(voterId)) return;
+    if (!p || this.finale || this.phase === 'outro' || this.phase === 'idle' || this.isBooted(voterId)) return;
     if (kind !== 'skip' && kind !== 'linger') return;
     // the screen tells voters apart by this key: a counter for this play, never the phone id
     if (!p.voteKeys.has(voterId)) p.voteKeys.set(voterId, ++p.voteSeq);
@@ -880,7 +907,7 @@ export class Director {
   // host: an admin phone, which can ask for pieces from outside the party
   enqueue(phoneId, slug, { host = false } = {}) {
     const piece = this.pieces.get(slug);
-    if (!piece?.manifest || this.hidden.has(slug) || piece.manifest.enabled === false || this.isBooted(phoneId)) return false;
+    if (!piece?.manifest || this.finale || this.hidden.has(slug) || piece.manifest.enabled === false || this.isBooted(phoneId)) return false;
     if (!host && !this.inParty(piece)) {
       const { emoji, title } = this.party();
       this.tellPhone(phoneId, { t: 'toast', text: `${piece.manifest.title} isn't part of ${emoji} ${title}` });
@@ -1032,6 +1059,7 @@ export class Director {
   }
 
   admin(action, slug) {
+    if (this.locked(action)) return;
     switch (action) {
       case 'next':
         this.moveOn();
@@ -1153,6 +1181,7 @@ export class Director {
       showNext: this.showNext,
       upNext: this.pinned ? [] : this.upcoming(),
       pinned: this.pinned,
+      finale: !!this.finale,
       idleReason: this.phase === 'idle' ? this.idleReason() : null,
       kinds: { vibe: this.kindOn('vibe'), toy: this.kindOn('toy'), game: this.kindOn('game') },
       showQr: !!this.cfg.showQr,

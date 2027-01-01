@@ -642,6 +642,7 @@ function toggleQr() {
 function syncControls() {
   const pinned = !!state?.pinned;   // Library mode
   document.body.classList.toggle('pinned', pinned);
+  document.body.classList.toggle('finale', !!state?.finale);   // nothing else can play until it's over
   // Pin and Skip stay in place and grey out when they don't apply, so the buttons never shift
   const pin = $('#pin');
   pin.disabled = !pinned && !state?.play;

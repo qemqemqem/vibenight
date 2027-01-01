@@ -2,6 +2,7 @@
 // everything is placed around it. Axes are the Earth's: y is north, and longitude 0 is along x.
 import * as THREE from 'three';
 import { NOISE, FULL } from './glsl.js';
+import { STRIP, TURB, turbulence } from './fire.js';
 
 export const dirOf = (lat, lon) => { const a = lat * Math.PI / 180, o = lon * Math.PI / 180; return new THREE.Vector3(Math.cos(a) * Math.cos(o), Math.sin(a), -Math.cos(a) * Math.sin(o)); };
 const V = (...a) => new THREE.Vector3(...a);
@@ -128,16 +129,23 @@ export function makeBall(sky) {
   glints.frustumCulled = false; glints.renderOrder = 6;
   const spinner = new THREE.Group();
   spinner.add(ball, glints);
-  // shafts of light turning round it
-  const beams = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...add, uniforms: { t: shared.t, k: { value: 1 } },
-    vertexShader: 'varying vec2 q; void main(){ q = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `${NOISE} varying vec2 q; uniform float t, k; void main(){ float r = length(q)*7.; vec2 d = normalize(q+1e-5);
-      float a = pow(noise(vec3(d*5.5, t*.11)), 5.)*1.5 + pow(noise(vec3(d*13., 9.-t*.16)), 6.)*1.2;
-      float f = smoothstep(.9,1.1,r)*exp(-(r-1.)*.62)*smoothstep(7.,4.,r);
-      gl_FragColor = vec4((a*vec3(1.,.80,.50)*.20 + vec3(.9,.72,.45)*.07*exp(-(r-1.)*2.2))*f*k, 1.); }` }));
-  beams.scale.setScalar(7); beams.renderOrder = -2;
-  group.add(spinner, beams);
-  return { group, spinner, beams, u: shared, beam: beams.material.uniforms };
+  // rays of light: each one leaves a mirror and turns with the ball
+  const RAYS = 110, rg = new THREE.InstancedBufferGeometry(), rr = rngOf(77), rd = [], rl = [];
+  rg.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); rg.setIndex([0, 1, 2, 0, 2, 3]);
+  for (let i = 0; i < RAYS; i++) { const y = 1 - 2 * (i + 0.5) / RAYS + (rr() - 0.5) * 0.06, a = i * 2.39996 + rr() * 0.7, q = Math.sqrt(Math.max(0, 1 - y * y)); rd.push(q * Math.cos(a), y, q * Math.sin(a)); rl.push(rr(), rr(), rr(), rr()); }
+  rg.setAttribute('way', new THREE.InstancedBufferAttribute(new Float32Array(rd), 3)); rg.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(rl), 4)); rg.instanceCount = RAYS;
+  const rays = new THREE.Mesh(rg, new THREE.ShaderMaterial({ ...add, side: THREE.DoubleSide, uniforms: { t: shared.t, k: { value: 1 } },
+    vertexShader: `attribute vec3 way; attribute vec4 look; uniform float t; varying vec2 q; varying vec3 c; ${STRIP} void main(){ q = position.xy+.5; vec3 o = (modelViewMatrix*vec4(0.,0.,0.,1.)).xyz, d = (modelViewMatrix*vec4(way,0.)).xyz; float R = length(d); d /= R;
+      float len = R*(9.+13.*look.x); vec3 p = o + d*mix(R*.97, len, q.y); vec3 s = cross(d, normalize(p)); s /= max(length(s), 1e-4); float w = R*(.045+.030*look.y)*(1.+q.y*(4.+6.*look.z));
+      gl_Position = projectionMatrix*vec4(p + s*position.x*w, 1.); float toUs = max(0., dot(d, -normalize(o)));
+      c = mix(mix(vec3(1.,.74,.38), vec3(1.,.95,.86), smoothstep(.2,.7,look.w)), vec3(.66,.80,1.), step(.86, look.w))*(.45+1.1*pow(toUs, 3.))*(.55+.65*look.y)*(.85+.15*sin(t*(.6+look.z)+look.x*60.)); }`,
+    fragmentShader: `${NOISE} varying vec2 q; varying vec3 c; uniform float k, t; void main(){ float x = max(0., 1.-abs(q.x-.5)*2.), y = clamp(q.y, 0., 1.); float dust = .72+.56*noise(vec2(q.x*2.5, q.y*9.-t*.25)+c.xy*40.); gl_FragColor = vec4(c*k*dust*pow(x,1.5)*pow(1.-y, 1.7)*.30, 1.); }` }));
+  rays.frustumCulled = false; rays.renderOrder = 2; spinner.add(rays);
+  const haze = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...add, uniforms: { k: rays.material.uniforms.k },
+    vertexShader: 'varying vec2 q; void main(){ q = position.xy; vec4 p = modelViewMatrix*vec4(0.,0.,0.,1.); gl_Position = projectionMatrix*vec4(p.xy+position.xy*5., p.z, 1.); }',
+    fragmentShader: 'precision highp float; varying vec2 q; uniform float k; void main(){ float d = length(q)*5.; gl_FragColor = vec4(vec3(1.,.80,.52)*exp(-max(0.,d-1.)*1.5)*.10*k*smoothstep(5.,3.,d), 1.); }' }));
+  haze.frustumCulled = false; haze.renderOrder = -2; group.add(spinner, haze);
+  return { group, spinner, u: shared, rays: rays.material.uniforms };
 }
 
 // Planets, moons and suns. Each one's surface is painted once, when it first comes into view; then drawing it is cheap.
@@ -181,7 +189,7 @@ export function makePlanets(renderer, { soft }) {
       }` });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), painter); quad.frustumCulled = false; scene.add(quad);
   const group = new THREE.Group();
-  const bodies = [0, 1, 2].map(() => {
+  const bodies = [0, 1, 2, 3].map(() => {
     const map = new THREE.WebGLRenderTarget(...size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping });
     map.texture.anisotropy = 8;
     const u = { map: { value: map.texture }, kind: { value: 0 }, sun: { value: V(1, 0, 0) }, t: { value: 0 }, air: { value: V(0, 0, 0) }, ball: { value: new THREE.Vector4() }, tx: { value: new THREE.Vector2(1 / size[0], 1 / size[1]) }, seed: { value: 0 } };
@@ -222,24 +230,31 @@ export function makePlanets(renderer, { soft }) {
   });
 
   // Who drifts past, and when. Visit k starts at k × EVERY seconds.
-  const EVERY = 34;
+  const EVERY = 44, UP = V(0, 1, 0), sight = V(), held = new Map();
   function visit(k) {
     const r = rngOf(k * 7919 + 11), close = r() < 0.34, kind = KINDS[(((k * 3 + 1) % 7) + 7) % 7];
     const z = close ? 2.6 + r() * 0.8 : 11 + 26 * r() ** 1.5;
-    const big = { gas: 0.27, sun: 0.17, moon: 0.13, ocean: 0.2, lava: 0.16, rock: 0.12, ice: 0.15 }[kind];
+    const big = { gas: 0.19, sun: 0.14, moon: 0.11, ocean: 0.16, lava: 0.13, rock: 0.10, ice: 0.12 }[kind];
     const size = (close ? 0.12 + 0.1 * r() : big * (0.75 + 0.65 * r())) * z;
-    return { kind, seed: 1 + r() * 90, z, size, y: (close ? (r() < 0.5 ? -0.24 : 0.2) : (r() - 0.42) * 0.42) * z, slope: (r() - 0.5) * 0.25, lasts: close ? 40 : 52 + 30 * r(), ring: kind === 'gas' && r() < 0.75, tilt: (r() - 0.5) * 1.1, lean: 0.35 + r() * 0.5, spin: 0.01 + 0.03 * r(), air: { gas: [0.5, 0.36, 0.2], ocean: [0.2, 0.5, 1], ice: [0.35, 0.55, 0.8], lava: [0.7, 0.2, 0.05], sun: [1, 0.55, 0.18] }[kind] ?? [0, 0, 0] };
+    return { kind, seed: 1 + r() * 90, z, size, y: (close ? (r() < 0.5 ? -0.24 : 0.2) : (r() - 0.42) * 0.42) * z, slope: (r() - 0.5) * 0.25, close, lasts: 46, sx: (r() - 0.5) * 0.5, sy: (r() < 0.5 ? -1 : 1) * (0.22 + 0.4 * r()), ring: kind === 'gas' && r() < 0.75, tilt: (r() - 0.5) * 1.1, lean: 0.35 + r() * 0.5, spin: 0.01 + 0.03 * r(), air: { gas: [0.5, 0.36, 0.2], ocean: [0.2, 0.5, 1], ice: [0.35, 0.55, 0.8], lava: [0.7, 0.2, 0.05], sun: [1, 0.55, 0.18] }[kind] ?? [0, 0, 0] };
   }
   const MOON = { kind: 'moon', seed: 4.2, ring: false, tilt: 0.2, lean: 0, spin: 0.004, air: [0, 0, 0] };
   const at = V(), q = new THREE.Quaternion();
   return { group,
-    // T: seconds to midnight (negative before). until: no new visits after it. camera: its rotation and field of view.
-    update(T, { rot, tanX, sun, ballAt, until }) {
-      const now = [], k0 = Math.floor(T / EVERY);
-      for (let k = k0 - 2; k <= k0; k++) { const v = visit(k), s = (T - k * EVERY) / v.lasts; if (s < 1 && k * EVERY < until) now.push({ ...v, id: k, s }); }
-      // on the way in, the real Moon goes by
-      const m = (T + 530) / 75;
-      if (m > 0 && m < 1) { const e = m ** 2.2, z = 46 * (1 - e) + 1.6; now.unshift({ ...MOON, id: 'moon', s: m, path: [-(0.16 + 1.1 * e ** 2) * z, (0.10 + 0.12 * e) * z, -z], size: 1.35 }); }
+    // T: seconds to midnight (negative before). view(T): the camera's rotation then, and how far it has turned. until: no new visits after it.
+    update(T, { rot, tanX, tanY, sun, ballAt, view, until, moon }) {
+      const now = [], k0 = Math.floor(T / EVERY), turned = view(T).yaw;
+      // where something far off appears: it was straight ahead (or nearly) at time tm
+      const hang = (v, tm, id) => {
+        const was = held.get(id) ?? held.set(id, { rot: view(tm).rot.clone(), yaw: view(tm).yaw }).get(id), dy = turned - was.yaw;
+        if (Math.abs(dy) > 150) return;
+        const way = V(v.sx * tanX, v.sy * tanY, -1).normalize().applyQuaternion(was.rot).applyAxisAngle(UP, -(0.15 * dy - 0.10 * (T - tm)) * Math.PI / 180);
+        sight.set(0, 0, -1).applyQuaternion(rot);
+        const off = Math.acos(Math.min(1, sight.dot(way))), edge = Math.atan(Math.hypot(tanX, tanY)) + Math.atan(v.size * (v.ring ? 2.6 : v.kind === 'sun' ? 3.4 : 1.3) / v.z) + 0.03;
+        if (off < edge) now.push({ ...v, id, way, frame: was.rot, sunny: V(v.seed % 2 < 1 ? 0.75 : -0.75, 0.35, 0.5).normalize().applyQuaternion(was.rot) });
+      };
+      for (let k = k0 - 5; k <= k0 + 5; k++) { const v = visit(k), tm = k * EVERY; if (tm > until || tm < -1830) continue; if (v.close) { const s = (T - tm) / v.lasts; if (s > 0 && s < 1) now.push({ ...v, id: k, s }); } else hang(v, tm, k); }
+      if (moon) hang({ ...MOON, z: 30, size: 3.4, sx: 0.45, sy: 0.30 }, moon, 'moon');   // on the way in, the real Moon goes by
       for (const b of bodies) if (!now.some(v => v.id === b.id)) { b.id = null; b.g.visible = false; }
       for (const v of now) {
         let b = bodies.find(x => x.id === v.id);
@@ -252,21 +267,25 @@ export function makePlanets(renderer, { soft }) {
           b.halo.material.uniforms.r.value = v.kind === 'sun' ? 3.4 : 1.25;
         }
         const reach = tanX * v.z + v.size * (v.ring ? 2.5 : 1.3);
-        if (v.path) at.set(...v.path); else at.set(reach * (2 * v.s - 1), v.y + v.slope * v.z * 0.4 * (v.s - 0.5), -v.z);
-        b.g.visible = true; b.g.position.copy(at).applyQuaternion(rot); b.g.scale.setScalar(v.size);
-        b.body.quaternion.copy(rot).multiply(q.setFromEuler(new THREE.Euler(v.lean, 0, v.tilt))).multiply(q.setFromAxisAngle(V(0, 1, 0), v.seed + T * v.spin));
-        b.ring.quaternion.copy(rot).multiply(q.setFromEuler(new THREE.Euler(v.lean, 0, v.tilt))).multiply(q.setFromAxisAngle(V(1, 0, 0), Math.PI / 2));
+        const frame = v.frame ?? rot;
+        if (v.way) at.copy(v.way).multiplyScalar(v.z); else at.set(reach * (2 * v.s - 1), v.y + v.slope * v.z * 0.4 * (v.s - 0.5), -v.z);
+        b.g.visible = true; b.g.position.copy(at); if (!v.way) b.g.position.applyQuaternion(rot); b.g.scale.setScalar(v.size);
+        b.body.quaternion.copy(frame).multiply(q.setFromEuler(new THREE.Euler(v.lean, 0, v.tilt))).multiply(q.setFromAxisAngle(V(0, 1, 0), v.seed + T * v.spin));
+        b.ring.quaternion.copy(frame).multiply(q.setFromEuler(new THREE.Euler(v.lean, 0, v.tilt))).multiply(q.setFromAxisAngle(V(1, 0, 0), Math.PI / 2));
         b.ring.material.uniforms.at.value.set(b.g.position.x, b.g.position.y, b.g.position.z, v.size);
         b.halo.quaternion.copy(rot); b.halo.scale.setScalar(b.halo.material.uniforms.r.value);
-        const s = sun.clone().applyQuaternion(q.copy(rot).invert()); b.halo.material.uniforms.sunAt.value.set(s.x, s.y).normalize();
-        b.u.sun.value.copy(sun); b.u.t.value = T; b.u.ball.value.set(ballAt.x, ballAt.y, ballAt.z, 1.1);
+        const light = v.sunny ?? sun;   // the far ones are lit from our side, so there's something to see
+        const s = light.clone().applyQuaternion(q.copy(rot).invert()); b.halo.material.uniforms.sunAt.value.set(s.x, s.y).normalize();
+        b.u.sun.value.copy(light); b.u.t.value = T; b.u.ball.value.set(ballAt.x, ballAt.y, ballAt.z, 1.1);
       }
     } };
 }
 
 // The Earth: every pixel finds where its line of sight meets the globe, so it holds up from the far side of the Moon to a low pass
 // over the bay. Closer maps take over where they cover: the world, California, the Bay Area, the city.
-const BOXES = { ca: [29, -130, 45, -112], bay: [37.25, -123.1, 38.25, -121.83], sf: [37.69, -122.54, 37.84, -122.35] };
+// Where it's heading. Near it, places are measured from here instead of from the Earth's centre, to keep every digit that counts.
+export const GOAL = { lat: 37.837, lon: -122.271 };
+const BOXES = { ca: [29, -130, 45, -112], bay: [37.25, -123.1, 38.25, -121.83], sf: [37.69, -122.54, 37.84, -122.35], oak: [37.762, -122.366, 37.912, -122.176], spot: [37.8205, -122.292, 37.8535, -122.25] };
 export function makeEarth(renderer, { soft }) {
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
   const blue = new THREE.DataTexture(new Uint8Array([24, 44, 74, 255]), 1, 1); blue.needsUpdate = true;
@@ -276,13 +295,14 @@ export function makeEarth(renderer, { soft }) {
     vec3 q = p*vec3(3.4,5.6,3.4); vec3 w = vec3(fbm(q+1.,5), fbm(q+9.,5), fbm(q+17.,5))-.5; float a = fbm(q*1.2+w*2.6, 7), b = fbm(p*9.+w*5., 6);
     float c_ = fbm(p*26.+w*9., 5), belt = .07*cos(la*6.)-.03; float m = a*.62+b*.30+c_*.16+belt; gl_FragColor = vec4(vec3(smoothstep(.50,.74, m)*(.35+.65*smoothstep(.30,.62,b*.6+c_*.4))), 1.); }` }));
   pm.frustumCulled = false; s.add(pm); renderer.setRenderTarget(clouds); renderer.render(s, new THREE.Camera()); renderer.setRenderTarget(null);
-  const box = n => ({ value: new THREE.Vector4(...BOXES[n]) });
-  const u = { rot: { value: new THREE.Matrix3() }, fov: { value: new THREE.Vector2() }, P: { value: V(0, 0, 9) }, sun: { value: V(1, 0, 0) }, pix: { value: 0.001 }, t: { value: 0 }, fireAt: { value: dirOf(37.79, -122.41) }, fireK: { value: 0 }, fireR: { value: 0.002 }, cloudy: { value: 1 }, have: { value: new THREE.Vector3() },
-    clouds: { value: clouds.texture }, day: { value: blue }, night: { value: black }, caDay: { value: blue }, caNight: { value: black }, bayDay: { value: blue }, bayNight: { value: black }, sfDay: { value: blue }, sfNight: { value: black }, caBox: box('ca'), bayBox: box('bay'), sfBox: box('sf') };
+  const box = n => ({ value: new THREE.Vector4(...BOXES[n]) }), near = n => ({ value: new THREE.Vector4(...BOXES[n].map((x, i) => x - (i % 2 ? GOAL.lon : GOAL.lat))) });
+  const g0 = dirOf(GOAL.lat, GOAL.lon), gE = V(0, 1, 0).cross(g0).normalize(), gN = g0.clone().cross(gE);
+  const u = { rot: { value: new THREE.Matrix3() }, fov: { value: new THREE.Vector2() }, P: { value: V(0, 0, 9) }, sun: { value: V(1, 0, 0) }, pix: { value: 0.001 }, t: { value: 0 }, fireK: { value: 0 }, fireR: { value: 0.002 }, cloudy: { value: 1 }, have: { value: new THREE.Vector4() }, haveSpot: { value: 0 }, goal: { value: g0 }, goalE: { value: gE }, goalN: { value: gN }, goalLat: { value: new THREE.Vector2(Math.sin(GOAL.lat * Math.PI / 180), Math.cos(GOAL.lat * Math.PI / 180)) }, fromGoal: { value: V() }, rise: { value: 1 },
+    clouds: { value: clouds.texture }, day: { value: blue }, night: { value: black }, caDay: { value: blue }, caNight: { value: black }, bayDay: { value: blue }, bayNight: { value: black }, sfDay: { value: blue }, sfNight: { value: black }, oakDay: { value: blue }, oakNight: { value: black }, spotDay: { value: blue }, spotNight: { value: black }, caBox: box('ca'), bayBox: near('bay'), sfBox: near('sf'), oakBox: near('oak'), spotBox: near('spot') };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: 'varying vec2 q; void main(){ q = position.xy; gl_Position = vec4(position.xy, .99997, 1.); }',
-    fragmentShader: `${NOISE} varying vec2 q; uniform mat3 rot; uniform vec2 fov; uniform vec3 P, sun, fireAt, have; uniform float pix, t, fireK, fireR, cloudy;
-      uniform sampler2D clouds, day, night, caDay, caNight, bayDay, bayNight, sfDay, sfNight; uniform vec4 caBox, bayBox, sfBox;
+    fragmentShader: `${NOISE} varying vec2 q; uniform mat3 rot; uniform vec2 fov; uniform vec3 P, sun, goal, goalE, goalN, fromGoal; uniform vec4 have; uniform vec2 goalLat; uniform float pix, t, fireK, fireR, cloudy, rise, haveSpot;
+      uniform sampler2D clouds, day, night, caDay, caNight, bayDay, bayNight, sfDay, sfNight, oakDay, oakNight, spotDay, spotNight; uniform vec4 caBox, bayBox, sfBox, oakBox, spotBox;
       vec2 inBox(vec2 l, vec4 b){ return vec2((l.y-b.y)/(b.w-b.y), (l.x-b.x)/(b.z-b.x)); }
       float edge(vec2 u, float f){ vec2 e = smoothstep(0., f, u)*smoothstep(0., f, 1.-u); return e.x*e.y; }
       vec3 lin(vec3 c){ return c*c*(c*.3+.7); }
@@ -291,21 +311,25 @@ export function makeEarth(renderer, { soft }) {
         vec3 m = P-b*rd; float p2 = dot(m, m), p = sqrt(p2), px = pix*-b, cover = clamp((1.-p)/px+.5, 0., 1.); vec3 c = vec3(0.);
         float high = length(P)-1., air = mix(.007, .016, smoothstep(.02, .6, high));
         if (cover > 0.) {
-          float s = -b-sqrt(max(0., 1.-p2)); vec3 n = normalize(P+s*rd); float face = max(.02, -dot(n, rd)), foot = s*pix/sqrt(face);
+          float s = rise/(-b+sqrt(max(0., b*b-rise))); vec3 n = normalize(P+s*rd); float face = max(.02, -dot(n, rd)), foot = s*pix/sqrt(face);
           vec2 l = vec2(asin(clamp(n.y,-1.,1.)), atan(-n.z, n.x))*57.29578; vec2 g = vec2(l.y/360.+.5, l.x/180.+.5);
           float lod = log2(max(1e-6, foot*652.)); vec3 a = lin(textureLod(day, g, lod).rgb); float w = textureLod(night, g, lod).r;
           vec2 k = inBox(l, caBox); float e = edge(k, .10)*have.x; if (e > 0.) { float d = lod+4.32; a = mix(a, lin(textureLod(caDay, k, d).rgb), e); w = mix(w, textureLod(caNight, k, d).r, e); }
-          k = inBox(l, bayBox); e = edge(k, .14)*have.y; if (e > 0.) { float d = lod+8.14; a = mix(a, lin(textureLod(bayDay, k, d).rgb)*.8, e); w = mix(w, textureLod(bayNight, k, d).r*1.15, e); }
-          k = inBox(l, sfBox); e = edge(k, .10)*have.z; if (e > 0.) { float d = lod+9.88; a = mix(a, lin(textureLod(sfDay, k, d).rgb)*.8, e); w = mix(w, textureLod(sfNight, k, d).r*1.15, e); }
+          vec3 D = fromGoal+s*rd; float away = length(D), y = dot(D, goalE), no = dot(D, goalN), h = 1.+dot(D, goal), x = h*goalLat.y-no*goalLat.x, yx = y/x;
+          l = vec2((no-goalLat.x*y*yx*.5)/(h+goalLat.y*y*yx*.5), yx*(1.-yx*yx/3.))*57.29578; bool close = away < .05;   // degrees from the goal
+          k = inBox(l, bayBox); e = close ? edge(k, .14)*have.y : 0.; if (e > 0.) { float d = lod+8.14; a = mix(a, lin(textureLod(bayDay, k, d).rgb)*.8, e); w = mix(w, textureLod(bayNight, k, d).r*1.15, e); }
+          k = inBox(l, sfBox); e = close ? edge(k, .10)*have.z : 0.; if (e > 0.) { float d = lod+9.88; a = mix(a, lin(textureLod(sfDay, k, d).rgb)*.8, e); w = mix(w, textureLod(sfNight, k, d).r*1.15, e); }
+          k = inBox(l, oakBox); e = close ? edge(k, .10)*have.w : 0.; if (e > 0.) { float d = lod+9.88; a = mix(a, lin(textureLod(oakDay, k, d).rgb)*.8, e); w = mix(w, textureLod(oakNight, k, d).r*1.1, e); }
+          k = inBox(l, spotBox); e = close ? edge(k, .16)*haveSpot : 0.; if (e > 0.) { float d = lod+12.06; a = mix(a, lin(textureLod(spotDay, k, d).rgb)*.8, e); w = mix(w, min(1., textureLod(spotNight, k, d).r*(1.15+1.1*smoothstep(.0, 2.5, d))), e); }
           float sea = smoothstep(.0,.02, a.b-a.r*1.15), up = dot(n, sun), light = smoothstep(-.10,.30,up)*max(.10,up+.1), dark = smoothstep(.06,-.14,up);
           vec2 cg = g+vec2(t*.000012, 0.); float cl = textureLod(clouds, cg, log2(max(1e-6, foot*326.))).r*cloudy, sh = textureLod(clouds, cg+vec2(.0016,-.001), lod).r*cloudy;
           vec3 moon = vec3(.040,.058,.105);
-          c = (a*2.9 + sea*vec3(.010,.050,.115))*light*(1.-.55*sh) + mix(a, vec3(.010,.014,.022), sea)*moon*(.9+2.2*smoothstep(.2,.01,high))*dark;   // at night the sea is black, whichever map it's from
+          c = (a*2.9 + sea*vec3(.010,.050,.115))*light*(1.-.55*sh) + mix(a, vec3(.010,.014,.022), sea)*moon*(.9+2.2*smoothstep(.2,.01,high)*smoothstep(.0002,.004,high))*dark;   // at night the sea is black, whichever map it's from
           c += pow(max(0., dot(reflect(rd, n), sun)), 90.)*sea*vec3(1.,.72,.42)*1.6*(1.-cl);
           vec3 lamp = mix(vec3(1.,.48,.13), vec3(1.,.86,.62), smoothstep(.25,1.,w));
           c += lamp*(w*w*mix(.60, 3.2, smoothstep(.05,1.6,high)) + w*.05)*dark*(1.-.8*cl);
           c = mix(c, vec3(1.,.97,.93)*light*2.5 + moon*.55*dark + vec3(1.,.38,.12)*.35*smoothstep(.22,.0,abs(up)), cl*.9);
-          float f = length(n-fireAt); c += a*vec3(1.,.42,.10)*fireK*exp(-f*f/(fireR*fireR))*3.;          // the fireball lights the ground
+          float f = away; c += a*vec3(1.,.42,.10)*fireK*exp(-f*f/(fireR*fireR))*3.;          // the fireball lights the ground
           float haze = pow(1.-face, 3.); float lit = smoothstep(-.22,.35,up);
           c += vec3(.16,.42,1.)*haze*(lit*1.15+.018) + vec3(1.,.40,.12)*haze*smoothstep(.20,.0,abs(up+.05))*.35;
           c = mix(c, vec3(.012,.018,.034), (1.-exp(-s*pow(1.-face,2.)*2.2/max(.02,high*6.+.05)))*.6*dark);
@@ -320,31 +344,35 @@ export function makeEarth(renderer, { soft }) {
     const t = new THREE.Texture(img); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 1; if (!then) t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true;
     renderer.initTexture(t); u[name].value = t; then?.(); done(true);
   }, undefined, e => { console.error(`couldn't load ${file}`, e); done(false); }));
-  return { mesh, u, async load() {   // one at a time, so the show never stutters for long
+  return { mesh, u, place(P) { u.P.value.copy(P); u.fromGoal.value.copy(P).sub(g0); const d = P.length(); u.rise.value = (d - 1) * (d + 1); },
+    async load() {   // one at a time, so the show never stutters for long
     await load('day', 'earth-day'); await load('night', 'earth-night');
     await load('caDay', 'ca-day'); await load('caNight', 'ca-night', () => { u.have.value.x = 1; });
     await load('bayDay', 'bay-day'); await load('bayNight', 'bay-night', () => { u.have.value.y = 1; });
     await load('sfDay', 'sf-day'); await load('sfNight', 'sf-night', () => { u.have.value.z = 1; });
+    await load('oakDay', 'oak-day'); await load('oakNight', 'oak-night', () => { u.have.value.w = 1; });
+    await load('spotDay', 'spot-day'); await load('spotNight', 'spot-night', () => { u.haveSpot.value = 1; });
   } };
 }
 
-// Streaks that rush past once it's moving, and the fire round it seen from behind.
-export function makeRush() {
-  const n = 700, r = rngOf(5), pos = [], at = [];
-  for (let i = 0; i < n; i++) { const a = r() * 6.283, d = 1.6 + 15 * r() ** 0.7, s = [Math.cos(a) * d, Math.sin(a) * d, r()]; pos.push(...s, ...s); at.push(0, 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('end', new THREE.Float32BufferAttribute(at, 1));
-  const streaks = new THREE.LineSegments(g, new THREE.ShaderMaterial({ ...add, uniforms: { t: { value: 0 }, k: { value: 0 }, c: { value: V(0.8, 0.88, 1) } },
-    vertexShader: 'attribute float end; uniform float t, k; varying float b; void main(){ float z = fract(position.z + t*.55); float d = mix(70., .2, z); d += end*(1.+5.*k); gl_Position = projectionMatrix*viewMatrix*modelMatrix*vec4(position.xy, -d, 1.); b = (1.-end)*smoothstep(0.,.35,z)*smoothstep(1.,.9,z); }',
-    fragmentShader: 'precision highp float; uniform float k; uniform vec3 c; varying float b; void main(){ gl_FragColor = vec4(c*b*k*.55, 1.); }' }));
-  streaks.frustumCulled = false; streaks.renderOrder = 3;
-  const flames = [false, true].map(front => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...add, depthTest: !front, uniforms: { t: streaks.material.uniforms.t, k: { value: 0 } },
+// A few motes of dust catching the light, and the fire round the ball seen from behind.
+export function makeDrift() {
+  const n = 70, r = rngOf(5), pos = [], look = [];
+  for (let i = 0; i < n; i++) { const z = 2 * r() - 1, a = r() * 6.283, d = 3 + 9 * r(), q = Math.sqrt(1 - z * z); pos.push(q * Math.cos(a) * d, z * d, q * Math.sin(a) * d); look.push(r(), r(), r()); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('look', new THREE.Float32BufferAttribute(look, 3));
+  const u = { t: { value: 0 }, k: { value: 0 }, px: { value: 1 } };
+  const motes = new THREE.Points(g, new THREE.ShaderMaterial({ ...add, uniforms: u,
+    vertexShader: 'attribute vec3 look; uniform float t, k, px; varying float b; void main(){ vec3 p = position + .8*vec3(sin(t*.05+look.x*40.), sin(t*.04+look.y*40.), cos(t*.045+look.z*40.)); gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.); b = k*pow(abs(sin(t*(.15+.25*look.x)+look.y*30.)), 6.)*.8; gl_PointSize = px*(3.+5.*look.z); }',
+    fragmentShader: 'precision highp float; varying float b; void main(){ float d = max(0., 1.-length(gl_PointCoord-.5)*2.); gl_FragColor = vec4(vec3(1.,.88,.66)*b*d*d, 1.); }' }));
+  motes.frustumCulled = false; motes.renderOrder = 3;
+  const flames = [false, true].map(front => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...add, depthTest: !front, uniforms: { t: u.t, k: { value: 0 }, turb: { value: turbulence() } },
     vertexShader: 'varying vec2 q; void main(){ q = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `${NOISE} varying vec2 q; uniform float t, k; void main(){ float r = length(q)*4.6; vec2 a = normalize(q+1e-5);
-      float n = fbm(vec3(a*2.4, r*.75-t*2.4), 5), m = fbm(vec3(a*7., r*1.3-t*4.2), 4);
+    fragmentShader: `${TURB} varying vec2 q; uniform float t, k; void main(){ float r = length(q)*4.6; if (r > 4.6) discard; vec2 a = normalize(q+1e-5); float f = atan(a.y, a.x)/6.2831853;   // whole tiles round it, so no seam
+      float n = textureLod(turb, vec2(f*2., (r*.75-t*2.4)*.125), 0.).r, m = textureLod(turb, vec2(f*5., (r*1.3-t*4.2)*.125), 0.).r;
       float ahead = smoothstep(-.3,.9,a.y); float reach = (.45+1.9*k*(.12+.55*n+.45*m))*(1.-.45*ahead); float body = smoothstep(1.+reach, 1.-.25*k, r);
       float h = body*(.22+1.1*n*n+.62*m*m+.20*m)*k*.80; ${front
         ? 'h *= smoothstep(.55,1.15,r)*.75; h = h*smoothstep(.28,.62,m);'
         : 'h += k*exp(-max(0.,r-1.)*2.6)*.42;'}
       gl_FragColor = vec4(fire(h)*smoothstep(4.6,3.2,r), 1.); }` })); m.scale.setScalar(4.6); m.renderOrder = front ? 7 : -3; return m; });
-  return { streaks, flames, u: streaks.material.uniforms };
+  return { motes, flames, u };
 }

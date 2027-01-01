@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import vn from 'vibenight';
 import { makePost } from './post.js';
-import { makeSky, makeBall, makePlanets, makeEarth, makeRush, dirOf } from './space.js';
+import { makeSky, makeBall, makePlanets, makeEarth, makeDrift, dirOf, GOAL } from './space.js';
+import { makeFire, makeStar } from './fire.js';
 import { makeCity, IMPACT } from './city.js';
 import { makeSound } from './sound.js';
 
@@ -31,9 +32,9 @@ const soft = /swiftshader|llvmpipe|software/i.test(info ? gl.getParameter(info.U
 const SCALES = [1, 0.8, 0.65, 0.5, 0.36];
 let level = soft ? 4 : 0, W = 1, H = 1;
 const post = makePost(renderer, { samples: soft ? 0 : 4 });
-const sky = makeSky(renderer, { soft }), ball = makeBall(sky), planets = makePlanets(renderer, { soft }), earth = makeEarth(renderer, { soft }), rush = makeRush();
+const sky = makeSky(renderer, { soft }), ball = makeBall(sky), planets = makePlanets(renderer, { soft }), earth = makeEarth(renderer, { soft }), drift = makeDrift(), trail = makeFire({ soft }), star = makeStar();
 const space = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.05, 3000);
-space.add(sky.group, earth.mesh, planets.group, rush.streaks, ...rush.flames);
+space.add(sky.group, earth.mesh, planets.group, drift.motes, ...drift.flames, trail.group, star.mesh);
 const city = makeCity(sky, { soft }), cityCam = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 3000);
 
 function resize() {
@@ -46,115 +47,188 @@ addEventListener('resize', resize);
 resize();
 
 // ---- the fall ----------------------------------------------------------------------
-const KM = 1 / 6371, SF = { lat: 37.79, lon: -122.42 }, SF_AT = dirOf(SF.lat, SF.lon);
+const KM = 1 / 6371, DEG = Math.PI / 180, UP = V(0, 1, 0), FWD = V(0, 0, -1), THERE = dirOf(GOAL.lat, GOAL.lon);
+const smoother = x => { x = clamp(x); return x * x * x * (x * (6 * x - 15) + 10); };
 const logs = keys => { const f = track(keys.map(([t, v]) => [t, Math.log(v)])); return T => Math.exp(f(T)); };
-const altitude = logs([[-1800, 900], [-1200, 260], [-900, 95], [-600, 27], [-300, 2.35], [-180, 0.30], [-120, 62 * KM], [-60, 50 * KM], [-37, 6.5 * KM]]);   // in Earth radii
-const lean = track([[-300, 0], [-180, 0.28], [-120, 1.5], [-60, 1.5], [-37, 1.75]]);   // how far back from overhead it comes in
-const over = track([[-600, [14, -112]], [-300, [31, -128]], [-180, [SF.lat, SF.lon]]], ease);
+const altitude = logs([[-1800, 900], [-1200, 260], [-900, 95], [-600, 27], [-300, 2.35], [-180, 0.30], [-120, 52 * KM], [-78, 40 * KM], [-56, 8 * KM], [-34, 0.85 * KM]]);   // in Earth radii
+const lean = track([[-300, 0], [-180, 0.28], [-120, 1.5], [-56, 1.5], [-34, 0.8]]);   // how far back from overhead it comes in
+const over = track([[-600, [14, -112]], [-300, [31, -128]], [-180, [GOAL.lat, GOAL.lon]]], ease);
 const sunLon = track([[-600, 205], [-440, 192], [-300, 158], [-180, 130], [-120, 118]]);   // night falls over California on the way in
-const ballSpot = track([[-600, [-0.30, -0.34]], [-420, [-0.34, -0.34]], [-300, [-0.20, -0.40]], [-170, [0, -0.52]], [-37, [0, -0.50]]], ease);
-const earthSpot = track([[-600, [0.22, 0.06]], [-420, [0.14, 0.02]], [-300, [0.04, -0.04]], [-180, [0, 0.10]], [-37, [0, 0.14]]], ease);
-const ballFar = track([[-600, 6.6], [-300, 7.6], [-180, 10.5], [-60, 11], [-37, 10]]);
-const burning = track([[-235, 0], [-180, 0.22], [-150, 0.62], [-124, 1], [-37, 1]]);
+const heat = track([[-262, 0], [-200, 0.35], [-165, 0.8], [-130, 1]]), glitter = track([[-1800, 0.25], [-600, 0.45], [-420, 1], [-230, 1], [-170, 0.3]]);
+const east = UP.clone().cross(THERE).normalize(), north = THERE.clone().cross(east), inFrom = east.clone().multiplyScalar(-0.94).addScaledVector(north, -0.34).normalize();   // over San Francisco, from the sea
 
-const UP = V(0, 1, 0), FWD = V(0, 0, -1), look = new THREE.Matrix4(), q1 = new THREE.Quaternion(), ray = V();
-// The camera turn that puts direction `dir` at spot [x, y] on screen (-1 to 1).
-function aim(out, dir, [x, y], up = UP) {
-  const t = Math.tan(cam.fov * Math.PI / 360);
-  ray.set(x * t * cam.aspect, y * t, -1).normalize();
-  out.setFromRotationMatrix(look.lookAt(V(), dir, up));
-  return out.multiply(q1.setFromUnitVectors(ray, FWD));
+// Where the ball is at time T, as a place above the Earth.
+function place(T) {
+  const alt = altitude(T), [lat, lon] = over(T), u = dirOf(lat, lon), back = lean(T) * alt;
+  if (back) u.multiplyScalar(Math.cos(back)).addScaledVector(inFrom, Math.sin(back)).normalize();
+  return u.multiplyScalar(1 + alt);
 }
-const rayTo = (spot, far) => { const t = Math.tan(cam.fov * Math.PI / 360); return V(spot[0] * t * cam.aspect, spot[1] * t, -1).multiplyScalar(far); };
-const wobble = (t, k) => V(Math.sin(t * 31) + Math.sin(t * 47.3), Math.sin(t * 37.1) + Math.cos(t * 53), 0).multiplyScalar(k);
-const comets = [], FIRE = V(1, 0.34, 0.06), WHITE = V(1, 0.95, 0.84);   // what the cuts flash to
 
-function drawSpace(T, t) {
-  const alt = altitude(T), d = 1 + alt, [lat, lon] = over(T), back = lean(T) * alt * 57.3;
-  const u = dirOf(Math.max(-60, lat - back), lon), P = u.clone().multiplyScalar(d), home = u.clone().negate();
-  const sun = dirOf(-16, sunLon(T));
-  // circling the ball
-  const az = T * 2 * Math.PI / 170, el = 0.20 + 0.22 * Math.sin(T * 2 * Math.PI / 260), far = 5.4 + 0.9 * Math.sin(T * 2 * Math.PI / 117);
-  const out = V(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)).negate();
-  const spotA = [0.10 * Math.sin(T * 2 * Math.PI / 143), -0.16];
-  const rot = aim(new THREE.Quaternion(), out, spotA), at = rayTo(spotA, far);
-  // then following it down
-  const k = between(T, -606, -588);
-  if (k > 0) {
-    const g = between(T, -430, -230), goal = home.clone().multiplyScalar(d).lerp(SF_AT.clone().sub(P), g).normalize();
-    const b = aim(new THREE.Quaternion(), goal, earthSpot(T)), turn = 0.10 * Math.sin(T / 23) * between(T, -560, -500) * (1 - between(T, -200, -140));
-    b.multiply(q1.setFromAxisAngle(V(0, 0, 1), turn));
-    rot.slerp(b, k); at.lerp(rayTo(ballSpot(T), ballFar(T)), k);
-  }
-  const fire = burning(T), shake = wobble(t, 0.010 * fire * fire + 0.002 * between(T, -600, -300));
-  at.add(shake.clone().multiplyScalar(2.2));
+// ---- cameras in space --------------------------------------------------------------
+// Each gives the camera's place above the Earth (P), its rotation (rot), and where the ball is in its view (at).
+let tanY = 0.364, tanX = 0.647;
+const look = new THREE.Matrix4();
+const rayTo = ([x, y], far = 1) => V(x * tanX, y * tanY, -1).multiplyScalar(far);
+// The rotation that puts direction `dir` at spot [x, y] on screen (-1 to 1).
+function aim(dir, spot, up = UP, roll = 0) {
+  const q = new THREE.Quaternion().setFromRotationMatrix(look.lookAt(V(), dir, up)).multiply(new THREE.Quaternion().setFromUnitVectors(rayTo(spot).normalize(), FWD));
+  return roll ? q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), roll * DEG)) : q;
+}
+// Circling the ball: [time, how far round it has turned, how high, how far off, ball's spot x, y, roll]. 0 round is straight behind it.
+// Moves and rests take turns, and the ball isn't always in the middle.
+const ROUND = [
+  [-1800, 0, 14, 7.5, 0, -0.12, 0], [-1745, 115, 8, 5.6, 0.08, -0.16, 0], [-1722, 121, 8, 5.4, 0.10, -0.16, 0],
+  [-1665, 232, -14, 3.0, -0.44, -0.20, 4], [-1642, 238, -14, 2.9, -0.46, -0.21, 4],
+  [-1580, 332, 24, 9.5, 0.36, -0.10, 0], [-1550, 339, 24, 10, 0.38, -0.10, 0],
+  [-1490, 470, 36, 5.2, -0.05, -0.18, -5], [-1430, 606, 4, 2.25, 0.62, -0.40, -3], [-1405, 612, 3, 2.2, 0.64, -0.42, -3],
+  [-1340, 735, -26, 6.5, -0.30, 0.0, 0], [-1280, 852, -6, 14, -0.50, -0.25, 0], [-1248, 860, -5, 15, -0.50, -0.25, 0],
+  [-1185, 1000, 10, 4.6, 0.25, -0.15, 3], [-1100, 1130, 20, 10, 0.05, -0.06, 0],
+  [-1040, 1285, 0, 4.4, -0.35, -0.12, -4], [-1012, 1292, 0, 4.2, -0.36, -0.12, -4],
+  [-950, 1440, -30, 3.4, 0.38, 0, 5], [-895, 1545, -5, 6, 0.10, -0.15, 0], [-800, 1690, 16, 5.5, -0.15, -0.15, 0],
+  [-742, 1862, 30, 3.2, 0.45, -0.25, 4], [-718, 1868, 30, 3.1, 0.46, -0.25, 4],
+  [-655, 2010, 10, 9, -0.35, -0.16, 0], [-598, 2139, 8, 7, -0.32, -0.34, 0], [-540, 2147, 6, 6.6, -0.34, -0.34, 0], [-470, 2178, 4, 5.2, -0.46, -0.30, 0],
+];
+// From ahead of it, round its side with the trail in full view, to behind it as the Earth swings in.
+const SWING = [[-440, 142, -8, 5.2, 0.34, -0.12, 0], [-402, 122, -4, 7.5, 0.40, -0.16, 3], [-380, 112, 0, 8, 0.38, -0.16, 3], [-338, -2, 12, 8.5, -0.30, -0.30, 0], [-318, -14, 12, 8, -0.34, -0.36, 0]];
+const circle = keys => { const f = track(keys.map(([t, ...v]) => [t, v]), smoother); return T => {
+  const [yaw, high, far, x, y, roll] = f(T), P = place(T), fwd = P.clone().negate().normalize(), right = fwd.clone().cross(UP).normalize(), up = right.clone().cross(fwd), a = yaw * DEG, h = high * DEG;
+  const out = fwd.multiplyScalar(Math.cos(a) * Math.cos(h)).addScaledVector(right, Math.sin(a) * Math.cos(h)).addScaledVector(up, -Math.sin(h));
+  return { P, rot: aim(out, [x, y], UP, roll), at: rayTo([x, y], far), yaw };
+}; };
+// Close to the Earth, beside the ball with the horizon level, then tipping down behind it to follow it in.
+// keys: [time, compass bearing of the view, how far down, how far off, x, y]
+const beside = (keys, from, to, goalSpot, ballSpot, far) => { const f = track(keys.map(([t, ...v]) => [t, v]), smoother); return T => {
+  const [az, down, off, x, y] = f(T), P = place(T), u = P.clone().normalize(), e = UP.clone().cross(u).normalize(), n = u.clone().cross(e);
+  const out = n.multiplyScalar(Math.cos(az * DEG) * Math.cos(down * DEG)).addScaledVector(e, Math.sin(az * DEG) * Math.cos(down * DEG)).addScaledVector(u, -Math.sin(down * DEG));
+  const k = smoother((T - from) / (to - from)), rot = aim(out, [x, y], u), at = rayTo([x, y], off);
+  if (k > 0) { rot.slerp(aim(THERE.clone().sub(P).normalize(), goalSpot(T), u), k); at.lerp(rayTo(ballSpot, far), k); }
+  return { P, rot, at };
+}; };
+// The Earth alone, and a far-off glint on its way.
+function earthrise(T) {
+  const k = (T + 1150) / 60, P = dirOf(20 + 4 * k, -84 - 15 * k).multiplyScalar(3.5 - 0.25 * k);
+  return { P, rot: aim(P.clone().negate().normalize(), [0.16 - 0.10 * k, -0.24], UP, -8), at: rayTo([-0.52 + 0.14 * k, 0.40 - 0.10 * k], 400), sun: 172 };
+}
+// Waiting above California: it comes in over our shoulder and falls away ahead.
+const passing = track([[-340, [0.95, 1.9, Math.log(3.2)]], [-312, [0.62, 0.82, Math.log(8)]], [-285, [0.40, 0.40, Math.log(24)]], [-225, [0.05, 0.02, Math.log(150)]]]);
+function overhead(T) {
+  const k = (T + 340) / 110, P = dirOf(25 + 5 * k, -138 + 6 * k).multiplyScalar(3.0 - 0.75 * k), rot = aim(THERE.clone().sub(P).normalize(), [0.10 - 0.06 * k, -0.10 + 0.06 * k], UP, 6 - 6 * k);
+  const spot = T => { const [x, y, far] = passing(T); return rayTo([x, y], Math.exp(far)); };
+  return { P, rot, at: spot(T), heading: spot(T + 1).sub(spot(T - 1)).normalize().applyQuaternion(rot) };
+}
+const deep = circle(ROUND), swing = circle(SWING);
+const entry = beside([[-204, 262, 16, 8.5, 0.10, 0.02], [-184, 272, 20, 8, 0.12, 0], [-150, 318, 30, 7.5, 0.10, -0.10], [-118, 350, 34, 8, 0, -0.3]], -166, -126, () => [0, 0.12], [0, -0.44], 10.5);
+const dive = beside([[-86, 335, 9, 8.5, 0.30, 0.10], [-70, 352, 12, 8, 0.26, 0.04], [-45, 40, 30, 8, 0, -0.2]], -72, -47, () => [0, 0.14], [0, -0.42], 10.5);
+const comets = [], wobble = (t, k) => V(Math.sin(t * 31) + Math.sin(t * 47.3), Math.sin(t * 37.1) + Math.cos(t * 53), 0).multiplyScalar(k);
+const BOLT = V(1, 0.95, 0.84);
+
+// Draws the view from space into `target`. Returns the camera shake and warmth for the finish.
+function drawSpace(T, t, target, view) {
+  cam.fov = 40; tanY = Math.tan(20 * DEG); tanX = tanY * cam.aspect;
+  const { P, rot, at, sun: noon, heading } = view(T), d = P.length(), alt = d - 1, down = P.clone().multiplyScalar(-1 / d), sun = dirOf(-16, noon ?? sunLon(T));
+  const fire = heat(T), dust = glitter(T) * (1 - fire), lone = view === earthrise, shake = wobble(t, 0.007 * fire * fire * (lone ? 0 : 1)), toGoal = heading ?? THERE.clone().sub(P).normalize();
+  at.add(shake.clone().multiplyScalar(2));
   cam.quaternion.copy(rot); cam.updateMatrixWorld();
-  const tanY = Math.tan(cam.fov * Math.PI / 360), tanX = tanY * cam.aspect, m3 = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld);
-  const ballAt = at.clone().applyQuaternion(rot), day = T < -240 ? 1 : 1 - 0.75 * between(T, -240, -180);
+  const m3 = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld), ballAt = at.clone().applyQuaternion(rot), far = at.length(), day = 1 - 0.7 * between(T, -240, -180);
 
-  sky.back.rot.value.copy(m3); sky.back.fov.value.set(tanX, tanY); sky.back.gain.value = sky.stars.gain.value = 1 - 0.65 * between(T, -330, -190); sky.stars.t.value = t; sky.stars.px.value = H / 1080;
-  const e = earth.u; e.rot.value.copy(m3); e.fov.value.set(tanX, tanY); e.P.value.copy(P); e.sun.value.copy(sun); e.pix.value = 2 * tanY / H; e.t.value = T; e.cloudy.value = 1 - 0.95 * between(T, -290, -200);
-  const near = T > -61 ? 1 : 0; e.fireK.value = 0.9 * fire * between(T, -190, -125) * (near ? 0.75 : 0.35); e.fireR.value = near ? 0.0013 : 0.006;
+  sky.back.rot.value.copy(m3); sky.back.fov.value.set(tanX, tanY); sky.back.gain.value = sky.stars.gain.value = 1 - 0.6 * between(T, -330, -190); sky.stars.t.value = t; sky.stars.px.value = H / 1080;
+  const e = earth.u; e.rot.value.copy(m3); e.fov.value.set(tanX, tanY); earth.place(P); e.sun.value.copy(sun); e.pix.value = 2 * tanY / H; e.t.value = T; e.cloudy.value = 1 - 0.95 * between(T, -290, -200);
+  e.fireK.value = 0.42 * between(T, -62, -38); e.fireR.value = Math.max(0.00009, alt * 0.42);
   earth.mesh.visible = alt < 700;
 
   if (ball.group.parent !== space) space.add(ball.group);
-  ball.group.position.copy(ballAt); ball.group.scale.setScalar(1);
-  ball.spinner.rotation.set(0.35, T * 0.16, 0.18); ball.beams.quaternion.copy(rot); ball.beams.visible = true;
-  const b = ball.u; b.sun.value.copy(sun).multiplyScalar(1); b.t.value = t; b.px.value = H / 1080; b.fireAmt.value = fire * 1.1; b.heading.value.copy(SF_AT).sub(P).normalize(); b.gain.value = 0.35 + 0.65 * day;
-  const toEarth = home; b.earth.value.set(toEarth.x, toEarth.y, toEarth.z, d > 1.0001 ? Math.sqrt(Math.max(0, 1 - 1 / (d * d))) : 0);
-  ball.beam.k.value = (1 - fire) * (1 - 0.6 * between(T, -600, -300));
+  ball.group.visible = !lone; ball.group.position.copy(ballAt); ball.group.scale.setScalar(1); ball.spinner.rotation.set(0.35, T * 0.62, 0.18); ball.spinner.updateMatrixWorld();
+  const b = ball.u; b.sun.value.copy(sun); b.t.value = t; b.px.value = H / 1080; b.fireAmt.value = fire * 1.1; b.heading.value.copy(toGoal); b.gain.value = 0.35 + 0.65 * day;
+  b.earth.value.set(down.x, down.y, down.z, Math.sqrt(Math.max(0, 1 - 1 / (d * d))));
+  ball.rays.k.value = (1 - 0.75 * fire) * (far > 60 ? 0.3 : 1);
+  trail.set({ at: ballAt, dir: toGoal, R: 1, k: lone ? 0 : fire, dust: lone ? 0 : dust, t, pix: 2 * tanY / H, toCam: ballAt.clone().negate(), long: 26 });
+  star.set({ at: ballAt, k: lone ? 1 : between(far, 45, 110) * 0.8, t, size: lone ? 0.05 : 0.07, gold: fire });
 
-  planets.update(T, { rot, tanX, sun, ballAt, until: -640 });
-  rush.streaks.quaternion.copy(rot).multiply(q1.setFromUnitVectors(FWD, rayTo(earthSpot(T), 1).normalize()));
-  rush.u.t.value = T * (1 + 0.8 * near); rush.u.k.value = between(T, -604, -575) * (0.35 + 0.65 * between(T, -560, -330)) * (1 - 0.8 * between(T, -215, -160)); rush.streaks.visible = rush.u.k.value > 0;
-  if (rush.u.k.value) rush.u.t.value = T * 0.9;
-  for (const [i, f] of rush.flames.entries()) { f.visible = fire > 0; f.position.copy(at).multiplyScalar(i ? 0.86 : 1.02).applyQuaternion(rot); f.quaternion.copy(rot); f.material.uniforms.k.value = fire; }
+  const circling = view === deep || view === swing;
+  planets.group.visible = circling;
+  if (circling) planets.update(T, { rot, tanX, tanY, sun, ballAt, view, until: view === deep ? -680 : -9999, moon: view === swing && -368 });
+  drift.u.t.value = T * 0.9; drift.u.px.value = H / 1080; drift.u.k.value = view === deep ? 1 - between(T, -560, -480) : 0; drift.motes.visible = drift.u.k.value > 0;
+  const along = Math.abs(toGoal.dot(ballAt) / far) ** 3;   // from behind, the flames fan out round it
+  for (const [i, f] of drift.flames.entries()) { f.visible = !lone && fire * along > 0.02; f.position.copy(at).multiplyScalar(i ? 0.86 : 1.02).applyQuaternion(rot); f.quaternion.copy(rot); f.material.uniforms.k.value = fire * along * 0.85; }
   for (const c of comets) { const s = (t - c.t) / 1.3; c.m.visible = s < 1; if (s < 1) { c.m.position.set(...c.a).lerp(V(...c.b), s).applyQuaternion(rot); c.m.quaternion.copy(rot).multiply(c.turn); c.m.material.uniforms.k.value = Math.sin(Math.PI * s); } }
-  renderer.setRenderTarget(post.target); renderer.clear(); renderer.render(space, cam);
-
-  post.u.shake.value.set(shake.x * 0.10, shake.y * 0.10);
-  // it ends in fire, just before the cut to the bay
-  post.u.flash.value = (T < -119 ? 0.16 * between(T, -121.4, -120) : 0) + (T > -61 ? 0.16 * between(T, -38, -37) : 0) + 0.16 * (T > -61 ? 1 - between(T, -60, -59.2) : 0);
-  post.u.tint.value.copy(FIRE);
-  post.u.warm.value = 0.5 * fire;
+  renderer.setRenderTarget(target); renderer.clear(); renderer.render(space, cam);
+  return { shake: shake.multiplyScalar(0.10), warm: 0.4 * fire };
 }
 
-// ---- San Francisco -------------------------------------------------------------------
-const LOOK = V(-9, 12.6, -20);
-// where the fireball is: [across, up, how far], on the city camera's screen
-const approach = track([[-120, [0.99, 1.14, 330]], [-112, [0.84, 0.86, 310]], [-60, [0.50, 0.40, 240]], [-37, [0.80, 0.70, 215]]]);
-function drawCity(T, t) {
-  const settle = between(T, -120, -106), wide = between(T, 0.5, 9);
-  cityCam.position.set(3 + 1.1 * Math.sin(T / 41), 2.7 + 0.25 * Math.sin(T / 29), 46 + 3 * wide - 3 * between(T, -37, 0));
-  const aimAt = LOOK.clone(); aimAt.y += 9 * (1 - settle) + 3.4 * wide;
-  const final = T > -12 ? clamp((T + 12) / 12) : 0, shake = T < 0 ? wobble(t, 0.0012 + 0.006 * final ** 2) : wobble(t, 0.02 * Math.exp(-T * 1.1));
-  cityCam.up.set(0, 1, 0); cityCam.lookAt(aimAt); cityCam.updateMatrixWorld();
-  const un = ([x, y, far]) => { const a = Math.tan(cityCam.fov * Math.PI / 360); return V(x * a * cityCam.aspect, y * a, -1).multiplyScalar(far).applyMatrix4(cityCam.matrixWorld); };
-  // the last stretch bends in from the right, so it stays clear of the countdown
-  const where = T => { if (T < -37) return un(approach(T)); const k = clamp((T + 37) / 37) ** 1.4, bend = un([0.80, -0.02, 130]); return un(approach(-37)).multiplyScalar((1 - k) ** 2).addScaledVector(bend, 2 * k * (1 - k)).addScaledVector(IMPACT, k * k); };
-  const at = where(Math.min(T, 0)), before = where(Math.min(T, 0) - 0.5), v = at.clone().sub(before);
-  const R = T < -60 ? 4 + 2.6 * between(T, -120, -60) : 6.4 - 2.0 * between(T, -30, 0), on = T < 0 ? 1 : 0;
-  city.fireball(at, v, R, on, cityCam);
-  const L = city.light; L.t.value = t; L.px.value = H / 1080;
-  const close = at.distanceTo(IMPACT), flicker = 0.93 + 0.07 * Math.sin(t * 17);
-  L.fireAt.value.copy(on ? at : IMPACT);
-  if (!on) L.fireAt.value.y += 10;
-  L.fireK.value = on ? (0.30 + 0.35 * between(T, -60, -8) + 2.6 * Math.exp(-close / 22)) * flicker * (1 + close * close * 0.00042) : 9 * Math.exp(-T * 0.8);   // on the city
-  L.skyK.value = on ? (0.75 + 0.9 * between(T, -60, 0)) * flicker : 3.5 * Math.exp(-T * 0.7);   // on the clouds
+// ---- cameras over San Francisco ------------------------------------------------------
+// [time, place, looking at]
+const path = (...keys) => { const f = track(keys.map(([t, a, b]) => [t, [...a, ...b]]), smoother); return T => { const v = f(T); return { from: V(v[0], v[1], v[2]), to: V(v[3], v[4], v[5]) }; }; };
+const WIDE = [3, 2.7, 45], STREETS = [-9, 12.6, -20];
+const calm = path([-862, [9, 1.5, 42], [-9, 3.5, -20]], [-795, [3, 3.6, 44], [-8, 17, -20]]);                // a quiet night, and a new star
+const closer = path([-482, [-36, 2.6, 21], [-20, 8, -27]], [-425, [-24, 4.4, 18], [-17, 14, -27]]);            // downtown, and it's brighter
+const bridge = path([-250, [27, 1.5, 34], [4, 9, -16]], [-190, [21, 3.2, 38], [0, 15, -18]]);                  // under the bridge, and it's on fire
+const night = path([-126, [13, 2.4, 47], [-3, 13.5, -20]], [-78, [4, 2.7, 46], [-8, 12.8, -20]]);
+const strike = path([-42, [15, 2.3, 47], [3, 16.5, -20]], [-13, [6, 2.6, 44], [-5, 13.6, -20]], [0, [3, 2.7, 41], STREETS], [16, [2, 3.2, 49], [-9, 16.5, -20]], [60, [13, 3.0, 47], [-9, 14, -20]], [72, [13.5, 3.0, 47], [-9, 14, -20]], [135, [-15, 3.6, 17], [-20, 10.5, -27]], [160, [-19, 4.0, 15], [-20, 10.5, -27]],
+  [225, [-6, 15, 41], [-13, 8, -24]], [250, [-3, 15.5, 42], [-12, 8.5, -24]], [320, WIDE, [-9, 15, -20]], [350, WIDE, [-9, 15, -20]], [420, [-17, 3.6, 17], [-19, 11, -27]], [450, [-20, 4, 16], [-20, 11, -27]], [530, [2, 3.2, 49], [-9, 16, -20]]);
+// where the ball is on each one's screen: [across, up, how far, how big]
+const SKY = new Map([
+  [calm, track([[-862, [0.34, 0.62, 600, 0]], [-795, [0.20, 0.30, 600, 0]]])],
+  [closer, track([[-482, [0.44, 0.80, 600, 0]], [-425, [0.30, 0.42, 600, 0]]])],
+  [bridge, track([[-250, [-0.52, 0.86, 560, 1.4]], [-190, [-0.40, 0.42, 420, 2.6]]])],
+  [night, track([[-126, [1.02, 0.98, 320, 4.2]], [-78, [0.40, 0.36, 235, 6.4]]])],
+  [strike, track([[-42, [0.86, 0.66, 215, 6.4]], [-41, [0.86, 0.66, 215, 6.4]]])],
+]);
+function drawCity(T, t, target, shot) {
+  const { from, to } = shot(T), final = T > -12 ? clamp((T + 12) / 12) : 0, shake = T < 0 ? wobble(t, 0.0035 * final ** 2 + (T > -126 ? 0.0006 : 0)) : wobble(t, 0.02 * Math.exp(-T * 1.1));
+  from.x += 0.5 * Math.sin(T / 41); from.y += 0.15 * Math.sin(T / 29);
+  cityCam.position.copy(from); cityCam.up.set(0, 1, 0); cityCam.lookAt(to); cityCam.updateMatrixWorld();
+  const a = Math.tan(20 * DEG), un = ([x, y, far]) => V(x * a * cityCam.aspect, y * a, -1).multiplyScalar(far).applyMatrix4(cityCam.matrixWorld), seen = SKY.get(shot);
+  // the last stretch bends in from the right, down to the city
+  const where = T => { if (shot !== strike) return un(seen(T)); const k = clamp((T + 41) / 41) ** 1.4; return un(seen(-41)).multiplyScalar((1 - k) ** 2).addScaledVector(un([0.80, -0.02, 130]), 2 * k * (1 - k)).addScaledVector(IMPACT, k * k); };
+  const now = Math.min(T, 0), at = where(now), v = at.clone().sub(where(now - 0.5)), on = T < 0, hot = on ? heat(T) : 0, starry = shot === calm || shot === closer;
+  const R = shot === strike ? 6.4 - 2.0 * between(T, -30, 0) : seen(T)[3], near = T > -127 ? 1 : shot === bridge ? 0.35 * hot : 0;
+  if (shot === bridge) v.copy(un([0.2, -0.5, 300]).sub(un([-0.5, 0.9, 560])));   // too far off to see it move
+  const ahead = at.clone().sub(cityCam.position).normalize(); if (shot === strike) v.addScaledVector(ahead, -0.8 * v.dot(ahead));   // so the trail shows at its full length
+  const L = city.light, close = at.distanceTo(IMPACT), flicker = 0.93 + 0.07 * Math.sin(t * 17), flames = on ? 0 : between(T, 1, 14), lick = 0.84 + 0.10 * Math.sin(t * 7.3) + 0.06 * Math.sin(t * 17.9);
+  L.t.value = t; L.px.value = H / 1080;
+  L.fireAt.value.copy(on ? at : IMPACT); if (!on) L.fireAt.value.set(IMPACT.x + 3, 10, IMPACT.z + 9);
+  L.fireK.value = on ? near * (0.30 + 0.35 * between(T, -60, -8) + 2.6 * Math.exp(-close / 22)) * flicker * (1 + close * close * 0.00042) : 9 * Math.exp(-T * 0.8) + 1.5 * flames * lick;   // on the city
+  L.skyK.value = on ? near * (0.75 + 0.9 * between(T, -60, 0)) * flicker : 3.5 * Math.exp(-T * 0.7) + 0.55 * flames * lick;   // on the clouds
   if (ball.group.parent !== city.ballAt) city.ballAt.add(ball.group);
-  ball.group.position.set(0, 0, 0); ball.group.scale.setScalar(1); ball.beams.visible = false; ball.spinner.rotation.set(0.35, T * 0.5, 0.18);
-  const b = ball.u; b.t.value = t; b.px.value = H / 1080; b.fireAmt.value = 1.5; b.heading.value.copy(v).normalize(); b.gain.value = 1; b.earth.value.w = 2; b.sun.value.set(0.3, 0.5, 0.8).normalize();
-  city.dome.smoke.value = T < 0 ? 0 : between(T, 0.5, 6);
+  ball.group.visible = true; city.ballAt.visible = on && !starry && R > 0; city.ballAt.position.copy(at); city.ballAt.scale.setScalar(Math.max(R, 0.01));
+  ball.group.position.set(0, 0, 0); ball.group.scale.setScalar(1); ball.spinner.rotation.set(0.35, T * 0.9, 0.18); ball.rays.k.value = 0.5 * (1 - hot);
+  const b = ball.u; b.t.value = t; b.px.value = H / 1080; b.fireAmt.value = 1.1 * hot; b.heading.value.copy(v).normalize(); b.gain.value = 1; b.earth.value.w = 2; b.sun.value.set(0.3, 0.5, 0.8).normalize();
+  city.fire.set({ at, dir: v, R: Math.max(R, 0.01), k: on && !starry ? hot : 0, t, pix: 2 * a / H, toCam: cityCam.position.clone().sub(at), long: shot === strike ? 34 : 30 });
+  city.star.set({ at, k: !on ? 0 : shot === calm ? 0.45 + 0.35 * between(T, -862, -795) : shot === closer ? 1.3 : shot === bridge ? 0.8 : 0, t, size: shot === closer ? 0.15 : 0.11, gold: shot === bridge ? 0.9 : 0.1 });
+  city.dome.smoke.value = on ? 0 : between(T, 0.5, 10);
   city.after(T, cityCam);
-  city.draw(renderer, cityCam, post.target);
-  post.u.shake.value.set(shake.x, shake.y);
-  post.u.flash.value = T < 0 ? Math.max(0.16 * (1 - between(T, -120, -118.8)), T > -37 ? 0.16 * (1 - between(T, -37, -35.8)) : 0, T < -58 ? 0.16 * between(T, -61, -60) : 0) : 1.5 * Math.exp(-T * 4.5);
-  post.u.tint.value.copy(T < -1 ? FIRE : WHITE);
-  post.u.warm.value = T < 0 ? 0.25 + 0.5 * final : 0.15;
+  city.draw(renderer, cityCam, target);
+  return { shake, warm: on ? 0.25 * near + 0.5 * final : 0.25, flash: on ? 0 : 1.5 * Math.exp(-T * 4.5) };
+}
+
+// ---- the cut -------------------------------------------------------------------------
+// [when it starts, how long it takes to dissolve in, what draws it, its camera]
+const SHOTS = [
+  [-Infinity, 0, drawSpace, deep],
+  [-1150, 9, drawSpace, earthrise],
+  [-1098, 9, drawSpace, deep],
+  [-858, 9, drawCity, calm],
+  [-806, 9, drawSpace, deep],
+  [-480, 8, drawCity, closer],
+  [-436, 8, drawSpace, swing],
+  [-334, 8, drawSpace, overhead],
+  [-246, 8, drawCity, bridge],
+  [-202, 8, drawSpace, entry],
+  [-124, 7, drawCity, night],
+  [-84, 7, drawSpace, dive],
+  [-42, 6, drawCity, strike],
+];
+const shotAt = T => SHOTS.findLastIndex(([from]) => T >= from);
+const inCity = T => SHOTS[shotAt(T)][2] === drawCity;
+function draw(T, t) {
+  const i = shotAt(T), [from, long, paint, view] = SHOTS[i], k = long ? smoother((T - from) / long) : 1;
+  const now = k < 1 ? SHOTS[i - 1] : SHOTS[i], a = now[2](T, t, post.target, now[3]), b = k < 1 ? paint(T, t, post.second, view) : a, m = k < 1 ? k : 0;
+  post.u.shake.value.set(a.shake.x + (b.shake.x - a.shake.x) * m, a.shake.y + (b.shake.y - a.shake.y) * m);
+  post.u.warm.value = a.warm + (b.warm - a.warm) * m; post.u.flash.value = a.flash ?? 0; post.u.tint.value.copy(BOLT);
+  return m;
 }
 
 // ---- words ---------------------------------------------------------------------------
-const SAY = [[-600, "It's heading for Earth"], [-300, "It's heading for California"], [-180, "It's heading for San Francisco!"], [-120, "It's a fireball!"], [-60, "It's heading right for us!"]];
 const hms = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
 const shown = {};
 const show = (key, value, put) => { if (shown[key] !== value) { shown[key] = value; put(value); } };
@@ -163,12 +237,10 @@ function words(T) {
   const text = hms.format(midnight + Math.floor(T) * 1000).replace(/\s?[AP]M/i, ''), last = T >= -10 && T < 0;
   show('time', text, x => { $('#clock').innerHTML = [...x].map(c => `<i${c === ':' ? ' class="c"' : ''}>${c}</i>`).join(''); });
   show('size', T >= -60 && T < 0 ? 'huge' : T >= -600 && T < 0 ? 'big' : '', x => { $('#clock').classList.remove('big', 'huge'); if (x) $('#clock').classList.add(x); });
-  show('off', T >= -10 && T < 45, x => $('#clock').classList.toggle('off', x));
-  const line = SAY.find(([at]) => T >= at && T < at + 12)?.[1] ?? '';
-  show('say', line, x => { if (x) $('#say').textContent = x; $('#say').classList.toggle('on', !!x); });
-  show('last', last, x => $('#count').classList.toggle('on', x));
-  if (last) { show('n', Math.ceil(-T), x => { $('#count b').textContent = x; $('#count b').animate([{ transform: 'scale(1.35)', opacity: 0.2 }, { transform: 'scale(1)', opacity: 1 }], { duration: 260, easing: 'ease-out' }); }); $('#count circle + circle').style.strokeDashoffset = 289.03 * (1 - ((-T) % 1 || 1)); }
-  show('year', T >= 1.3 && T < 44, x => $('#year').classList.toggle('on', x));
+  show('off', T >= -11.5 && T < 46, x => $('#clock').classList.toggle('off', x));
+  show('last', T >= -11.2 && T < 0, x => $('#count').classList.toggle('on', x));
+  if (last) { show('n', Math.ceil(-T), x => { $('#count b').textContent = x; $('#count b').animate([{ transform: 'scale(1.18)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.16, easing: 'ease-in' }, { transform: 'scale(.97)', opacity: 0.45 }], { duration: 1000, fill: 'forwards' }); }); $('#count circle + circle').style.strokeDashoffset = 289.03 * (1 - ((-T) % 1 || 1)); }
+  show('year', T >= 1.3 && T < 42, x => $('#year').classList.toggle('on', x));
   show('small', T >= 12, x => $('#year').classList.toggle('small', x));
 }
 
@@ -176,7 +248,7 @@ function words(T) {
 const sparkGeo = new THREE.PlaneGeometry(2, 0.05);
 vn.onReact(() => {
   const T = clockT();
-  if (T > -120 && !(T > -60 && T < -37)) return city.launch(T, Math.random());
+  if (inCity(T)) return city.launch(T, Math.random());
   const c = comets.find(c => !c.m.visible) ?? (comets.length < 8 && { m: new THREE.Mesh(sparkGeo, new THREE.ShaderMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, uniforms: { k: { value: 0 } },
     vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: 'precision highp float; varying vec2 u; uniform float k; void main(){ gl_FragColor = vec4(vec3(1.,.88,.62)*k*6.*pow(u.x,3.)*pow(max(0.,1.-abs(u.y-.5)*2.),2.), 1.); }' })) });
@@ -188,14 +260,13 @@ vn.onReact(() => {
 });
 
 let T = clockT(), slowFor = 0;
-const inCity = T => (T >= -120 && T < -60) || T >= -37;
 function frame(t) {
   words(T);
-  (inCity(T) ? drawCity : drawSpace)(T, t);
+  const k = draw(T, t);
   post.u.t.value = t % 100;
-  post.finish();
+  post.finish(k);
 }
-if (!soft) for (const x of [-700, -130, -50, -20, 5]) (inCity(x) ? drawCity : drawSpace)(x, 0);   // get every shader ready now, not at the cut
+if (!soft) for (const x of [-1700, -1120, -360, -150, -100, -60, -20, 5]) draw(x, 0);   // get every shader ready now, not at the cut
 let sound = null;
 vn.onStart(() => { sound ??= makeSound(); });
 vn.onEnd(() => sound?.stop());

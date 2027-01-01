@@ -134,6 +134,49 @@ test('lobby fills up → starts immediately; start-now works with enough players
   assert.equal(d.phase, 'playing');
 });
 
+test('skip votes speed up the lobby countdown, and taking one back slows it again', () => {
+  const g = { ends: 'self', players: { min: 1, max: 4, lobby_seconds: 40 }, controller: 'joystick' };
+  const { d, step, clock } = setup([piece('race', g)], { only: 'race', skipBoost: 2 });
+  for (const id of ['a', 'b', 'c', 'd', 'e']) d.phoneConnected(id);   // three votes skip it
+  const shown = () => { const { rate, phaseEndsAt } = d.publicState().play; return Math.round(rate * (phaseEndsAt - clock.now()) / 100) / 10; };
+  d.tick(); step(5);
+  assert.equal(d.phase, 'lobby');
+  d.join('a');
+  step(10);
+  assert.equal(shown(), 30);
+  d.vote('b', 'skip');
+  assert.equal(shown(), 30, 'the number carries on from where it was');
+  step(6);                       // at 1 + 2 × 1/3
+  assert.equal(shown(), 20);
+  d.unvote('b', 'skip');
+  step(10);
+  assert.equal(shown(), 10);
+  d.vote('c', 'skip');
+  d.setPaused(true);
+  clock.advance(60);
+  d.vote('b', 'skip');           // 1 + 2 × 2/3, once it's running again
+  d.setPaused(false);
+  assert.equal(shown(), 10);
+  step(4.2);
+  assert.equal(d.phase, 'lobby');
+  step(0.2);
+  assert.equal(d.phase, 'playing');
+});
+
+test('a skip vote from the intro counts in the lobby, and a phone leaving can speed it up', () => {
+  const g = { ends: 'self', players: { min: 1, max: 4, lobby_seconds: 40 }, controller: 'joystick' };
+  const { d, step, clock } = setup([piece('race', g)], { only: 'race', skipBoost: 2 });
+  for (const id of ['a', 'b', 'c', 'd', 'e']) d.phoneConnected(id);
+  d.tick();
+  d.vote('a', 'skip');
+  step(5);
+  assert.equal(d.phase, 'lobby');
+  assert.ok(Math.abs(d.play.phaseEndsAt - clock.now() - 24_000) < 1);
+  d.phoneDisconnected('e');      // four phones: two votes skip it, so one is worth 2×
+  step(0);
+  assert.ok(Math.abs(d.play.phaseEndsAt - clock.now() - 20_000) < 1);
+});
+
 test('anytime pieces accept joins while playing', () => {
   const { d, step } = setup([piece('life', { controller: 'touchpad', seconds: 60 })]);
   d.tick(); step(5);

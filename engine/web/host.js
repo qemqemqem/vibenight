@@ -480,7 +480,7 @@ function animate() {
   if (!s?.play) return;
   const p = s.play;
   const now = s.paused ? s.serverNow : Date.now() + serverOffset;
-  if (s.phase === 'lobby') info.querySelector('.count').textContent = Math.max(0, Math.ceil((p.phaseEndsAt - now) / 1000));
+  if (s.phase === 'lobby') info.querySelector('.count').textContent = Math.max(0, Math.ceil(p.rate * (p.phaseEndsAt - now) / 1000));   // skip votes make it tick faster
   if (s.phase === 'playing') {
     const progress = p.progress + (p.rate * (now - s.serverNow)) / 1000;
     $('.timebar .fill').style.width = `${(Math.min(1, progress / p.total) * 100).toFixed(2)}%`;

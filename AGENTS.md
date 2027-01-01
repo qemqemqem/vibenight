@@ -219,8 +219,8 @@ the speed itself.
 pace, by 1 + 2 × votes / needed (one vote of three makes it 1.67× faster), and
 the piece is skipped once half the connected phones have voted (the host can
 change both numbers). A second tap takes a vote back. `vn.pace` and
-`vn.timeLeft()` include the speed-up. The projector's ⏭ Skip doesn't vote: it
-skips at once.
+`vn.timeLeft()` include the speed-up. Votes speed up a lobby's countdown in the
+same way. The projector's ⏭ Skip doesn't vote: it skips at once.
 
 **Library mode:** when the host pins your piece, or picks it from the projector's
 library, it stays on with no time limit and no time bar until they pick another.

@@ -322,6 +322,7 @@ export class Director {
         }
         break;
       case 'lobby':
+        if (this.paceLobby(t)) this.changed();   // the votes needed can change too, as phones come and go
         if (t >= this.play.phaseEndsAt) {
           const n = this.play.players.size;
           const min = this.play.manifest.players.min;
@@ -617,7 +618,18 @@ export class Director {
     const secs = this.cfg.lobbySeconds || this.play.manifest.players.lobby_seconds;
     this.phase = 'lobby';
     this.play.phaseEndsAt = this.now() + secs * 1000;
+    this.play.rate = 1;
+    this.paceLobby(this.now());
     this.changed();
+  }
+
+  // Skip votes speed up the lobby's countdown as well: what's left of it is used up `rate` times as fast.
+  paceLobby(t) {
+    const p = this.play, rate = this.skipSpeedup();
+    if (rate === p.rate) return false;
+    p.phaseEndsAt = t + (p.phaseEndsAt - t) * p.rate / rate;
+    p.rate = rate;
+    return true;
   }
 
   enterPlaying() {
@@ -811,6 +823,7 @@ export class Director {
   // Skip votes changed: the clock speed follows straight away.
   retime() {
     const p = this.play;
+    if (this.phase === 'lobby') this.paceLobby(this.paused ? this.pausedAt : this.now());
     if (this.phase === 'playing') {
       const t = this.now();
       this.advanceClock(t);
@@ -1184,7 +1197,7 @@ export class Director {
 
   // The clock as clients see it: progress at serverNow, advancing at rate.
   clockState(p) {
-    if (this.phase !== 'playing' && this.phase !== 'outro') return { progress: 0, total: this.effectiveSeconds(p.manifest), rate: 1, endsAt: 0, idleEndsAt: 0 };
+    if (this.phase !== 'playing' && this.phase !== 'outro') return { progress: 0, total: this.effectiveSeconds(p.manifest), rate: this.phase === 'lobby' ? p.rate : 1, endsAt: 0, idleEndsAt: 0 };
     const t = this.paused ? this.pausedAt : this.now();
     const live = this.phase === 'playing' && !this.paused;
     const progress = Math.min(p.total, p.progress + (live ? ((t - p.lastTick) / 1000) * p.rate : 0));

@@ -1,0 +1,21 @@
+title: The Last 25 Years
+author: qemqemqem
+description: Something happened between 2002 and 2026. Which year was it?
+kind: game
+enabled: true
+
+ends: self
+seconds: 390       # 12 questions at up to 28 s, and the points. The room's game cap can be shorter: then it asks fewer
+
+controller: controller.html
+players:
+  min: 1
+  max: 32
+  join: lobby
+  lobby_seconds: 40
+
+intro:
+  style: overlay
+  hint: Answer on your phone before the ball drops.
+
+tags: [nye-2027, quiz, trivia, party]

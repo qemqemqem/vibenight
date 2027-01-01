@@ -29,11 +29,6 @@ html:not(.gala) body { background: var(--sky); }     /* gala.js sets .gala once 
 #lobby .guests.gems .n { display: none; }
 #lobby .guests.gems .who { font-size: 1.6em; }
 
-/* ---- a round's title ---- */
-#round .label { left: calc(var(--u) * 5.4); top: calc(var(--u) * 7); font-size: calc(var(--u) * 3); }
-#round .name { left: calc(var(--u) * 5); top: calc(var(--u) * 11.4); width: calc(var(--u) * 62); font-size: calc(var(--u) * 11); text-wrap: balance; }
-#round .note { left: calc(var(--u) * 5.4); top: calc(var(--u) * 38.4); font-size: calc(var(--u) * 3); }
-
 /* ---- the question ---- */
 #head { left: calc(var(--u) * 4); top: calc(var(--u) * 2.3); display: flex; align-items: baseline; gap: calc(var(--u) * 1.1); font-size: calc(var(--u) * 1.8); color: var(--soft); }
 #head .display { font-size: calc(var(--u) * 2.2); }

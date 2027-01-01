@@ -1,7 +1,7 @@
 /* Liars' Ball on the big screen: a casino after midnight. Everything sits in a 16:9 stage; 1u = 1% of its width.
    Black cards with a fine gold edge, names in ivory, and solid gold only for the truth and the winner. */
 @import url(/library/nye-gala/gala.css);
-@import url(../nye-which-year/quiz/photos.css);
+@import url(../nye-last-10-years/quiz/photos.css);
 @import url(crew.css);
 
 * { box-sizing: border-box; }

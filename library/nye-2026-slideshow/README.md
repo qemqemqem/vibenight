@@ -48,8 +48,8 @@ This repo is public. Slides that shouldn't be, such as personal photos, go in `e
 `library/nye-2026-slideshow/` where the server runs. The show mixes those slides in by date. A longer `fact` gets
 smaller type and more time on screen.
 
-Guests see this between quiz rounds, so keep the answers in `nye-which-year`, `nye-2026-facts`, `nye-2027-odds` and
-`nye-fake-facts` out of the facts and the photos.
+Guests see this between quiz rounds, so keep the answers in the `nye-last-…-years` games, `nye-2026-facts`,
+`nye-2027-odds` and `nye-fake-facts` out of the facts and the photos.
 
 The changes of photo are in `transitions.js`. About 70% are quiet (`fade`, `slide`, `wipe`) and the rest are flashy
 (`mirrorball`, `confetti`, `champagne`, `fireworks`, `streamers`, `midnight`, `goldleaf`): `FLASHY` in `show.js` sets

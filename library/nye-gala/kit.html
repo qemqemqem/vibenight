@@ -17,7 +17,7 @@
   const put = (html, css) => { const e = document.createElement('div'); e.innerHTML = html; const x = e.firstElementChild; x.classList.add('at'); Object.assign(x.style, css); document.body.append(x); return x; };
   const P = [['Ravi', '#ff5d5d'], ['Mia', '#4dabff'], ['Theodora', '#ffd23f'], ['Jo', '#4ce08a'], ['Ada', '#c77dff'], ['Bo', '#ff9f43']], who = i => `<span class="who" style="--c:${P[i][1]}">${P[i][0]}</span>`;
   if (part === 'title') {
-    put('<div class="display title gilt">Which Year<br>Was It?</div>', { left: u(5), top: u(6), fontSize: u(9.6) });
+    put('<div class="display title gilt">The Last<br>10 Years</div>', { left: u(5), top: u(6), fontSize: u(9.6) });
     put('<div>The closer you are, the more you score.</div>', { left: u(5.4), top: u(28.5), fontSize: u(2.2) });
     put(`<div style="display:flex;gap:1.4em;flex-wrap:wrap">${P.map((_, i) => who(i)).join('')}</div>`, { left: u(44), top: u(48), fontSize: u(1.9) });
     g.ball.set({ x: 78, y: 19, r: 10 });

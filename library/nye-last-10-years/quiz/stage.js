@@ -1,7 +1,7 @@
 // The NYE quizzes' big screen. Each quiz's index.html calls runQuiz() with its own words and questions.json;
 // phone.js is the other half. The ball counts each question down, then lands on the answer.
 import vn from '/sdk/vibenight.js';
-import { parseBank, choosePlan, stillToAsk, shuffled, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, firstYear, idOf, PARTS, ROUNDS, THIS_YEAR } from './bank.js';
+import { parseBank, choosePlan, shuffled, scoreAll, moments, partyPoints, validAnswer, axisFor, hangTags, format, idOf, PARTS } from './bank.js';
 import { makeBall } from './ball.js';
 import { loadPhotos, makePrint } from './photos.js';
 import { gala } from '/library/nye-gala/gala.js';
@@ -14,6 +14,8 @@ const LOBBY_BALL = { x: 79, y: 18.5, r: 10 };
 /** Each game's light (gala.js). lobby: if its scene needs a change there. quiet: behind a question. loud: as the ball lands on the answer, with fireworks at bursts, in the gap between the question and the board. */
 const LIGHTS = {
   city: { quiet: { dim: 0.62, wash: 0.12 }, loud: { dim: 0.1, wash: 0.5 }, bursts: [{ x: 70, y: 11, power: 0.9, after: 0 }] },
+  sky: { quiet: { dim: 0.62, wash: 0.12 }, loud: { dim: 0.1, wash: 0.5 }, bursts: [{ x: 70, y: 11, power: 0.9, after: 0 }] },
+  ballroom: { quiet: { dim: 0.62, wash: 0.12 }, loud: { dim: 0.05, wash: 0.5 }, bursts: [] },
   rooftop: { quiet: { dim: 0.62, wash: 0.12, searchlights: 0.3 }, loud: { dim: 0.05, wash: 0.5, searchlights: 1 }, bursts: [{ x: 70, y: 8, power: 0.8, after: 0 }, { x: 73, y: 24, power: 0.6, after: 260, c: 'pale' }, { x: 68, y: 16, power: 0.7, after: 480, c: 'white' }] },
   club: { lobby: { lasers: 0.5 }, quiet: { dim: 0.62, wash: 0.12, lasers: 0 }, loud: { dim: 0.05, wash: 0.5, lasers: 1.1 }, bursts: [] },
 };
@@ -24,7 +26,6 @@ const ABORT = Symbol('abort');
 const PAGE = `
 <div id="app">
   <section id="lobby"><div class="abs display title gilt"></div><div class="abs how"></div><div class="abs guests"></div></section>
-  <section id="round" class="off"><div class="abs label"></div><div class="abs display title gilt name"></div><div class="abs note"></div></section>
   <section id="game" class="off">
     <div class="abs" id="head"><span class="display gilt"></span><span class="where"></span><span class="double"></span></div>
     <div class="abs display" id="text"><div></div></div>
@@ -130,8 +131,8 @@ function plainSky() {
   return `${stars.join()}, radial-gradient(75% 48% at 50% 106%, rgba(176, 122, 42, 0.5), transparent), var(--black)`;
 }
 
-/** title, how: the lobby's words. scene: a key of LIGHTS. count: questions a game. rounds: ask count in each of Which Year's rounds. seconds: to answer each one. */
-export async function runQuiz({ title, how, scene, count, seconds, rounds = false }) {
+/** title, how: the lobby's words. scene: a key of LIGHTS. count: questions a game. seconds: to answer each one. */
+export async function runQuiz({ title, how, scene, count, seconds }) {
   document.body.insertAdjacentHTML('afterbegin', PAGE);
   $('#lobby .title').textContent = title;
   $('#lobby .how').textContent = how;
@@ -164,7 +165,8 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
   // This browser remembers what it has asked, so a second game tonight has new questions while there are any.
   // Screens that remember different things would pick differently, so the first screen's plan goes to the phones
   // with their first state, and they pass it on to every screen (see 'plan' in onInput).
-  const MEMORY = `nye-quiz.asked.${location.pathname}`;
+  // The year games used to be one, and still share what it remembered.
+  const MEMORY = `nye-quiz.asked.${location.pathname.replace(/nye-last-\d+-years/, 'nye-which-year')}`;
   const asked = (() => { try { return JSON.parse(localStorage.getItem(MEMORY)) ?? {}; } catch { return {}; } })();
   const remember = q => { asked[q.id] = Date.now(); try { localStorage.setItem(MEMORY, JSON.stringify(asked)); } catch { /* storage is off: repeats are possible */ } };
   // An option order that depends only on the play and the question, so every screen agrees on it.
@@ -173,7 +175,7 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
     const order = shuffled(q.options.map((_, i) => i), vn.rng(parseInt(idOf(q.text), 36) ^ vn.seed));
     return { ...q, options: order.map(i => q.options[i]), worth: order.map(i => q.worth[i]), odds: q.odds && order.map(i => q.odds[i]) };
   };
-  let plan = choosePlan(bank, count, vn.random, { asked, rounds }).map(dealt);
+  let plan = choosePlan(bank, count, vn.random, { asked }).map(dealt);
 
   // ---- players ------------------------------------------------------------------------
   const roster = new Map();   // id → { id, name, color, score, shown, parts, gone, seq, late }
@@ -191,7 +193,6 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
   function snapshot(id) {
     const c = roster.get(id), q = G.q;
     const s = { s: G.mode, title, qi: G.qi, n: G.n, plan: plan.map(x => x.id) };
-    if (G.mode === 'round') s.round = q.round;
     if (['question', 'judging', 'reveal'].includes(G.mode)) {
       s.double = G.double;
       s.q = { id: q.id, kind: q.kind, text: q.text, lo: q.lo, hi: q.hi, unit: q.unit, prefix: q.prefix, options: q.options };
@@ -366,23 +367,6 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
     if (G.mode !== 'lobby' || performance.now() - lastRocket < 700) return;
     lastRocket = performance.now();
     g.rocket(out({ x: 56 + rand() * 40, y: 5 + rand() * 16 }), { power: 0.45 + rand() * 0.3, c: rand() < 0.5 ? 'gold' : 'pale' });
-  }
-
-  async function roundCard(q) {
-    G.mode = 'round';
-    const r = ROUNDS.find(x => x.years === q.round);
-    $('#round .label').textContent = `Round ${ROUNDS.indexOf(r) + 1} of ${ROUNDS.length}`;
-    $('#round .name').textContent = `The last ${r.years} years`;
-    $('#round .note').textContent = `${firstYear(r)} to ${THIS_YEAR}`;
-    ball.glow = 0.7;
-    g.to({ dim: 0.1 }, 0.8);
-    $('#flag').classList.remove('on');
-    show('round');
-    again($('#round .name'), 'rise');
-    ball.to({ x: 81, y: 19, r: 9.5 }, 700).then(() => g.glitter(out(ball), { count: 160, spread: 18 }));
-    sfx.round();
-    sendAll();
-    await wait(3000);
   }
 
   function drawAxis(q, guesses) {
@@ -768,18 +752,16 @@ export async function runQuiz({ title, how, scene, count, seconds, rounds = fals
   const roomFor = () => (vn.timeLeft() - FINAL_S) / (seconds + REVEAL_S);
 
   async function play() {
-    let round = null, silent = 0, left = plan;
+    let silent = 0, left = plan;
     while (left.length) {
       const room = roomFor();
       if (G.qi && room < 1) break;
-      if (rounds) left = stillToAsk(left, round, room);
       const q = left[0];
       left = left.slice(1);
       G.qi++;
       G.q = q;
       G.double = !left.length || room < 2;
       G.n = G.double ? G.qi : G.qi + left.length;
-      if (rounds && q.round !== round) { round = q.round; await roundCard(q); }
       await ask(q);
       silent = G.answers.size ? 0 : silent + 1;
       if (silent === 2) break;   // the room has wandered off

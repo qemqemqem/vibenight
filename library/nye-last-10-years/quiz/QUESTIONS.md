@@ -1,17 +1,19 @@
 # The NYE quizzes' questions
 
-Three games share the code in this folder. Each has its own `questions.json`:
+Five games share the code in this folder. Each has its own `questions.json`:
 
 | Game | Folder | Asks |
 |---|---|---|
-| Which Year Was It? | `library/nye-which-year/` | 3 questions from each round: the last 10 years, 25, then 100 |
-| That Was 2026 | `library/nye-2026-facts/` | 9 questions, multiple choice or a number |
-| What Are the Odds, 2027? | `library/nye-2027-odds/` | 8 questions about what prediction markets say |
+| The Last 10 Years | `library/nye-last-10-years/` | 12 questions: which year was it, 2017 to 2026? |
+| The Last 25 Years | `library/nye-last-25-years/` | 12 questions, 2002 to 2026 |
+| The Last 100 Years | `library/nye-last-100-years/` | 12 questions, 1927 to 2026 |
+| That Was 2026 | `library/nye-2026-facts/` | 14 questions, multiple choice or a number |
+| What Are the Odds, 2027? | `library/nye-2027-odds/` | 12 questions about what prediction markets say |
 
 To add a question, add a line to the file. Then run this, which lists every mistake it finds:
 
 ```bash
-node library/nye-which-year/quiz/check.mjs
+node library/nye-last-10-years/quiz/check.mjs
 ```
 
 ## The kinds of question
@@ -28,7 +30,7 @@ Every question also needs a `link`: the web page that says so, or a list of two 
 { "q": "According to Kalshi, what’s the chance of a recession in 2027?", "chance": 28, "source": "Kalshi, December 29" }
 ```
 
-- **`year`**: players pick a year. `round` is 10, 25 or 100. Leave it out and the question goes in the shortest round that holds its year.
+- **`year`**: players pick a year. `round` is 10, 25 or 100, for the game it's in.
 - **`options`**: 2 to 6 of them. `answer` is one of them, spelled the same. The order is shuffled in each game.
 - **`number`**: players type it. `prefix` goes in front (`"$"`), `unit` after (`"miles"`, `"%"`).
 - **`odds`**: players pick an option, and the market's favorite is the best answer.
@@ -60,7 +62,7 @@ A question without a photo shows its fact and nothing else.
 ## Scoring
 
 - A guess scores up to 1000 points. The closer it is, the more it scores.
-- For a year, the limit is 5, 10 or 25 years off, depending on the round. For a percentage it's 40 points off.
+- For a year, the limit is 5, 10 or 25 years off, depending on the game. For a percentage it's 40 points off.
 - A spot-on guess gets 500 more. The closest guess gets 250 more, if more than one person answered.
 - A right multiple-choice answer scores 1000. For `odds`, other options score in proportion to their odds against the favorite's.
 - The last question counts double.

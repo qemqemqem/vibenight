@@ -1,8 +1,8 @@
-// The question format, the choice of questions and the scoring, shared by the three NYE quizzes.
+// The question format, the choice of questions and the scoring, shared by the NYE quizzes.
 // No browser code in here, so check.mjs and bank.test.mjs run it in Node. The format is written up in QUESTIONS.md.
 
 export const THIS_YEAR = 2026;
-// Which Year's rounds: how far back each one goes, and the miss (in years) that scores nothing.
+// The year games: how far back each one goes, and the miss (in years) that scores nothing.
 export const ROUNDS = [
   { years: 10, miss: 5 },
   { years: 25, miss: 10 },
@@ -120,21 +120,11 @@ export function shuffled(arr, rnd) {
 
 /**
  * Tonight's questions. asked maps a question's id to when it was last asked, so questions nobody has seen come
- * first, then the ones seen longest ago. rounds: n from each of Which Year's rounds, in order; otherwise n of any kind.
+ * first, then the ones seen longest ago.
  */
-export function choosePlan(bank, n, rnd, { asked = {}, rounds = false } = {}) {
-  const fresh = list => shuffled(list, rnd).sort((a, b) => (asked[a.id] ?? 0) - (asked[b.id] ?? 0));
-  if (rounds) return ROUNDS.flatMap(r => fresh(bank.filter(q => q.round === r.years)).slice(0, n));
-  return shuffled(fresh(bank).slice(0, n), rnd);
-}
-
-/**
- * The questions still to ask, when the clock has room for about `room` more. Which Year cuts a round short rather than
- * run out of time before the later ones.
- */
-export function stillToAsk(left, round, room) {
-  const later = left.filter(q => q.round !== round), rounds = new Set(later.map(q => q.round)).size;
-  return rounds && room < 1 + 3 * rounds ? later : left;
+export function choosePlan(bank, n, rnd, { asked = {} } = {}) {
+  const fresh = shuffled(bank, rnd).sort((a, b) => (asked[a.id] ?? 0) - (asked[b.id] ?? 0));
+  return shuffled(fresh.slice(0, n), rnd);
 }
 
 // ---- scoring ---------------------------------------------------------------------

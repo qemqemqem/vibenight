@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>The Last 10 Years</title>
+<link rel="stylesheet" href="/library/nye-last-10-years/quiz/stage.css">
+<body>
+<script type="module">
+  import { runQuiz } from '/library/nye-last-10-years/quiz/stage.js';
+  await runQuiz({
+    title: 'The Last 10\u00a0Years',   // \u00a0 keeps "Years" on the same line as its number
+    how: 'Which year was it? The closer you are, the more you score.',
+    scene: 'city',
+    count: 12,       // questions a game
+    seconds: 16,     // to answer each one
+  });
+</script>

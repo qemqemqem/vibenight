@@ -37,6 +37,7 @@ Pinning (`K`) also keeps it up, but then requests wait until you unpin it.
    ```
 
    - `place` is the corner for the words: `tl`, `tr`, `bl` or `br`. Pick the quiet part of the photo.
+   - `source` can also be a list of up to three links, when one page doesn't cover it all.
    - `focus` is the point the slow zoom goes towards: 0 to 1 across, 0 to 1 down. The whole photo shows, and a dim blur of it
      fills any room at the sides, so don't crop photos to fit the screen.
 3. Run `node library/nye-2026-slideshow/check.mjs`, then look at it:
